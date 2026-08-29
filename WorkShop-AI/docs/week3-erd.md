@@ -1,0 +1,333 @@
+# Week 3 Database V1 - Implemented ERD
+
+This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+
+```mermaid
+erDiagram
+    SCHEMA_MIGRATIONS {
+        text filename PK
+        char checksum
+        timestamptz applied_at
+    }
+
+    USERS {
+        uuid id PK
+        varchar email UK
+        varchar phone UK
+        varchar display_name
+        varchar account_status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    ROLES {
+        uuid id PK
+        varchar code UK
+        varchar name
+        text description
+        timestamptz created_at
+    }
+
+    USER_ROLES {
+        uuid user_id PK,FK
+        uuid role_id PK,FK
+        timestamptz assigned_at
+    }
+
+    AUTH_ACCOUNTS {
+        uuid id PK
+        uuid user_id FK
+        varchar provider
+        varchar provider_user_id
+        text password_hash
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    REFRESH_TOKENS {
+        uuid id PK
+        uuid auth_account_id FK
+        text token_hash UK
+        uuid replaced_by_token_id FK,UK
+        timestamptz expires_at
+        timestamptz revoked_at
+        timestamptz created_at
+    }
+
+    PROVIDERS {
+        uuid id PK
+        uuid user_id FK,UK
+        varchar business_name
+        text profile_description
+        int experience_years
+        varchar verification_status
+        numeric rating_average
+        int rating_count
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    CATEGORIES {
+        uuid id PK
+        uuid parent_id FK
+        varchar name UK
+        varchar slug UK
+        boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    LOCATIONS {
+        uuid id PK
+        char country_code
+        varchar city
+        varchar district
+        text address
+        numeric latitude
+        numeric longitude
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PROVIDER_SERVICE_AREAS {
+        uuid id PK
+        uuid provider_id FK
+        uuid location_id FK
+        numeric radius_km
+        timestamptz created_at
+    }
+
+    SERVICES {
+        uuid id PK
+        uuid provider_id FK
+        uuid category_id FK
+        varchar title
+        text description
+        bigint price_minor
+        char currency
+        text_array skills
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    AVAILABILITY {
+        uuid id PK
+        uuid provider_id FK
+        smallint day_of_week
+        time start_time
+        time end_time
+        varchar timezone
+        date valid_from
+        date valid_until
+        boolean is_available
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    SERVICE_REQUESTS {
+        uuid id PK
+        uuid customer_id FK
+        uuid category_id FK
+        uuid location_id FK
+        text raw_query
+        text description
+        bigint budget_min_minor
+        bigint budget_max_minor
+        char currency
+        timestamptz preferred_start_at
+        timestamptz preferred_end_at
+        varchar urgency
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    QUOTES {
+        uuid id PK
+        uuid service_request_id FK
+        uuid provider_id FK
+        uuid service_id FK
+        bigint amount_minor
+        char currency
+        text message
+        timestamptz proposed_start_at
+        timestamptz proposed_end_at
+        varchar status
+        timestamptz expires_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    BOOKINGS {
+        uuid id PK
+        uuid customer_id FK
+        uuid provider_id FK
+        uuid service_id FK
+        uuid service_request_id FK
+        uuid quote_id FK,UK
+        uuid location_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        bigint agreed_price_minor
+        char currency
+        varchar status
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    REVIEWS {
+        uuid id PK
+        uuid booking_id FK,UK
+        uuid customer_id FK
+        uuid provider_id FK
+        smallint overall_rating
+        smallint service_quality_rating
+        smallint communication_rating
+        smallint price_satisfaction_rating
+        smallint punctuality_rating
+        text review_text
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PAYMENTS {
+        uuid id PK
+        uuid booking_id FK
+        uuid payer_id FK
+        varchar processor
+        varchar external_payment_id
+        bigint amount_minor
+        char currency
+        varchar status
+        timestamptz paid_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    CONVERSATIONS {
+        uuid id PK
+        uuid customer_id FK
+        uuid provider_id FK
+        uuid service_request_id FK
+        uuid booking_id FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    MESSAGES {
+        uuid id PK
+        uuid conversation_id FK
+        uuid sender_id FK
+        text body
+        timestamptz sent_at
+        timestamptz read_at
+    }
+
+    NOTIFICATIONS {
+        uuid id PK
+        uuid user_id FK
+        varchar type
+        varchar title
+        text body
+        jsonb metadata
+        timestamptz read_at
+        timestamptz created_at
+    }
+
+    FAVORITES {
+        uuid id PK
+        uuid customer_id FK
+        uuid provider_id FK
+        timestamptz created_at
+    }
+
+    USER_INTERACTIONS {
+        uuid id PK
+        uuid user_id FK
+        uuid provider_id FK
+        uuid service_id FK
+        uuid category_id FK
+        uuid request_id FK
+        varchar interaction_type
+        jsonb metadata
+        timestamptz created_at
+    }
+
+    RECOMMENDATION_LOGS {
+        uuid id PK
+        uuid user_id FK
+        uuid request_id FK
+        uuid provider_id FK
+        uuid service_id FK
+        int rank
+        numeric score
+        varchar model_version
+        jsonb context
+        timestamptz created_at
+    }
+
+    USERS ||--o{ USER_ROLES : has
+    ROLES ||--o{ USER_ROLES : grants
+    USERS ||--o{ AUTH_ACCOUNTS : authenticates_with
+    AUTH_ACCOUNTS ||--o{ REFRESH_TOKENS : issues
+    REFRESH_TOKENS o|--o| REFRESH_TOKENS : replaces
+    USERS ||--o| PROVIDERS : owns_profile
+
+    CATEGORIES o|--o{ CATEGORIES : contains
+    PROVIDERS ||--o{ PROVIDER_SERVICE_AREAS : covers
+    LOCATIONS ||--o{ PROVIDER_SERVICE_AREAS : defines_area
+    PROVIDERS ||--o{ SERVICES : offers
+    CATEGORIES ||--o{ SERVICES : classifies
+    PROVIDERS ||--o{ AVAILABILITY : schedules
+
+    USERS ||--o{ SERVICE_REQUESTS : creates
+    CATEGORIES o|--o{ SERVICE_REQUESTS : categorizes
+    LOCATIONS ||--o{ SERVICE_REQUESTS : requested_at
+    SERVICE_REQUESTS ||--o{ QUOTES : receives
+    PROVIDERS ||--o{ QUOTES : submits
+    SERVICES o|--o{ QUOTES : prices
+    QUOTES ||--o| BOOKINGS : accepted_as
+    USERS ||--o{ BOOKINGS : books
+    PROVIDERS ||--o{ BOOKINGS : fulfils
+    SERVICES o|--o{ BOOKINGS : schedules
+    SERVICE_REQUESTS ||--o{ BOOKINGS : results_in
+    LOCATIONS ||--o{ BOOKINGS : occurs_at
+    BOOKINGS ||--o| REVIEWS : receives
+    USERS ||--o{ REVIEWS : writes
+    PROVIDERS ||--o{ REVIEWS : is_reviewed
+    BOOKINGS ||--o{ PAYMENTS : has
+    USERS ||--o{ PAYMENTS : pays
+
+    USERS ||--o{ CONVERSATIONS : starts
+    PROVIDERS ||--o{ CONVERSATIONS : participates_in
+    SERVICE_REQUESTS o|--o{ CONVERSATIONS : discusses
+    BOOKINGS o|--o{ CONVERSATIONS : relates_to
+    CONVERSATIONS ||--o{ MESSAGES : contains
+    USERS ||--o{ MESSAGES : sends
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ FAVORITES : saves
+    PROVIDERS ||--o{ FAVORITES : is_saved
+
+    USERS o|--o{ USER_INTERACTIONS : generates
+    PROVIDERS o|--o{ USER_INTERACTIONS : targets_provider
+    SERVICES o|--o{ USER_INTERACTIONS : targets_service
+    CATEGORIES o|--o{ USER_INTERACTIONS : targets_category
+    SERVICE_REQUESTS o|--o{ USER_INTERACTIONS : relates_to_request
+    USERS o|--o{ RECOMMENDATION_LOGS : receives
+    SERVICE_REQUESTS o|--o{ RECOMMENDATION_LOGS : drives
+    PROVIDERS o|--o{ RECOMMENDATION_LOGS : recommends_provider
+    SERVICES o|--o{ RECOMMENDATION_LOGS : recommends_service
+```
+
+## Relationship notes
+
+- `USERS` to `PROVIDERS` is one-to-zero-or-one; provider-specific data never duplicates identity credentials.
+- `USERS` to `ROLES` is many-to-many through `USER_ROLES`.
+- `PROVIDERS` to `LOCATIONS` is many-to-many through `PROVIDER_SERVICE_AREAS`.
+- Customer `USERS` to `PROVIDERS` is many-to-many through `FAVORITES`.
+- A booking can have zero or one review, and the booking foreign key is unique in `REVIEWS`.
+- Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.
+- `SCHEMA_MIGRATIONS` is a technical table used only by the migration runner and has no business relationships.
+
+The SQL migrations define checks, unique pairs, partial indexes, and deletion actions that Mermaid cannot express directly.

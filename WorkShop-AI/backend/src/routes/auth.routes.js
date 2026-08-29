@@ -1,0 +1,37 @@
+const express = require('express');
+const authController = require('../controllers/auth.controller');
+const { authenticate } = require('../middleware/authenticate');
+const { validateRequest } = require('../middleware/validate-request');
+const {
+  loginBodySchema,
+  refreshTokenBodySchema,
+  registerBodySchema,
+} = require('../validators/auth.validators');
+const { asyncHandler } = require('../utils/async-handler');
+
+const authRouter = express.Router();
+
+authRouter.post(
+  '/register',
+  validateRequest({ body: registerBodySchema }),
+  asyncHandler(authController.register),
+);
+authRouter.post(
+  '/login',
+  validateRequest({ body: loginBodySchema }),
+  asyncHandler(authController.login),
+);
+authRouter.post(
+  '/refresh',
+  validateRequest({ body: refreshTokenBodySchema }),
+  asyncHandler(authController.refresh),
+);
+authRouter.post(
+  '/logout',
+  validateRequest({ body: refreshTokenBodySchema }),
+  asyncHandler(authController.logout),
+);
+authRouter.get('/me', authenticate, asyncHandler(authController.me));
+
+module.exports = { authRouter };
+

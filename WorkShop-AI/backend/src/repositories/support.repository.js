@@ -1,0 +1,395 @@
+const { getPool } = require('../config/database');
+
+function queryable(client) {
+  return client || getPool();
+}
+
+function mapFavorite(row) {
+  return {
+    id: row.id,
+    providerId: row.provider_id,
+    createdAt: row.created_at,
+    provider: row.business_name
+      ? {
+        businessName: row.business_name,
+        verificationStatus: row.verification_status,
+        ratingAverage: Number(row.rating_average),
+        ratingCount: row.rating_count,
+      }
+      : undefined,
+  };
+}
+
+function mapConversation(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    customerId: row.customer_id,
+    providerId: row.provider_id,
+    serviceRequestId: row.service_request_id,
+    bookingId: row.booking_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapMessage(row) {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    senderId: row.sender_id,
+    body: row.body,
+    sentAt: row.sent_at,
+    readAt: row.read_at,
+  };
+}
+
+function mapReview(row) {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    customerId: row.customer_id,
+    providerId: row.provider_id,
+    overallRating: row.overall_rating,
+    serviceQualityRating: row.service_quality_rating,
+    communicationRating: row.communication_rating,
+    priceSatisfactionRating: row.price_satisfaction_rating,
+    punctualityRating: row.punctuality_rating,
+    reviewText: row.review_text,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapPayment(row) {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    payerId: row.payer_id,
+    processor: row.processor,
+    externalPaymentId: row.external_payment_id,
+    amountMinor: Number(row.amount_minor),
+    currency: row.currency,
+    status: row.status,
+    paidAt: row.paid_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapNotification(row) {
+  return {
+    id: row.id,
+    type: row.type,
+    title: row.title,
+    body: row.body,
+    metadata: row.metadata,
+    readAt: row.read_at,
+    createdAt: row.created_at,
+  };
+}
+
+async function createFavorite(customerId, providerId, client) {
+  const result = await queryable(client).query(
+    `INSERT INTO favorites (customer_id, provider_id) VALUES ($1, $2) RETURNING *`,
+    [customerId, providerId],
+  );
+  return mapFavorite(result.rows[0]);
+}
+
+async function listFavorites(customerId, { page, limit }, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT
+        favorites.*,
+        providers.business_name,
+        providers.verification_status,
+        providers.rating_average,
+        providers.rating_count,
+        COUNT(*) OVER()::INTEGER AS total_count
+      FROM favorites
+      JOIN providers ON providers.id = favorites.provider_id
+      WHERE favorites.customer_id = $1
+      ORDER BY favorites.created_at DESC, favorites.id
+      LIMIT $2 OFFSET $3
+    `,
+    [customerId, limit, (page - 1) * limit],
+  );
+  return {
+    items: result.rows.map(mapFavorite),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function deleteFavorite(customerId, providerId, client) {
+  const result = await queryable(client).query(
+    'DELETE FROM favorites WHERE customer_id = $1 AND provider_id = $2 RETURNING id',
+    [customerId, providerId],
+  );
+  return result.rowCount > 0;
+}
+
+async function createConversation(customerId, conversation, client) {
+  const result = await queryable(client).query(
+    `
+      INSERT INTO conversations (customer_id, provider_id, service_request_id, booking_id)
+      VALUES ($1, $2, $3, $4)
+      RETURNING *
+    `,
+    [
+      customerId,
+      conversation.providerId,
+      conversation.serviceRequestId ?? null,
+      conversation.bookingId ?? null,
+    ],
+  );
+  return mapConversation(result.rows[0]);
+}
+
+async function findConversationById(id, client) {
+  const result = await queryable(client).query('SELECT * FROM conversations WHERE id = $1', [id]);
+  return mapConversation(result.rows[0]);
+}
+
+async function listConversations(scope, { page, limit }, client) {
+  const participantConditions = [];
+  const values = [];
+  if (scope.customerId) {
+    values.push(scope.customerId);
+    participantConditions.push(`customer_id = $${values.length}`);
+  }
+  if (scope.providerId) {
+    values.push(scope.providerId);
+    participantConditions.push(`provider_id = $${values.length}`);
+  }
+  values.push(limit, (page - 1) * limit);
+  const result = await queryable(client).query(
+    `
+      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      FROM conversations
+      WHERE ${participantConditions.join(' OR ')}
+      ORDER BY updated_at DESC, id DESC
+      LIMIT $${values.length - 1} OFFSET $${values.length}
+    `,
+    values,
+  );
+  return {
+    items: result.rows.map(mapConversation),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function createMessage(conversationId, senderId, body, client) {
+  const result = await queryable(client).query(
+    `
+      INSERT INTO messages (conversation_id, sender_id, body)
+      VALUES ($1, $2, $3)
+      RETURNING *
+    `,
+    [conversationId, senderId, body],
+  );
+  await queryable(client).query(
+    'UPDATE conversations SET updated_at = NOW() WHERE id = $1',
+    [conversationId],
+  );
+  return mapMessage(result.rows[0]);
+}
+
+async function listMessages(conversationId, { page, limit }, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      FROM messages
+      WHERE conversation_id = $1
+      ORDER BY sent_at ASC, id ASC
+      LIMIT $2 OFFSET $3
+    `,
+    [conversationId, limit, (page - 1) * limit],
+  );
+  return {
+    items: result.rows.map(mapMessage),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function createReview(booking, review, client) {
+  const result = await queryable(client).query(
+    `
+      INSERT INTO reviews
+        (booking_id, customer_id, provider_id, overall_rating, review_text,
+         service_quality_rating, communication_rating, price_satisfaction_rating,
+         punctuality_rating)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *
+    `,
+    [
+      booking.id,
+      booking.customerId,
+      booking.providerId,
+      review.overallRating,
+      review.reviewText ?? null,
+      review.serviceQualityRating,
+      review.communicationRating,
+      review.priceSatisfactionRating,
+      review.punctualityRating,
+    ],
+  );
+  return mapReview(result.rows[0]);
+}
+
+async function listProviderReviews(providerId, { page, limit }, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      FROM reviews
+      WHERE provider_id = $1
+      ORDER BY created_at DESC, id DESC
+      LIMIT $2 OFFSET $3
+    `,
+    [providerId, limit, (page - 1) * limit],
+  );
+  return {
+    items: result.rows.map(mapReview),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function createMockPayment(booking, payerId, client) {
+  const result = await queryable(client).query(
+    `
+      INSERT INTO payments (booking_id, payer_id, processor, amount_minor, currency, status)
+      VALUES ($1, $2, 'workshop_ai_mock', $3, $4, 'pending')
+      RETURNING *
+    `,
+    [booking.id, payerId, booking.agreedPriceMinor, booking.currency],
+  );
+  return mapPayment(result.rows[0]);
+}
+
+async function listPayments(filters, scope, client) {
+  const values = [];
+  const conditions = [];
+  if (!scope.admin) {
+    const participantConditions = [];
+    if (scope.userId) {
+      values.push(scope.userId);
+      participantConditions.push(`payments.payer_id = $${values.length}`);
+    }
+    if (scope.providerId) {
+      values.push(scope.providerId);
+      participantConditions.push(`bookings.provider_id = $${values.length}`);
+    }
+    conditions.push(`(${participantConditions.join(' OR ')})`);
+  }
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`payments.status = $${values.length}`);
+  }
+  values.push(filters.limit, (filters.page - 1) * filters.limit);
+  const result = await queryable(client).query(
+    `
+      SELECT payments.*, COUNT(*) OVER()::INTEGER AS total_count
+      FROM payments
+      JOIN bookings ON bookings.id = payments.booking_id
+      ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+      ORDER BY payments.created_at DESC, payments.id DESC
+      LIMIT $${values.length - 1} OFFSET $${values.length}
+    `,
+    values,
+  );
+  return {
+    items: result.rows.map(mapPayment),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function createNotification(userId, notification, client) {
+  const result = await queryable(client).query(
+    `
+      INSERT INTO notifications (user_id, type, title, body, metadata)
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING *
+    `,
+    [
+      userId,
+      notification.type,
+      notification.title,
+      notification.body,
+      notification.metadata || null,
+    ],
+  );
+  return mapNotification(result.rows[0]);
+}
+
+async function listNotifications(userId, filters, client) {
+  const values = [userId];
+  const conditions = ['user_id = $1'];
+  if (filters.unread === true) conditions.push('read_at IS NULL');
+  if (filters.unread === false) conditions.push('read_at IS NOT NULL');
+  values.push(filters.limit, (filters.page - 1) * filters.limit);
+  const result = await queryable(client).query(
+    `
+      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      FROM notifications
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY created_at DESC, id DESC
+      LIMIT $${values.length - 1} OFFSET $${values.length}
+    `,
+    values,
+  );
+  return {
+    items: result.rows.map(mapNotification),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function markNotificationRead(id, userId, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE notifications
+      SET read_at = COALESCE(read_at, NOW())
+      WHERE id = $1 AND user_id = $2
+      RETURNING *
+    `,
+    [id, userId],
+  );
+  return result.rowCount ? mapNotification(result.rows[0]) : null;
+}
+
+async function createInteraction(interaction, client) {
+  await queryable(client).query(
+    `
+      INSERT INTO user_interactions
+        (user_id, interaction_type, provider_id, service_id, category_id, request_id, metadata)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `,
+    [
+      interaction.userId ?? null,
+      interaction.type,
+      interaction.providerId ?? null,
+      interaction.serviceId ?? null,
+      interaction.categoryId ?? null,
+      interaction.requestId ?? null,
+      interaction.metadata || null,
+    ],
+  );
+}
+
+module.exports = {
+  createConversation,
+  createFavorite,
+  createInteraction,
+  createMessage,
+  createMockPayment,
+  createNotification,
+  createReview,
+  deleteFavorite,
+  findConversationById,
+  listConversations,
+  listFavorites,
+  listMessages,
+  listNotifications,
+  listPayments,
+  listProviderReviews,
+  markNotificationRead,
+};
