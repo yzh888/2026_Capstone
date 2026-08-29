@@ -1,0 +1,194 @@
+const { withTransaction } = require('../config/database');
+const providerRepository = require('../repositories/provider.repository');
+const supportRepository = require('../repositories/support.repository');
+const workflowRepository = require('../repositories/workflow.repository');
+const { AppError } = require('../utils/app-error');
+const { paginationMeta } = require('../validators/common.validators');
+const { recordInteraction } = require('./interaction.service');
+
+async function createFavorite(userId, providerId) {
+  const provider = await providerRepository.findProviderById(providerId);
+  if (!provider) throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
+  try {
+    const favorite = await supportRepository.createFavorite(userId, providerId);
+    await recordInteraction({ userId, type: 'favorite_provider', providerId });
+    return favorite;
+  } catch (error) {
+    if (error?.code === '23505' && error.constraint === 'favorites_customer_provider_unique') {
+      throw new AppError(409, 'FAVORITE_EXISTS', 'Provider is already in your favorites.');
+    }
+    throw error;
+  }
+}
+
+async function listFavorites(userId, query) {
+  const result = await supportRepository.listFavorites(userId, query);
+  return { favorites: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function deleteFavorite(userId, providerId) {
+  const deleted = await supportRepository.deleteFavorite(userId, providerId);
+  if (!deleted) throw new AppError(404, 'FAVORITE_NOT_FOUND', 'Favorite was not found.');
+}
+
+async function providerForUser(userId, roles, client) {
+  return roles.includes('provider')
+    ? providerRepository.findProviderByUserId(userId, client)
+    : null;
+}
+
+async function createConversation(userId, conversation) {
+  const provider = await providerRepository.findProviderById(conversation.providerId);
+  if (!provider) throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
+  if (conversation.serviceRequestId) {
+    const request = await workflowRepository.findServiceRequestById(conversation.serviceRequestId);
+    if (!request || request.customerId !== userId) {
+      throw new AppError(403, 'FORBIDDEN', 'The linked service request is not yours.');
+    }
+  }
+  if (conversation.bookingId) {
+    const booking = await workflowRepository.findBookingById(conversation.bookingId);
+    if (
+      !booking
+      || booking.customerId !== userId
+      || booking.providerId !== conversation.providerId
+    ) {
+      throw new AppError(403, 'FORBIDDEN', 'The linked booking does not match these participants.');
+    }
+  }
+  return supportRepository.createConversation(userId, conversation);
+}
+
+async function conversationScope(userId, roles) {
+  const provider = await providerForUser(userId, roles);
+  return { customerId: userId, providerId: provider?.id };
+}
+
+async function listConversations(userId, roles, query) {
+  const result = await supportRepository.listConversations(
+    await conversationScope(userId, roles),
+    query,
+  );
+  return { conversations: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function authorizeConversation(id, userId, roles) {
+  const conversation = await supportRepository.findConversationById(id);
+  if (!conversation) throw new AppError(404, 'CONVERSATION_NOT_FOUND', 'Conversation was not found.');
+  const provider = await providerForUser(userId, roles);
+  const isParticipant = conversation.customerId === userId || conversation.providerId === provider?.id;
+  if (!isParticipant && !roles.includes('admin')) {
+    throw new AppError(403, 'FORBIDDEN', 'You are not a participant in this conversation.');
+  }
+  return { conversation, isParticipant, provider };
+}
+
+async function listMessages(id, userId, roles, query) {
+  await authorizeConversation(id, userId, roles);
+  const result = await supportRepository.listMessages(id, query);
+  return { messages: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function createMessage(id, userId, roles, body) {
+  const { conversation, isParticipant } = await authorizeConversation(id, userId, roles);
+  if (!isParticipant) {
+    throw new AppError(403, 'FORBIDDEN', 'Only conversation participants can send messages.');
+  }
+  return withTransaction(async (client) => {
+    const message = await supportRepository.createMessage(id, userId, body, client);
+    const provider = await providerRepository.findProviderById(conversation.providerId, client);
+    const recipientId = conversation.customerId === userId ? provider.userId : conversation.customerId;
+    await supportRepository.createNotification(recipientId, {
+      type: 'message_received',
+      title: 'New message',
+      body: 'You received a new marketplace message.',
+      metadata: { conversationId: id, messageId: message.id },
+    }, client);
+    return message;
+  });
+}
+
+async function createReview(bookingId, userId, review) {
+  const booking = await workflowRepository.findBookingById(bookingId);
+  if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
+  if (booking.customerId !== userId) {
+    throw new AppError(403, 'FORBIDDEN', 'Only the booking customer can review this provider.');
+  }
+  if (booking.status !== 'completed') {
+    throw new AppError(409, 'BOOKING_NOT_COMPLETED', 'Only completed bookings may be reviewed.');
+  }
+  try {
+    const created = await supportRepository.createReview(booking, review);
+    await recordInteraction({
+      userId,
+      type: 'review',
+      providerId: booking.providerId,
+      serviceId: booking.serviceId,
+      requestId: booking.serviceRequestId,
+    });
+    return created;
+  } catch (error) {
+    if (error?.code === '23505' && error.constraint === 'reviews_booking_unique') {
+      throw new AppError(409, 'REVIEW_EXISTS', 'This booking already has a review.');
+    }
+    throw error;
+  }
+}
+
+async function listProviderReviews(providerId, query) {
+  const provider = await providerRepository.findProviderById(providerId);
+  if (!provider) throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
+  const result = await supportRepository.listProviderReviews(providerId, query);
+  return { reviews: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function createMockPayment(bookingId, userId) {
+  const booking = await workflowRepository.findBookingById(bookingId);
+  if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
+  if (booking.customerId !== userId) {
+    throw new AppError(403, 'FORBIDDEN', 'Only the booking customer can create a payment record.');
+  }
+  if (booking.status === 'cancelled') {
+    throw new AppError(409, 'BOOKING_CANCELLED', 'A cancelled booking cannot have a new payment record.');
+  }
+  return supportRepository.createMockPayment(booking, userId);
+}
+
+async function listPayments(userId, roles, query) {
+  const provider = await providerForUser(userId, roles);
+  const result = await supportRepository.listPayments(query, {
+    admin: roles.includes('admin'),
+    userId,
+    providerId: provider?.id,
+  });
+  return { payments: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function listNotifications(userId, query) {
+  const result = await supportRepository.listNotifications(userId, query);
+  return { notifications: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function markNotificationRead(id, userId) {
+  const notification = await supportRepository.markNotificationRead(id, userId);
+  if (!notification) {
+    throw new AppError(404, 'NOTIFICATION_NOT_FOUND', 'Notification was not found.');
+  }
+  return notification;
+}
+
+module.exports = {
+  createConversation,
+  createFavorite,
+  createMessage,
+  createMockPayment,
+  createReview,
+  deleteFavorite,
+  listConversations,
+  listFavorites,
+  listMessages,
+  listNotifications,
+  listPayments,
+  listProviderReviews,
+  markNotificationRead,
+};

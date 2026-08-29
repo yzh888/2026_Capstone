@@ -1,0 +1,118 @@
+const argon2 = require('argon2');
+const { withTransaction } = require('../config/database');
+const authRepository = require('../repositories/auth.repository');
+const userRepository = require('../repositories/user.repository');
+const { AppError } = require('../utils/app-error');
+const {
+  createTokenPair,
+  hashRefreshToken,
+  verifyRefreshToken,
+} = require('./token.service');
+
+const passwordHashOptions = {
+  type: argon2.argon2id,
+  memoryCost: 19_456,
+  timeCost: 2,
+  parallelism: 1,
+};
+
+function isUniqueViolation(error, constraint) {
+  return error && error.code === '23505' && error.constraint === constraint;
+}
+
+async function persistTokenPair(client, user, authAccountId) {
+  const tokens = createTokenPair(user);
+  await authRepository.createRefreshToken(client, {
+    ...tokens.record,
+    authAccountId,
+  });
+  return tokens;
+}
+
+async function register({ email, name, password }) {
+  const passwordHash = await argon2.hash(password, passwordHashOptions);
+
+  try {
+    return await withTransaction(async (client) => {
+      const user = await userRepository.createUser(client, {
+        displayName: name,
+        email,
+      });
+      const authAccount = await authRepository.createPasswordAccount(client, {
+        passwordHash,
+        userId: user.id,
+      });
+      await userRepository.assignRoleByCode(client, user.id, 'customer');
+      user.roles = ['customer'];
+      const tokens = await persistTokenPair(client, user, authAccount.id);
+
+      return { user, tokens: tokens.response };
+    });
+  } catch (error) {
+    if (isUniqueViolation(error, 'users_email_unique')) {
+      throw new AppError(409, 'EMAIL_ALREADY_REGISTERED', 'An account already uses this email.');
+    }
+    throw error;
+  }
+}
+
+async function login({ email, password }) {
+  const account = await authRepository.findPasswordAccountByEmail(email);
+
+  if (!account) {
+    await argon2.hash(password, passwordHashOptions);
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+  }
+
+  const passwordMatches = await argon2.verify(account.passwordHash, password);
+  if (!passwordMatches || account.user.accountStatus !== 'active') {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
+  }
+
+  const tokenPair = await persistTokenPair(undefined, account.user, account.authAccountId);
+  return { user: account.user, tokens: tokenPair.response };
+}
+
+async function refresh(refreshToken) {
+  let payload;
+
+  try {
+    payload = verifyRefreshToken(refreshToken);
+  } catch (_error) {
+    throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token is invalid or expired.');
+  }
+
+  const tokenHash = hashRefreshToken(refreshToken);
+
+  return withTransaction(async (client) => {
+    const storedToken = await authRepository.findRefreshTokenForUpdate(client, tokenHash);
+    const now = new Date();
+
+    if (
+      !storedToken
+      || storedToken.id !== payload.jti
+      || storedToken.userId !== payload.sub
+      || storedToken.revokedAt
+      || storedToken.expiresAt <= now
+    ) {
+      throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token is invalid or expired.');
+    }
+
+    const user = await userRepository.findUserById(storedToken.userId, client);
+    if (!user || user.accountStatus !== 'active') {
+      throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token is invalid or expired.');
+    }
+
+    const nextTokenPair = await persistTokenPair(client, user, storedToken.authAccountId);
+    await authRepository.rotateRefreshToken(client, storedToken.id, nextTokenPair.record.id);
+
+    return { user, tokens: nextTokenPair.response };
+  });
+}
+
+async function logout(refreshToken) {
+  await authRepository.revokeRefreshTokenByHash(hashRefreshToken(refreshToken));
+}
+
+module.exports = { login, logout, refresh, register };
+

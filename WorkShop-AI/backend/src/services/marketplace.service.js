@@ -1,0 +1,240 @@
+const marketplaceRepository = require('../repositories/marketplace.repository');
+const providerRepository = require('../repositories/provider.repository');
+const { AppError } = require('../utils/app-error');
+const { paginationMeta } = require('../validators/common.validators');
+const { recordInteraction } = require('./interaction.service');
+
+async function requireProviderProfile(userId) {
+  const provider = await providerRepository.findProviderByUserId(userId);
+  if (!provider) {
+    throw new AppError(403, 'PROVIDER_PROFILE_REQUIRED', 'A provider profile is required.');
+  }
+  return provider;
+}
+
+async function requireOwnedProvider(providerId, userId, roles) {
+  const provider = await providerRepository.findProviderById(providerId);
+  if (!provider) {
+    throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
+  }
+  if (provider.userId !== userId && !roles.includes('admin')) {
+    throw new AppError(403, 'FORBIDDEN', 'You cannot modify another provider resource.');
+  }
+  return provider;
+}
+
+async function requireCategory(categoryId) {
+  const category = await marketplaceRepository.findCategoryById(categoryId);
+  if (!category || !category.isActive) {
+    throw new AppError(400, 'INVALID_CATEGORY', 'Category does not exist or is inactive.');
+  }
+  return category;
+}
+
+async function requireLocation(locationId) {
+  const location = await marketplaceRepository.findLocationById(locationId);
+  if (!location) {
+    throw new AppError(400, 'INVALID_LOCATION', 'Location does not exist.');
+  }
+  return location;
+}
+
+async function listCategories(query) {
+  const result = await marketplaceRepository.listCategories(query);
+  return { categories: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function getCategory(id) {
+  const category = await marketplaceRepository.findCategoryById(id);
+  if (!category) throw new AppError(404, 'CATEGORY_NOT_FOUND', 'Category was not found.');
+  return category;
+}
+
+async function createService(userId, service) {
+  const provider = await requireProviderProfile(userId);
+  await requireCategory(service.categoryId);
+  return marketplaceRepository.createService(undefined, provider.id, service);
+}
+
+async function listServices(query, auth) {
+  const effectiveQuery = { ...query, status: query.status || 'active' };
+
+  if (effectiveQuery.status !== 'active') {
+    if (!auth) {
+      throw new AppError(401, 'AUTHENTICATION_REQUIRED', 'Authentication is required.');
+    }
+
+    if (!auth.roles.includes('admin')) {
+      if (!auth.roles.includes('provider')) {
+        throw new AppError(403, 'FORBIDDEN', 'Only providers may view unpublished services.');
+      }
+
+      const provider = await providerRepository.findProviderByUserId(auth.userId);
+      if (!provider) {
+        throw new AppError(403, 'PROVIDER_PROFILE_REQUIRED', 'A provider profile is required.');
+      }
+      if (query.providerId && query.providerId !== provider.id) {
+        throw new AppError(403, 'FORBIDDEN', 'You cannot view another provider\'s unpublished services.');
+      }
+      effectiveQuery.providerId = provider.id;
+    }
+  }
+
+  const result = await marketplaceRepository.listServices(effectiveQuery);
+  return { services: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function getService(id, auth) {
+  const service = await marketplaceRepository.findServiceById(id);
+  if (!service) throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
+
+  if (service.status !== 'active') {
+    const isAdmin = auth?.roles.includes('admin');
+    const provider = auth?.roles.includes('provider')
+      ? await providerRepository.findProviderByUserId(auth.userId)
+      : null;
+    if (!isAdmin && provider?.id !== service.providerId) {
+      throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
+    }
+  }
+
+  await recordInteraction({
+    userId: auth?.userId,
+    type: 'view_service',
+    providerId: service.providerId,
+    serviceId: service.id,
+    categoryId: service.categoryId,
+  });
+  return service;
+}
+
+async function updateService(id, userId, roles, changes) {
+  const service = await marketplaceRepository.findServiceById(id);
+  if (!service) throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
+  await requireOwnedProvider(service.providerId, userId, roles);
+  if (changes.categoryId) await requireCategory(changes.categoryId);
+  return marketplaceRepository.updateService(id, changes);
+}
+
+async function deactivateService(id, userId, roles) {
+  return updateService(id, userId, roles, { status: 'inactive' });
+}
+
+async function createLocation(location) {
+  return marketplaceRepository.createLocation(location);
+}
+
+async function listLocations(query) {
+  const result = await marketplaceRepository.listLocations(query);
+  return { locations: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function getLocation(id) {
+  const location = await marketplaceRepository.findLocationById(id);
+  if (!location) throw new AppError(404, 'LOCATION_NOT_FOUND', 'Location was not found.');
+  return location;
+}
+
+async function updateLocation(id, changes) {
+  const current = await getLocation(id);
+  const merged = { ...current, ...changes };
+  const paired = (merged.latitude === null) === (merged.longitude === null);
+  if (!paired) {
+    throw new AppError(400, 'INVALID_COORDINATES', 'Latitude and longitude must be supplied together.');
+  }
+  return marketplaceRepository.updateLocation(id, changes);
+}
+
+async function createServiceArea(providerId, userId, roles, area) {
+  await requireOwnedProvider(providerId, userId, roles);
+  await requireLocation(area.locationId);
+  try {
+    return await marketplaceRepository.createServiceArea(providerId, area);
+  } catch (error) {
+    if (error?.code === '23505' && error.constraint === 'provider_service_areas_pair_unique') {
+      throw new AppError(409, 'SERVICE_AREA_EXISTS', 'This location is already a provider service area.');
+    }
+    throw error;
+  }
+}
+
+async function listServiceAreas(providerId, query) {
+  const provider = await providerRepository.findProviderById(providerId);
+  if (!provider) throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
+  const result = await marketplaceRepository.listServiceAreas(providerId, query);
+  return { serviceAreas: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function updateServiceArea(id, userId, roles, changes) {
+  const area = await marketplaceRepository.findServiceAreaById(id);
+  if (!area) throw new AppError(404, 'SERVICE_AREA_NOT_FOUND', 'Service area was not found.');
+  await requireOwnedProvider(area.providerId, userId, roles);
+  return marketplaceRepository.updateServiceArea(id, changes);
+}
+
+async function deleteServiceArea(id, userId, roles) {
+  const area = await marketplaceRepository.findServiceAreaById(id);
+  if (!area) throw new AppError(404, 'SERVICE_AREA_NOT_FOUND', 'Service area was not found.');
+  await requireOwnedProvider(area.providerId, userId, roles);
+  await marketplaceRepository.deleteServiceArea(id);
+}
+
+async function createAvailability(providerId, userId, roles, availability) {
+  await requireOwnedProvider(providerId, userId, roles);
+  return marketplaceRepository.createAvailability(providerId, availability);
+}
+
+async function listAvailability(providerId, query) {
+  const provider = await providerRepository.findProviderById(providerId);
+  if (!provider) throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
+  const result = await marketplaceRepository.listAvailability(providerId, query);
+  return { availability: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function updateAvailability(id, userId, roles, changes) {
+  const availability = await marketplaceRepository.findAvailabilityById(id);
+  if (!availability) {
+    throw new AppError(404, 'AVAILABILITY_NOT_FOUND', 'Availability window was not found.');
+  }
+  await requireOwnedProvider(availability.providerId, userId, roles);
+  const merged = { ...availability, ...changes };
+  if (merged.endTime <= merged.startTime) {
+    throw new AppError(400, 'INVALID_TIME_WINDOW', 'End time must be later than start time.');
+  }
+  if (merged.validFrom && merged.validUntil && merged.validUntil < merged.validFrom) {
+    throw new AppError(400, 'INVALID_DATE_WINDOW', 'Valid-until must not be earlier than valid-from.');
+  }
+  return marketplaceRepository.updateAvailability(id, changes);
+}
+
+async function deleteAvailability(id, userId, roles) {
+  const availability = await marketplaceRepository.findAvailabilityById(id);
+  if (!availability) {
+    throw new AppError(404, 'AVAILABILITY_NOT_FOUND', 'Availability window was not found.');
+  }
+  await requireOwnedProvider(availability.providerId, userId, roles);
+  await marketplaceRepository.deleteAvailability(id);
+}
+
+module.exports = {
+  createAvailability,
+  createLocation,
+  createService,
+  createServiceArea,
+  deactivateService,
+  deleteAvailability,
+  deleteServiceArea,
+  getCategory,
+  getLocation,
+  getService,
+  listAvailability,
+  listCategories,
+  listLocations,
+  listServiceAreas,
+  listServices,
+  requireLocation,
+  updateAvailability,
+  updateLocation,
+  updateService,
+  updateServiceArea,
+};
