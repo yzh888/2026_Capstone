@@ -146,6 +146,81 @@ Expected response:
 
 This endpoint is a process-liveness check only. It does not claim that PostgreSQL is reachable.
 
+
+## Interactive API documentation
+
+With the development server running, open:
+http://localhost:3001/api-docs
+
+Swagger UI lists every `/api/v1` endpoint with its request fields, permissions
+and error codes, and can send real requests against the local server. To call a
+protected endpoint, register or log in first, copy `accessToken` from the
+response, click **Authorize** at the top right and paste the token without the
+`Bearer` prefix.
+
+The specification lives in `backend/docs/openapi.yaml`. The UI is only mounted
+when `NODE_ENV` is not `production`, and it sits outside the rate limiter so
+browsing the docs does not consume the API request budget.
+
+Two endpoints cannot be exercised from Swagger UI. `GET /auth/google` returns a
+cross-origin redirect that the browser fetch cannot follow, and
+`GET /auth/google/callback` needs a one-time code issued by Google. Open
+`http://localhost:3001/api/v1/auth/google` directly in a browser instead.
+
+## Google Sign-In setup
+
+Google Sign-In uses the OAuth 2.0 authorization code flow. Running it locally
+requires your own Google OAuth client, because credentials are not committed to
+this repository.
+
+1. Sign in to the [Google Cloud Console](https://console.cloud.google.com) and
+   create a project. Google Cloud now enforces two-step verification, so enable
+   it on your account first if you have not already.
+2. Under **Google Auth Platform**, complete **Branding** with an application
+   name and support email.
+3. Under **Audience**, set the user type to External and add your own Google
+   address under **Test users**. Only listed accounts can sign in while the app
+   is in testing, which is sufficient for this project.
+4. Under **Data Access**, add the `openid`, `.../auth/userinfo.email` and
+   `.../auth/userinfo.profile` scopes. No other scope is required.
+5. Under **Clients**, create an OAuth client of type **Web application** and add
+   this authorized redirect URI exactly:
+   http://localhost:3001/api/v1/auth/google/callback
+   
+
+6. Copy the client ID and client secret into `.env`:
+GOOGLE_CLIENT_ID=your-client-id
+GOOGLE_CLIENT_SECRET=your-client-secret
+GOOGLE_REDIRECT_URI=http://localhost:3001/api/v1/auth/google/callback
+
+
+Restart the server and open `http://localhost:3001/api/v1/auth/google`. After
+consenting you are redirected back and the response contains the same user and
+token pair that password login returns.
+
+The client secret must never be committed. `.env` is already ignored by git.
+
+### Behaviour notes
+
+The callback verifies the `state` parameter against an httpOnly cookie before
+exchanging the code, which prevents an attacker from completing the flow in
+another user's browser.
+
+Google accounts whose email address is unverified are rejected, because the
+email is what links a Google identity to an existing account.
+
+If a user already exists with the same verified email, the Google credential is
+added to that user instead of creating a second account. The `auth_accounts`
+table is designed for this: one user may hold several authentication methods,
+and password rows and OAuth rows are kept mutually exclusive by a check
+constraint.
+
+New settings can take a few minutes to take effect on Google's side. An
+`invalid_client` error immediately after creating credentials usually means you
+need to wait rather than that something is misconfigured.
+
+
+
 ## Authentication and accounts
 
 All request and response bodies use JSON. Protected routes require the access token returned by registration, login, or refresh:

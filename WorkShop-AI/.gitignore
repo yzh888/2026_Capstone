@@ -27,3 +27,4 @@ tmp/
 .DS_Store
 Thumbs.db
 
+.Rhistory
