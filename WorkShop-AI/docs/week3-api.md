@@ -1,0 +1,214 @@
+# Week 3 Backend API V1
+
+## Status and conventions
+
+Backend API V1 is implemented under `/api/v1` using Express, PostgreSQL, Zod, and the existing JWT/RBAC architecture. JSON keys use camelCase; PostgreSQL remains snake_case internally. List endpoints return the named collection plus:
+
+```json
+{
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+Use `Authorization: Bearer <access-token>` for protected endpoints. `401` means no valid authentication; `403` means the authenticated account lacks permission. Ownership checks apply in addition to roles. Request bodies and query strings reject unknown fields.
+
+Money is represented as integer minor units, such as `14500` for AUD 145.00. Currency uses uppercase three-letter codes. Times use ISO 8601 strings with offsets; weekly availability uses `HH:mm` local time and an explicit IANA time zone.
+
+## Health, authentication, and accounts
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/health` | Public | Process liveness. |
+| `POST` | `/auth/register` | Public | Create a password customer account and token pair. |
+| `POST` | `/auth/login` | Public | Authenticate with email/password. |
+| `POST` | `/auth/refresh` | Refresh token in body | Rotate the refresh token and issue a new pair. |
+| `POST` | `/auth/logout` | Refresh token in body | Revoke the supplied refresh token. |
+| `GET` | `/auth/me` | Authenticated | Current user and roles. |
+| `GET` | `/users/me` | Authenticated | Current account profile. |
+| `PATCH` | `/users/me` | Authenticated | Update `displayName` and/or `phone`. |
+| `POST` | `/providers` | Authenticated | Create the caller's provider profile and assign the provider role. |
+| `GET` | `/providers/:id` | Public | Public provider profile. |
+| `PATCH` | `/providers/:id` | Provider or admin | Update an owned provider profile; admin may override ownership. |
+
+After creating a provider profile, refresh or log in again so the next access token contains the newly assigned `provider` role.
+
+## Categories and services
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/categories` | Public | Paginated categories; optional `active=true|false`. |
+| `GET` | `/categories/:id` | Public | Category detail. |
+| `POST` | `/services` | Provider | Create a service for the caller's provider profile. |
+| `GET` | `/services` | Public for active; provider owner/admin for unpublished | Paginated services; filters: `categoryId`, `providerId`, `status`. Defaults to active. |
+| `GET` | `/services/:id` | Public for active; provider owner/admin for unpublished | Service detail and best-effort view logging. Unauthorized unpublished detail is returned as `404` to avoid disclosing it. |
+| `PATCH` | `/services/:id` | Provider owner or admin | Update validated service fields. |
+| `DELETE` | `/services/:id` | Provider owner or admin | Safely deactivate the service rather than deleting history. |
+
+Create a service:
+
+```json
+{
+  "categoryId": "00000000-0000-0000-0000-000000000000",
+  "title": "Residential Electrical Repair",
+  "description": "Safe residential electrical repairs.",
+  "priceMinor": 12500,
+  "currency": "AUD",
+  "skills": ["switchboards", "fault finding"],
+  "status": "active"
+}
+```
+
+Service statuses are `draft`, `active`, `inactive`, and `archived`. Active services are public. A non-active status filter requires authentication: providers are restricted to their own records, while admins may inspect any provider. Supplying an invalid bearer token to either read endpoint returns `401`.
+
+## Locations, service areas, and availability
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/locations` | Customer, provider, or admin | Create a structured location without external geocoding. |
+| `GET` | `/locations` | Public | Paginated locations; filters: `countryCode`, `city`. |
+| `GET` | `/locations/:id` | Public | Location detail. |
+| `PATCH` | `/locations/:id` | Admin | Update shared location data. |
+| `POST` | `/providers/:providerId/service-areas` | Provider owner or admin | Add a location/radius coverage area. |
+| `GET` | `/providers/:providerId/service-areas` | Public | Paginated provider service areas. |
+| `PATCH` | `/provider-service-areas/:id` | Provider owner or admin | Update `radiusKm`. |
+| `DELETE` | `/provider-service-areas/:id` | Provider owner or admin | Remove a service area. |
+| `POST` | `/providers/:providerId/availability` | Provider owner or admin | Create a weekly availability window. |
+| `GET` | `/providers/:providerId/availability` | Public | Paginated windows; optional `available=true|false`. |
+| `PATCH` | `/availability/:id` | Provider owner or admin | Update an owned availability window. |
+| `DELETE` | `/availability/:id` | Provider owner or admin | Remove an availability window. |
+
+Location coordinates must be supplied as a latitude/longitude pair. Service-area radius must be positive. Overnight availability should be represented by two rows because `endTime` must be later than `startTime`.
+
+## Service requests and quotes
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/service-requests` | Customer | Create a request; `rawQuery` is stored unchanged. |
+| `GET` | `/service-requests` | Authenticated | Customers see their own; providers see discoverable requests without `customerId`; admins see all. |
+| `GET` | `/service-requests/:id` | Owner, eligible provider, or admin | Request detail with the same disclosure rules. |
+| `PATCH` | `/service-requests/:id` | Customer owner | Update safe structured fields or allowed status. `rawQuery` is immutable. |
+| `POST` | `/service-requests/:requestId/quotes` | Provider | Submit one quote per provider/request. |
+| `GET` | `/service-requests/:requestId/quotes` | Request customer, quoting provider, or admin | Customer sees all request quotes; provider sees only their own. |
+| `GET` | `/quotes/:id` | Request customer, quote provider, or admin | Quote detail. |
+| `PATCH` | `/quotes/:id` | Request customer, quote provider, or admin | Provider edits/withdraws pending quote; customer accepts/rejects it. |
+
+Create a service request:
+
+```json
+{
+  "rawQuery": "Need an electrician for a recurring circuit fault",
+  "description": "The kitchen circuit trips intermittently.",
+  "categoryId": "00000000-0000-0000-0000-000000000000",
+  "locationId": "00000000-0000-0000-0000-000000000000",
+  "budgetMinMinor": 10000,
+  "budgetMaxMinor": 20000,
+  "currency": "AUD",
+  "preferredStartAt": "2030-01-10T09:00:00+11:00",
+  "preferredEndAt": "2030-01-10T12:00:00+11:00",
+  "urgency": "normal"
+}
+```
+
+No AI parsing is performed. Customer request transitions are intentionally limited. Pending quotes can be edited by their provider, withdrawn by their provider, or accepted/rejected by the request customer. Accepting a quote rejects other pending quotes for the request.
+
+## Bookings
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/bookings` | Request customer | Create a booking from an accepted quote. |
+| `GET` | `/bookings` | Authenticated participant or admin | Paginated participant bookings; optional `status`. |
+| `GET` | `/bookings/:id` | Customer, involved provider, or admin | Booking detail. |
+| `PATCH` | `/bookings/:id` | Customer, involved provider, or admin | Apply a safe status transition. |
+
+Booking creation accepts only `quoteId`, `locationId`, `startsAt`, and `endsAt`. Customer, provider, service, request, amount, and currency are derived from the accepted quote and checked by service logic plus Database V1 triggers.
+
+Provider transitions are `pending → confirmed → in_progress → completed`, with cancellation allowed from pending/confirmed. Customers may cancel pending or confirmed bookings.
+
+## Favorites
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/favorites/:providerId` | Customer | Add a provider; duplicates return `409`. |
+| `GET` | `/favorites` | Customer | Paginated current-user favorites. |
+| `DELETE` | `/favorites/:providerId` | Customer | Remove the favorite. |
+
+## Conversations and messages
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/conversations` | Customer | Start a provider conversation, optionally linked to an owned request/booking. |
+| `GET` | `/conversations` | Authenticated participant | Paginated current-user conversations. |
+| `GET` | `/conversations/:id/messages` | Participant or admin | Paginated REST message history. |
+| `POST` | `/conversations/:id/messages` | Participant | Send a message. |
+
+This is REST-only. There are no WebSockets, typing indicators, or real-time delivery services.
+
+## Reviews
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/bookings/:bookingId/reviews` | Booking customer | Review the involved provider after completion. |
+| `GET` | `/providers/:providerId/reviews` | Public | Paginated provider reviews. |
+
+All five rating dimensions are required integers from 1 to 5: `overallRating`, `serviceQualityRating`, `communicationRating`, `priceSatisfactionRating`, and `punctualityRating`. Database triggers verify booking/customer/provider consistency and update the provider rating summary.
+
+## Payments foundation
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/bookings/:bookingId/payments` | Booking customer | Create a pending internal mock lifecycle record using booking amount/currency. |
+| `GET` | `/payments` | Booking participant or admin | Paginated visible payment records; optional `status`. |
+
+Every payment response includes `mode: "mock_lifecycle_only"`. No money is processed, no external payment ID is generated, and no payment status-success endpoint is exposed. Real gateway integration is deferred to Week 11.
+
+## Notifications
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/notifications` | Authenticated owner | Paginated notifications; optional `unread=true|false`. |
+| `PATCH` | `/notifications/:id/read` | Authenticated owner | Idempotently mark an owned notification read. |
+
+Quote, booking, and message flows create in-database notifications. Push, email, and SMS delivery are not included.
+
+## Internal interaction logging
+
+There is no public interaction endpoint. Services record the existing controlled events `view_provider`, `view_service`, `favorite_provider`, `request_quote`, `accept_quote`, `booking`, and `review` on a best-effort basis. Logging failures do not fail critical marketplace operations.
+
+`recommendation_logs` remains internal and unused. Backend API V1 includes no recommendations, AI parsing, ML models, embeddings, or vector search.
+
+## Errors and validation
+
+Errors use this shape:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed.",
+    "details": [
+      { "field": "body.locationId", "message": "Invalid UUID" }
+    ]
+  }
+}
+```
+
+Normal validation and authorization errors never include SQL, stack traces, secrets, credential hashes, or raw refresh-token records.
+
+## Local verification
+
+From `backend/`:
+
+```powershell
+npm run db:validate
+npm run db:status
+npm test
+npm audit
+npm start
+```
+
+The PostgreSQL integration suites create uniquely named temporary schemas, install the same seven migrations and seed SQL, and drop only those schemas during cleanup.

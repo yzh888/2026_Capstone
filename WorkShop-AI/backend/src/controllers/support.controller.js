@@ -1,0 +1,120 @@
+const supportService = require('../services/support.service');
+
+async function createFavorite(request, response) {
+  const favorite = await supportService.createFavorite(
+    request.auth.userId,
+    request.validated.params.providerId,
+  );
+  response.status(201).json({ favorite });
+}
+
+async function listFavorites(request, response) {
+  response.status(200).json(await supportService.listFavorites(
+    request.auth.userId,
+    request.validated.query,
+  ));
+}
+
+async function deleteFavorite(request, response) {
+  await supportService.deleteFavorite(request.auth.userId, request.validated.params.providerId);
+  response.status(200).json({ message: 'Favorite removed.' });
+}
+
+async function createConversation(request, response) {
+  const conversation = await supportService.createConversation(
+    request.auth.userId,
+    request.validated.body,
+  );
+  response.status(201).json({ conversation });
+}
+
+async function listConversations(request, response) {
+  response.status(200).json(await supportService.listConversations(
+    request.auth.userId,
+    request.auth.roles,
+    request.validated.query,
+  ));
+}
+
+async function listMessages(request, response) {
+  response.status(200).json(await supportService.listMessages(
+    request.validated.params.id,
+    request.auth.userId,
+    request.auth.roles,
+    request.validated.query,
+  ));
+}
+
+async function createMessage(request, response) {
+  const message = await supportService.createMessage(
+    request.validated.params.id,
+    request.auth.userId,
+    request.auth.roles,
+    request.validated.body.body,
+  );
+  response.status(201).json({ message });
+}
+
+async function createReview(request, response) {
+  const review = await supportService.createReview(
+    request.validated.params.bookingId,
+    request.auth.userId,
+    request.validated.body,
+  );
+  response.status(201).json({ review });
+}
+
+async function listProviderReviews(request, response) {
+  response.status(200).json(await supportService.listProviderReviews(
+    request.validated.params.providerId,
+    request.validated.query,
+  ));
+}
+
+async function createMockPayment(request, response) {
+  const payment = await supportService.createMockPayment(
+    request.validated.params.bookingId,
+    request.auth.userId,
+  );
+  response.status(201).json({ payment, mode: 'mock_lifecycle_only' });
+}
+
+async function listPayments(request, response) {
+  const result = await supportService.listPayments(
+    request.auth.userId,
+    request.auth.roles,
+    request.validated.query,
+  );
+  response.status(200).json({ ...result, mode: 'mock_lifecycle_only' });
+}
+
+async function listNotifications(request, response) {
+  response.status(200).json(await supportService.listNotifications(
+    request.auth.userId,
+    request.validated.query,
+  ));
+}
+
+async function markNotificationRead(request, response) {
+  const notification = await supportService.markNotificationRead(
+    request.validated.params.id,
+    request.auth.userId,
+  );
+  response.status(200).json({ notification });
+}
+
+module.exports = {
+  createConversation,
+  createFavorite,
+  createMessage,
+  createMockPayment,
+  createReview,
+  deleteFavorite,
+  listConversations,
+  listFavorites,
+  listMessages,
+  listNotifications,
+  listPayments,
+  listProviderReviews,
+  markNotificationRead,
+};
