@@ -1,0 +1,1591 @@
+openapi: 3.0.3
+info:
+  title: WorkShop AI API
+  version: 1.0.0
+  description: >
+    Week 3 Backend API V1 for the WorkShop AI local-service marketplace.
+    All money values are integer minor units, never floating point.
+    Times are ISO 8601 with offsets. Weekly availability uses HH:mm local
+    time plus an explicit IANA time zone.
+servers:
+  - url: http://localhost:3001/api/v1
+
+tags:
+  - name: Health
+  - name: Auth
+  - name: Users
+  - name: Providers
+  - name: Categories
+  - name: Services
+  - name: Locations
+  - name: Service Areas
+  - name: Availability
+  - name: Service Requests
+  - name: Quotes
+  - name: Bookings
+  - name: Favorites
+  - name: Conversations
+  - name: Reviews
+  - name: Payments
+  - name: Notifications
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer, example: 1 }
+        limit: { type: integer, example: 20 }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        phone: { type: string, nullable: true }
+        displayName: { type: string }
+        accountStatus: { type: string, example: active }
+        roles:
+          type: array
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    Tokens:
+      type: object
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        accessExpiresIn: { type: string, example: 15m }
+        refreshExpiresIn: { type: string, example: 7d }
+
+    Session:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        tokens: { $ref: '#/components/schemas/Tokens' }
+
+    Provider:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        businessName: { type: string }
+        profileDescription: { type: string, nullable: true }
+        experienceYears: { type: integer }
+        verificationStatus: { type: string }
+        ratingAverage: { type: number, nullable: true }
+        ratingCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    Category:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        parentId: { type: string, format: uuid, nullable: true }
+        name: { type: string }
+        slug: { type: string }
+        isActive: { type: boolean }
+
+    Service:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        priceMinor:
+          type: integer
+          description: Integer minor units. 12500 means 125.00.
+          example: 12500
+        currency: { type: string, example: TRY }
+        skills:
+          type: array
+          items: { type: string }
+        status: { type: string, enum: [draft, active, inactive, archived] }
+
+    Location:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        countryCode: { type: string, example: TR }
+        city: { type: string }
+        district: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+
+    ServiceArea:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        locationId: { type: string, format: uuid }
+        radiusKm: { type: number, example: 15 }
+
+    Availability:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        dayOfWeek: { type: integer, minimum: 0, maximum: 6, description: 0 is Sunday. }
+        startTime: { type: string, example: '09:00' }
+        endTime: { type: string, example: '17:00' }
+        timezone: { type: string, example: Europe/Istanbul }
+        validFrom: { type: string, format: date, nullable: true }
+        validUntil: { type: string, format: date, nullable: true }
+        isAvailable: { type: boolean }
+
+    ServiceRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        customerId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Removed from responses shown to providers, so the customer stays anonymous until a booking exists.
+        categoryId: { type: string, format: uuid, nullable: true }
+        locationId: { type: string, format: uuid }
+        rawQuery:
+          type: string
+          description: Stored exactly as the customer typed it and immutable after creation. No AI parsing happens in Week 3.
+        description: { type: string, nullable: true }
+        budgetMinMinor: { type: integer, nullable: true }
+        budgetMaxMinor: { type: integer, nullable: true }
+        currency: { type: string }
+        preferredStartAt: { type: string, format: date-time, nullable: true }
+        preferredEndAt: { type: string, format: date-time, nullable: true }
+        urgency: { type: string, enum: [low, normal, high, emergency] }
+        status: { type: string, enum: [draft, open, matched, quoted, booked, cancelled, closed] }
+
+    Quote:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        serviceRequestId: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        serviceId: { type: string, format: uuid, nullable: true }
+        amountMinor: { type: integer, example: 15000 }
+        currency: { type: string }
+        message: { type: string, nullable: true }
+        proposedStartAt: { type: string, format: date-time, nullable: true }
+        proposedEndAt: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [pending, accepted, rejected, withdrawn, expired] }
+        expiresAt: { type: string, format: date-time, nullable: true }
+
+    Booking:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        serviceId: { type: string, format: uuid, nullable: true }
+        serviceRequestId: { type: string, format: uuid }
+        quoteId: { type: string, format: uuid }
+        locationId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        agreedPriceMinor: { type: integer }
+        currency: { type: string }
+        status: { type: string, enum: [pending, confirmed, in_progress, completed, cancelled] }
+
+    Favorite:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    Conversation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        serviceRequestId: { type: string, format: uuid, nullable: true }
+        bookingId: { type: string, format: uuid, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    Message:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        senderId: { type: string, format: uuid }
+        body: { type: string }
+        sentAt: { type: string, format: date-time }
+        readAt: { type: string, format: date-time, nullable: true }
+
+    Review:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        overallRating: { type: integer, minimum: 1, maximum: 5 }
+        serviceQualityRating: { type: integer, minimum: 1, maximum: 5 }
+        communicationRating: { type: integer, minimum: 1, maximum: 5 }
+        priceSatisfactionRating: { type: integer, minimum: 1, maximum: 5 }
+        punctualityRating: { type: integer, minimum: 1, maximum: 5 }
+        reviewText: { type: string, nullable: true }
+
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        payerId: { type: string, format: uuid }
+        processor: { type: string, example: workshop_ai_mock }
+        amountMinor: { type: integer }
+        currency: { type: string }
+        status: { type: string, example: pending }
+        paidAt: { type: string, format: date-time, nullable: true }
+
+    Notification:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, example: quote_received }
+        title: { type: string }
+        body: { type: string }
+        metadata: { type: object }
+        readAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ProviderId:
+      name: providerId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Authenticated but not permitted.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Process liveness
+      description: Liveness only. It does not verify that PostgreSQL is reachable.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  service: { type: string, example: workshop-ai-api }
+                  apiVersion: { type: string, example: v1 }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a customer account
+      description: >
+        Creates the user row, an Argon2id password account, the customer role
+        assignment and a hashed refresh-token record in a single transaction.
+        Plaintext passwords are never stored or returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120, example: Test User }
+                email: { type: string, format: email, example: demo@example.com }
+                password:
+                  type: string
+                  minLength: 12
+                  maxLength: 128
+                  example: a-long-enough-password
+      responses:
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409':
+          description: Email already registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Authenticate with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401':
+          description: >
+            Invalid credentials. The response does not distinguish an unknown
+            email from a wrong password, which avoids account enumeration.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate a refresh token
+      description: >
+        Refresh tokens are one-time. A successful refresh revokes the supplied
+        token and returns a replacement. Call this after creating a provider
+        profile so the next access token carries the provider role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: New token pair issued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401':
+          description: Token is invalid, expired, revoked or already used
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the supplied refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200':
+          description: Token revoked
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user and roles
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Current account profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Users]
+      summary: Update the current profile
+      description: >
+        Only displayName and phone may be updated. Email, roles and account
+        status cannot be mass-assigned through this endpoint.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName: { type: string, minLength: 2, maxLength: 120 }
+                phone: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: Another account already uses this phone number
+
+  /providers:
+    post:
+      tags: [Providers]
+      summary: Create the caller's provider profile
+      description: >
+        Assigns the provider role in the database. Refresh or log in again so
+        the next access token contains it. A user may hold at most one
+        provider profile.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [businessName]
+              properties:
+                businessName: { type: string, minLength: 2, maxLength: 160, example: Test Electric }
+                profileDescription: { type: string }
+                experienceYears: { type: integer, minimum: 0, maximum: 100, example: 5 }
+      responses:
+        '201':
+          description: Provider profile created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider: { $ref: '#/components/schemas/Provider' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: The user already has a provider profile
+
+  /providers/{id}:
+    get:
+      tags: [Providers]
+      summary: Public provider profile
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider: { $ref: '#/components/schemas/Provider' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Providers]
+      summary: Update an owned provider profile
+      description: >
+        Verification status and rating fields are system-managed and cannot be
+        set through this endpoint. Admins may override ownership.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                businessName: { type: string }
+                profileDescription: { type: string, nullable: true }
+                experienceYears: { type: integer, minimum: 0, maximum: 100 }
+      responses:
+        '200':
+          description: Provider profile updated
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /categories:
+    get:
+      tags: [Categories]
+      summary: List categories
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: active
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  categories:
+                    type: array
+                    items: { $ref: '#/components/schemas/Category' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+
+  /categories/{id}:
+    get:
+      tags: [Categories]
+      summary: Category detail
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /services:
+    post:
+      tags: [Services]
+      summary: Create a service
+      description: Requires the provider role. The service is attached to the caller's own provider profile.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [categoryId, title, description, priceMinor]
+              properties:
+                categoryId: { type: string, format: uuid }
+                title: { type: string, minLength: 2, maxLength: 160 }
+                description: { type: string, maxLength: 5000 }
+                priceMinor: { type: integer, example: 12500 }
+                currency: { type: string, example: TRY }
+                skills:
+                  type: array
+                  items: { type: string }
+                status: { type: string, enum: [draft, active, inactive, archived] }
+      responses:
+        '201':
+          description: Service created
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    get:
+      tags: [Services]
+      summary: List services
+      description: >
+        Defaults to active services, which are public. Any other status filter
+        requires authentication, and providers are restricted to their own
+        records while admins may inspect any provider.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: providerId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, active, inactive, archived] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  services:
+                    type: array
+                    items: { $ref: '#/components/schemas/Service' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /services/{id}:
+    get:
+      tags: [Services]
+      summary: Service detail
+      description: >
+        Unpublished services return 404 rather than 403 to callers who do not
+        own them, so their existence is not disclosed.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  service: { $ref: '#/components/schemas/Service' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Services]
+      summary: Update a service
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                categoryId: { type: string, format: uuid }
+                title: { type: string }
+                description: { type: string }
+                priceMinor: { type: integer }
+                currency: { type: string }
+                skills:
+                  type: array
+                  items: { type: string }
+                status: { type: string, enum: [draft, active, inactive, archived] }
+      responses:
+        '200':
+          description: Service updated
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Services]
+      summary: Deactivate a service
+      description: Sets the status to inactive. Listing history is never hard-deleted.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Service deactivated
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /locations:
+    post:
+      tags: [Locations]
+      summary: Create a location
+      description: No external geocoding is performed. Latitude and longitude must be supplied together or not at all.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [countryCode, city]
+              properties:
+                countryCode: { type: string, example: TR }
+                city: { type: string, example: Istanbul }
+                district: { type: string, nullable: true }
+                address: { type: string, nullable: true }
+                latitude: { type: number, minimum: -90, maximum: 90, nullable: true }
+                longitude: { type: number, minimum: -180, maximum: 180, nullable: true }
+      responses:
+        '201':
+          description: Location created
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    get:
+      tags: [Locations]
+      summary: List locations
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: countryCode
+          in: query
+          schema: { type: string }
+        - name: city
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  locations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Location' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+
+  /locations/{id}:
+    get:
+      tags: [Locations]
+      summary: Location detail
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Locations]
+      summary: Update shared location data
+      description: Admin only, because locations are shared between providers, requests and bookings.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                city: { type: string }
+                district: { type: string, nullable: true }
+                address: { type: string, nullable: true }
+                latitude: { type: number, nullable: true }
+                longitude: { type: number, nullable: true }
+      responses:
+        '200':
+          description: Location updated
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /providers/{providerId}/service-areas:
+    post:
+      tags: [Service Areas]
+      summary: Add a coverage area
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locationId, radiusKm]
+              properties:
+                locationId: { type: string, format: uuid }
+                radiusKm: { type: number, example: 15 }
+      responses:
+        '201':
+          description: Service area created
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: This location is already a service area for the provider
+    get:
+      tags: [Service Areas]
+      summary: List provider service areas
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serviceAreas:
+                    type: array
+                    items: { $ref: '#/components/schemas/ServiceArea' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+
+  /provider-service-areas/{id}:
+    patch:
+      tags: [Service Areas]
+      summary: Update the coverage radius
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [radiusKm]
+              properties:
+                radiusKm: { type: number }
+      responses:
+        '200':
+          description: Service area updated
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Service Areas]
+      summary: Remove a coverage area
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Service area removed
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /providers/{providerId}/availability:
+    post:
+      tags: [Availability]
+      summary: Create a weekly availability window
+      description: >
+        End time must be later than start time, so an overnight window has to
+        be stored as two rows. The time zone must be a valid IANA identifier.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dayOfWeek, startTime, endTime]
+              properties:
+                dayOfWeek: { type: integer, minimum: 0, maximum: 6, example: 1 }
+                startTime: { type: string, example: '09:00' }
+                endTime: { type: string, example: '17:00' }
+                timezone: { type: string, example: Europe/Istanbul }
+                validFrom: { type: string, format: date, nullable: true }
+                validUntil: { type: string, format: date, nullable: true }
+                isAvailable: { type: boolean }
+      responses:
+        '201':
+          description: Availability window created
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    get:
+      tags: [Availability]
+      summary: List provider availability
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: available
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  availability:
+                    type: array
+                    items: { $ref: '#/components/schemas/Availability' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+
+  /availability/{id}:
+    patch:
+      tags: [Availability]
+      summary: Update an availability window
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dayOfWeek: { type: integer, minimum: 0, maximum: 6 }
+                startTime: { type: string }
+                endTime: { type: string }
+                timezone: { type: string }
+                isAvailable: { type: boolean }
+      responses:
+        '200':
+          description: Availability window updated
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Availability]
+      summary: Remove an availability window
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Availability window removed
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /service-requests:
+    post:
+      tags: [Service Requests]
+      summary: Create a service request
+      description: >
+        Requires the customer role. rawQuery is stored verbatim and cannot be
+        changed afterwards. No AI parsing happens in Week 3.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rawQuery, locationId]
+              properties:
+                rawQuery: { type: string, example: Need an electrician for a recurring circuit fault }
+                description: { type: string, nullable: true }
+                categoryId: { type: string, format: uuid, nullable: true }
+                locationId: { type: string, format: uuid }
+                budgetMinMinor: { type: integer, example: 10000 }
+                budgetMaxMinor: { type: integer, example: 20000 }
+                currency: { type: string, example: TRY }
+                preferredStartAt: { type: string, format: date-time }
+                preferredEndAt: { type: string, format: date-time }
+                urgency: { type: string, enum: [low, normal, high, emergency] }
+      responses:
+        '201':
+          description: Service request created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serviceRequest: { $ref: '#/components/schemas/ServiceRequest' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    get:
+      tags: [Service Requests]
+      summary: List service requests
+      description: >
+        Customers see their own requests. Providers see discoverable requests
+        with customerId removed. Admins see everything.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, open, matched, quoted, booked, cancelled, closed] }
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serviceRequests:
+                    type: array
+                    items: { $ref: '#/components/schemas/ServiceRequest' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /service-requests/{id}:
+    get:
+      tags: [Service Requests]
+      summary: Service request detail
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Service Requests]
+      summary: Update an owned service request
+      description: Only the request customer may update it, and rawQuery is immutable.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description: { type: string, nullable: true }
+                categoryId: { type: string, format: uuid, nullable: true }
+                locationId: { type: string, format: uuid }
+                budgetMinMinor: { type: integer, nullable: true }
+                budgetMaxMinor: { type: integer, nullable: true }
+                urgency: { type: string, enum: [low, normal, high, emergency] }
+                status: { type: string, enum: [open, cancelled, closed] }
+      responses:
+        '200':
+          description: Service request updated
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Status transition is not allowed
+
+  /service-requests/{requestId}/quotes:
+    post:
+      tags: [Quotes]
+      summary: Submit a quote
+      description: >
+        Requires the provider role. One quote per provider per request. The
+        currency must match the service request, and any quoted service must
+        be active and owned by the quoting provider.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountMinor]
+              properties:
+                amountMinor: { type: integer, example: 15000 }
+                currency: { type: string }
+                serviceId: { type: string, format: uuid, nullable: true }
+                message: { type: string, nullable: true }
+                proposedStartAt: { type: string, format: date-time }
+                proposedEndAt: { type: string, format: date-time }
+                expiresAt: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Quote submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quote: { $ref: '#/components/schemas/Quote' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: This provider already quoted this request, or the request is not accepting quotes
+    get:
+      tags: [Quotes]
+      summary: List quotes for a request
+      description: The request customer sees every quote. A provider sees only their own.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, accepted, rejected, withdrawn, expired] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quotes:
+                    type: array
+                    items: { $ref: '#/components/schemas/Quote' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /quotes/{id}:
+    get:
+      tags: [Quotes]
+      summary: Quote detail
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Quotes]
+      summary: Accept, reject, withdraw or edit a quote
+      description: >
+        The request customer may set accepted or rejected, and nothing else.
+        The quoting provider may withdraw the quote or edit its content while
+        it is still pending. Accepting one quote automatically rejects the
+        other pending quotes on the same request.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [accepted, rejected, withdrawn] }
+                amountMinor: { type: integer }
+                message: { type: string, nullable: true }
+                proposedStartAt: { type: string, format: date-time }
+                proposedEndAt: { type: string, format: date-time }
+                expiresAt: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Quote updated
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: The quote is no longer pending, or it has expired
+
+  /bookings:
+    post:
+      tags: [Bookings]
+      summary: Create a booking from an accepted quote
+      description: >
+        Only quoteId, locationId, startsAt and endsAt are accepted. Customer,
+        provider, service, request, amount and currency are all derived from
+        the accepted quote and re-checked by Database V1 triggers.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quoteId, locationId, startsAt, endsAt]
+              properties:
+                quoteId: { type: string, format: uuid }
+                locationId: { type: string, format: uuid }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Booking created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  booking: { $ref: '#/components/schemas/Booking' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: The quote is not accepted, or it already has a booking
+    get:
+      tags: [Bookings]
+      summary: List bookings
+      description: Returns bookings the caller participates in. Admins see all.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, confirmed, in_progress, completed, cancelled] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bookings:
+                    type: array
+                    items: { $ref: '#/components/schemas/Booking' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+
+  /bookings/{id}:
+    get:
+      tags: [Bookings]
+      summary: Booking detail
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: OK
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Bookings]
+      summary: Change booking status
+      description: >
+        The provider moves a booking from pending to confirmed to in_progress
+        to completed. Either party may cancel while it is pending or
+        confirmed. Completed and cancelled are terminal.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [confirmed, in_progress, completed, cancelled] }
+      responses:
+        '200':
+          description: Booking updated
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Status transition is not allowed
+
+  /bookings/{bookingId}/reviews:
+    post:
+      tags: [Reviews]
+      summary: Review the provider after a completed booking
+      description: >
+        Only the booking customer may review, only once per booking, and only
+        after the booking is completed. All five rating dimensions are
+        required integers from 1 to 5. Database triggers refresh the
+        provider rating summary.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - overallRating
+                - serviceQualityRating
+                - communicationRating
+                - priceSatisfactionRating
+                - punctualityRating
+              properties:
+                overallRating: { type: integer, minimum: 1, maximum: 5, example: 5 }
+                serviceQualityRating: { type: integer, minimum: 1, maximum: 5, example: 5 }
+                communicationRating: { type: integer, minimum: 1, maximum: 5, example: 4 }
+                priceSatisfactionRating: { type: integer, minimum: 1, maximum: 5, example: 4 }
+                punctualityRating: { type: integer, minimum: 1, maximum: 5, example: 5 }
+                reviewText: { type: string, nullable: true }
+      responses:
+        '201':
+          description: Review created
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: The booking is not completed, or it already has a review
+
+  /providers/{providerId}/reviews:
+    get:
+      tags: [Reviews]
+      summary: Public provider reviews
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reviews:
+                    type: array
+                    items: { $ref: '#/components/schemas/Review' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+
+  /favorites/{providerId}:
+    post:
+      tags: [Favorites]
+      summary: Save a provider
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+      responses:
+        '201':
+          description: Provider saved
+        '409':
+          description: The provider is already in the caller's favorites
+    delete:
+      tags: [Favorites]
+      summary: Remove a saved provider
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+      responses:
+        '200':
+          description: Favorite removed
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /favorites:
+    get:
+      tags: [Favorites]
+      summary: List saved providers
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  favorites:
+                    type: array
+                    items: { $ref: '#/components/schemas/Favorite' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+
+  /conversations:
+    post:
+      tags: [Conversations]
+      summary: Start a conversation with a provider
+      description: >
+        Requires the customer role. A linked request or booking must belong to
+        the same participants, which is checked by the service layer and by a
+        database trigger.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [providerId]
+              properties:
+                providerId: { type: string, format: uuid }
+                serviceRequestId: { type: string, format: uuid, nullable: true }
+                bookingId: { type: string, format: uuid, nullable: true }
+      responses:
+        '201':
+          description: Conversation created
+        '403': { $ref: '#/components/responses/Forbidden' }
+    get:
+      tags: [Conversations]
+      summary: List the caller's conversations
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conversations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Conversation' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+
+  /conversations/{id}/messages:
+    get:
+      tags: [Conversations]
+      summary: Message history
+      description: REST persistence only. There are no WebSockets or real-time delivery in Week 3.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items: { $ref: '#/components/schemas/Message' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Conversations]
+      summary: Send a message
+      description: Only conversation participants may send. Sending also creates an in-database notification for the recipient.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 5000, example: 'Can you come at six in the evening?' }
+      responses:
+        '201':
+          description: Message sent
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /bookings/{bookingId}/payments:
+    post:
+      tags: [Payments]
+      summary: Create a mock payment record
+      description: >
+        Creates an internal pending lifecycle record using the booking amount
+        and currency. No money is processed and no external payment ID is
+        generated. Every payment response carries mode mock_lifecycle_only.
+        Real gateway integration is deferred to Week 11.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '201':
+          description: Mock payment record created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment: { $ref: '#/components/schemas/Payment' }
+                  mode: { type: string, example: mock_lifecycle_only }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: A cancelled booking cannot take a new payment record
+
+  /payments:
+    get:
+      tags: [Payments]
+      summary: List visible payment records
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, authorized, succeeded, failed, refunded, cancelled] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payments:
+                    type: array
+                    items: { $ref: '#/components/schemas/Payment' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+                  mode: { type: string, example: mock_lifecycle_only }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List the caller's notifications
+      description: >
+        Quote, booking and message flows create these rows. Push, email and
+        SMS delivery are deferred to a later week.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: unread
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notifications:
+                    type: array
+                    items: { $ref: '#/components/schemas/Notification' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification read
+      description: Idempotent. Marking an already-read notification does not change its read timestamp.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Notification marked read
+        '404': { $ref: '#/components/responses/NotFound' }

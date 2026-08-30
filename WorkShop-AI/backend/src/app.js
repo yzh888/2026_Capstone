@@ -1,12 +1,17 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const swaggerUi = require('swagger-ui-express');
+const YAML = require('yaml');
+const fs = require('fs');
+const path = require('path');
 const { rateLimit } = require('express-rate-limit');
 const { serverConfig } = require('./config/env');
 const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
 const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
+
 const {
   availabilityRouter,
   categoryRouter,
@@ -38,6 +43,14 @@ app.use(
   }),
 );
 app.use(express.json({ limit: '1mb' }));
+
+if (serverConfig.nodeEnv !== 'production') {
+  const spec = YAML.parse(
+    fs.readFileSync(path.join(__dirname, '../docs/openapi.yaml'), 'utf8')
+  );
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(spec));
+}
+
 app.use(
   '/api/v1',
   rateLimit({
