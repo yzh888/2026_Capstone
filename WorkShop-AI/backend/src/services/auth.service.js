@@ -69,7 +69,10 @@ async function login({ email, password }) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
   }
 
-  const tokenPair = await persistTokenPair(undefined, account.user, account.authAccountId);
+  const tokenPair = await withTransaction(async (client) => (
+    persistTokenPair(client, account.user, account.authAccountId)
+  ));
+
   return { user: account.user, tokens: tokenPair.response };
 }
 
@@ -111,6 +114,12 @@ async function refresh(refreshToken) {
 }
 
 async function logout(refreshToken) {
+  try {
+    verifyRefreshToken(refreshToken);
+  } catch (_error) {
+    throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token is invalid or expired.');
+  }
+
   await authRepository.revokeRefreshTokenByHash(hashRefreshToken(refreshToken));
 }
 
