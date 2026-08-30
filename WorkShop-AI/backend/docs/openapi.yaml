@@ -478,6 +478,77 @@ paths:
                   user: { $ref: '#/components/schemas/User' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /auth/google:
+    get:
+      tags: [Auth]
+      summary: Start Google Sign-In
+      description: >
+        Redirects the browser to Google's consent screen. A random state value
+        is generated and stored in an httpOnly cookie so the callback can
+        verify that the response belongs to this browser. Open this URL
+        directly in a browser rather than using the Try it out button, because
+        Swagger UI cannot follow the cross-origin redirect.
+      responses:
+        '302':
+          description: Redirect to the Google consent screen
+          headers:
+            Location:
+              schema: { type: string }
+              description: The Google authorization URL.
+            Set-Cookie:
+              schema: { type: string }
+              description: httpOnly state cookie scoped to /api/v1/auth.
+
+  /auth/google/callback:
+    get:
+      tags: [Auth]
+      summary: Google Sign-In callback
+      description: >
+        Google redirects the browser here after the user consents. The state
+        parameter is compared against the cookie in constant time to prevent
+        CSRF, then the authorization code is exchanged for the user's Google
+        profile. Google accounts whose email is not verified are rejected. If a
+        user already exists with the same verified email, the new Google auth
+        account is linked to that user rather than creating a duplicate, which
+        the auth_accounts schema already supports. On success the response is
+        the same session payload as password login.
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+          description: One-time authorization code issued by Google.
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+          description: Must match the value stored in the state cookie.
+        - name: error
+          in: query
+          schema: { type: string }
+          description: Present when the user cancelled or denied the consent screen.
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400':
+          description: Google did not return an authorization code
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: The state could not be verified, or Google rejected the authorization code
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: The Google account email is not verified, or the linked account is not active
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /users/me:
     get:
       tags: [Users]
