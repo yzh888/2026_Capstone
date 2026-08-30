@@ -1,4 +1,5 @@
 const argon2 = require('argon2');
+const { exchangeCodeForProfile } = require('./google.service');
 const { withTransaction } = require('../config/database');
 const authRepository = require('../repositories/auth.repository');
 const userRepository = require('../repositories/user.repository');
@@ -113,6 +114,48 @@ async function refresh(refreshToken) {
   });
 }
 
+async function loginWithGoogle(code) {
+  const profile = await exchangeCodeForProfile(code);
+
+  const existing = await authRepository.findOAuthAccount('google', profile.providerUserId);
+
+  if (existing) {
+    if (existing.user.accountStatus !== 'active') {
+      throw new AppError(403, 'ACCOUNT_NOT_AVAILABLE', 'This account is not available.');
+    }
+    const tokens = await withTransaction(async (client) => (
+      persistTokenPair(client, existing.user, existing.authAccountId)
+    ));
+    return { user: existing.user, tokens: tokens.response };
+  }
+
+  return withTransaction(async (client) => {
+    let user = await userRepository.findUserByEmail(profile.email, client);
+
+    if (user) {
+      if (user.accountStatus !== 'active') {
+        throw new AppError(403, 'ACCOUNT_NOT_AVAILABLE', 'This account is not available.');
+      }
+    } else {
+      user = await userRepository.createUser(client, {
+        displayName: profile.displayName,
+        email: profile.email,
+      });
+      await userRepository.assignRoleByCode(client, user.id, 'customer');
+      user.roles = ['customer'];
+    }
+
+    const authAccount = await authRepository.createOAuthAccount(client, {
+      userId: user.id,
+      provider: 'google',
+      providerUserId: profile.providerUserId,
+    });
+
+    const tokens = await persistTokenPair(client, user, authAccount.id);
+    return { user, tokens: tokens.response };
+  });
+}
+
 async function logout(refreshToken) {
   try {
     verifyRefreshToken(refreshToken);
@@ -123,5 +166,5 @@ async function logout(refreshToken) {
   await authRepository.revokeRefreshTokenByHash(hashRefreshToken(refreshToken));
 }
 
-module.exports = { login, logout, refresh, register };
+module.exports = { login, loginWithGoogle, logout, refresh, register };
 

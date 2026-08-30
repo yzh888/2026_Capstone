@@ -31,6 +31,8 @@ authRouter.post(
   validateRequest({ body: refreshTokenBodySchema }),
   asyncHandler(authController.logout),
 );
+authRouter.get('/google', authController.googleRedirect);
+authRouter.get('/google/callback', asyncHandler(authController.googleCallback));
 authRouter.get('/me', authenticate, asyncHandler(authController.me));
 
 module.exports = { authRouter };

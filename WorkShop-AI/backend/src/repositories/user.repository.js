@@ -49,6 +49,15 @@ async function assignRoleByCode(client, userId, roleCode) {
   );
 }
 
+async function findUserByEmail(email, client) {
+  const result = await queryable(client).query(
+    'SELECT id FROM users WHERE email = $1',
+    [email],
+  );
+  if (result.rowCount === 0) return null;
+  return findUserById(result.rows[0].id, client);
+}
+
 async function findUserById(userId, client) {
   const result = await queryable(client).query(
     `
@@ -105,6 +114,7 @@ async function updateUser(userId, changes, client) {
 module.exports = {
   assignRoleByCode,
   createUser,
+  findUserByEmail,
   findUserById,
   updateUser,
 };

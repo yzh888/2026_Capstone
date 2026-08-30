@@ -39,6 +39,28 @@ const authEnvSchema = z.object({
   JWT_REFRESH_EXPIRES_IN: jwtDurationSchema.default('7d'),
 });
 
+const googleEnvSchema = z.object({
+  GOOGLE_CLIENT_ID: z.string().min(1, 'Google client ID is not configured.'),
+  GOOGLE_CLIENT_SECRET: z.string().min(1, 'Google client secret is not configured.'),
+  GOOGLE_REDIRECT_URI: z
+    .string()
+    .url()
+    .default('http://localhost:3001/api/v1/auth/google/callback'),
+});
+
+function getGoogleConfig() {
+  const parsed = parseOrThrow(googleEnvSchema, process.env, 'Google OAuth');
+  return {
+    clientId: parsed.GOOGLE_CLIENT_ID,
+    clientSecret: parsed.GOOGLE_CLIENT_SECRET,
+    redirectUri: parsed.GOOGLE_REDIRECT_URI,
+  };
+}
+
+function isGoogleConfigured() {
+  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+}
+
 function formatZodError(error) {
   return error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
 }
@@ -97,4 +119,11 @@ function getAuthConfig() {
   };
 }
 
-module.exports = { getAuthConfig, getDatabaseConfig, serverConfig };
+module.exports = {
+  getAuthConfig,
+  getDatabaseConfig,
+  getGoogleConfig,
+  isGoogleConfigured,
+  serverConfig,
+};
+
