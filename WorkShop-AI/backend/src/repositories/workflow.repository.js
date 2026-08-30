@@ -1,0 +1,350 @@
+const { getPool } = require('../config/database');
+
+function queryable(client) {
+  return client || getPool();
+}
+
+function mapServiceRequest(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    customerId: row.customer_id,
+    categoryId: row.category_id,
+    locationId: row.location_id,
+    rawQuery: row.raw_query,
+    description: row.description,
+    budgetMinMinor: row.budget_min_minor === null ? null : Number(row.budget_min_minor),
+    budgetMaxMinor: row.budget_max_minor === null ? null : Number(row.budget_max_minor),
+    currency: row.currency,
+    preferredStartAt: row.preferred_start_at,
+    preferredEndAt: row.preferred_end_at,
+    urgency: row.urgency,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapQuote(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    serviceRequestId: row.service_request_id,
+    providerId: row.provider_id,
+    serviceId: row.service_id,
+    amountMinor: Number(row.amount_minor),
+    currency: row.currency,
+    message: row.message,
+    proposedStartAt: row.proposed_start_at,
+    proposedEndAt: row.proposed_end_at,
+    status: row.status,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapBooking(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    customerId: row.customer_id,
+    providerId: row.provider_id,
+    serviceId: row.service_id,
+    serviceRequestId: row.service_request_id,
+    quoteId: row.quote_id,
+    locationId: row.location_id,
+    startsAt: row.starts_at,
+    endsAt: row.ends_at,
+    agreedPriceMinor: Number(row.agreed_price_minor),
+    currency: row.currency,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+async function createServiceRequest(customerId, request, client) {
+  const result = await queryable(client).query(
+    `
+      INSERT INTO service_requests
+        (customer_id, category_id, location_id, raw_query, description,
+         budget_min_minor, budget_max_minor, currency, preferred_start_at,
+         preferred_end_at, urgency, status)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING *
+    `,
+    [
+      customerId,
+      request.categoryId ?? null,
+      request.locationId,
+      request.rawQuery,
+      request.description ?? null,
+      request.budgetMinMinor ?? null,
+      request.budgetMaxMinor ?? null,
+      request.currency || 'TRY',
+      request.preferredStartAt ?? null,
+      request.preferredEndAt ?? null,
+      request.urgency || 'normal',
+      request.status || 'open',
+    ],
+  );
+  return mapServiceRequest(result.rows[0]);
+}
+
+async function findServiceRequestById(id, client, lock = false) {
+  const result = await queryable(client).query(
+    `SELECT * FROM service_requests WHERE id = $1${lock ? ' FOR UPDATE' : ''}`,
+    [id],
+  );
+  return mapServiceRequest(result.rows[0]);
+}
+
+async function listServiceRequests(filters, scope, client) {
+  const conditions = [];
+  const values = [];
+  if (scope.customerId) {
+    values.push(scope.customerId);
+    conditions.push(`customer_id = $${values.length}`);
+  } else if (scope.providerDiscovery) {
+    conditions.push(`status IN ('open', 'matched', 'quoted')`);
+  }
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`status = $${values.length}`);
+  }
+  if (filters.categoryId) {
+    values.push(filters.categoryId);
+    conditions.push(`category_id = $${values.length}`);
+  }
+  values.push(filters.limit, (filters.page - 1) * filters.limit);
+  const result = await queryable(client).query(
+    `
+      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      FROM service_requests
+      ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+      ORDER BY created_at DESC, id DESC
+      LIMIT $${values.length - 1} OFFSET $${values.length}
+    `,
+    values,
+  );
+  return {
+    items: result.rows.map(mapServiceRequest),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function updateServiceRequest(id, changes, client) {
+  const columnMap = {
+    description: 'description',
+    categoryId: 'category_id',
+    locationId: 'location_id',
+    budgetMinMinor: 'budget_min_minor',
+    budgetMaxMinor: 'budget_max_minor',
+    currency: 'currency',
+    preferredStartAt: 'preferred_start_at',
+    preferredEndAt: 'preferred_end_at',
+    urgency: 'urgency',
+    status: 'status',
+  };
+  const entries = Object.entries(changes).filter(([, value]) => value !== undefined);
+  const assignments = entries.map(([field], index) => `${columnMap[field]} = $${index + 2}`);
+  const result = await queryable(client).query(
+    `UPDATE service_requests SET ${assignments.join(', ')} WHERE id = $1 RETURNING *`,
+    [id, ...entries.map(([, value]) => value)],
+  );
+  return mapServiceRequest(result.rows[0]);
+}
+
+async function setServiceRequestStatus(id, status, client) {
+  const result = await queryable(client).query(
+    'UPDATE service_requests SET status = $2 WHERE id = $1 RETURNING *',
+    [id, status],
+  );
+  return mapServiceRequest(result.rows[0]);
+}
+
+async function createQuote(requestId, providerId, quote, client) {
+  const result = await queryable(client).query(
+    `
+      INSERT INTO quotes
+        (service_request_id, provider_id, service_id, amount_minor, currency,
+         message, proposed_start_at, proposed_end_at, expires_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      RETURNING *
+    `,
+    [
+      requestId,
+      providerId,
+      quote.serviceId ?? null,
+      quote.amountMinor,
+      quote.currency,
+      quote.message ?? null,
+      quote.proposedStartAt ?? null,
+      quote.proposedEndAt ?? null,
+      quote.expiresAt ?? null,
+    ],
+  );
+  return mapQuote(result.rows[0]);
+}
+
+async function findQuoteById(id, client, lock = false) {
+  const result = await queryable(client).query(
+    `SELECT * FROM quotes WHERE id = $1${lock ? ' FOR UPDATE' : ''}`,
+    [id],
+  );
+  return mapQuote(result.rows[0]);
+}
+
+async function listQuotesForRequest(requestId, filters, providerId, client) {
+  const conditions = ['service_request_id = $1'];
+  const values = [requestId];
+  if (providerId) {
+    values.push(providerId);
+    conditions.push(`provider_id = $${values.length}`);
+  }
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`status = $${values.length}`);
+  }
+  values.push(filters.limit, (filters.page - 1) * filters.limit);
+  const result = await queryable(client).query(
+    `
+      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      FROM quotes
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY created_at DESC, id DESC
+      LIMIT $${values.length - 1} OFFSET $${values.length}
+    `,
+    values,
+  );
+  return {
+    items: result.rows.map(mapQuote),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function updateQuote(id, changes, client) {
+  const columnMap = {
+    serviceId: 'service_id',
+    amountMinor: 'amount_minor',
+    currency: 'currency',
+    message: 'message',
+    proposedStartAt: 'proposed_start_at',
+    proposedEndAt: 'proposed_end_at',
+    expiresAt: 'expires_at',
+    status: 'status',
+  };
+  const entries = Object.entries(changes).filter(([, value]) => value !== undefined);
+  const assignments = entries.map(([field], index) => `${columnMap[field]} = $${index + 2}`);
+  const result = await queryable(client).query(
+    `UPDATE quotes SET ${assignments.join(', ')} WHERE id = $1 RETURNING *`,
+    [id, ...entries.map(([, value]) => value)],
+  );
+  return mapQuote(result.rows[0]);
+}
+
+async function rejectOtherPendingQuotes(requestId, acceptedQuoteId, client) {
+  await queryable(client).query(
+    `
+      UPDATE quotes
+      SET status = 'rejected'
+      WHERE service_request_id = $1 AND id <> $2 AND status = 'pending'
+    `,
+    [requestId, acceptedQuoteId],
+  );
+}
+
+async function createBooking(booking, client) {
+  const result = await queryable(client).query(
+    `
+      INSERT INTO bookings
+        (customer_id, provider_id, service_id, service_request_id, quote_id,
+         location_id, starts_at, ends_at, agreed_price_minor, currency)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      RETURNING *
+    `,
+    [
+      booking.customerId,
+      booking.providerId,
+      booking.serviceId,
+      booking.serviceRequestId,
+      booking.quoteId,
+      booking.locationId,
+      booking.startsAt,
+      booking.endsAt,
+      booking.agreedPriceMinor,
+      booking.currency,
+    ],
+  );
+  return mapBooking(result.rows[0]);
+}
+
+async function findBookingById(id, client, lock = false) {
+  const result = await queryable(client).query(
+    `SELECT * FROM bookings WHERE id = $1${lock ? ' FOR UPDATE' : ''}`,
+    [id],
+  );
+  return mapBooking(result.rows[0]);
+}
+
+async function listBookings(filters, scope, client) {
+  const conditions = [];
+  const values = [];
+  if (!scope.admin) {
+    const participantConditions = [];
+    if (scope.customerId) {
+      values.push(scope.customerId);
+      participantConditions.push(`customer_id = $${values.length}`);
+    }
+    if (scope.providerId) {
+      values.push(scope.providerId);
+      participantConditions.push(`provider_id = $${values.length}`);
+    }
+    conditions.push(`(${participantConditions.join(' OR ')})`);
+  }
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`status = $${values.length}`);
+  }
+  values.push(filters.limit, (filters.page - 1) * filters.limit);
+  const result = await queryable(client).query(
+    `
+      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      FROM bookings
+      ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
+      ORDER BY starts_at DESC, id DESC
+      LIMIT $${values.length - 1} OFFSET $${values.length}
+    `,
+    values,
+  );
+  return {
+    items: result.rows.map(mapBooking),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function updateBookingStatus(id, status, client) {
+  const result = await queryable(client).query(
+    'UPDATE bookings SET status = $2 WHERE id = $1 RETURNING *',
+    [id, status],
+  );
+  return mapBooking(result.rows[0]);
+}
+
+module.exports = {
+  createBooking,
+  createQuote,
+  createServiceRequest,
+  findBookingById,
+  findQuoteById,
+  findServiceRequestById,
+  listBookings,
+  listQuotesForRequest,
+  listServiceRequests,
+  rejectOtherPendingQuotes,
+  setServiceRequestStatus,
+  updateBookingStatus,
+  updateQuote,
+  updateServiceRequest,
+};

@@ -1,0 +1,376 @@
+const { withTransaction } = require('../config/database');
+const marketplaceRepository = require('../repositories/marketplace.repository');
+const providerRepository = require('../repositories/provider.repository');
+const supportRepository = require('../repositories/support.repository');
+const workflowRepository = require('../repositories/workflow.repository');
+const { AppError } = require('../utils/app-error');
+const { paginationMeta } = require('../validators/common.validators');
+const { recordInteraction } = require('./interaction.service');
+
+async function getProviderForUser(userId, client) {
+  return providerRepository.findProviderByUserId(userId, client);
+}
+
+async function validateRequestReferences(request, client) {
+  const location = await marketplaceRepository.findLocationById(request.locationId, client);
+  if (!location) throw new AppError(400, 'INVALID_LOCATION', 'Location does not exist.');
+  if (request.categoryId) {
+    const category = await marketplaceRepository.findCategoryById(request.categoryId, client);
+    if (!category || !category.isActive) {
+      throw new AppError(400, 'INVALID_CATEGORY', 'Category does not exist or is inactive.');
+    }
+  }
+}
+
+function withoutCustomerId(request) {
+  const { customerId: _customerId, ...safeRequest } = request;
+  return safeRequest;
+}
+
+async function createServiceRequest(userId, request) {
+  await validateRequestReferences(request);
+  return workflowRepository.createServiceRequest(userId, request);
+}
+
+async function listServiceRequests(userId, roles, query) {
+  let scope;
+  let hideCustomer = false;
+  if (roles.includes('admin')) {
+    scope = {};
+  } else if (roles.includes('provider')) {
+    scope = { providerDiscovery: true };
+    hideCustomer = true;
+  } else {
+    scope = { customerId: userId };
+  }
+  const result = await workflowRepository.listServiceRequests(query, scope);
+  return {
+    serviceRequests: hideCustomer ? result.items.map(withoutCustomerId) : result.items,
+    pagination: paginationMeta(query, result.total),
+  };
+}
+
+async function getServiceRequest(id, userId, roles) {
+  const serviceRequest = await workflowRepository.findServiceRequestById(id);
+  if (!serviceRequest) {
+    throw new AppError(404, 'SERVICE_REQUEST_NOT_FOUND', 'Service request was not found.');
+  }
+  if (serviceRequest.customerId === userId || roles.includes('admin')) return serviceRequest;
+  if (roles.includes('provider') && ['open', 'matched', 'quoted'].includes(serviceRequest.status)) {
+    return withoutCustomerId(serviceRequest);
+  }
+  throw new AppError(403, 'FORBIDDEN', 'You cannot access this service request.');
+}
+
+async function updateServiceRequest(id, userId, changes) {
+  const current = await workflowRepository.findServiceRequestById(id);
+  if (!current) {
+    throw new AppError(404, 'SERVICE_REQUEST_NOT_FOUND', 'Service request was not found.');
+  }
+  if (current.customerId !== userId) {
+    throw new AppError(403, 'FORBIDDEN', 'You cannot modify this service request.');
+  }
+  const allowedTransitions = {
+    draft: ['open', 'cancelled'],
+    open: ['cancelled', 'closed'],
+    matched: ['cancelled', 'closed'],
+    quoted: ['cancelled', 'closed'],
+    booked: ['closed'],
+    cancelled: [],
+    closed: [],
+  };
+  if (changes.status && !allowedTransitions[current.status].includes(changes.status)) {
+    throw new AppError(409, 'INVALID_STATUS_TRANSITION', 'Service request status transition is not allowed.');
+  }
+  const merged = { ...current, ...changes };
+  if (
+    merged.budgetMinMinor != null
+    && merged.budgetMaxMinor != null
+    && merged.budgetMaxMinor < merged.budgetMinMinor
+  ) {
+    throw new AppError(400, 'INVALID_BUDGET_RANGE', 'Budget maximum must be at least the minimum.');
+  }
+  if (
+    merged.preferredStartAt
+    && merged.preferredEndAt
+    && new Date(merged.preferredEndAt) <= new Date(merged.preferredStartAt)
+  ) {
+    throw new AppError(400, 'INVALID_TIME_WINDOW', 'Preferred end time must be later than the start.');
+  }
+  if (changes.locationId || changes.categoryId) await validateRequestReferences(merged);
+  return workflowRepository.updateServiceRequest(id, changes);
+}
+
+async function createQuote(requestId, userId, quote) {
+  const provider = await getProviderForUser(userId);
+  if (!provider) throw new AppError(403, 'PROVIDER_PROFILE_REQUIRED', 'A provider profile is required.');
+  const request = await workflowRepository.findServiceRequestById(requestId);
+  if (!request) throw new AppError(404, 'SERVICE_REQUEST_NOT_FOUND', 'Service request was not found.');
+  if (!['open', 'matched', 'quoted'].includes(request.status)) {
+    throw new AppError(409, 'REQUEST_NOT_QUOTABLE', 'This service request is not accepting quotes.');
+  }
+  if (quote.serviceId) {
+    const service = await marketplaceRepository.findServiceById(quote.serviceId);
+    if (!service || service.providerId !== provider.id || service.status !== 'active') {
+      throw new AppError(400, 'INVALID_SERVICE', 'Quoted service must be an active service owned by the provider.');
+    }
+  }
+  if (quote.currency && quote.currency !== request.currency) {
+    throw new AppError(400, 'CURRENCY_MISMATCH', 'Quote currency must match the service request.');
+  }
+  if (quote.expiresAt && new Date(quote.expiresAt) <= new Date()) {
+    throw new AppError(400, 'INVALID_EXPIRY', 'Quote expiry must be in the future.');
+  }
+  try {
+    const created = await withTransaction(async (client) => {
+      const result = await workflowRepository.createQuote(
+        requestId,
+        provider.id,
+        { ...quote, currency: quote.currency || request.currency },
+        client,
+      );
+      if (request.status === 'open' || request.status === 'matched') {
+        await workflowRepository.setServiceRequestStatus(requestId, 'quoted', client);
+      }
+      await supportRepository.createNotification(request.customerId, {
+        type: 'quote_received',
+        title: 'New quote received',
+        body: 'A provider submitted a quote for your service request.',
+        metadata: { quoteId: result.id, requestId },
+      }, client);
+      return result;
+    });
+    await recordInteraction({
+      userId,
+      type: 'request_quote',
+      providerId: provider.id,
+      serviceId: created.serviceId,
+      requestId,
+    });
+    return created;
+  } catch (error) {
+    if (error?.code === '23505' && error.constraint === 'quotes_request_provider_unique') {
+      throw new AppError(409, 'QUOTE_EXISTS', 'This provider already quoted the service request.');
+    }
+    throw error;
+  }
+}
+
+async function getQuoteAccess(quoteId, userId, roles) {
+  const quote = await workflowRepository.findQuoteById(quoteId);
+  if (!quote) throw new AppError(404, 'QUOTE_NOT_FOUND', 'Quote was not found.');
+  const request = await workflowRepository.findServiceRequestById(quote.serviceRequestId);
+  const provider = roles.includes('provider') ? await getProviderForUser(userId) : null;
+  const isCustomerOwner = request.customerId === userId;
+  const isProviderOwner = provider?.id === quote.providerId;
+  if (!isCustomerOwner && !isProviderOwner && !roles.includes('admin')) {
+    throw new AppError(403, 'FORBIDDEN', 'You cannot access this quote.');
+  }
+  return { isCustomerOwner, isProviderOwner, provider, quote, request };
+}
+
+async function listQuotes(requestId, userId, roles, query) {
+  const request = await workflowRepository.findServiceRequestById(requestId);
+  if (!request) throw new AppError(404, 'SERVICE_REQUEST_NOT_FOUND', 'Service request was not found.');
+  let providerId;
+  if (request.customerId !== userId && !roles.includes('admin')) {
+    const provider = roles.includes('provider') ? await getProviderForUser(userId) : null;
+    if (!provider) throw new AppError(403, 'FORBIDDEN', 'You cannot access these quotes.');
+    providerId = provider.id;
+  }
+  const result = await workflowRepository.listQuotesForRequest(requestId, query, providerId);
+  return { quotes: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function getQuote(id, userId, roles) {
+  return (await getQuoteAccess(id, userId, roles)).quote;
+}
+
+async function validateQuoteService(serviceId, providerId) {
+  if (!serviceId) return;
+  const service = await marketplaceRepository.findServiceById(serviceId);
+  if (!service || service.providerId !== providerId || service.status !== 'active') {
+    throw new AppError(400, 'INVALID_SERVICE', 'Quoted service must be active and owned by the provider.');
+  }
+}
+
+async function updateQuote(id, userId, roles, changes) {
+  const access = await getQuoteAccess(id, userId, roles);
+  if (access.quote.status !== 'pending') {
+    throw new AppError(409, 'QUOTE_NOT_PENDING', 'Only pending quotes may be changed.');
+  }
+  const contentFields = Object.keys(changes).filter((field) => field !== 'status');
+  if (access.isCustomerOwner) {
+    if (contentFields.length || !['accepted', 'rejected'].includes(changes.status)) {
+      throw new AppError(403, 'FORBIDDEN', 'Customers may only accept or reject a quote.');
+    }
+  } else if (access.isProviderOwner) {
+    if (changes.status && changes.status !== 'withdrawn') {
+      throw new AppError(403, 'FORBIDDEN', 'Providers may only withdraw their own quote.');
+    }
+    await validateQuoteService(changes.serviceId, access.quote.providerId);
+    if (changes.currency && changes.currency !== access.request.currency) {
+      throw new AppError(400, 'CURRENCY_MISMATCH', 'Quote currency must match the service request.');
+    }
+  } else if (!roles.includes('admin')) {
+    throw new AppError(403, 'FORBIDDEN', 'You cannot update this quote.');
+  }
+
+  if (changes.status === 'accepted') {
+    if (access.quote.expiresAt && access.quote.expiresAt <= new Date()) {
+      throw new AppError(409, 'QUOTE_EXPIRED', 'Expired quotes cannot be accepted.');
+    }
+    const accepted = await withTransaction(async (client) => {
+      const locked = await workflowRepository.findQuoteById(id, client, true);
+      if (!locked || locked.status !== 'pending') {
+        throw new AppError(409, 'QUOTE_NOT_PENDING', 'Only pending quotes may be accepted.');
+      }
+      const updated = await workflowRepository.updateQuote(id, { status: 'accepted' }, client);
+      await workflowRepository.rejectOtherPendingQuotes(locked.serviceRequestId, id, client);
+      await workflowRepository.setServiceRequestStatus(locked.serviceRequestId, 'matched', client);
+      const provider = await providerRepository.findProviderById(locked.providerId, client);
+      await supportRepository.createNotification(provider.userId, {
+        type: 'quote_accepted',
+        title: 'Quote accepted',
+        body: 'A customer accepted your quote.',
+        metadata: { quoteId: id, requestId: locked.serviceRequestId },
+      }, client);
+      return updated;
+    });
+    await recordInteraction({
+      userId,
+      type: 'accept_quote',
+      providerId: accepted.providerId,
+      serviceId: accepted.serviceId,
+      requestId: accepted.serviceRequestId,
+    });
+    return accepted;
+  }
+  return workflowRepository.updateQuote(id, changes);
+}
+
+async function createBooking(userId, bookingInput) {
+  try {
+    const booking = await withTransaction(async (client) => {
+      const quote = await workflowRepository.findQuoteById(bookingInput.quoteId, client, true);
+      if (!quote) throw new AppError(404, 'QUOTE_NOT_FOUND', 'Quote was not found.');
+      if (quote.status !== 'accepted') {
+        throw new AppError(409, 'QUOTE_NOT_ACCEPTED', 'A booking requires an accepted quote.');
+      }
+      const request = await workflowRepository.findServiceRequestById(
+        quote.serviceRequestId,
+        client,
+        true,
+      );
+      if (request.customerId !== userId) {
+        throw new AppError(403, 'FORBIDDEN', 'Only the request customer can create this booking.');
+      }
+      const location = await marketplaceRepository.findLocationById(bookingInput.locationId, client);
+      if (!location) throw new AppError(400, 'INVALID_LOCATION', 'Location does not exist.');
+      const created = await workflowRepository.createBooking({
+        ...bookingInput,
+        customerId: userId,
+        providerId: quote.providerId,
+        serviceId: quote.serviceId,
+        serviceRequestId: quote.serviceRequestId,
+        agreedPriceMinor: quote.amountMinor,
+        currency: quote.currency,
+      }, client);
+      await workflowRepository.setServiceRequestStatus(request.id, 'booked', client);
+      const provider = await providerRepository.findProviderById(quote.providerId, client);
+      await supportRepository.createNotification(provider.userId, {
+        type: 'booking_created',
+        title: 'New booking',
+        body: 'A customer created a booking from your accepted quote.',
+        metadata: { bookingId: created.id },
+      }, client);
+      return created;
+    });
+    await recordInteraction({
+      userId,
+      type: 'booking',
+      providerId: booking.providerId,
+      serviceId: booking.serviceId,
+      requestId: booking.serviceRequestId,
+    });
+    return booking;
+  } catch (error) {
+    if (error?.code === '23505' && ['bookings_request_unique', 'bookings_quote_unique'].includes(error.constraint)) {
+      throw new AppError(409, 'BOOKING_EXISTS', 'This accepted quote already has a booking.');
+    }
+    throw error;
+  }
+}
+
+async function bookingScope(userId, roles) {
+  return {
+    admin: roles.includes('admin'),
+    customerId: userId,
+    providerId: roles.includes('provider') ? (await getProviderForUser(userId))?.id : undefined,
+  };
+}
+
+async function listBookings(userId, roles, query) {
+  const result = await workflowRepository.listBookings(query, await bookingScope(userId, roles));
+  return { bookings: result.items, pagination: paginationMeta(query, result.total) };
+}
+
+async function authorizeBooking(booking, userId, roles) {
+  const provider = roles.includes('provider') ? await getProviderForUser(userId) : null;
+  const isCustomerOwner = booking.customerId === userId;
+  const isProviderOwner = provider?.id === booking.providerId;
+  if (!isCustomerOwner && !isProviderOwner && !roles.includes('admin')) {
+    throw new AppError(403, 'FORBIDDEN', 'You cannot access this booking.');
+  }
+  return { isCustomerOwner, isProviderOwner };
+}
+
+async function getBooking(id, userId, roles) {
+  const booking = await workflowRepository.findBookingById(id);
+  if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
+  await authorizeBooking(booking, userId, roles);
+  return booking;
+}
+
+async function updateBooking(id, userId, roles, { status }) {
+  const booking = await workflowRepository.findBookingById(id);
+  if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
+  const access = await authorizeBooking(booking, userId, roles);
+  const customerTransitions = {
+    pending: ['cancelled'],
+    confirmed: ['cancelled'],
+    in_progress: [],
+    completed: [],
+    cancelled: [],
+  };
+  const providerTransitions = {
+    pending: ['confirmed', 'cancelled'],
+    confirmed: ['in_progress', 'cancelled'],
+    in_progress: ['completed'],
+    completed: [],
+    cancelled: [],
+  };
+  const allowed = roles.includes('admin')
+    || (access.isProviderOwner && providerTransitions[booking.status].includes(status))
+    || (access.isCustomerOwner && customerTransitions[booking.status].includes(status));
+  if (!allowed) {
+    throw new AppError(409, 'INVALID_STATUS_TRANSITION', 'Booking status transition is not allowed.');
+  }
+  return workflowRepository.updateBookingStatus(id, status);
+}
+
+module.exports = {
+  authorizeBooking,
+  createBooking,
+  createQuote,
+  createServiceRequest,
+  getBooking,
+  getQuote,
+  getServiceRequest,
+  listBookings,
+  listQuotes,
+  listServiceRequests,
+  updateBooking,
+  updateQuote,
+  updateServiceRequest,
+};

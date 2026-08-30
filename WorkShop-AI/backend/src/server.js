@@ -1,0 +1,25 @@
+const { app } = require('./app');
+const { closePool } = require('./config/database');
+const { serverConfig } = require('./config/env');
+
+const server = app.listen(serverConfig.port, () => {
+  console.log(`WorkShop AI API listening on port ${serverConfig.port}`);
+});
+
+async function shutdown(signal) {
+  console.log(`${signal} received; shutting down.`);
+
+  server.close(async () => {
+    try {
+      await closePool();
+      process.exit(0);
+    } catch (error) {
+      console.error('Shutdown failed', error);
+      process.exit(1);
+    }
+  });
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+
