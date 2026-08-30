@@ -1,0 +1,354 @@
+{
+  "document": {
+    "title": "WorkShop AI Member 3 Provider Data Model",
+    "market": "Turkey",
+    "scope": [
+      "Week 1 Provider Persona",
+      "Week 1 Provider Journey",
+      "Week 2 Provider Data Model"
+    ],
+    "alignment": "Current PostgreSQL Database V1 plus minimal proposed provider-profile extensions",
+    "currency_default": "TRY",
+    "timezone_default": "Europe/Istanbul"
+  },
+  "current_entities": {
+    "users": {
+      "status": "implemented",
+      "purpose": "Shared account identity/contact layer",
+      "provider_relevant_fields": [
+        "id",
+        "email",
+        "phone",
+        "display_name",
+        "account_status"
+      ]
+    },
+    "providers": {
+      "status": "implemented",
+      "purpose": "Provider-specific extension of a user",
+      "fields": {
+        "id": {
+          "type": "UUID",
+          "role": "primary_key"
+        },
+        "user_id": {
+          "type": "UUID",
+          "role": "foreign_key_unique",
+          "references": "users.id"
+        },
+        "business_name": {
+          "type": "VARCHAR(160)",
+          "required": true
+        },
+        "profile_description": {
+          "type": "TEXT",
+          "required": false
+        },
+        "experience_years": {
+          "type": "SMALLINT",
+          "required": true,
+          "default": 0
+        },
+        "verification_status": {
+          "type": "VARCHAR(20)",
+          "required": true,
+          "allowed": [
+            "unverified",
+            "pending",
+            "verified",
+            "rejected",
+            "suspended"
+          ]
+        },
+        "rating_average": {
+          "type": "NUMERIC(3,2)",
+          "derived_cache": true
+        },
+        "rating_count": {
+          "type": "INTEGER",
+          "derived_cache": true
+        },
+        "created_at": {
+          "type": "TIMESTAMPTZ"
+        },
+        "updated_at": {
+          "type": "TIMESTAMPTZ"
+        }
+      }
+    },
+    "categories": {
+      "status": "implemented",
+      "purpose": "Service taxonomy",
+      "key_fields": [
+        "id",
+        "parent_id",
+        "name",
+        "slug",
+        "is_active"
+      ]
+    },
+    "services": {
+      "status": "implemented",
+      "purpose": "Provider-specific service listing",
+      "fields": {
+        "id": "UUID",
+        "provider_id": "UUID -> providers.id",
+        "category_id": "UUID -> categories.id",
+        "title": "VARCHAR(160)",
+        "description": "TEXT",
+        "price_minor": "BIGINT",
+        "currency": "CHAR(3), default TRY",
+        "skills": "TEXT[]",
+        "status": "draft|active|inactive|archived"
+      },
+      "design_note": "Current price_minor is sufficient for the quotation-first MVP as a list/reference price. Do not add pricing_type until business rules are confirmed."
+    },
+    "locations": {
+      "status": "implemented",
+      "purpose": "Reusable structured locations",
+      "key_fields": [
+        "id",
+        "country_code",
+        "city",
+        "district",
+        "address",
+        "latitude",
+        "longitude"
+      ]
+    },
+    "provider_service_areas": {
+      "status": "implemented",
+      "purpose": "Provider-to-location service coverage",
+      "key_fields": [
+        "id",
+        "provider_id",
+        "location_id",
+        "radius_km"
+      ]
+    },
+    "availability": {
+      "status": "implemented",
+      "purpose": "Provider weekly availability windows",
+      "key_fields": [
+        "id",
+        "provider_id",
+        "day_of_week",
+        "start_time",
+        "end_time",
+        "timezone",
+        "valid_from",
+        "valid_until",
+        "is_available"
+      ]
+    },
+    "reviews": {
+      "status": "implemented",
+      "purpose": "Verified booking-linked provider reviews",
+      "key_fields": [
+        "id",
+        "booking_id",
+        "customer_id",
+        "provider_id",
+        "overall_rating",
+        "review_text",
+        "service_quality_rating",
+        "communication_rating",
+        "price_satisfaction_rating",
+        "punctuality_rating"
+      ]
+    },
+    "quotes": {
+      "status": "implemented",
+      "purpose": "Request-specific provider quotation",
+      "key_fields": [
+        "id",
+        "service_request_id",
+        "provider_id",
+        "service_id",
+        "amount_minor",
+        "currency",
+        "message",
+        "proposed_start_at",
+        "proposed_end_at",
+        "status"
+      ]
+    },
+    "bookings": {
+      "status": "implemented",
+      "purpose": "Accepted quote / appointment record",
+      "key_fields": [
+        "id",
+        "customer_id",
+        "provider_id",
+        "service_id",
+        "service_request_id",
+        "quote_id",
+        "location_id",
+        "starts_at",
+        "ends_at",
+        "agreed_price_minor",
+        "currency",
+        "status"
+      ]
+    }
+  },
+  "client_requirement_mapping": [
+    {
+      "client_requirement": "Provider ID",
+      "source": "providers.id",
+      "coverage": "covered"
+    },
+    {
+      "client_requirement": "Name",
+      "source": "users.display_name + providers.business_name",
+      "coverage": "covered"
+    },
+    {
+      "client_requirement": "Profile",
+      "source": "providers.profile_description + providers.experience_years",
+      "coverage": "covered"
+    },
+    {
+      "client_requirement": "Service Category",
+      "source": "services.category_id -> categories",
+      "coverage": "covered"
+    },
+    {
+      "client_requirement": "Location",
+      "source": "provider_service_areas -> locations",
+      "coverage": "covered_for_mvp"
+    },
+    {
+      "client_requirement": "Service Area",
+      "source": "provider_service_areas.radius_km",
+      "coverage": "covered"
+    },
+    {
+      "client_requirement": "Pricing",
+      "source": "services.price_minor/currency + quotes.amount_minor",
+      "coverage": "covered_basic_mvp"
+    },
+    {
+      "client_requirement": "Availability",
+      "source": "availability",
+      "coverage": "covered"
+    },
+    {
+      "client_requirement": "Rating",
+      "source": "providers.rating_average/rating_count",
+      "coverage": "covered"
+    },
+    {
+      "client_requirement": "Reviews",
+      "source": "reviews",
+      "coverage": "covered"
+    },
+    {
+      "client_requirement": "Certificates",
+      "source": "provider_credentials",
+      "coverage": "proposed_gap"
+    },
+    {
+      "client_requirement": "Portfolio",
+      "source": "provider_portfolio_items",
+      "coverage": "proposed_gap"
+    }
+  ],
+  "proposed_extensions": {
+    "providers.profile_image_url": {
+      "status": "proposed",
+      "reason": "Supports provider profile/photo requirement without storing media bytes in PostgreSQL",
+      "type": "TEXT"
+    },
+    "provider_credentials": {
+      "status": "proposed",
+      "reason": "Client explicitly requires certificate/license upload and verification data",
+      "public_private_rule": "Document reference, credential number and rejection reason must not be returned in public profile payloads by default",
+      "fields": {
+        "id": "UUID PK",
+        "provider_id": "UUID FK -> providers.id",
+        "category_id": "UUID FK -> categories.id, nullable",
+        "credential_type": "VARCHAR(50)",
+        "credential_name": "VARCHAR(160), nullable",
+        "issuer": "VARCHAR(160), nullable",
+        "credential_number": "TEXT, nullable, restricted",
+        "document_url": "TEXT, restricted",
+        "issue_date": "DATE, nullable",
+        "expiry_date": "DATE, nullable",
+        "verification_status": "pending|verified|rejected|expired",
+        "verified_at": "TIMESTAMPTZ, nullable",
+        "rejection_reason": "TEXT, nullable, admin-only",
+        "is_public": "BOOLEAN",
+        "created_at": "TIMESTAMPTZ",
+        "updated_at": "TIMESTAMPTZ"
+      }
+    },
+    "provider_portfolio_items": {
+      "status": "proposed",
+      "reason": "Client explicitly requires portfolio visibility and provider photo uploads",
+      "fields": {
+        "id": "UUID PK",
+        "provider_id": "UUID FK -> providers.id",
+        "service_id": "UUID FK -> services.id, nullable",
+        "media_type": "image|video",
+        "media_url": "TEXT",
+        "thumbnail_url": "TEXT, nullable",
+        "caption": "TEXT, nullable",
+        "sort_order": "INTEGER >= 0",
+        "is_public": "BOOLEAN",
+        "created_at": "TIMESTAMPTZ",
+        "updated_at": "TIMESTAMPTZ"
+      }
+    }
+  },
+  "derived_metrics": {
+    "completed_job_count": {
+      "source": "bookings",
+      "recommendation": "derive from completed booking status; do not manually edit"
+    },
+    "cancellation_rate": {
+      "source": "bookings",
+      "recommendation": "derive from booking status history"
+    },
+    "on_time_metric": {
+      "source": "reviews.punctuality_rating or future service timing data",
+      "recommendation": "metric definition required before showing a percentage"
+    }
+  },
+  "public_profile_contract": {
+    "allowed_by_default": [
+      "display_name",
+      "business_name",
+      "profile_description",
+      "experience_years",
+      "profile_image_url",
+      "services",
+      "service_areas",
+      "availability_summary",
+      "verification_badge",
+      "public_credentials",
+      "portfolio_items",
+      "rating_average",
+      "rating_count",
+      "reviews"
+    ],
+    "restricted_by_default": [
+      "identity_documents",
+      "credential_document_url",
+      "sensitive_credential_number",
+      "verification_rejection_reason",
+      "precise_private_address",
+      "payment_or_payout_details"
+    ]
+  },
+  "open_decisions": [
+    "Whether the MVP supports both individuals and registered businesses",
+    "Which exact service categories are in the MVP",
+    "Which categories require specific credentials",
+    "Whether verification is manual-admin review in the MVP",
+    "Whether public location should be district/service area only",
+    "Whether any MVP categories use instant booking",
+    "Whether services.price_minor means fixed, starting-from or reference price",
+    "Whether one provider account represents an entire small business"
+  ]
+}

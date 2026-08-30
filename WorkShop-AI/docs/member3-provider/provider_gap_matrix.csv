@@ -1,0 +1,17 @@
+Requirement,Current table/field,Status,Action
+Provider ID,providers.id,Covered,None
+Name,users.display_name + providers.business_name,Covered,None
+Profile,providers.profile_description + experience_years,Covered,None
+Service Category,services.category_id -> categories,Covered,None
+Location,provider_service_areas -> locations,Covered for MVP,Use district/service-area location publicly
+Service Area,provider_service_areas.radius_km,Covered,None
+Pricing,services.price_minor/currency + quotes.amount_minor,Covered basic MVP,Clarify fixed vs starting-from vs hourly before schema change
+Availability,availability,Covered,None
+Rating,providers.rating_average/rating_count,Covered,Derived/cache from reviews
+Reviews,reviews,Covered,None
+Certificates/Credentials,None,Gap,Add provider_credentials after team review
+Portfolio,None,Gap,Add provider_portfolio_items after team review
+Profile image,None,Gap/Week4 support,Add providers.profile_image_url or equivalent media reference
+Completed jobs,bookings status,Derivable,Do not duplicate unless performance requires cache
+Cancellation rate,bookings status,Derivable,Compute from booking history
+On-time metric,reviews.punctuality_rating only,Partial/derived,Define metric before exposing percentage

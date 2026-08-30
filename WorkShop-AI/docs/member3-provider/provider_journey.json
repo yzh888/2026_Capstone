@@ -1,0 +1,220 @@
+{
+  "title": "WorkShop AI Provider Journey",
+  "persona": "Independent Local Service Professional / Micro-business Provider",
+  "market": "Turkey",
+  "primary_device": "smartphone",
+  "journey": [
+    {
+      "order": 1,
+      "stage": "Discover",
+      "action": "Learns about provider-side value",
+      "goal": "Decide to join",
+      "tables": [],
+      "status": "design_requirement"
+    },
+    {
+      "order": 2,
+      "stage": "Register",
+      "action": "Creates user account",
+      "goal": "Enter platform",
+      "tables": [
+        "users",
+        "auth_accounts",
+        "user_roles"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 3,
+      "stage": "Create Provider Profile",
+      "action": "Adds provider information",
+      "goal": "Become discoverable",
+      "tables": [
+        "providers",
+        "users"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 4,
+      "stage": "Add Services",
+      "action": "Creates service listings",
+      "goal": "Receive relevant work",
+      "tables": [
+        "services",
+        "categories"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 5,
+      "stage": "Set Service Areas",
+      "action": "Selects location/radius",
+      "goal": "Avoid unsuitable distant work",
+      "tables": [
+        "provider_service_areas",
+        "locations"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 6,
+      "stage": "Set Availability",
+      "action": "Defines working windows",
+      "goal": "Receive work at suitable times",
+      "tables": [
+        "availability"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 7,
+      "stage": "Verification",
+      "action": "Submits identity/professional evidence",
+      "goal": "Build trust",
+      "tables": [
+        "providers",
+        "provider_credentials (proposed)"
+      ],
+      "status": "partial"
+    },
+    {
+      "order": 8,
+      "stage": "Profile Active",
+      "action": "Public profile becomes customer-facing",
+      "goal": "Build customer confidence",
+      "tables": [
+        "providers",
+        "services",
+        "reviews",
+        "provider_portfolio_items (proposed)"
+      ],
+      "status": "partial"
+    },
+    {
+      "order": 9,
+      "stage": "Receive Matching Request",
+      "action": "Receives a relevant opportunity",
+      "goal": "Find work quickly",
+      "tables": [
+        "service_requests",
+        "notifications",
+        "recommendation_logs"
+      ],
+      "status": "data_foundation"
+    },
+    {
+      "order": 10,
+      "stage": "Review Request",
+      "action": "Reads scope, place, budget and timing",
+      "goal": "Decide whether to quote",
+      "tables": [
+        "service_requests"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 11,
+      "stage": "Quote / Clarify",
+      "action": "Sends quote/message/timing",
+      "goal": "Win work",
+      "tables": [
+        "quotes",
+        "conversations",
+        "messages"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 12,
+      "stage": "Customer Accepts",
+      "action": "Customer accepts quote",
+      "goal": "Secure job",
+      "tables": [
+        "quotes",
+        "service_requests"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 13,
+      "stage": "Booking",
+      "action": "Appointment is created",
+      "goal": "Reserve job/time",
+      "tables": [
+        "bookings"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 14,
+      "stage": "Pre-service Communication",
+      "action": "Confirms details",
+      "goal": "Reduce misunderstanding",
+      "tables": [
+        "conversations",
+        "messages"
+      ],
+      "status": "implemented_rest_persistence"
+    },
+    {
+      "order": 15,
+      "stage": "Perform Service",
+      "action": "Completes the work",
+      "goal": "Deliver service",
+      "tables": [
+        "bookings"
+      ],
+      "status": "foundation_implemented"
+    },
+    {
+      "order": 16,
+      "stage": "Payment",
+      "action": "Payment lifecycle is recorded",
+      "goal": "Get paid",
+      "tables": [
+        "payments"
+      ],
+      "status": "mock_lifecycle_only"
+    },
+    {
+      "order": 17,
+      "stage": "Review & Reputation",
+      "action": "Receives customer review",
+      "goal": "Build future trust",
+      "tables": [
+        "reviews",
+        "providers"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 18,
+      "stage": "Repeat",
+      "action": "Updates services/availability and responds to new jobs",
+      "goal": "Ongoing job flow",
+      "tables": [
+        "providers",
+        "services",
+        "availability"
+      ],
+      "status": "backend_supported_ui_needed"
+    }
+  ],
+  "ui_handoff_screens": [
+    "Provider Sign Up / Role Upgrade",
+    "Provider Profile Setup",
+    "Service Management",
+    "Service Area Management",
+    "Availability Management",
+    "Verification / Credential Upload",
+    "Provider Dashboard",
+    "Job Opportunity / Request Detail",
+    "Send / Edit Quote",
+    "Messages",
+    "Booking Detail",
+    "Job Completion",
+    "Reviews / Reputation",
+    "Portfolio Management"
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "title": "WorkShop AI Provider Persona",
+  "market": "Turkey",
+  "primary_persona": {
+    "id": "provider_primary_independent_local_professional",
+    "label": "Independent Local Service Professional / Micro-business Provider",
+    "examples": [
+      "electrician",
+      "plumber",
+      "painter",
+      "locksmith",
+      "appliance repair technician",
+      "cleaner"
+    ],
+    "primary_device": "smartphone",
+    "secondary_device": "web browser",
+    "goals": [
+      "receive suitable local job opportunities",
+      "reduce irrelevant or distant leads",
+      "understand customer needs quickly",
+      "send quotations with low effort",
+      "convert quotes to bookings",
+      "build trust and reputation",
+      "increase repeat work"
+    ],
+    "pain_points": [
+      "irrelevant leads",
+      "unclear job descriptions",
+      "time spent quoting low-conversion jobs",
+      "cancellations and no-shows",
+      "price competition without scope context",
+      "difficulty building trust as a new provider",
+      "manual scheduling and communication"
+    ],
+    "key_needs": [
+      "provider profile",
+      "service and category management",
+      "service area management",
+      "availability management",
+      "verification",
+      "job notifications",
+      "request detail",
+      "quotation",
+      "messaging",
+      "booking",
+      "portfolio",
+      "reviews and reputation"
+    ],
+    "jobs_to_be_done": "When I have capacity for more work, help me find suitable nearby customer requests, understand the job quickly, send a competitive quotation, secure the booking, complete the work and build a reputation that helps me win future jobs."
+  },
+  "secondary_variants": [
+    {
+      "id": "provider_small_service_business",
+      "label": "Small Service Business",
+      "examples": [
+        "moving company",
+        "cleaning company",
+        "small renovation business"
+      ],
+      "mvp_note": "Represent the whole business as one provider account; multi-worker scheduling can be Phase 2."
+    },
+    {
+      "id": "provider_trust_sensitive",
+      "label": "Trust-sensitive Personal/Care Provider",
+      "examples": [
+        "babysitter",
+        "elderly-care provider"
+      ],
+      "mvp_note": "Use the same core provider model with category-specific credential requirements."
+    }
+  ],
+  "market_evidence": [
+    {
+      "source": "Armut provider help",
+      "observation": "Matched customer requests are delivered to suitable providers through the provider mobile app and email; requests can close after roughly four offers.",
+      "url": "https://armuttr.zendesk.com/hc/tr/articles/28350764956060-Hizmet-arayan-bir-m%C3%BC%C5%9Fteriye-nas%C4%B1l-ula%C5%9Fabilirim-Talep-ilanlar%C4%B1na-nas%C4%B1l-ula%C5%9Fabilirim"
+    },
+    {
+      "source": "Armut service model",
+      "observation": "The Turkish market includes both quotation-based and instant-booking service categories.",
+      "url": "https://armuttr.zendesk.com/hc/tr/articles/24503997017500-Hangi-servislerde-teklif-alabilirim"
+    },
+    {
+      "source": "MYK",
+      "observation": "Vocational qualification obligations are profession-specific, supporting category-dependent credentials rather than one universal certificate rule.",
+      "url": "https://myk.gov.tr/tr/page/81"
+    }
+  ]
+}

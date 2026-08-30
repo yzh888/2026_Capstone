@@ -1,0 +1,150 @@
+erDiagram
+    USERS ||--o| PROVIDERS : extends_to
+    PROVIDERS ||--o{ SERVICES : offers
+    CATEGORIES ||--o{ SERVICES : classifies
+    PROVIDERS ||--o{ PROVIDER_SERVICE_AREAS : covers
+    LOCATIONS ||--o{ PROVIDER_SERVICE_AREAS : area_center
+    PROVIDERS ||--o{ AVAILABILITY : schedules
+    PROVIDERS ||--o{ PROVIDER_CREDENTIALS : submits
+    CATEGORIES o|--o{ PROVIDER_CREDENTIALS : may_apply_to
+    PROVIDERS ||--o{ PROVIDER_PORTFOLIO_ITEMS : showcases
+    SERVICES o|--o{ PROVIDER_PORTFOLIO_ITEMS : may_show_service
+    PROVIDERS ||--o{ QUOTES : submits
+    SERVICE_REQUESTS ||--o{ QUOTES : receives
+    PROVIDERS ||--o{ BOOKINGS : fulfils
+    PROVIDERS ||--o{ REVIEWS : is_reviewed
+
+    USERS {
+        uuid id PK
+        varchar email UK
+        varchar phone UK
+        varchar display_name
+    }
+
+    PROVIDERS {
+        uuid id PK
+        uuid user_id FK,UK
+        varchar business_name
+        text profile_description
+        smallint experience_years
+        text profile_image_url "PROPOSED"
+        varchar verification_status
+        numeric rating_average
+        int rating_count
+    }
+
+    CATEGORIES {
+        uuid id PK
+        uuid parent_id FK
+        varchar name UK
+        varchar slug UK
+    }
+
+    SERVICES {
+        uuid id PK
+        uuid provider_id FK
+        uuid category_id FK
+        varchar title
+        text description
+        bigint price_minor
+        char currency
+        text_array skills
+        varchar status
+    }
+
+    LOCATIONS {
+        uuid id PK
+        char country_code
+        varchar city
+        varchar district
+        text address
+        numeric latitude
+        numeric longitude
+    }
+
+    PROVIDER_SERVICE_AREAS {
+        uuid id PK
+        uuid provider_id FK
+        uuid location_id FK
+        numeric radius_km
+    }
+
+    AVAILABILITY {
+        uuid id PK
+        uuid provider_id FK
+        smallint day_of_week
+        time start_time
+        time end_time
+        varchar timezone
+        date valid_from
+        date valid_until
+        boolean is_available
+    }
+
+    PROVIDER_CREDENTIALS {
+        uuid id PK
+        uuid provider_id FK
+        uuid category_id FK
+        varchar credential_type
+        varchar credential_name
+        varchar issuer
+        text credential_number
+        text document_url
+        date issue_date
+        date expiry_date
+        varchar verification_status
+        timestamptz verified_at
+        text rejection_reason
+        boolean is_public
+    }
+
+    PROVIDER_PORTFOLIO_ITEMS {
+        uuid id PK
+        uuid provider_id FK
+        uuid service_id FK
+        varchar media_type
+        text media_url
+        text thumbnail_url
+        text caption
+        int sort_order
+        boolean is_public
+    }
+
+    SERVICE_REQUESTS {
+        uuid id PK
+        uuid customer_id FK
+        uuid category_id FK
+        uuid location_id FK
+        text raw_query
+        varchar status
+    }
+
+    QUOTES {
+        uuid id PK
+        uuid service_request_id FK
+        uuid provider_id FK
+        uuid service_id FK
+        bigint amount_minor
+        char currency
+        varchar status
+    }
+
+    BOOKINGS {
+        uuid id PK
+        uuid provider_id FK
+        uuid service_id FK
+        uuid quote_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        bigint agreed_price_minor
+        varchar status
+    }
+
+    REVIEWS {
+        uuid id PK
+        uuid booking_id FK,UK
+        uuid provider_id FK
+        smallint overall_rating
+        text review_text
+        smallint punctuality_rating
+    }
