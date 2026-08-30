@@ -22,6 +22,71 @@ async function createPasswordAccount(client, { passwordHash, userId }) {
   };
 }
 
+
+async function findOAuthAccount(provider, providerUserId, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT
+        users.id,
+        users.email,
+        users.phone,
+        users.display_name,
+        users.account_status,
+        users.created_at,
+        users.updated_at,
+        auth_accounts.id AS auth_account_id,
+        COALESCE(
+          ARRAY_AGG(DISTINCT roles.code ORDER BY roles.code)
+            FILTER (WHERE roles.code IS NOT NULL),
+          ARRAY[]::VARCHAR[]
+        ) AS roles
+      FROM auth_accounts
+      JOIN users ON users.id = auth_accounts.user_id
+      LEFT JOIN user_roles ON user_roles.user_id = users.id
+      LEFT JOIN roles ON roles.id = user_roles.role_id
+      WHERE auth_accounts.provider = $1
+        AND auth_accounts.provider_user_id = $2
+      GROUP BY users.id, auth_accounts.id
+    `,
+    [provider, providerUserId],
+  );
+
+  if (result.rowCount === 0) return null;
+  const row = result.rows[0];
+
+  return {
+    authAccountId: row.auth_account_id,
+    user: {
+      id: row.id,
+      email: row.email,
+      phone: row.phone,
+      displayName: row.display_name,
+      accountStatus: row.account_status,
+      roles: row.roles,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    },
+  };
+}
+
+async function createOAuthAccount(client, { userId, provider, providerUserId }) {
+  const result = await queryable(client).query(
+    `
+      INSERT INTO auth_accounts (user_id, provider, provider_user_id)
+      VALUES ($1, $2, $3)
+      RETURNING id, user_id, provider, created_at
+    `,
+    [userId, provider, providerUserId],
+  );
+
+  return {
+    id: result.rows[0].id,
+    userId: result.rows[0].user_id,
+    provider: result.rows[0].provider,
+    createdAt: result.rows[0].created_at,
+  };
+}
+
 async function findPasswordAccountByEmail(email, client) {
   const result = await queryable(client).query(
     `
@@ -133,8 +198,10 @@ async function revokeRefreshTokenByHash(tokenHash, client) {
 }
 
 module.exports = {
+  createOAuthAccount,
   createPasswordAccount,
   createRefreshToken,
+  findOAuthAccount,
   findPasswordAccountByEmail,
   findRefreshTokenForUpdate,
   revokeRefreshTokenByHash,
