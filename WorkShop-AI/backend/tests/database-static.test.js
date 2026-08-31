@@ -7,9 +7,9 @@ describe('Database V1 repository artifacts', () => {
       foreignKeyCount: 47,
       functionCount: 7,
       indexCount: 48,
-      migrationCount: 7,
-      tableCount: 23,
-      triggerCount: 18,
+      migrationCount: 8,
+      tableCount: 26,
+      triggerCount: 21,
     });
   });
 });
