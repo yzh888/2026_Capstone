@@ -17,7 +17,7 @@ dist/
 backend/dist/
 
 # Local Docker Compose 
-WorkShop-AI/docker-compose.yml
+docker-compose.yml
 
 # Runtime output
 *.log
