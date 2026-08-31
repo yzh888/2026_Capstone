@@ -16,6 +16,9 @@ backend/coverage/
 dist/
 backend/dist/
 
+# Local Docker Compose 
+WorkShop-AI/docker-compose.yml
+
 # Runtime output
 *.log
 logs/
