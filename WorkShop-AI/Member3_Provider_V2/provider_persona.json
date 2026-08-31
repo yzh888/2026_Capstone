@@ -1,0 +1,144 @@
+{
+  "title": "WorkShop AI Provider Persona",
+  "version": "2.0",
+  "market": "Türkiye",
+  "localisation_principle": {
+    "internal_identifiers": "ASCII snake_case codes for SQL/API/JSON stability",
+    "user_facing_labels": "Turkish UTF-8 labels",
+    "fact_vs_assumption": "Market facts, incumbent-platform observations and product-design assumptions are explicitly separated."
+  },
+  "primary_persona": {
+    "id": "provider_primary_local_professional",
+    "label": "Independent Local Service Professional / Micro-business Provider",
+    "examples": [
+      "electrician",
+      "plumber",
+      "painter",
+      "locksmith",
+      "appliance repair technician",
+      "cleaner",
+      "mover",
+      "renovation professional"
+    ],
+    "provider_ux_strategy": {
+      "strategy": "mobile_first_web_supported",
+      "evidence_class": "design_assumption_supported_by_market_evidence",
+      "not_a_claim": "This is not a demographic statement that every Turkish service provider primarily uses a smartphone."
+    },
+    "goals": [
+      "receive suitable nearby customer opportunities",
+      "reduce irrelevant or distant leads",
+      "understand job scope quickly",
+      "send quotations quickly with low administrative effort",
+      "convert accepted quotations into bookings",
+      "build verified reputation",
+      "increase repeat work"
+    ],
+    "pain_points": [
+      "irrelevant or geographically unsuitable leads",
+      "incomplete job descriptions",
+      "time spent quoting low-conversion jobs",
+      "slow response reducing chance of winning work",
+      "cancellations and no-shows",
+      "price competition without scope or quality context",
+      "difficulty proving trust as a new provider",
+      "fragmented scheduling and communication"
+    ],
+    "jobs_to_be_done": "When I have capacity for more work, help me receive suitable nearby requests, understand the job quickly, send a competitive quotation, secure the booking, complete the service and build a reputation that increases future work."
+  },
+  "turkey_provider_identity_model": {
+    "commercial_status_codes": [
+      {
+        "code": "non_merchant",
+        "label_tr": "Tacir/Esnaf Olmayan Hizmet Veren",
+        "meaning": "Individual provider outside the tacir/esnaf onboarding branch."
+      },
+      {
+        "code": "esnaf",
+        "label_tr": "Esnaf",
+        "meaning": "Tradesperson/artisan provider."
+      },
+      {
+        "code": "tacir",
+        "label_tr": "Tacir",
+        "meaning": "Merchant/commercial provider."
+      }
+    ],
+    "entity_type_codes": [
+      {
+        "code": "individual",
+        "label_tr": "Gerçek Kişi"
+      },
+      {
+        "code": "legal_entity",
+        "label_tr": "Tüzel Kişi"
+      }
+    ],
+    "restricted_onboarding_fields": [
+      "legal_name",
+      "trade_name",
+      "registered_brand_name",
+      "tax_office",
+      "tax_number",
+      "mersis_number",
+      "kep_address",
+      "registered_location_id"
+    ]
+  },
+  "secondary_variants": [
+    {
+      "id": "provider_small_service_business",
+      "label": "Small Service Business",
+      "examples": [
+        "moving company",
+        "cleaning company",
+        "renovation company"
+      ],
+      "mvp_note": "Represent the whole business as one provider account; multi-worker scheduling can remain Phase 2."
+    },
+    {
+      "id": "provider_trust_sensitive",
+      "label": "Trust-sensitive Personal/Care Provider",
+      "examples": [
+        "babysitter",
+        "elderly-care provider"
+      ],
+      "mvp_note": "Use the same provider core with category-specific identity, qualification and reference requirements."
+    }
+  ],
+  "market_evidence": [
+    {
+      "evidence_type": "incumbent_marketplace_observation",
+      "source": "Armut provider help",
+      "date": "2026-06-22",
+      "fact": "Matched requests are delivered through provider mobile applications and email; requests can close after roughly four offers.",
+      "design_impact": "Use fast notification, request-summary and quote actions."
+    },
+    {
+      "evidence_type": "incumbent_marketplace_observation",
+      "source": "Armut provider help",
+      "date": "2026-06-22",
+      "fact": "Armut reports that offers received in the first 60 minutes have a materially higher selection likelihood than offers received on the second day.",
+      "design_impact": "Make response speed a key provider UX consideration."
+    },
+    {
+      "evidence_type": "official_population_statistic",
+      "source": "TÜİK Household ICT Usage Survey 2026",
+      "date": "2026-08-05",
+      "fact": "Internet usage among people aged 16–74 is 92.3%; WhatsApp usage is 90.0%.",
+      "design_impact": "Supports mobile-friendly and messaging-familiar UX, but does not prove provider-device preference."
+    },
+    {
+      "evidence_type": "incumbent_marketplace_onboarding",
+      "source": "Armut current user agreement",
+      "fact": "Provider onboarding distinguishes tacir/esnaf providers from providers who are not tacir/esnaf and references KEP, tax number, MERSİS, address, verified phone and professional documents.",
+      "design_impact": "Represent commercial status and restricted business-verification fields."
+    },
+    {
+      "evidence_type": "official_address_standard",
+      "source": "NVI Adres Kayıt Sistemi",
+      "fact": "Turkish address standard includes il, ilçe, neighbourhood and detailed street/building/postal components.",
+      "design_impact": "Use İl/İlçe/Mahalle in discovery and preserve exact address fields separately."
+    }
+  ]
+}

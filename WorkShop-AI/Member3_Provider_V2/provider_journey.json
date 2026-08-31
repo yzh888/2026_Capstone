@@ -1,0 +1,279 @@
+{
+  "title": "WorkShop AI Provider Journey",
+  "version": "2.0",
+  "market": "Türkiye",
+  "persona": "Independent Local Service Professional / Micro-business Provider",
+  "ux_strategy": {
+    "mode": "mobile_first_web_supported",
+    "evidence_class": "design_assumption_supported_by_tuik_and_armut"
+  },
+  "journey": [
+    {
+      "order": 1,
+      "stage": "Discover",
+      "label_tr": "Platformu Keşfet",
+      "action": "Learns provider-side value",
+      "goal": "Decide to join",
+      "tables": [],
+      "status": "design_requirement"
+    },
+    {
+      "order": 2,
+      "stage": "Register",
+      "label_tr": "Kayıt Ol",
+      "action": "Creates user account",
+      "goal": "Enter platform",
+      "tables": [
+        "users",
+        "auth_accounts",
+        "user_roles"
+      ],
+      "status": "implemented",
+      "turkey_note": "Phone/email registration; users.phone_verified_at is proposed."
+    },
+    {
+      "order": 3,
+      "stage": "Declare Provider Status",
+      "label_tr": "Hizmet Veren Statüsü",
+      "action": "Declares entity/commercial status",
+      "goal": "Route onboarding correctly",
+      "tables": [
+        "provider_business_details (proposed)"
+      ],
+      "status": "proposed",
+      "turkey_note": "commercial_status = non_merchant | esnaf | tacir; entity_type = individual | legal_entity."
+    },
+    {
+      "order": 4,
+      "stage": "Identity / Business Information",
+      "label_tr": "Kimlik / İşletme Bilgileri",
+      "action": "Provides restricted legal/business data",
+      "goal": "Support Turkish onboarding/verification",
+      "tables": [
+        "provider_business_details (proposed)",
+        "locations",
+        "users"
+      ],
+      "status": "proposed",
+      "turkey_note": "Conditional KEP, tax, MERSİS, registered/residence address and verified-phone data."
+    },
+    {
+      "order": 5,
+      "stage": "Create Public Provider Profile",
+      "label_tr": "Hizmet Veren Profili",
+      "action": "Creates customer-facing profile",
+      "goal": "Become discoverable",
+      "tables": [
+        "providers",
+        "users"
+      ],
+      "status": "implemented_core",
+      "turkey_note": "Restricted identifiers are excluded from public payloads; profile image proposed."
+    },
+    {
+      "order": 6,
+      "stage": "Add Services",
+      "label_tr": "Hizmet Ekle",
+      "action": "Creates service listings",
+      "goal": "Receive relevant work",
+      "tables": [
+        "services",
+        "categories"
+      ],
+      "status": "implemented",
+      "turkey_note": "TRY pricing and Turkish display labels; quote-first remains compatible."
+    },
+    {
+      "order": 7,
+      "stage": "Set Service Areas",
+      "label_tr": "Hizmet Bölgesi",
+      "action": "Selects service geography",
+      "goal": "Avoid unsuitable distant work",
+      "tables": [
+        "provider_service_areas",
+        "locations"
+      ],
+      "status": "implemented_plus_localisation_proposed",
+      "turkey_note": "Use İl -> İlçe -> Mahalle for Turkish discovery; exact address remains restricted."
+    },
+    {
+      "order": 8,
+      "stage": "Set Availability",
+      "label_tr": "Uygunluk",
+      "action": "Defines working windows",
+      "goal": "Receive work at suitable times",
+      "tables": [
+        "availability"
+      ],
+      "status": "implemented",
+      "turkey_note": "Default timezone Europe/Istanbul."
+    },
+    {
+      "order": 9,
+      "stage": "Verification",
+      "label_tr": "Doğrulama",
+      "action": "Submits identity/professional evidence",
+      "goal": "Build trust",
+      "tables": [
+        "providers",
+        "provider_credentials (proposed)"
+      ],
+      "status": "partial",
+      "turkey_note": "Category-dependent credential types including izin, ruhsat, lisans, diploma, MYK etc."
+    },
+    {
+      "order": 10,
+      "stage": "Profile Activation",
+      "label_tr": "Profil Aktivasyonu",
+      "action": "Profile becomes customer-visible",
+      "goal": "Build customer confidence",
+      "tables": [
+        "providers",
+        "services",
+        "reviews",
+        "provider_portfolio_items (proposed)"
+      ],
+      "status": "partial"
+    },
+    {
+      "order": 11,
+      "stage": "Receive Matched Opportunity",
+      "label_tr": "İş Fırsatı Al",
+      "action": "Receives a relevant request",
+      "goal": "Find work quickly",
+      "tables": [
+        "service_requests",
+        "notifications",
+        "recommendation_logs"
+      ],
+      "status": "data_foundation",
+      "turkey_note": "Mobile/push-first UX is recommended; email fallback mirrors incumbent practice."
+    },
+    {
+      "order": 12,
+      "stage": "Review Request",
+      "label_tr": "Talebi İncele",
+      "action": "Reads scope/location/budget/time",
+      "goal": "Decide whether to quote",
+      "tables": [
+        "service_requests"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 13,
+      "stage": "Quote / Clarify",
+      "label_tr": "Teklif Ver / Netleştir",
+      "action": "Sends quote, timing and message",
+      "goal": "Win work",
+      "tables": [
+        "quotes",
+        "conversations",
+        "messages"
+      ],
+      "status": "implemented",
+      "turkey_note": "Fast quote interaction is prioritised."
+    },
+    {
+      "order": 14,
+      "stage": "Customer Accepts",
+      "label_tr": "Teklif Kabulü",
+      "action": "Customer accepts quote",
+      "goal": "Secure job",
+      "tables": [
+        "quotes",
+        "service_requests"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 15,
+      "stage": "Booking",
+      "label_tr": "Randevu / Rezervasyon",
+      "action": "Appointment is created",
+      "goal": "Reserve job/time",
+      "tables": [
+        "bookings"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 16,
+      "stage": "Communication",
+      "label_tr": "İletişim",
+      "action": "Confirms details",
+      "goal": "Reduce misunderstanding",
+      "tables": [
+        "conversations",
+        "messages"
+      ],
+      "status": "implemented_rest_persistence"
+    },
+    {
+      "order": 17,
+      "stage": "Perform Service",
+      "label_tr": "Hizmeti Tamamla",
+      "action": "Completes work",
+      "goal": "Deliver service",
+      "tables": [
+        "bookings"
+      ],
+      "status": "foundation_implemented"
+    },
+    {
+      "order": 18,
+      "stage": "Payment",
+      "label_tr": "Ödeme",
+      "action": "Payment lifecycle is recorded",
+      "goal": "Get paid",
+      "tables": [
+        "payments"
+      ],
+      "status": "mock_lifecycle_only"
+    },
+    {
+      "order": 19,
+      "stage": "Review & Reputation",
+      "label_tr": "Yorum ve İtibar",
+      "action": "Receives customer review",
+      "goal": "Build future trust",
+      "tables": [
+        "reviews",
+        "providers"
+      ],
+      "status": "implemented"
+    },
+    {
+      "order": 20,
+      "stage": "Repeat",
+      "label_tr": "Tekrar İş Al",
+      "action": "Updates services/availability and responds to new work",
+      "goal": "Ongoing job flow",
+      "tables": [
+        "providers",
+        "services",
+        "availability"
+      ],
+      "status": "backend_supported_ui_needed"
+    }
+  ],
+  "ui_handoff_screens": [
+    "Provider Sign Up / Role Upgrade",
+    "Provider Status Selection",
+    "Identity / Business Information",
+    "Turkish Address Entry",
+    "Provider Public Profile Setup",
+    "Service Management",
+    "Service Area Management (İl / İlçe / Mahalle)",
+    "Availability",
+    "Verification / Credential Upload",
+    "Provider Dashboard",
+    "Job Opportunity Detail",
+    "Send / Edit Quote",
+    "Messages",
+    "Booking Detail",
+    "Job Completion",
+    "Reviews / Reputation",
+    "Portfolio Management"
+  ]
+}

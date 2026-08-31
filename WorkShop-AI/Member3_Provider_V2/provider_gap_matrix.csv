@@ -1,0 +1,26 @@
+Scope,Requirement,Current table/field,Current status,V2 action,Basis
+Client,Provider ID,providers.id,Covered,None,Client Week 2
+Client,Name,users.display_name + providers.business_name,Covered public,"Keep public name; add restricted legal_name for verification",Client + Turkey onboarding
+Client,Profile,providers.profile_description + experience_years,Covered core,Add providers.profile_image_url,Client Week 4
+Client,Service Category,services.category_id -> categories,Covered,None,Client Week 2
+Client,Location,locations city/district/address,Partial Turkey localisation,"For TR map city=Il and district=Ilce; add Mahalle and detailed NVI address components",NVI AKS
+Client,Service Area,provider_service_areas + locations,Covered basic,"Use Il/Ilce/Mahalle + radius for Turkish discovery",NVI + local marketplace UX
+Client,Pricing,services.price_minor/currency + quotes.amount_minor,Covered basic MVP,Keep quote-first until business rule confirmed,Current backend + Turkish marketplace precedent
+Client,Availability,availability,Covered,Default/reference timezone Europe/Istanbul,Project/Turkey localisation
+Client,Rating,providers.rating_average/rating_count,Covered,Derived/cache from reviews,Current DB
+Client,Reviews,reviews,Covered,None,Current DB
+Client,Certificates/Credentials,None,Gap,Add provider_credentials with Turkey-oriented credential catalog,Client + Armut/MYK
+Client,Portfolio,None,Gap,Add provider_portfolio_items,Client Week 4
+Client,Profile image,None,Gap,Add providers.profile_image_url,Client Week 4
+Turkey localisation,Commercial status,None,Gap,Add non_merchant/esnaf/tacir model in provider_business_details,Armut current provider onboarding
+Turkey localisation,Entity type,None,Gap,Add individual/legal_entity,Turkey marketplace provider identity modelling
+Turkey localisation,Tax office/number,None,Gap,Restricted fields in provider_business_details,Armut current provider onboarding
+Turkey localisation,MERSIS number,None,Gap,Restricted 16-digit field for applicable tacir branch,Armut + Ministry of Trade
+Turkey localisation,KEP address,None,Gap,Restricted optional field with policy-based requirement,Armut + BTK
+Turkey localisation,Registered/residence address,locations can store generic address,Partial,"Link restricted registered_location_id and add NVI components",Armut + NVI
+Turkey localisation,Verified phone,users.phone only,Partial,Add users.phone_verified_at,Armut current provider onboarding
+Turkey localisation,Neighborhood/Mahalle,None,Gap,Add locations.neighborhood,NVI AKS
+Turkey localisation,Street/building/postal components,locations.address free text only,Partial,"Add thoroughfare/site/block/building/unit/postal/address_no while keeping free-form address",NVI AKS
+Turkey localisation,Mobile-first provider UX,No schema field,Design assumption,"Document as evidence-supported UX strategy, not demographic fact",TÜİK 2026 + Armut provider app
+Security,Restricted credential files,None,Gap,Use document_storage_key rather than public document_url,Privacy/security design
+Security,Public/private provider data,API-level concern,Partial,Keep tax/MERSIS/KEP/exact address/credential documents out of public profile,KVKK-aligned minimisation + marketplace practice

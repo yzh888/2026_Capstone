@@ -1,0 +1,366 @@
+{
+  "document": {
+    "title": "WorkShop AI Member 3 Provider Data Model",
+    "version": "2.0",
+    "market": "Türkiye",
+    "alignment": "Current PostgreSQL Database V1 plus additive Turkey-localised proposals",
+    "currency_default": "TRY",
+    "timezone_default": "Europe/Istanbul",
+    "coding_convention": {
+      "database_api_json": "ASCII snake_case codes",
+      "ui_labels": "Turkish UTF-8 labels",
+      "reason": "Avoid coupling Turkish display text/diacritics to program identifiers and enum logic."
+    }
+  },
+  "current_database_baseline": {
+    "rule": "Do not rewrite or claim changes to the implemented Database V1. provider_erd_current.mmd remains unchanged.",
+    "entities": {
+      "users": {
+        "status": "implemented",
+        "provider_relevant_fields": [
+          "id",
+          "email",
+          "phone",
+          "display_name",
+          "account_status"
+        ]
+      },
+      "providers": {
+        "status": "implemented",
+        "fields": [
+          "id",
+          "user_id",
+          "business_name",
+          "profile_description",
+          "experience_years",
+          "verification_status",
+          "rating_average",
+          "rating_count",
+          "created_at",
+          "updated_at"
+        ],
+        "compatibility_note": "Current business_name is required by V1. Treat it as a public provider/profile label; do not infer legal commercial status from it. Legal/tax identity belongs in provider_business_details."
+      },
+      "categories": {
+        "status": "implemented"
+      },
+      "services": {
+        "status": "implemented",
+        "fields": [
+          "id",
+          "provider_id",
+          "category_id",
+          "title",
+          "description",
+          "price_minor",
+          "currency",
+          "skills",
+          "status"
+        ]
+      },
+      "locations": {
+        "status": "implemented",
+        "fields": [
+          "id",
+          "country_code",
+          "city",
+          "district",
+          "address",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "provider_service_areas": {
+        "status": "implemented",
+        "fields": [
+          "id",
+          "provider_id",
+          "location_id",
+          "radius_km"
+        ]
+      },
+      "availability": {
+        "status": "implemented"
+      },
+      "reviews": {
+        "status": "implemented"
+      },
+      "quotes": {
+        "status": "implemented"
+      },
+      "bookings": {
+        "status": "implemented"
+      }
+    }
+  },
+  "turkey_semantic_mapping": {
+    "country_code": "TR",
+    "locations.city": {
+      "label_tr": "İl",
+      "meaning": "For Turkish records, treat current city as province/il."
+    },
+    "locations.district": {
+      "label_tr": "İlçe"
+    },
+    "currency": "TRY",
+    "timezone": "Europe/Istanbul"
+  },
+  "proposed_extensions": {
+    "users.phone_verified_at": {
+      "status": "proposed_cross_team",
+      "type": "TIMESTAMPTZ NULL",
+      "privacy": "restricted_account_data",
+      "reason": "Current Turkish marketplace onboarding distinguishes verified phone information; current users.phone alone cannot represent verification state."
+    },
+    "providers.profile_image_url": {
+      "status": "proposed",
+      "type": "TEXT NULL",
+      "privacy": "public_if_provider_chooses",
+      "reason": "Supports provider profile image without storing binary media in PostgreSQL."
+    },
+    "provider_business_details": {
+      "status": "proposed",
+      "cardinality": "providers 1 : 0..1 provider_business_details",
+      "privacy": "PRIVATE_RESTRICTED",
+      "reason": "Represent Turkey-native provider commercial identity without exposing tax/MERSİS/KEP/address fields in public providers table.",
+      "fields": {
+        "id": "UUID PK",
+        "provider_id": "UUID FK UNIQUE -> providers.id",
+        "entity_type": "individual|legal_entity",
+        "commercial_status": "non_merchant|esnaf|tacir",
+        "legal_name": "VARCHAR(200), nullable",
+        "trade_name": "VARCHAR(200), nullable",
+        "registered_brand_name": "VARCHAR(200), nullable",
+        "tax_office": "VARCHAR(160), nullable",
+        "tax_number": "VARCHAR(32), nullable, restricted",
+        "mersis_number": "CHAR(16), nullable, restricted",
+        "kep_address": "VARCHAR(320), nullable, restricted",
+        "registered_location_id": "UUID FK -> locations.id, nullable, restricted",
+        "created_at": "TIMESTAMPTZ",
+        "updated_at": "TIMESTAMPTZ"
+      },
+      "conditional_policy_notes": [
+        "Armut current terms distinguish tacir/esnaf providers from providers who are not tacir/esnaf.",
+        "For tacir/esnaf, incumbent onboarding references trade/business/brand name, KEP, registered address and verified phone; tax number is referenced for esnaf and MERSİS for tacir.",
+        "For non_merchant, incumbent onboarding references name/surname, residence province, main address and verified phone.",
+        "Keep DB columns nullable and enforce final requirements in verification/service policy after team/legal review; KEP is not universally mandatory merely because the KEP system exists."
+      ]
+    },
+    "locations_turkey_components": {
+      "status": "proposed_additive",
+      "reason": "Align Turkish addresses with NVI AKS standard while preserving current columns.",
+      "existing_mapping": {
+        "city": "İl",
+        "district": "İlçe",
+        "address": "Free-form address fallback"
+      },
+      "fields": {
+        "neighborhood": "VARCHAR(160) NULL / Mahalle",
+        "village_or_town": "VARCHAR(160) NULL / Köy veya Belde",
+        "thoroughfare_type": "VARCHAR(24) NULL; square|boulevard|avenue|street|cluster_houses",
+        "thoroughfare_name": "VARCHAR(200) NULL",
+        "site_name": "VARCHAR(160) NULL",
+        "block_name": "VARCHAR(80) NULL",
+        "building_no": "VARCHAR(32) NULL / Dış Kapı No",
+        "unit_no": "VARCHAR(32) NULL / İç Kapı No",
+        "postal_code": "CHAR(5) NULL / Posta Kodu",
+        "address_no": "VARCHAR(32) NULL / Adres No-Sabit Tanıtım No if available"
+      },
+      "privacy_rule": "Use İl/İlçe/Mahalle for public service discovery; exact building/unit/registered-address data stays restricted where it identifies a private address."
+    },
+    "provider_credentials": {
+      "status": "proposed",
+      "privacy": "mixed_public_badge_restricted_document",
+      "reason": "Client requires certificate/license uploads and provider verification data.",
+      "fields": {
+        "id": "UUID PK",
+        "provider_id": "UUID FK -> providers.id",
+        "category_id": "UUID FK -> categories.id, nullable",
+        "credential_type_code": "VARCHAR(64) ASCII code",
+        "credential_name": "VARCHAR(160), nullable",
+        "issuer": "VARCHAR(160), nullable",
+        "credential_number": "TEXT, nullable, restricted",
+        "document_storage_key": "TEXT, restricted",
+        "issue_date": "DATE, nullable",
+        "expiry_date": "DATE, nullable",
+        "verification_status": "pending|verified|rejected|expired",
+        "verified_at": "TIMESTAMPTZ, nullable",
+        "rejection_reason": "TEXT, nullable, admin-only",
+        "is_public": "BOOLEAN",
+        "created_at": "TIMESTAMPTZ",
+        "updated_at": "TIMESTAMPTZ"
+      },
+      "credential_catalog": [
+        {
+          "code": "identity",
+          "label_tr": "Kimlik"
+        },
+        {
+          "code": "permit",
+          "label_tr": "İzin"
+        },
+        {
+          "code": "operating_licence",
+          "label_tr": "Ruhsat"
+        },
+        {
+          "code": "professional_licence",
+          "label_tr": "Lisans"
+        },
+        {
+          "code": "driving_licence",
+          "label_tr": "Ehliyet"
+        },
+        {
+          "code": "diploma",
+          "label_tr": "Diploma"
+        },
+        {
+          "code": "service_authorisation",
+          "label_tr": "Servis Yetki Belgesi"
+        },
+        {
+          "code": "trade_registry_document",
+          "label_tr": "Ticaret Sicil Belgesi"
+        },
+        {
+          "code": "chamber_registration",
+          "label_tr": "Oda Kaydı"
+        },
+        {
+          "code": "myk_vocational_qualification",
+          "label_tr": "MYK Mesleki Yeterlilik Belgesi"
+        },
+        {
+          "code": "reference",
+          "label_tr": "Referans"
+        },
+        {
+          "code": "other",
+          "label_tr": "Diğer"
+        }
+      ]
+    },
+    "provider_portfolio_items": {
+      "status": "proposed",
+      "privacy": "public_only_when_is_public_true",
+      "reason": "Client requires provider portfolio/photo support.",
+      "fields": {
+        "id": "UUID PK",
+        "provider_id": "UUID FK -> providers.id",
+        "service_id": "UUID FK -> services.id, nullable",
+        "media_type": "image|video",
+        "media_storage_key": "TEXT",
+        "thumbnail_storage_key": "TEXT, nullable",
+        "caption": "TEXT, nullable",
+        "sort_order": "INTEGER >= 0",
+        "is_public": "BOOLEAN",
+        "created_at": "TIMESTAMPTZ",
+        "updated_at": "TIMESTAMPTZ"
+      }
+    }
+  },
+  "client_requirement_mapping": [
+    {
+      "requirement": "Provider ID",
+      "source": "providers.id",
+      "coverage": "covered"
+    },
+    {
+      "requirement": "Name",
+      "source": "users.display_name + providers.business_name",
+      "coverage": "covered_public; legal_name proposed for restricted verification"
+    },
+    {
+      "requirement": "Profile",
+      "source": "providers.profile_description + experience_years",
+      "coverage": "covered; profile image proposed"
+    },
+    {
+      "requirement": "Service Category",
+      "source": "services.category_id -> categories",
+      "coverage": "covered"
+    },
+    {
+      "requirement": "Location",
+      "source": "locations + provider_service_areas",
+      "coverage": "covered_basic; Turkey NVI components proposed"
+    },
+    {
+      "requirement": "Service Area",
+      "source": "provider_service_areas.radius_km + locations",
+      "coverage": "covered; İl/İlçe/Mahalle localisation proposed"
+    },
+    {
+      "requirement": "Pricing",
+      "source": "services.price_minor/currency + quotes.amount_minor",
+      "coverage": "covered_basic_mvp"
+    },
+    {
+      "requirement": "Availability",
+      "source": "availability",
+      "coverage": "covered"
+    },
+    {
+      "requirement": "Rating",
+      "source": "providers.rating_average/rating_count",
+      "coverage": "covered"
+    },
+    {
+      "requirement": "Reviews",
+      "source": "reviews",
+      "coverage": "covered"
+    },
+    {
+      "requirement": "Certificates",
+      "source": "provider_credentials",
+      "coverage": "proposed_gap"
+    },
+    {
+      "requirement": "Portfolio",
+      "source": "provider_portfolio_items",
+      "coverage": "proposed_gap"
+    }
+  ],
+  "public_profile_contract": {
+    "public_by_default": [
+      "display_name",
+      "business_name",
+      "profile_description",
+      "experience_years",
+      "profile_image_url",
+      "services",
+      "service_area_summary",
+      "availability_summary",
+      "verification_badge",
+      "public_credentials",
+      "public_portfolio_items",
+      "rating_average",
+      "rating_count",
+      "reviews"
+    ],
+    "restricted_by_default": [
+      "legal_name_when_not_public",
+      "tax_office",
+      "tax_number",
+      "mersis_number",
+      "kep_address",
+      "identity_documents",
+      "exact_registered_or_residence_address",
+      "building_no_for_private_address",
+      "unit_no",
+      "credential_document_storage_key",
+      "sensitive_credential_number",
+      "verification_rejection_reason",
+      "payout_details"
+    ]
+  },
+  "open_decisions": [
+    "Which service categories are included in MVP and which credentials each category requires.",
+    "Whether phone OTP verification is implemented now or only represented by phone_verified_at.",
+    "Which NVI address components are mandatory in MVP forms versus stored optionally.",
+    "Whether any MVP category supports instant booking in addition to quotation-first flow.",
+    "Exact pricing semantics for services.price_minor.",
+    "Final verification-policy requirements for non_merchant/esnaf/tacir; the schema represents the data but does not replace legal/product review."
+  ]
+}

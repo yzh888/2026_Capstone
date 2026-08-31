@@ -1,0 +1,55 @@
+{
+  "version": "2.0",
+  "rule": "Use ASCII-stable internal codes; render Turkish labels in UI. Do not use translated display text as database identifiers or business-logic enum keys.",
+  "provider": {
+    "entity_type": {
+      "individual": "Gerçek Kişi",
+      "legal_entity": "Tüzel Kişi"
+    },
+    "commercial_status": {
+      "non_merchant": "Tacir/Esnaf Olmayan Hizmet Veren",
+      "esnaf": "Esnaf",
+      "tacir": "Tacir"
+    }
+  },
+  "location": {
+    "city": "İl",
+    "district": "İlçe",
+    "neighborhood": "Mahalle",
+    "village_or_town": "Köy / Belde",
+    "thoroughfare_type": "Yol Türü",
+    "thoroughfare_name": "Meydan / Bulvar / Cadde / Sokak Adı",
+    "site_name": "Site",
+    "block_name": "Blok",
+    "building_no": "Dış Kapı No",
+    "unit_no": "İç Kapı No",
+    "postal_code": "Posta Kodu",
+    "address_no": "Adres No / Sabit Tanıtım No"
+  },
+  "thoroughfare_type": {
+    "square": "Meydan",
+    "boulevard": "Bulvar",
+    "avenue": "Cadde",
+    "street": "Sokak",
+    "cluster_houses": "Küme Evler"
+  },
+  "credential_type": {
+    "identity": "Kimlik",
+    "permit": "İzin",
+    "operating_licence": "Ruhsat",
+    "professional_licence": "Lisans",
+    "driving_licence": "Ehliyet",
+    "diploma": "Diploma",
+    "service_authorisation": "Servis Yetki Belgesi",
+    "trade_registry_document": "Ticaret Sicil Belgesi",
+    "chamber_registration": "Oda Kaydı",
+    "myk_vocational_qualification": "MYK Mesleki Yeterlilik Belgesi",
+    "reference": "Referans",
+    "other": "Diğer"
+  },
+  "defaults": {
+    "country_code": "TR",
+    "currency": "TRY",
+    "timezone": "Europe/Istanbul"
+  }
+}
