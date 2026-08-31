@@ -49,6 +49,10 @@ npm run db:seed
 npm run db:status
 npm run dev
 ```
+npm.cmd run db:migrate
+npm.cmd run db:seed
+npm.cmd run db:status
+npm.cmd run dev
 
 Use a second terminal in `backend/` to run `npm test` while the development server is running.
 
