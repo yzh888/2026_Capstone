@@ -28,6 +28,14 @@ tags:
   - name: Reviews
   - name: Payments
   - name: Notifications
+  - name: Portfolio
+    description: >
+      Provider portfolio media. Binary assets live on the filesystem, not in the
+      database; only relative storage keys are persisted and public URLs are
+      composed at response time. Portfolio media is public and served as static
+      files under /uploads, so mediaUrl can be used directly in an img tag.
+      Credential documents are private and will be served only through an
+      authenticated endpoint.
 
 components:
   securitySchemes:
@@ -104,6 +112,30 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
+    PortfolioItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        serviceId: { type: string, format: uuid, nullable: true }
+        mediaType: { type: string, enum: [image, video] }
+        mediaUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: >
+            Fully-qualified public URL, composed at response time and never
+            persisted. Safe to use directly in an img tag; no token required.
+          example: http://localhost:3001/uploads/portfolio/8c77566d-8888-44ea-8192-e8016f854ee7.png
+        thumbnailUrl: { type: string, format: uri, nullable: true }
+        caption: { type: string, nullable: true }
+        sortOrder: { type: integer }
+        isPublic: { type: boolean }
+        originalFilename: { type: string, nullable: true }
+        mimeType: { type: string, nullable: true }
+        sizeBytes: { type: integer, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     Category:
       type: object
       properties:
@@ -908,6 +940,95 @@ paths:
           description: Location updated
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /providers/{id}/portfolio:
+    get:
+      tags: [Portfolio]
+      summary: List a provider's public portfolio
+      description: >
+        Public endpoint; no authentication required. Only items with
+        isPublic = true are returned, ordered by sortOrder then newest first.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/PortfolioItem' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '404':
+          description: Provider not found
+    post:
+      tags: [Portfolio]
+      summary: Upload a portfolio image
+      description: >
+        Requires the provider role and ownership of the profile (admins may act
+        on any profile). Accepts image/jpeg, image/png and image/webp up to 5 MB.
+        If persistence fails the uploaded file is removed, so no orphaned files
+        remain on disk.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The image to upload. Field name must be "file".
+                caption: { type: string, maxLength: 500 }
+                serviceId: { type: string, format: uuid }
+                sortOrder: { type: integer, minimum: 0, maximum: 9999 }
+      responses:
+        '201':
+          description: Portfolio item created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item: { $ref: '#/components/schemas/PortfolioItem' }
+        '400':
+          description: No file supplied, or invalid field values
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Provider not found
+        '413':
+          description: File exceeds the size limit
+        '415':
+          description: Unsupported file type
+  /providers/{id}/portfolio/{itemId}:
+    delete:
+      tags: [Portfolio]
+      summary: Delete a portfolio item
+      description: >
+        Removes the database row and the underlying file from storage.
+        Requires ownership of the provider profile, or the admin role.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Portfolio item deleted
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Provider or portfolio item not found
   /providers/{providerId}/service-areas:
     post:
       tags: [Service Areas]

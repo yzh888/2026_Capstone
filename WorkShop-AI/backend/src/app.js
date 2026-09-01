@@ -21,6 +21,8 @@ const {
   serviceAreaRouter,
   serviceRouter,
 } = require('./routes/marketplace.routes');
+const { cleanupFailedUploads } = require('./middleware/upload');
+const { portfolioRouter } = require('./routes/portfolio.routes');
 const { providerRouter } = require('./routes/provider.routes');
 const {
   bookingSupportRouter,
@@ -64,6 +66,7 @@ app.use(
   }),
 );
 
+app.use(cleanupFailedUploads);
 app.use('/api/v1/health', healthRouter);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', userRouter);
@@ -82,6 +85,7 @@ app.use('/api/v1/payments', paymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
 app.use('/api/v1/providers', providerMarketplaceRouter);
 app.use('/api/v1/providers', providerSupportRouter);
+app.use('/api/v1/providers', portfolioRouter);
 app.use('/api/v1/providers', providerRouter);
 
 
