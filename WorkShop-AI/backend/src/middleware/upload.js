@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
+const { AppError } = require('../utils/app-error');
 const { BUCKETS, MAX_FILE_BYTES, bucketDir } = require('../config/storage');
 
 const EXT = {
@@ -14,12 +15,12 @@ const EXT = {
 function normalizeError(err) {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return Object.assign(new Error('File too large'), { statusCode: 413, code: 'FILE_TOO_LARGE' });
+      return new AppError(413, 'FILE_TOO_LARGE', 'Uploaded file exceeds the size limit.');
     }
     if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
-      return Object.assign(new Error('Too many files'), { statusCode: 400, code: 'TOO_MANY_FILES' });
+      return new AppError(400, 'TOO_MANY_FILES', 'Too many files in this request.');
     }
-    return Object.assign(err, { statusCode: 400 });
+    return new AppError(400, 'UPLOAD_ERROR', err.message);
   }
   return err;
 }
@@ -40,9 +41,9 @@ function uploadTo(bucketName, { maxCount = 1, field = 'file' } = {}) {
     limits: { fileSize: MAX_FILE_BYTES, files: maxCount },
     fileFilter: (req, file, cb) => {
       if (!bucket.mime.includes(file.mimetype)) {
-        return cb(Object.assign(
-          new Error(`Unsupported file type: ${file.mimetype}`),
-          { statusCode: 415, code: 'UNSUPPORTED_MEDIA_TYPE' }
+        return cb(new AppError(
+          415, 'UNSUPPORTED_MEDIA_TYPE',
+          `Unsupported file type: ${file.mimetype}`,
         ));
       }
       cb(null, true);
@@ -63,4 +64,19 @@ function uploadTo(bucketName, { maxCount = 1, field = 'file' } = {}) {
   });
 }
 
-module.exports = { uploadTo };
+// multer writes to disk before any downstream middleware runs, so a request
+// rejected by validation, authorisation, or the service layer leaves a file
+// behind. Hooking the response lifecycle catches every failure path at once,
+// including ones added later.
+function cleanupFailedUploads(request, response, next) {
+  response.on('finish', () => {
+    if (response.statusCode < 400) return;
+    const files = request.files || (request.file ? [request.file] : []);
+    for (const file of files) {
+      fs.unlink(file.path, () => {});
+    }
+  });
+  next();
+}
+
+module.exports = { cleanupFailedUploads, uploadTo };

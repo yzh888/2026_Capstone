@@ -1,4 +1,5 @@
 const path = require('path');
+const { AppError } = require('../utils/app-error');
 
 const UPLOAD_ROOT = path.resolve(
   process.env.UPLOAD_ROOT || path.join(__dirname, '../../uploads')
@@ -24,7 +25,7 @@ function bucketDir(name) {
 function absolutePathFor(storageKey) {
   const abs = path.resolve(UPLOAD_ROOT, storageKey);
   if (abs !== UPLOAD_ROOT && !abs.startsWith(UPLOAD_ROOT + path.sep)) {
-    throw Object.assign(new Error('Invalid storage key'), { statusCode: 400 });
+    throw new AppError(400, 'INVALID_STORAGE_KEY', 'Invalid storage key.');
   }
   return abs;
 }
