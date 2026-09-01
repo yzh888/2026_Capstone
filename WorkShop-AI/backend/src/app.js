@@ -84,6 +84,23 @@ app.use('/api/v1/providers', providerMarketplaceRouter);
 app.use('/api/v1/providers', providerSupportRouter);
 app.use('/api/v1/providers', providerRouter);
 
+
+const { UPLOAD_ROOT } = require('./config/storage');
+
+app.use('/uploads', express.static(path.join(UPLOAD_ROOT, 'public'), {
+  index: false,
+  dotfiles: 'ignore',
+  maxAge: '7d',
+  setHeaders: (res) => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  },
+}));
+
+if ((serverConfig.nodeEnv || process.env.NODE_ENV) !== 'production') {
+  app.use('/api/v1/dev', require('./routes/dev.routes'));
+}
+
 app.use(notFound);
 app.use(errorHandler);
 
