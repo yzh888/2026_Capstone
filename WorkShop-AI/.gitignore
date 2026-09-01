@@ -16,6 +16,9 @@ backend/coverage/
 dist/
 backend/dist/
 
+# Local Docker Compose
+docker-compose.yml
+
 # Runtime output
 *.log
 logs/
