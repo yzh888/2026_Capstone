@@ -12,6 +12,7 @@ const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
 const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
+const { credentialRouter } = require('./routes/credential.routes');
 
 const {
   availabilityRouter,
@@ -86,6 +87,7 @@ app.use('/api/v1/notifications', notificationRouter);
 app.use('/api/v1/providers', providerMarketplaceRouter);
 app.use('/api/v1/providers', providerSupportRouter);
 app.use('/api/v1/providers', portfolioRouter);
+app.use('/api/v1/providers', credentialRouter );
 app.use('/api/v1/providers', providerRouter);
 
 

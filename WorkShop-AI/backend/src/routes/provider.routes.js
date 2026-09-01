@@ -6,9 +6,11 @@ const { validateRequest } = require('../middleware/validate-request');
 const { asyncHandler } = require('../utils/async-handler');
 const {
   createProviderBodySchema,
+  providerListQuerySchema,
   providerParamsSchema,
   updateProviderBodySchema,
 } = require('../validators/provider.validators');
+const { uploadTo } = require('../middleware/upload');
 
 const providerRouter = express.Router();
 
@@ -18,6 +20,44 @@ providerRouter.post(
   validateRequest({ body: createProviderBodySchema }),
   asyncHandler(providerController.createProvider),
 );
+providerRouter.get(
+  '/',
+  validateRequest({ query: providerListQuerySchema }),
+  asyncHandler(providerController.listProviders),
+);
+
+providerRouter.get(
+  '/me',
+  authenticate,
+  requireRole('provider'),
+  asyncHandler(providerController.getCurrentProvider),
+);
+
+providerRouter.patch(
+  '/me',
+  authenticate,
+  requireRole('provider'),
+  validateRequest({ body: updateProviderBodySchema }),
+  asyncHandler(providerController.updateCurrentProvider),
+);
+
+providerRouter.put(
+  '/:id/avatar',
+  authenticate,
+  requireRole('provider', 'admin'),
+  uploadTo('avatar'),
+  validateRequest({ params: providerParamsSchema }),
+  asyncHandler(providerController.replaceProviderAvatar),
+);
+
+providerRouter.delete(
+  '/:id/avatar',
+  authenticate,
+  requireRole('provider', 'admin'),
+  validateRequest({ params: providerParamsSchema }),
+  asyncHandler(providerController.removeProviderAvatar),
+);
+
 providerRouter.get(
   '/:id',
   validateRequest({ params: providerParamsSchema }),
