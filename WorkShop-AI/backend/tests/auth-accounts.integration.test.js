@@ -410,3 +410,126 @@ describe('Authentication, RBAC, and account APIs', () => {
   });
 });
 
+test('lists and filters public provider profiles', async () => {
+  const response = await request(app)
+    .get('/api/v1/providers')
+    .query({
+      verificationStatus: 'unverified',
+      minRating: 0,
+      page: 1,
+      limit: 20,
+    });
+
+  expect(response.status).toBe(200);
+  expect(response.body.providers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: mainProvider.id,
+        verificationStatus: 'unverified',
+      }),
+    ]),
+  );
+
+  expect(response.body.pagination).toMatchObject({
+    page: 1,
+    limit: 20,
+  });
+});
+
+test('rejects invalid provider list filters', async () => {
+  const invalidRating = await request(app)
+    .get('/api/v1/providers')
+    .query({ minRating: 6 });
+
+  expect(invalidRating.status).toBe(400);
+  expect(invalidRating.body.error.code).toBe('VALIDATION_ERROR');
+
+  const invalidStatus = await request(app)
+    .get('/api/v1/providers')
+    .query({ verificationStatus: 'unknown' });
+
+  expect(invalidStatus.status).toBe(400);
+  expect(invalidStatus.body.error.code).toBe('VALIDATION_ERROR');
+});
+
+test('protects the current-provider endpoint', async () => {
+  const unauthenticated = await request(app)
+    .get('/api/v1/providers/me');
+
+  expect(unauthenticated.status).toBe(401);
+  expect(unauthenticated.body.error.code).toBe(
+    'AUTHENTICATION_REQUIRED',
+  );
+
+  // The customerAccessToken is an old token issued before the creation of the Provider. 
+  // Therefore, it does not have the provider role.
+  const staleTokenResponse = await request(app)
+    .get('/api/v1/providers/me')
+    .set('Authorization', `Bearer ${customerAccessToken}`);
+
+  expect(staleTokenResponse.status).toBe(403);
+  expect(staleTokenResponse.body.error.code).toBe('FORBIDDEN');
+});
+
+test('gets the current provider without supplying a provider ID', async () => {
+  const loginResponse = await request(app)
+    .post('/api/v1/auth/login')
+    .send({
+      email: mainEmail,
+      password: mainPassword,
+    });
+
+  expect(loginResponse.status).toBe(200);
+  expect(loginResponse.body.user.roles).toContain('provider');
+
+  const response = await request(app)
+    .get('/api/v1/providers/me')
+    .set(
+      'Authorization',
+      `Bearer ${loginResponse.body.tokens.accessToken}`,
+    );
+
+  expect(response.status).toBe(200);
+  expect(response.body.provider).toMatchObject({
+    id: mainProvider.id,
+    userId: customerUser.id,
+  });
+});
+
+test('updates the current provider without supplying a provider ID', async () => {
+  const loginResponse = await request(app)
+    .post('/api/v1/auth/login')
+    .send({
+      email: mainEmail,
+      password: mainPassword,
+    });
+
+  expect(loginResponse.status).toBe(200);
+
+  const accessToken = loginResponse.body.tokens.accessToken;
+
+  const updateResponse = await request(app)
+    .patch('/api/v1/providers/me')
+    .set('Authorization', `Bearer ${accessToken}`)
+    .send({
+      businessName: 'Updated Through Current Provider',
+      experienceYears: 8,
+    });
+
+  expect(updateResponse.status).toBe(200);
+  expect(updateResponse.body.provider).toMatchObject({
+    id: mainProvider.id,
+    businessName: 'Updated Through Current Provider',
+    experienceYears: 8,
+  });
+
+  const getResponse = await request(app)
+    .get('/api/v1/providers/me')
+    .set('Authorization', `Bearer ${accessToken}`);
+
+  expect(getResponse.status).toBe(200);
+  expect(getResponse.body.provider.businessName).toBe(
+    'Updated Through Current Provider',
+  );
+});
+

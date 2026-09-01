@@ -3,6 +3,7 @@ const providerRepository = require('../repositories/provider.repository');
 const userRepository = require('../repositories/user.repository');
 const { AppError } = require('../utils/app-error');
 const { recordInteraction } = require('./interaction.service');
+const { paginationMeta } = require('../validators/common.validators');
 
 async function createProviderProfile(userId, profile) {
   try {
@@ -47,4 +48,32 @@ async function updateProviderProfile(providerId, userId, roles, changes) {
   return providerRepository.updateProvider(providerId, changes);
 }
 
-module.exports = { createProviderProfile, getProviderProfile, updateProviderProfile };
+async function getCurrentProviderProfile(userId) {
+  const provider = await providerRepository.findProviderByUserId(userId);
+
+  if (!provider) {
+    throw new AppError(
+      404,
+      'PROVIDER_PROFILE_NOT_FOUND',
+      'The authenticated user does not have a provider profile.',
+    );
+  }
+
+  return provider;
+}
+
+async function updateCurrentProviderProfile(userId, changes) {
+  const provider = await getCurrentProviderProfile(userId);
+  return providerRepository.updateProvider(provider.id, changes);
+}
+
+async function listProviderProfiles(query) {
+  const result = await providerRepository.listProviders(query);
+
+  return {
+    providers: result.items,
+    pagination: paginationMeta(query, result.total),
+  };
+}
+
+module.exports = { createProviderProfile,  getCurrentProviderProfile, getProviderProfile, listProviderProfiles, updateCurrentProviderProfile, updateProviderProfile };

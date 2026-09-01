@@ -49,6 +49,7 @@ npm run db:seed
 npm run db:status
 npm run dev
 ```
+
 npm.cmd run db:migrate
 npm.cmd run db:seed
 npm.cmd run db:status
@@ -150,11 +151,10 @@ Expected response:
 
 This endpoint is a process-liveness check only. It does not claim that PostgreSQL is reachable.
 
-
 ## Interactive API documentation
 
 With the development server running, open:
-http://localhost:3001/api-docs
+<http://localhost:3001/api-docs>
 
 Swagger UI lists every `/api/v1` endpoint with its request fields, permissions
 and error codes, and can send real requests against the local server. To call a
@@ -189,14 +189,12 @@ this repository.
    `.../auth/userinfo.profile` scopes. No other scope is required.
 5. Under **Clients**, create an OAuth client of type **Web application** and add
    this authorized redirect URI exactly:
-   http://localhost:3001/api/v1/auth/google/callback
-   
+   <http://localhost:3001/api/v1/auth/google/callback>
 
 6. Copy the client ID and client secret into `.env`:
 GOOGLE_CLIENT_ID=your-client-id
 GOOGLE_CLIENT_SECRET=your-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:3001/api/v1/auth/google/callback
-
+GOOGLE_REDIRECT_URI=<http://localhost:3001/api/v1/auth/google/callback>
 
 Restart the server and open `http://localhost:3001/api/v1/auth/google`. After
 consenting you are redirected back and the response contains the same user and
@@ -222,8 +220,6 @@ constraint.
 New settings can take a few minutes to take effect on Google's side. An
 `invalid_client` error immediately after creating credentials usually means you
 need to wait rather than that something is misconfigured.
-
-
 
 ## Authentication and accounts
 
@@ -273,7 +269,7 @@ Invoke-RestMethod -Method Post `
 
 Refresh tokens are one-time tokens: a successful refresh revokes the supplied token and returns a replacement. Access tokens contain only the user ID, roles, token type, and standard JWT timing/issuer/audience claims. Creating a provider profile adds the `provider` role in the database; refresh or log in again before calling a provider-role-protected route so the new access token contains the updated role.
 
-### Authentication/account endpoints
+### Authentication, account, and provider-profile endpoints
 
 | Method | Endpoint | Authentication | Purpose |
 | --- | --- | --- | --- |
@@ -281,14 +277,23 @@ Refresh tokens are one-time tokens: a successful refresh revokes the supplied to
 | `POST` | `/api/v1/auth/login` | Public | Authenticate by email/password and return a token pair. |
 | `POST` | `/api/v1/auth/refresh` | Refresh token in body | Rotate a refresh token and return a new token pair. |
 | `POST` | `/api/v1/auth/logout` | Refresh token in body | Revoke the supplied refresh token. |
-| `GET` | `/api/v1/auth/me` | Bearer access token | Return the authenticated user. |
+| `GET` | `/api/v1/auth/me` | Bearer access token | Return the authenticated user and roles. |
 | `GET` | `/api/v1/users/me` | Bearer access token | Return the current customer/account profile. |
 | `PATCH` | `/api/v1/users/me` | Bearer access token | Update only `displayName` and/or `phone`. |
+| `GET` | `/api/v1/providers` | Public | Return paginated public provider profiles. |
 | `POST` | `/api/v1/providers` | Bearer access token | Create the caller's provider profile and assign the provider role. |
-| `GET` | `/api/v1/providers/:id` | Public | Return the public provider profile. |
-| `PATCH` | `/api/v1/providers/:id` | Provider/admin bearer token | Update an owned provider profile; admins are architecture-ready. |
+| `GET` | `/api/v1/providers/me` | Provider bearer token | Return the caller's own provider profile. |
+| `PATCH` | `/api/v1/providers/me` | Provider bearer token | Update the caller's own provider profile. |
+| `GET` | `/api/v1/providers/:id` | Public | Return a public provider profile by provider ID. |
+| `PATCH` | `/api/v1/providers/:id` | Provider/admin bearer token | Update an owned provider profile; an admin may override ownership. |
 
-Registration accepts `name`, `email`, and a password of 12–128 characters. Provider create/update accepts `businessName`, `profileDescription`, and `experienceYears`; verification and rating fields are system-managed. Validation and API errors use a consistent `{ "error": { "code", "message", "details" } }` shape, with `details` present only when appropriate.
+The `/api/v1/providers/me` endpoints derive the current provider from the `userId` claim in the caller's JWT access token. The backend uses this value to find the provider profile associated with the authenticated user. The frontend therefore does not need to know or permanently store a `providerId` before retrieving or updating the current provider's profile.
+
+A missing or invalid access token returns `401`. An authenticated user whose access token does not contain the `provider` role receives `403`. If the token contains the provider role but no provider profile is associated with its `userId`, the API returns `404` with the error code `PROVIDER_PROFILE_NOT_FOUND`.
+
+Creating a provider profile adds the `provider` role in the database, but existing access tokens are not modified. After `POST /api/v1/providers` succeeds, refresh the session through `POST /api/v1/auth/refresh` or log in again before calling provider-role-protected endpoints.
+
+Registration accepts `name`, `email`, and a password of 12–128 characters. Provider creation and update accept `businessName`, `profileDescription`, and `experienceYears`; verification and rating fields are system-managed. Provider listing supports pagination and the optional `verificationStatus` and `minRating` filters. Validation and API errors use a consistent `{ "error": { "code", "message", "details" } }` shape, with `details` present only when appropriate.
 
 ## Backend API V1
 
@@ -296,6 +301,7 @@ The complete request fields, status rules, ownership behavior, examples, respons
 
 | Module | Endpoints | Access summary |
 | --- | --- | --- |
+| Providers | `GET/POST /providers`, `GET/PATCH /providers/me`, `GET/PATCH /providers/:id` | Public listing/detail; authenticated creation; current-provider and ownership-protected updates. |
 | Categories | `GET /categories`, `GET /categories/:id` | Public. |
 | Services | `POST/GET /services`, `GET/PATCH/DELETE /services/:id` | Active reads are public; unpublished reads and writes are provider-owner/admin scoped; delete deactivates. |
 | Locations | `POST/GET /locations`, `GET/PATCH /locations/:id` | Public reads; authenticated creation; admin update. |
