@@ -31,7 +31,7 @@
 -- 1. Provider public profile image
 -- ---------------------------------------------------------------------------
 ALTER TABLE providers
-    ADD COLUMN profile_image_url TEXT NULL;
+    ADD COLUMN profile_image_storage_key TEXT NULL;
 
 -- ---------------------------------------------------------------------------
 -- 2. Private provider commercial identity
@@ -116,6 +116,9 @@ CREATE TABLE provider_credentials (
     verified_at TIMESTAMPTZ NULL,
     rejection_reason TEXT NULL,
     is_public BOOLEAN NOT NULL DEFAULT FALSE,
+    original_filename TEXT NULL,
+    mime_type VARCHAR(100) NULL,
+    size_bytes BIGINT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
@@ -127,6 +130,8 @@ CREATE TABLE provider_credentials (
         CHECK (verification_status IN ('pending', 'verified', 'rejected', 'expired')),
     CONSTRAINT provider_credentials_dates_check
         CHECK (expiry_date IS NULL OR issue_date IS NULL OR expiry_date >= issue_date),
+    CONSTRAINT provider_credentials_size_bytes_check
+        CHECK (size_bytes IS NULL OR size_bytes > 0),
     CONSTRAINT provider_credentials_verified_at_check
         CHECK (
             (verification_status = 'verified' AND verified_at IS NOT NULL)
@@ -154,6 +159,9 @@ CREATE TABLE provider_portfolio_items (
     caption TEXT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     is_public BOOLEAN NOT NULL DEFAULT TRUE,
+    original_filename TEXT NULL,
+    mime_type VARCHAR(100) NULL,
+    size_bytes BIGINT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
@@ -162,7 +170,9 @@ CREATE TABLE provider_portfolio_items (
     CONSTRAINT provider_portfolio_media_key_nonempty
         CHECK (btrim(media_storage_key) <> ''),
     CONSTRAINT provider_portfolio_sort_order_check
-        CHECK (sort_order >= 0)
+        CHECK (sort_order >= 0),
+    CONSTRAINT provider_portfolio_size_bytes_check
+        CHECK (size_bytes IS NULL OR size_bytes > 0)
 );
 
 CREATE INDEX idx_provider_portfolio_provider_public_sort

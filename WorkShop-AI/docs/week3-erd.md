@@ -299,6 +299,9 @@ erDiagram
         timestamptz verified_at
         text rejection_reason
         boolean is_public
+        text original_filename
+        varchar mime_type
+        bigint size_bytes
         timestamptz created_at
         timestamptz updated_at
     }
@@ -313,6 +316,9 @@ erDiagram
         text caption
         int sort_order
         boolean is_public
+        text original_filename
+        varchar mime_type
+        bigint size_bytes
         timestamptz created_at
         timestamptz updated_at
     }
