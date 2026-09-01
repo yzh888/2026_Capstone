@@ -98,7 +98,11 @@ docker compose ps
 docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report seven applied migrations with zero pending.
+The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report eight applied migrations with zero pending.
+
+**`db:migrate` and `db:seed` are both required.** Migrations create the tables; the seed inserts the baseline roles. Running only `db:migrate` leaves the `roles` table empty, and every registration then fails with a 500 and `Required role is not seeded: customer`. This is easy to hit after resetting the database with `docker compose down -v`, which deletes the volume along with the seeded rows.
+
+Migration files record a SHA-256 checksum once applied. Editing a migration that has already run makes the checksum mismatch and `db:migrate` refuse to proceed. Either reset with `docker compose down -v` before re-running, or add a new numbered migration instead of editing an applied one.
 
 ## Database troubleshooting
 
@@ -286,6 +290,31 @@ Refresh tokens are one-time tokens: a successful refresh revokes the supplied to
 
 Registration accepts `name`, `email`, and a password of 12–128 characters. Provider create/update accepts `businessName`, `profileDescription`, and `experienceYears`; verification and rating fields are system-managed. Validation and API errors use a consistent `{ "error": { "code", "message", "details" } }` shape, with `details` present only when appropriate.
 
+## File storage
+
+Binary assets are stored on the filesystem. Only a relative storage key is persisted in PostgreSQL, and the public URL is composed at response time, so changing host or port needs no data migration.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `UPLOAD_ROOT` | `./uploads` | Root directory for uploaded files. |
+| `UPLOAD_MAX_BYTES` | `5242880` | Per-file size limit in bytes (5 MB). |
+| `PUBLIC_BASE_URL` | `http://localhost:3001` | Origin used to build public asset URLs. |
+
+The upload root is split by visibility, and the split is enforced by where the static mount points:
+
+```text
+uploads/
+  public/          <- served as static files under /uploads
+    portfolio/     jpeg, png, webp
+    avatar/        jpeg, png, webp
+  private/         <- never served statically
+    credential/    jpeg, png, webp, pdf
+```
+
+Portfolio and avatar assets are public: their URLs can be used directly in an `img` tag and require no token. Credential documents carry national identity and licence numbers, so they live under `private/` where the static mount cannot reach them and are released only through authenticated endpoints that check ownership. Uploaded files are never given the client-supplied filename; each is stored under a generated UUID, with the original name kept in a database column for download.
+
+Files written by a request that then fails are removed automatically, so a rejected upload leaves nothing behind on disk. The `uploads/` directory is git-ignored apart from a `.gitkeep` placeholder — uploaded credentials must never enter version control.
+
 ## Backend API V1
 
 The complete request fields, status rules, ownership behavior, examples, response conventions, and known boundaries are documented in [docs/week3-api.md](docs/week3-api.md).
@@ -305,6 +334,7 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Reviews | `POST /bookings/:bookingId/reviews`, `GET /providers/:providerId/reviews` | Booking customer writes; public reads. |
 | Payments | `POST /bookings/:bookingId/payments`, `GET /payments` | Booking participants/admin; mock lifecycle only. |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Authenticated owner only. |
+| Portfolio | `GET /providers/:id/portfolio`, `POST /providers/:id/portfolio`, `DELETE /providers/:id/portfolio/:itemId` | Public paginated list; provider-owner/admin writes. Upload is `multipart/form-data` with the file in a field named `file`. |
 
 All routes above are under `/api/v1`. Growing list endpoints use `?page=1&limit=20` pagination and controlled module-specific filters.
 
@@ -332,6 +362,18 @@ Invoke-RestMethod -Method Post `
 
 Google Sign-In and Apple Sign-In are **PENDING EXTERNAL CREDENTIALS**. The existing `auth_accounts` model and the placeholders in `backend/.env.example` prepare for those providers, but there are intentionally no OAuth endpoints or simulated successful flows in this phase. Required future values include Google client ID/secret and Apple client, team, key, and private-key values.
 
+## Backend conventions
+
+These hold across the whole backend. Each one is enforced somewhere, so ignoring them surfaces as a confusing failure rather than a review comment.
+
+**Errors.** Throw `new AppError(statusCode, code, message)` from `src/utils/app-error.js`. The central error handler reads `statusCode`; an error carrying only `status` is reported as a 500.
+
+**Migrations and the ERD.** A schema change must be mirrored in [docs/week3-erd.md](docs/week3-erd.md) in the same commit. `database/scripts/validate.js` compares the ERD column-by-column against the SQL and `npm test` fails on any mismatch.
+
+**Migration numbering.** Propose schema changes as files under `database/proposals/`, not `database/migrations/`. The backend lead assigns the migration number so two people cannot claim the same one, and at least one other backend member reviews before it moves into `migrations/`.
+
+**Uploads.** Use `uploadTo('<bucket>')` from `src/middleware/upload.js` rather than configuring multer per route. Buckets and their allowed MIME types are declared in `src/config/storage.js`, and adding a new asset type means adding a bucket there.
+
 ## Run tests
 
 From `backend/`:
@@ -340,9 +382,9 @@ From `backend/`:
 npm test
 ```
 
-The auth/account and Backend API V1 integration suites each run against a uniquely named temporary PostgreSQL schema, apply the real seven migrations and seed SQL, and drop only that schema after the suite. They do not modify normal development data.
+Integration suites each run against a uniquely named temporary PostgreSQL schema, apply the real migrations and seed SQL, and drop only that schema afterwards, so they do not touch normal development data. The shared setup lives in `tests/helpers/test-schema.js` and must be required before `src/app`, because the app reads its configuration at module load. Suites that upload files also remove the files they created.
 
-Final Week 3 audit result: 5 test suites passed, 59 tests passed, and 0 tests failed.
+Current result: 7 test suites passed, 76 tests passed, 0 failed.
 
 ## Current structure
 
@@ -352,18 +394,25 @@ backend/
     migrations/
     scripts/
     seeds/
+  docs/
+    openapi.yaml
   src/
     config/
+      storage.js
     controllers/
     middleware/
+      upload.js
     repositories/
     routes/
     services/
+      file.service.js
     utils/
     validators/
     app.js
     server.js
   tests/
+    helpers/
+  uploads/          # git-ignored; created on first run
   .env.example
   package.json
 docs/
