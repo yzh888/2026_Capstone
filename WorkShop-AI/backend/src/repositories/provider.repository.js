@@ -16,6 +16,7 @@ function mapProvider(row) {
     verificationStatus: row.verification_status,
     ratingAverage: Number(row.rating_average),
     ratingCount: row.rating_count,
+    profileImageStorageKey: row.profile_image_storage_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -30,6 +31,7 @@ const providerColumns = `
   verification_status,
   rating_average,
   rating_count,
+  profile_image_storage_key,
   created_at,
   updated_at
 `;
@@ -95,4 +97,71 @@ async function updateProvider(providerId, changes, client) {
   return mapProvider(result.rows[0]);
 }
 
-module.exports = { createProvider, findProviderById, findProviderByUserId, updateProvider };
+async function listProviders(
+  { page, limit, verificationStatus, minRating },
+  client,
+) {
+  const conditions = [
+    "verification_status NOT IN ('rejected', 'suspended')",
+  ];
+  const values = [];
+
+  if (verificationStatus) {
+    values.push(verificationStatus);
+    conditions.push(`verification_status = $${values.length}`);
+  }
+
+  if (minRating !== undefined) {
+    values.push(minRating);
+    conditions.push(`rating_average >= $${values.length}`);
+  }
+
+  values.push(limit, (page - 1) * limit);
+
+  const result = await queryable(client).query(
+    `
+      SELECT
+        ${providerColumns},
+        COUNT(*) OVER()::INTEGER AS total_count
+      FROM providers
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY rating_average DESC, rating_count DESC, created_at DESC, id
+      LIMIT $${values.length - 1}
+      OFFSET $${values.length}
+    `,
+    values,
+  );
+
+  return {
+    items: result.rows.map(mapProvider),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
+async function setProviderProfileImage(providerId, storageKey, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE providers
+      SET profile_image_storage_key = $2
+      WHERE id = $1
+      RETURNING ${providerColumns}
+    `,
+    [providerId, storageKey],
+  );
+
+  return mapProvider(result.rows[0]);
+}
+
+async function clearProviderProfileImage(providerId, client) {
+  return setProviderProfileImage(providerId, null, client);
+}
+
+module.exports = {
+  clearProviderProfileImage,
+  createProvider,
+  findProviderById,
+  findProviderByUserId,
+  listProviders,
+  setProviderProfileImage,
+  updateProvider,
+ };

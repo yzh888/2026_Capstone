@@ -1,6 +1,7 @@
 const fs = require('fs');
 const { absolutePathFor } = require('../config/storage');
 const { AppError } = require('../utils/app-error');
+const fsPromises = require('node:fs/promises');
 
 function sendPrivateFile(res, storageKey, { downloadName } = {}) {
   const abs = absolutePathFor(storageKey);
@@ -15,4 +16,14 @@ function sendPrivateFile(res, storageKey, { downloadName } = {}) {
   return res.sendFile(abs);
 }
 
-module.exports = { sendPrivateFile };
+async function discardStoredFile(storageKey) {
+  if (!storageKey) return;
+
+  try {
+    await fsPromises.unlink(absolutePathFor(storageKey));
+  } catch (_error) {
+    // Best-effort cleanup.
+  }
+}
+
+module.exports = { sendPrivateFile, discardStoredFile };

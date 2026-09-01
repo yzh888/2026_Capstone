@@ -34,8 +34,12 @@ tags:
       database; only relative storage keys are persisted and public URLs are
       composed at response time. Portfolio media is public and served as static
       files under /uploads, so mediaUrl can be used directly in an img tag.
-      Credential documents are private and will be served only through an
-      authenticated endpoint.
+  - name: Credentials
+    description: >
+      Provider credentials and certificates. Credential documents are stored
+      privately and are served only through an authenticated owner/admin
+      download endpoint. Anonymous listings contain only verified credentials
+      explicitly marked public and omit sensitive fields.
 
 components:
   securitySchemes:
@@ -109,6 +113,14 @@ components:
         verificationStatus: { type: string }
         ratingAverage: { type: number, nullable: true }
         ratingCount: { type: integer }
+        profileImageUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: >
+            Fully-qualified public avatar URL composed at response time. The
+            internal profile image storage key is never returned.
+          example: http://localhost:3001/uploads/avatar/8c77566d-8888-44ea-8192-e8016f854ee7.png
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -136,6 +148,43 @@ components:
         sizeBytes: { type: integer, nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+
+    PublicCredential:
+      type: object
+      description: >
+        Credential representation safe for anonymous callers. Credential
+        numbers, file metadata, rejection reasons and storage keys are omitted.
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid, nullable: true }
+        credentialTypeCode: { type: string, maxLength: 64 }
+        credentialName: { type: string, maxLength: 160, nullable: true }
+        issuer: { type: string, maxLength: 160, nullable: true }
+        issueDate: { type: string, format: date, nullable: true }
+        expiryDate: { type: string, format: date, nullable: true }
+        verificationStatus:
+          type: string
+          enum: [pending, verified, rejected, expired]
+        verifiedAt: { type: string, format: date-time, nullable: true }
+        isPublic: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    OwnerCredential:
+      allOf:
+        - $ref: '#/components/schemas/PublicCredential'
+        - type: object
+          description: >
+            Credential representation returned to its provider owner or an
+            admin. The private storage key is still never returned.
+          properties:
+            credentialNumber: { type: string, nullable: true }
+            rejectionReason: { type: string, nullable: true }
+            originalFilename: { type: string, nullable: true }
+            mimeType: { type: string, nullable: true }
+            sizeBytes: { type: integer, format: int64, nullable: true }
+
     Category:
       type: object
       properties:
@@ -330,6 +379,11 @@ components:
       schema: { type: string, format: uuid }
     ProviderId:
       name: providerId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CredentialId:
+      name: credentialId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -701,6 +755,80 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /providers/{id}/avatar:
+    put:
+      tags: [Providers]
+      summary: Upload or replace a provider avatar
+      description: >
+        Requires the provider role and ownership of the profile; admins may act
+        on any provider. Accepts image/jpeg, image/png and image/webp up to the
+        configured upload limit (5 MiB by default). Replacing an avatar removes
+        the previous file. Failed requests do not leave an uploaded file behind.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JPEG, PNG or WebP image. Field name must be "file".
+      responses:
+        '200':
+          description: Avatar uploaded or replaced
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider: { $ref: '#/components/schemas/Provider' }
+        '400':
+          description: Missing file or invalid provider identifier
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: Uploaded file exceeds the configured size limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Unsupported avatar file type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Providers]
+      summary: Remove a provider avatar
+      description: >
+        Requires provider ownership or the admin role. Removes the stored avatar
+        file and returns the provider with profileImageUrl set to null.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Avatar removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider: { $ref: '#/components/schemas/Provider' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /categories:
     get:
       tags: [Categories]
@@ -1029,6 +1157,217 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: Provider or portfolio item not found
+
+  /providers/{providerId}/credentials:
+    get:
+      tags: [Credentials]
+      summary: List a provider's credentials
+      description: >
+        Authentication is optional. The provider owner and admins receive all
+        credentials with owner-visible metadata. Anonymous and unrelated callers
+        receive only credentials that are both verified and marked public, with
+        credential numbers, file metadata, rejection reasons and storage keys
+        omitted. A supplied invalid bearer token returns 401.
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Credential list visible to the caller
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  credentials:
+                    type: array
+                    items:
+                      oneOf:
+                        - $ref: '#/components/schemas/PublicCredential'
+                        - $ref: '#/components/schemas/OwnerCredential'
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Credentials]
+      summary: Upload a provider credential
+      description: >
+        Requires provider ownership or the admin role. Accepts JPEG, PNG, WebP
+        or PDF up to the configured upload limit (5 MiB by default). The new
+        credential has pending verification status. The document is private and
+        no storage key or public file URL is returned. Failed requests remove any
+        file already written to disk.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, credentialTypeCode]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JPEG, PNG, WebP or PDF. Field name must be "file".
+                categoryId:
+                  type: string
+                  format: uuid
+                  description: Existing service category identifier.
+                credentialTypeCode:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  example: professional_licence
+                credentialName: { type: string, minLength: 1, maxLength: 160 }
+                issuer: { type: string, minLength: 1, maxLength: 160 }
+                credentialNumber: { type: string, minLength: 1, maxLength: 200 }
+                issueDate: { type: string, format: date }
+                expiryDate:
+                  type: string
+                  format: date
+                  description: Must not be earlier than issueDate.
+                isPublic:
+                  type: boolean
+                  default: false
+                  description: >
+                    Sent as the multipart text value "true" or "false". Public
+                    listing also requires verified status.
+      responses:
+        '201':
+          description: Credential created with pending verification status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  credential: { $ref: '#/components/schemas/OwnerCredential' }
+        '400':
+          description: Missing file, invalid fields, category or date range
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: Uploaded file exceeds the configured size limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Unsupported credential file type
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /providers/{providerId}/credentials/{credentialId}/file:
+    get:
+      tags: [Credentials]
+      summary: Download a private credential document
+      description: >
+        Requires provider ownership or the admin role. Returns the stored file
+        with the original filename in Content-Disposition. Credential documents
+        are never served by the public /uploads route.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+        - $ref: '#/components/parameters/CredentialId'
+      responses:
+        '200':
+          description: Credential document
+          headers:
+            Content-Disposition:
+              description: Attachment disposition containing the original filename.
+              schema: { type: string }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+            image/webp:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /providers/{providerId}/credentials/{credentialId}:
+    patch:
+      tags: [Credentials]
+      summary: Update credential metadata
+      description: >
+        Requires provider ownership or the admin role. Credential type,
+        verification fields, file metadata and the internal storage key cannot
+        be modified through this endpoint.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+        - $ref: '#/components/parameters/CredentialId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                categoryId: { type: string, format: uuid, nullable: true }
+                credentialName: { type: string, minLength: 1, maxLength: 160, nullable: true }
+                issuer: { type: string, minLength: 1, maxLength: 160, nullable: true }
+                credentialNumber: { type: string, minLength: 1, maxLength: 200, nullable: true }
+                issueDate: { type: string, format: date, nullable: true }
+                expiryDate:
+                  type: string
+                  format: date
+                  nullable: true
+                  description: Must not be earlier than the effective issueDate.
+                isPublic: { type: boolean }
+      responses:
+        '200':
+          description: Credential updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  credential: { $ref: '#/components/schemas/OwnerCredential' }
+        '400':
+          description: Invalid fields, category or effective date range
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Credentials]
+      summary: Delete a provider credential
+      description: >
+        Requires provider ownership or the admin role. Deletes both the database
+        record and its private stored document.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+        - $ref: '#/components/parameters/CredentialId'
+      responses:
+        '204':
+          description: Credential and stored document deleted
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /providers/{providerId}/service-areas:
     post:
       tags: [Service Areas]

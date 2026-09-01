@@ -1,6 +1,6 @@
 # WorkShop AI
 
-WorkShop AI is a university project for a local-service marketplace that connects customers with service providers. Week 3 now includes the Node.js/Express Backend API V1, Database V1, password authentication, JWT sessions, customer/provider accounts, marketplace catalog and request flows, and REST foundations for support modules.
+WorkShop AI is a university project for a local-service marketplace that connects customers with service providers. Week 3 now includes the Node.js/Express Backend API V1, Database V1, password authentication, JWT sessions, customer/provider accounts, marketplace catalog and request flows, provider avatar and credential-document management, and REST foundations for support modules.
 
 AI functionality, OAuth flows, real payment gateways, WebSocket messaging, and notification delivery providers are intentionally deferred. The payment API in this milestone stores internal mock-lifecycle records only and never processes money.
 
@@ -50,6 +50,11 @@ npm run db:status
 npm run dev
 ```
 
+npm.cmd run db:migrate
+npm.cmd run db:seed
+npm.cmd run db:status
+npm.cmd run dev
+
 Use a second terminal in `backend/` to run `npm test` while the development server is running.
 
 ## Start PostgreSQL with Docker
@@ -98,7 +103,7 @@ docker compose ps
 docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report seven applied migrations with zero pending.
+The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report eight applied migrations with zero pending.
 
 ## Database troubleshooting
 
@@ -146,11 +151,10 @@ Expected response:
 
 This endpoint is a process-liveness check only. It does not claim that PostgreSQL is reachable.
 
-
 ## Interactive API documentation
 
 With the development server running, open:
-http://localhost:3001/api-docs
+<http://localhost:3001/api-docs>
 
 Swagger UI lists every `/api/v1` endpoint with its request fields, permissions
 and error codes, and can send real requests against the local server. To call a
@@ -185,14 +189,12 @@ this repository.
    `.../auth/userinfo.profile` scopes. No other scope is required.
 5. Under **Clients**, create an OAuth client of type **Web application** and add
    this authorized redirect URI exactly:
-   http://localhost:3001/api/v1/auth/google/callback
-   
+   <http://localhost:3001/api/v1/auth/google/callback>
 
 6. Copy the client ID and client secret into `.env`:
 GOOGLE_CLIENT_ID=your-client-id
 GOOGLE_CLIENT_SECRET=your-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:3001/api/v1/auth/google/callback
-
+GOOGLE_REDIRECT_URI=<http://localhost:3001/api/v1/auth/google/callback>
 
 Restart the server and open `http://localhost:3001/api/v1/auth/google`. After
 consenting you are redirected back and the response contains the same user and
@@ -218,8 +220,6 @@ constraint.
 New settings can take a few minutes to take effect on Google's side. An
 `invalid_client` error immediately after creating credentials usually means you
 need to wait rather than that something is misconfigured.
-
-
 
 ## Authentication and accounts
 
@@ -269,7 +269,7 @@ Invoke-RestMethod -Method Post `
 
 Refresh tokens are one-time tokens: a successful refresh revokes the supplied token and returns a replacement. Access tokens contain only the user ID, roles, token type, and standard JWT timing/issuer/audience claims. Creating a provider profile adds the `provider` role in the database; refresh or log in again before calling a provider-role-protected route so the new access token contains the updated role.
 
-### Authentication/account endpoints
+### Authentication, account, and provider-profile endpoints
 
 | Method | Endpoint | Authentication | Purpose |
 | --- | --- | --- | --- |
@@ -277,14 +277,45 @@ Refresh tokens are one-time tokens: a successful refresh revokes the supplied to
 | `POST` | `/api/v1/auth/login` | Public | Authenticate by email/password and return a token pair. |
 | `POST` | `/api/v1/auth/refresh` | Refresh token in body | Rotate a refresh token and return a new token pair. |
 | `POST` | `/api/v1/auth/logout` | Refresh token in body | Revoke the supplied refresh token. |
-| `GET` | `/api/v1/auth/me` | Bearer access token | Return the authenticated user. |
+| `GET` | `/api/v1/auth/me` | Bearer access token | Return the authenticated user and roles. |
 | `GET` | `/api/v1/users/me` | Bearer access token | Return the current customer/account profile. |
 | `PATCH` | `/api/v1/users/me` | Bearer access token | Update only `displayName` and/or `phone`. |
+| `GET` | `/api/v1/providers` | Public | Return paginated public provider profiles. |
 | `POST` | `/api/v1/providers` | Bearer access token | Create the caller's provider profile and assign the provider role. |
-| `GET` | `/api/v1/providers/:id` | Public | Return the public provider profile. |
-| `PATCH` | `/api/v1/providers/:id` | Provider/admin bearer token | Update an owned provider profile; admins are architecture-ready. |
+| `GET` | `/api/v1/providers/me` | Provider bearer token | Return the caller's own provider profile. |
+| `PATCH` | `/api/v1/providers/me` | Provider bearer token | Update the caller's own provider profile. |
+| `GET` | `/api/v1/providers/:id` | Public | Return a public provider profile by provider ID. |
+| `PATCH` | `/api/v1/providers/:id` | Provider/admin bearer token | Update an owned provider profile; an admin may override ownership. |
+| `PUT` | `/api/v1/providers/:id/avatar` | Provider/admin bearer token | Upload or replace an owned provider avatar. |
+| `DELETE` | `/api/v1/providers/:id/avatar` | Provider/admin bearer token | Remove an owned provider avatar. |
 
-Registration accepts `name`, `email`, and a password of 12–128 characters. Provider create/update accepts `businessName`, `profileDescription`, and `experienceYears`; verification and rating fields are system-managed. Validation and API errors use a consistent `{ "error": { "code", "message", "details" } }` shape, with `details` present only when appropriate.
+The `/api/v1/providers/me` endpoints derive the current provider from the `userId` claim in the caller's JWT access token. The backend uses this value to find the provider profile associated with the authenticated user. The frontend therefore does not need to know or permanently store a `providerId` before retrieving or updating the current provider's profile.
+
+A missing or invalid access token returns `401`. An authenticated user whose access token does not contain the `provider` role receives `403`. If the token contains the provider role but no provider profile is associated with its `userId`, the API returns `404` with the error code `PROVIDER_PROFILE_NOT_FOUND`.
+
+Creating a provider profile adds the `provider` role in the database, but existing access tokens are not modified. After `POST /api/v1/providers` succeeds, refresh the session through `POST /api/v1/auth/refresh` or log in again before calling provider-role-protected endpoints.
+
+Registration accepts `name`, `email`, and a password of 12–128 characters. Provider creation and update accept `businessName`, `profileDescription`, and `experienceYears`; verification and rating fields are system-managed. Provider listing supports pagination and the optional `verificationStatus` and `minRating` filters. Validation and API errors use a consistent `{ "error": { "code", "message", "details" } }` shape, with `details` present only when appropriate.
+
+## Provider avatars and credentials
+
+Avatar and credential creation requests use `multipart/form-data`; the binary field must be named `file`. The default upload limit is 5 MiB and can be changed with `UPLOAD_MAX_BYTES`. `UPLOAD_ROOT` selects the storage directory and `PUBLIC_BASE_URL` is used when composing public media URLs.
+
+Provider avatars accept JPEG, PNG, and WebP. They are stored under the public upload area and provider responses expose a generated `profileImageUrl`, never the internal `profileImageStorageKey`. Uploading a replacement deletes the old avatar file, and deleting the avatar returns a provider with `profileImageUrl: null`.
+
+Credential documents accept JPEG, PNG, WebP, and PDF. They are stored under the private upload area and are never served by the public `/uploads` route. The supported endpoints are:
+
+| Method | Endpoint | Authentication | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/providers/:providerId/credentials` | Public with optional bearer token | Anonymous callers see only verified public credentials; owners/admins see the management view. |
+| `POST` | `/api/v1/providers/:providerId/credentials` | Provider/admin bearer token | Upload a private credential document and create a pending credential. |
+| `GET` | `/api/v1/providers/:providerId/credentials/:credentialId/file` | Provider/admin bearer token | Download an owned private credential document. |
+| `PATCH` | `/api/v1/providers/:providerId/credentials/:credentialId` | Provider/admin bearer token | Update editable credential metadata. |
+| `DELETE` | `/api/v1/providers/:providerId/credentials/:credentialId` | Provider/admin bearer token | Delete both the database record and stored document. |
+
+New credentials start with `verificationStatus: "pending"`. Anonymous listing requires both `isPublic: true` and `verificationStatus: "verified"`. Public responses omit credential numbers, rejection reasons, filenames, MIME types, file sizes, and storage keys. Owner responses include management metadata but still never expose `documentStorageKey`.
+
+Upload validation, category/date validation, provider ownership, exact-file deletion, and failed-upload cleanup are covered by the avatar and credential integration suites. Administrative credential approval/rejection is not part of these endpoints.
 
 ## Backend API V1
 
@@ -292,6 +323,9 @@ The complete request fields, status rules, ownership behavior, examples, respons
 
 | Module | Endpoints | Access summary |
 | --- | --- | --- |
+| Providers | `GET/POST /providers`, `GET/PATCH /providers/me`, `GET/PATCH /providers/:id` | Public listing/detail; authenticated creation; current-provider and ownership-protected updates. |
+| Provider avatars | `PUT/DELETE /providers/:id/avatar` | Provider-owner/admin writes; generated avatar URL is public. |
+| Provider credentials | `GET/POST /providers/:providerId/credentials`, `GET .../:credentialId/file`, `PATCH/DELETE .../:credentialId` | Filtered public listing; provider-owner/admin management and private download. |
 | Categories | `GET /categories`, `GET /categories/:id` | Public. |
 | Services | `POST/GET /services`, `GET/PATCH/DELETE /services/:id` | Active reads are public; unpublished reads and writes are provider-owner/admin scoped; delete deactivates. |
 | Locations | `POST/GET /locations`, `GET/PATCH /locations/:id` | Public reads; authenticated creation; admin update. |
@@ -340,9 +374,17 @@ From `backend/`:
 npm test
 ```
 
-The auth/account and Backend API V1 integration suites each run against a uniquely named temporary PostgreSQL schema, apply the real seven migrations and seed SQL, and drop only that schema after the suite. They do not modify normal development data.
+PostgreSQL integration suites run against uniquely named temporary schemas, apply the real eight migrations and seed SQL, and drop only those schemas after the suite. They do not modify normal development data. File-upload suites also remove only files created during their own run.
 
-Final Week 3 audit result: 5 test suites passed, 59 tests passed, and 0 tests failed.
+Run the focused provider-file suites with:
+
+```powershell
+npm test -- --runTestsByPath tests/provider-avatar.integration.test.js tests/credential.integration.test.js
+```
+
+These two suites contain 17 tests covering avatar and credential success, authorization, public/private disclosure, validation, download, exact-file deletion, and orphan-file cleanup. Run the complete `npm test` command before submission; the final test total documented in the audit files must match that actual run.
+
+Latest complete backend verification for this change: 9 test suites passed, 98 tests passed, and 0 tests failed.
 
 ## Current structure
 
@@ -380,4 +422,4 @@ docker-compose.yml
 
 The implemented schema, constraints, deletion rules, index strategy, migration order, and later pgvector extension path are documented in [docs/week3-database-plan.md](docs/week3-database-plan.md). The matching Mermaid diagram is in [docs/week3-erd.md](docs/week3-erd.md), and the concise table reference is [docs/week3-database-dictionary.md](docs/week3-database-dictionary.md). Final requirement-by-requirement evidence is recorded in [docs/WEEK3_COMPLETION_CHECKLIST.md](docs/WEEK3_COMPLETION_CHECKLIST.md).
 
-Database V1 has been validated locally against PostgreSQL 16.15: seven migrations applied, zero pending, and the repeatable seed/status commands succeeded.
+Database V1 contains eight ordered migrations. Use `npm run db:status` against the target PostgreSQL instance to confirm that all eight are applied with zero pending before submission.
