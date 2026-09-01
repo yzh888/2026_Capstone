@@ -595,6 +595,44 @@ paths:
           description: Another account already uses this phone number
 
   /providers:
+    get:
+      tags: [Providers]
+      summary: List public provider profiles
+      description: >
+        Returns paginated provider profiles. Rejected and suspended provider
+        profiles are excluded from the public list.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: verificationStatus
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [unverified, pending, verified, rejected, suspended]
+        - name: minRating
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 0
+            maximum: 5
+      responses:
+        '200':
+          description: Provider profiles returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Provider'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/ValidationError'
     post:
       tags: [Providers]
       summary: Create the caller's provider profile
@@ -627,6 +665,87 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
           description: The user already has a provider profile
+
+  /providers/me:
+    get:
+      tags: [Providers]
+      summary: Get the current provider profile
+      description: >
+        Returns the provider profile associated with the authenticated user's
+        ID. The client does not need to know the provider ID in advance.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current provider profile returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider]
+                properties:
+                  provider:
+                    $ref: '#/components/schemas/Provider'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      tags: [Providers]
+      summary: Update the current provider profile
+      description: >
+        Updates the provider profile associated with the authenticated user's
+        ID. Verification status and rating fields are system-managed and cannot
+        be modified through this endpoint.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                businessName:
+                  type: string
+                  minLength: 2
+                  maxLength: 160
+                profileDescription:
+                  type: string
+                  nullable: true
+                  minLength: 1
+                  maxLength: 2000
+                experienceYears:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+            example:
+              businessName: Sydney Home Repairs
+              profileDescription: Licensed local repair provider.
+              experienceYears: 6
+      responses:
+        '200':
+          description: Current provider profile updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider]
+                properties:
+                  provider:
+                    $ref: '#/components/schemas/Provider'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /providers/{id}:
     get:
