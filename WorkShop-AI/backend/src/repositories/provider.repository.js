@@ -16,6 +16,7 @@ function mapProvider(row) {
     verificationStatus: row.verification_status,
     ratingAverage: Number(row.rating_average),
     ratingCount: row.rating_count,
+    profileImageStorageKey: row.profile_image_storage_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -30,6 +31,7 @@ const providerColumns = `
   verification_status,
   rating_average,
   rating_count,
+  profile_image_storage_key,
   created_at,
   updated_at
 `;
@@ -136,4 +138,30 @@ async function listProviders(
   };
 }
 
-module.exports = { createProvider, findProviderById, findProviderByUserId, listProviders, updateProvider };
+async function setProviderProfileImage(providerId, storageKey, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE providers
+      SET profile_image_storage_key = $2
+      WHERE id = $1
+      RETURNING ${providerColumns}
+    `,
+    [providerId, storageKey],
+  );
+
+  return mapProvider(result.rows[0]);
+}
+
+async function clearProviderProfileImage(providerId, client) {
+  return setProviderProfileImage(providerId, null, client);
+}
+
+module.exports = {
+  clearProviderProfileImage,
+  createProvider,
+  findProviderById,
+  findProviderByUserId,
+  listProviders,
+  setProviderProfileImage,
+  updateProvider,
+ };

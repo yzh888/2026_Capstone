@@ -46,5 +46,26 @@ async function updateCurrentProvider(request, response) {
   response.status(200).json({ provider });
 }
 
-module.exports = { createProvider, getProvider, updateProvider, listProviders, getCurrentProvider, updateCurrentProvider };
+async function replaceProviderAvatar(request, response) {
+  const provider = await providerService.replaceProviderAvatar(
+    request.validated.params.id,
+    request.auth.userId,
+    request.auth.roles,
+    request.file,
+  );
+
+  response.status(200).json({ provider });
+}
+
+async function removeProviderAvatar(request, response) {
+  const provider = await providerService.removeProviderAvatar(
+    request.validated.params.id,
+    request.auth.userId,
+    request.auth.roles,
+  );
+
+  response.status(200).json({ provider });
+}
+
+module.exports = { createProvider, getProvider, updateProvider, listProviders, getCurrentProvider, updateCurrentProvider, replaceProviderAvatar, removeProviderAvatar };
 
