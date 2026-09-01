@@ -19,7 +19,9 @@ Use `Authorization: Bearer <access-token>` for protected endpoints. `401` means 
 
 Money is represented as integer minor units, such as `14500` for AUD 145.00. Currency uses uppercase three-letter codes. Times use ISO 8601 strings with offsets; weekly availability uses `HH:mm` local time and an explicit IANA time zone.
 
-## Health, authentication, and accounts
+File-upload endpoints use `multipart/form-data` with a binary field named `file`. The default upload limit is 5 MiB. Public provider media and private credential documents use separate storage areas; private credentials are never served from the public `/uploads` route.
+
+## Health, authentication, accounts, and provider profiles
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
@@ -31,17 +33,61 @@ Money is represented as integer minor units, such as `14500` for AUD 145.00. Cur
 | `GET` | `/auth/me` | Authenticated | Current user and roles. |
 | `GET` | `/users/me` | Authenticated | Current account profile. |
 | `PATCH` | `/users/me` | Authenticated | Update `displayName` and/or `phone`. |
+| `GET` | `/providers` | Public | Paginated public provider profiles; optional filters: `verificationStatus` and `minRating`. |
 | `POST` | `/providers` | Authenticated | Create the caller's provider profile and assign the provider role. |
+| `GET` | `/providers/me` | Provider | Return the authenticated provider's own profile. |
+| `PATCH` | `/providers/me` | Provider | Update the authenticated provider's own profile. |
 | `GET` | `/providers/:id` | Public | Public provider profile. |
 | `PATCH` | `/providers/:id` | Provider or admin | Update an owned provider profile; admin may override ownership. |
+| `PUT` | `/providers/:id/avatar` | Provider owner or admin | Upload or replace the public provider avatar. |
+| `DELETE` | `/providers/:id/avatar` | Provider owner or admin | Remove the current provider avatar. |
 
-After creating a provider profile, refresh or log in again so the next access token contains the newly assigned `provider` role.
+`GET /providers/me` and `PATCH /providers/me` identify the current provider from the `userId` contained in the caller's JWT access token. The backend uses this user ID to find the provider row associated with `providers.user_id`; the client does not send a `providerId` in the path or request body.
+
+The frontend therefore does not need to permanently store or restore a `providerId` before opening the provider dashboard. It can call `GET /providers/me` after authentication. The returned provider object still contains an `id`, which may be used when calling public or provider-specific resources such as `/providers/:providerId/availability`.
+
+The current-provider endpoints require a valid access token containing the `provider` role. A missing or invalid access token returns `401`. An authenticated account without the `provider` role returns `403`. If the token contains the provider role but no provider profile can be found for its `userId`, the endpoint returns `404` with the error code `PROVIDER_PROFILE_NOT_FOUND`.
+
+Example response when no provider profile is associated with the authenticated user:
+
+```json
+{
+  "error": {
+    "code": "PROVIDER_PROFILE_NOT_FOUND",
+    "message": "The authenticated user does not have a provider profile."
+  }
+}
+```
+
+Creating a profile through `POST /providers` assigns the `provider` role in the database, but it does not change an access token that has already been issued. After successful provider creation, the client must either refresh the token through `POST /auth/refresh` or log in again before calling provider-role-protected endpoints such as `/providers/me`.
+
+Provider responses include `profileImageUrl`, which is either a fully qualified public URL or `null`. The internal `profileImageStorageKey` is never returned. Avatar uploads accept JPEG, PNG, and WebP. Replacing an avatar removes the old file; deleting it removes the current file and returns `profileImageUrl: null`. Missing files return `400 FILE_REQUIRED`, unsupported types return `415 UNSUPPORTED_MEDIA_TYPE`, and oversized files return `413 FILE_TOO_LARGE`.
+
+## Provider credentials
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/providers/:providerId/credentials` | Public with optional authentication | Owners/admins receive the management view; other callers receive verified public credentials only. |
+| `POST` | `/providers/:providerId/credentials` | Provider owner or admin | Upload a private document and create a pending credential. |
+| `GET` | `/providers/:providerId/credentials/:credentialId/file` | Provider owner or admin | Download the private document using its original filename. |
+| `PATCH` | `/providers/:providerId/credentials/:credentialId` | Provider owner or admin | Update safe credential metadata. |
+| `DELETE` | `/providers/:providerId/credentials/:credentialId` | Provider owner or admin | Delete the credential row and exact stored file. |
+
+Credential creation accepts JPEG, PNG, WebP, and PDF through the `file` multipart field. `credentialTypeCode` is required. Optional fields are `categoryId`, `credentialName`, `issuer`, `credentialNumber`, `issueDate`, `expiryDate`, and `isPublic`. Dates use `YYYY-MM-DD`, and `expiryDate` cannot be earlier than `issueDate`. New credentials have `verificationStatus: "pending"`.
+
+Anonymous and unrelated callers see a credential only when it is both verified and explicitly public. Their responses omit `credentialNumber`, `rejectionReason`, `originalFilename`, `mimeType`, `sizeBytes`, and every storage key. Owners/admins receive the management metadata but still never receive `documentStorageKey`.
+
+PATCH accepts only `categoryId`, `credentialName`, `issuer`, `credentialNumber`, `issueDate`, `expiryDate`, and `isPublic`. Credential type, verification fields, file metadata, and storage keys are system-managed.
+
+Credential documents have no public URL. The authenticated download response uses `Content-Disposition` with the original filename. DELETE returns `204 No Content`. Provider/category/date validation and failed authorization do not leave orphaned uploaded files.
+
+Credential-specific errors include `FILE_REQUIRED`, `INVALID_CATEGORY`, `INVALID_CREDENTIAL_DATES`, `CREDENTIAL_NOT_FOUND`, `FILE_TOO_LARGE`, and `UNSUPPORTED_MEDIA_TYPE`, in addition to the shared authentication, authorization, and validation errors.
 
 ## Categories and services
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/categories` | Public | Paginated categories; optional `active=true|false`. |
+| `GET` | `/categories` | Public | Paginated categories; optional `active=true` or `false`. |
 | `GET` | `/categories/:id` | Public | Category detail. |
 | `POST` | `/services` | Provider | Create a service for the caller's provider profile. |
 | `GET` | `/services` | Public for active; provider owner/admin for unpublished | Paginated services; filters: `categoryId`, `providerId`, `status`. Defaults to active. |
@@ -78,7 +124,7 @@ Service statuses are `draft`, `active`, `inactive`, and `archived`. Active servi
 | `PATCH` | `/provider-service-areas/:id` | Provider owner or admin | Update `radiusKm`. |
 | `DELETE` | `/provider-service-areas/:id` | Provider owner or admin | Remove a service area. |
 | `POST` | `/providers/:providerId/availability` | Provider owner or admin | Create a weekly availability window. |
-| `GET` | `/providers/:providerId/availability` | Public | Paginated windows; optional `available=true|false`. |
+| `GET` | `/providers/:providerId/availability` | Public | Paginated windows; optional `available=true | false`. |
 | `PATCH` | `/availability/:id` | Provider owner or admin | Update an owned availability window. |
 | `DELETE` | `/availability/:id` | Provider owner or admin | Remove an availability window. |
 
@@ -170,7 +216,7 @@ Every payment response includes `mode: "mock_lifecycle_only"`. No money is proce
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/notifications` | Authenticated owner | Paginated notifications; optional `unread=true|false`. |
+| `GET` | `/notifications` | Authenticated owner | Paginated notifications; optional `unread=true | false`. |
 | `PATCH` | `/notifications/:id/read` | Authenticated owner | Idempotently mark an owned notification read. |
 
 Quote, booking, and message flows create in-database notifications. Push, email, and SMS delivery are not included.
@@ -211,4 +257,6 @@ npm audit
 npm start
 ```
 
-The PostgreSQL integration suites create uniquely named temporary schemas, install the same seven migrations and seed SQL, and drop only those schemas during cleanup.
+The PostgreSQL integration suites create uniquely named temporary schemas, install the same eight migrations and seed SQL, and drop only those schemas during cleanup. `provider-avatar.integration.test.js` and `credential.integration.test.js` provide 17 focused tests for provider-file behavior, including failed-upload cleanup and exact-file deletion.
+
+Latest complete backend verification for this change: 9 test suites passed, 98 tests passed, and 0 tests failed.
