@@ -6,6 +6,7 @@ const { validateRequest } = require('../middleware/validate-request');
 const { asyncHandler } = require('../utils/async-handler');
 const {
   createProviderBodySchema,
+  providerListQuerySchema,
   providerParamsSchema,
   updateProviderBodySchema,
 } = require('../validators/provider.validators');
@@ -17,6 +18,26 @@ providerRouter.post(
   authenticate,
   validateRequest({ body: createProviderBodySchema }),
   asyncHandler(providerController.createProvider),
+);
+providerRouter.get(
+  '/',
+  validateRequest({ query: providerListQuerySchema }),
+  asyncHandler(providerController.listProviders),
+);
+
+providerRouter.get(
+  '/me',
+  authenticate,
+  requireRole('provider'),
+  asyncHandler(providerController.getCurrentProvider),
+);
+
+providerRouter.patch(
+  '/me',
+  authenticate,
+  requireRole('provider'),
+  validateRequest({ body: updateProviderBodySchema }),
+  asyncHandler(providerController.updateCurrentProvider),
 );
 providerRouter.get(
   '/:id',

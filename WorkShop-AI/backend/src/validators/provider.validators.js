@@ -1,5 +1,5 @@
 const { z } = require('zod');
-
+const { paginatedQuery } = require('./common.validators');
 const profileDescriptionSchema = z.string().trim().min(1).max(2000).nullable();
 
 const createProviderBodySchema = z
@@ -25,8 +25,22 @@ const providerParamsSchema = z
   })
   .strict();
 
+const verificationStatusSchema = z.enum([
+  'unverified',
+  'pending',
+  'verified',
+  'rejected',
+  'suspended',
+]);
+
+const providerListQuerySchema = paginatedQuery({
+  verificationStatus: verificationStatusSchema.optional(),
+  minRating: z.coerce.number().min(0).max(5).optional(),
+});
+
 module.exports = {
   createProviderBodySchema,
+  providerListQuerySchema,
   providerParamsSchema,
   updateProviderBodySchema,
 };
