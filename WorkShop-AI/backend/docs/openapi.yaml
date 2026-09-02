@@ -596,8 +596,22 @@ paths:
         profile. Google accounts whose email is not verified are rejected. If a
         user already exists with the same verified email, the new Google auth
         account is linked to that user rather than creating a duplicate, which
-        the auth_accounts schema already supports. On success the response is
-        the same session payload as password login.
+        the auth_accounts schema already supports.
+
+        This endpoint never returns JSON. OAuth is a full-page browser
+        redirect, so the frontend that started the flow has already been
+        unloaded and could not read a JSON body. Both success and failure send
+        the browser back to FRONTEND_URL/auth/callback, carrying the result in
+        the URL fragment. Fragments are never transmitted to a server, so the
+        tokens stay out of access logs and Referer headers.
+
+        Success carries `#accessToken=<jwt>&refreshToken=<jwt>`.
+        Failure carries `#error=<code>`, where code is one of
+        GOOGLE_AUTH_DENIED, INVALID_OAUTH_STATE, MISSING_AUTH_CODE or
+        GOOGLE_AUTH_FAILED.
+
+        The frontend should read the fragment on mount, store the tokens, then
+        clear the hash so they do not persist in browser history.
       parameters:
         - name: code
           in: query
@@ -614,26 +628,21 @@ paths:
           schema: { type: string }
           description: Present when the user cancelled or denied the consent screen.
       responses:
-        '200':
-          description: Signed in
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Session' }
-        '400':
-          description: Google did not return an authorization code
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401':
-          description: The state could not be verified, or Google rejected the authorization code
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '403':
-          description: The Google account email is not verified, or the linked account is not active
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+        '302':
+          description: >
+            Redirect to the frontend callback route. The fragment carries either
+            the session tokens or an error code; the status is 302 in both cases
+            because the browser, not an API client, is the consumer here.
+          headers:
+            Location:
+              description: >
+                FRONTEND_URL/auth/callback followed by
+                `#accessToken=<jwt>&refreshToken=<jwt>` on success, or
+                `#error=<code>` on failure.
+              schema: { type: string }
+            Set-Cookie:
+              description: Clears the httpOnly state cookie.
+              schema: { type: string }
 
   /users/me:
     get:
