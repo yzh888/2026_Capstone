@@ -12,6 +12,7 @@ const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
 const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
+const { credentialRouter } = require('./routes/credential.routes');
 
 const {
   availabilityRouter,
@@ -21,6 +22,8 @@ const {
   serviceAreaRouter,
   serviceRouter,
 } = require('./routes/marketplace.routes');
+const { cleanupFailedUploads } = require('./middleware/upload');
+const { portfolioRouter } = require('./routes/portfolio.routes');
 const { providerRouter } = require('./routes/provider.routes');
 const { searchRouter } = require('./routes/search.routes');
 const {
@@ -65,6 +68,7 @@ app.use(
   }),
 );
 
+app.use(cleanupFailedUploads);
 app.use('/api/v1/health', healthRouter);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', userRouter);
@@ -84,7 +88,26 @@ app.use('/api/v1/payments', paymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
 app.use('/api/v1/providers', providerMarketplaceRouter);
 app.use('/api/v1/providers', providerSupportRouter);
+app.use('/api/v1/providers', portfolioRouter);
+app.use('/api/v1/providers', credentialRouter );
 app.use('/api/v1/providers', providerRouter);
+
+
+const { UPLOAD_ROOT } = require('./config/storage');
+
+app.use('/uploads', express.static(path.join(UPLOAD_ROOT, 'public'), {
+  index: false,
+  dotfiles: 'ignore',
+  maxAge: '7d',
+  setHeaders: (res) => {
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  },
+}));
+
+if ((serverConfig.nodeEnv || process.env.NODE_ENV) !== 'production') {
+  app.use('/api/v1/dev', require('./routes/dev.routes'));
+}
 
 app.use(notFound);
 app.use(errorHandler);

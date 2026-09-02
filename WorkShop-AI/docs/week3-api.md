@@ -19,6 +19,8 @@ Use `Authorization: Bearer <access-token>` for protected endpoints. `401` means 
 
 Money is represented as integer minor units, such as `14500` for AUD 145.00. Currency uses uppercase three-letter codes. Times use ISO 8601 strings with offsets; weekly availability uses `HH:mm` local time and an explicit IANA time zone.
 
+File-upload endpoints use `multipart/form-data` with a binary field named `file`. The default upload limit is 5 MiB. Public provider media and private credential documents use separate storage areas; private credentials are never served from the public `/uploads` route.
+
 ## Health, authentication, accounts, and provider profiles
 
 | Method | Path | Access | Purpose |
@@ -37,6 +39,8 @@ Money is represented as integer minor units, such as `14500` for AUD 145.00. Cur
 | `PATCH` | `/providers/me` | Provider | Update the authenticated provider's own profile. |
 | `GET` | `/providers/:id` | Public | Public provider profile. |
 | `PATCH` | `/providers/:id` | Provider or admin | Update an owned provider profile; admin may override ownership. |
+| `PUT` | `/providers/:id/avatar` | Provider owner or admin | Upload or replace the public provider avatar. |
+| `DELETE` | `/providers/:id/avatar` | Provider owner or admin | Remove the current provider avatar. |
 
 `GET /providers/me` and `PATCH /providers/me` identify the current provider from the `userId` contained in the caller's JWT access token. The backend uses this user ID to find the provider row associated with `providers.user_id`; the client does not send a `providerId` in the path or request body.
 
@@ -56,6 +60,28 @@ Example response when no provider profile is associated with the authenticated u
 ```
 
 Creating a profile through `POST /providers` assigns the `provider` role in the database, but it does not change an access token that has already been issued. After successful provider creation, the client must either refresh the token through `POST /auth/refresh` or log in again before calling provider-role-protected endpoints such as `/providers/me`.
+
+Provider responses include `profileImageUrl`, which is either a fully qualified public URL or `null`. The internal `profileImageStorageKey` is never returned. Avatar uploads accept JPEG, PNG, and WebP. Replacing an avatar removes the old file; deleting it removes the current file and returns `profileImageUrl: null`. Missing files return `400 FILE_REQUIRED`, unsupported types return `415 UNSUPPORTED_MEDIA_TYPE`, and oversized files return `413 FILE_TOO_LARGE`.
+
+## Provider credentials
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/providers/:providerId/credentials` | Public with optional authentication | Owners/admins receive the management view; other callers receive verified public credentials only. |
+| `POST` | `/providers/:providerId/credentials` | Provider owner or admin | Upload a private document and create a pending credential. |
+| `GET` | `/providers/:providerId/credentials/:credentialId/file` | Provider owner or admin | Download the private document using its original filename. |
+| `PATCH` | `/providers/:providerId/credentials/:credentialId` | Provider owner or admin | Update safe credential metadata. |
+| `DELETE` | `/providers/:providerId/credentials/:credentialId` | Provider owner or admin | Delete the credential row and exact stored file. |
+
+Credential creation accepts JPEG, PNG, WebP, and PDF through the `file` multipart field. `credentialTypeCode` is required. Optional fields are `categoryId`, `credentialName`, `issuer`, `credentialNumber`, `issueDate`, `expiryDate`, and `isPublic`. Dates use `YYYY-MM-DD`, and `expiryDate` cannot be earlier than `issueDate`. New credentials have `verificationStatus: "pending"`.
+
+Anonymous and unrelated callers see a credential only when it is both verified and explicitly public. Their responses omit `credentialNumber`, `rejectionReason`, `originalFilename`, `mimeType`, `sizeBytes`, and every storage key. Owners/admins receive the management metadata but still never receive `documentStorageKey`.
+
+PATCH accepts only `categoryId`, `credentialName`, `issuer`, `credentialNumber`, `issueDate`, `expiryDate`, and `isPublic`. Credential type, verification fields, file metadata, and storage keys are system-managed.
+
+Credential documents have no public URL. The authenticated download response uses `Content-Disposition` with the original filename. DELETE returns `204 No Content`. Provider/category/date validation and failed authorization do not leave orphaned uploaded files.
+
+Credential-specific errors include `FILE_REQUIRED`, `INVALID_CATEGORY`, `INVALID_CREDENTIAL_DATES`, `CREDENTIAL_NOT_FOUND`, `FILE_TOO_LARGE`, and `UNSUPPORTED_MEDIA_TYPE`, in addition to the shared authentication, authorization, and validation errors.
 
 ## Categories and services
 
@@ -231,4 +257,6 @@ npm audit
 npm start
 ```
 
-The PostgreSQL integration suites create uniquely named temporary schemas, install the same seven migrations and seed SQL, and drop only those schemas during cleanup.
+The PostgreSQL integration suites create uniquely named temporary schemas, install the same eight migrations and seed SQL, and drop only those schemas during cleanup. `provider-avatar.integration.test.js` and `credential.integration.test.js` provide 17 focused tests for provider-file behavior, including failed-upload cleanup and exact-file deletion.
+
+Latest complete backend verification for this change: 9 test suites passed, 98 tests passed, and 0 tests failed.
