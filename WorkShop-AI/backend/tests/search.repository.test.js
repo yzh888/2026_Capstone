@@ -414,3 +414,20 @@ describe('search.repository sorting and pagination', () => {
     expect(new Set(seenIds).size).toBe(first.total);
   });
 });
+
+describe('search.repository categorySlug filter', () => {
+  test('categorySlug narrows results to that category, same as categoryId', async () => {
+    const result = await search(baseFilters({ categorySlug: 'cleaning' }));
+    const ids = result.items.map((item) => item.serviceId);
+
+    expect(ids).toContain(fixtures.cleaningService);
+    expect(ids).not.toContain(fixtures.verifiedService);
+  });
+
+  test('categorySlug is bound as a query parameter, not interpolated into the SQL text', async () => {
+    const result = await search(baseFilters({ categorySlug: "electrician' OR '1'='1" }));
+
+    expect(result.items).toEqual([]);
+    expect(result.total).toBe(0);
+  });
+});
