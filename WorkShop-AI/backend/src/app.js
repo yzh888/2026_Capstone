@@ -22,6 +22,7 @@ const {
   serviceRouter,
 } = require('./routes/marketplace.routes');
 const { providerRouter } = require('./routes/provider.routes');
+const { searchRouter } = require('./routes/search.routes');
 const {
   bookingSupportRouter,
   conversationRouter,
@@ -70,6 +71,7 @@ app.use('/api/v1/users', userRouter);
 app.use('/api/v1/categories', categoryRouter);
 app.use('/api/v1/services', serviceRouter);
 app.use('/api/v1/locations', locationRouter);
+app.use('/api/v1/search', searchRouter);
 app.use('/api/v1/provider-service-areas', serviceAreaRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/service-requests', serviceRequestRouter);
