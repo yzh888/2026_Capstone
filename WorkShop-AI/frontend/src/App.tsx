@@ -6,6 +6,7 @@ import { LoadingScreen } from './components/LoadingScreen';
 import { DashboardPage } from './pages/DashboardPage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
+import { LandingPage } from './pages/LandingPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProviderRegistrationPage } from './pages/ProviderRegistrationPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -15,7 +16,7 @@ import { RoleGuard } from './routes/RoleGuard';
 function HomeRedirect() {
   const auth = useAuth();
   if (auth.isLoading) return <LoadingScreen />;
-  return <Navigate to={auth.user ? dashboardPath(auth.user) : '/login'} replace />;
+  return auth.user ? <Navigate to={dashboardPath(auth.user)} replace /> : <LandingPage />;
 }
 
 export default function App() {
