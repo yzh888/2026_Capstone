@@ -18,6 +18,7 @@ tags:
   - name: Categories
   - name: Services
   - name: Locations
+  - name: Search
   - name: Service Areas
   - name: Availability
   - name: Service Requests
@@ -280,6 +281,31 @@ components:
         body: { type: string }
         metadata: { type: object }
         readAt: { type: string, format: date-time, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    SearchResult:
+      type: object
+      properties:
+        serviceId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        priceMinor:
+          type: integer
+          description: Integer minor units. 12500 means 125.00.
+          example: 12500
+        currency: { type: string, example: TRY }
+        categoryId: { type: string, format: uuid }
+        categoryName: { type: string }
+        providerId: { type: string, format: uuid }
+        businessName: { type: string }
+        ratingAverage: { type: number, example: 4.8 }
+        ratingCount: { type: integer }
+        verificationStatus: { type: string, example: verified }
+        distanceKm:
+          type: number
+          nullable: true
+          description: Present only when lat and lng were supplied. Null if no service area of the provider covers the point.
+          example: 3.2
         createdAt: { type: string, format: date-time }
 
   parameters:
@@ -1779,3 +1805,109 @@ paths:
         '200':
           description: Notification marked read
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /search:
+    get:
+      tags: [Search]
+      summary: Search services
+      description: >
+        Public discovery endpoint combining plain filters, a bounding-radius
+        distance search and a simple rule-based natural-language prototype.
+        No authentication is required: search only ever returns active
+        services from providers who are not rejected or suspended, so there
+        is nothing caller-specific to gate. If q is supplied, it is first run
+        through an MVP rule-based parser that recognises "today", "tomorrow",
+        "this morning", "this afternoon", "this evening", and a date word
+        combined with a time-of-day word (e.g. "tomorrow evening"). A
+        recognised date/time is merged into availableOn/availableTime only
+        when those were not already supplied explicitly as query parameters,
+        since explicit query parameters always win. Any words consumed this
+        way are removed from the keyword search text; anything else in q is
+        matched against the service title, description and category name.
+        The parser does not recognise prices, category names, or any phrase
+        beyond the ones listed here.
+      parameters:
+        - name: q
+          in: query
+          description: Free-text search input. See the natural-language notes above.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: lat
+          in: query
+          description: Must be supplied together with lng.
+          schema: { type: number, minimum: -90, maximum: 90 }
+        - name: lng
+          in: query
+          description: Must be supplied together with lat.
+          schema: { type: number, minimum: -180, maximum: 180 }
+        - name: radiusKm
+          in: query
+          description: Requires lat and lng. Limits results to providers with a service area covering the point within this radius.
+          schema: { type: number, exclusiveMinimum: 0, maximum: 10000 }
+        - name: minPrice
+          in: query
+          description: Integer minor units.
+          schema: { type: integer, minimum: 0 }
+        - name: maxPrice
+          in: query
+          description: Integer minor units. Must not be less than minPrice.
+          schema: { type: integer, minimum: 0 }
+        - name: minRating
+          in: query
+          schema: { type: number, minimum: 0, maximum: 5 }
+        - name: availableOn
+          in: query
+          description: ISO date (YYYY-MM-DD). Required whenever availableTime is supplied explicitly.
+          schema: { type: string, format: date }
+        - name: availableTime
+          in: query
+          description: 24-hour HH:mm. Requires availableOn.
+          schema: { type: string, example: '09:00' }
+        - name: verificationStatus
+          in: query
+          schema: { type: string, enum: [unverified, pending, verified, rejected, suspended] }
+        - name: sort
+          in: query
+          description: distance_asc requires lat and lng.
+          schema:
+            type: string
+            enum: [newest, price_asc, price_desc, rating_desc, distance_asc]
+            default: newest
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/SearchResult' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+              example:
+                results:
+                  - serviceId: 3c1f6f2e-9b2b-4b8d-9b0a-2f6b9e6a6a11
+                    title: Emergency locksmith callout
+                    description: 24/7 lockout and rekeying service.
+                    priceMinor: 12500
+                    currency: TRY
+                    categoryId: 6a2e9c34-0d5b-4a7f-8a2e-1c9f6b2e3a44
+                    categoryName: Locksmith
+                    providerId: 8f4a2d10-5e3b-4c9a-9f21-7b6c4d2a9e55
+                    businessName: Istanbul Locksmiths
+                    ratingAverage: 4.8
+                    ratingCount: 132
+                    verificationStatus: verified
+                    distanceKm: 3.2
+                    createdAt: '2026-06-11T09:00:00.000Z'
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  totalPages: 1
+        '400': { $ref: '#/components/responses/ValidationError' }
