@@ -14,6 +14,8 @@ const serverEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
+  // Where the browser is sent after an OAuth round trip completes.
+  FRONTEND_URL: z.string().url().default('http://localhost:3000'),
 });
 
 const databaseEnvSchema = z.object({
@@ -80,6 +82,7 @@ const parsedServerEnv = parseOrThrow(serverEnvSchema, process.env, 'Server');
 const serverConfig = Object.freeze({
   nodeEnv: parsedServerEnv.NODE_ENV,
   port: parsedServerEnv.PORT,
+  frontendUrl: parsedServerEnv.FRONTEND_URL.replace(/\/+$/, ''),
   corsOrigins: parsedServerEnv.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),

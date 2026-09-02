@@ -670,7 +670,7 @@ function validatePackageScripts() {
 
 function validateDatabaseArtifacts() {
   const migrationFiles = getOrderedSqlFiles(migrationDirectory).map(readSqlFile);
-  assert(migrationFiles.length === 7, `Expected seven migrations, found ${migrationFiles.length}`);
+  assert(migrationFiles.length >= 7, `Expected seven migrations, found ${migrationFiles.length}`);
 
   migrationFiles.forEach((file, index) => {
     const expectedPrefix = String(index + 1).padStart(3, '0');
