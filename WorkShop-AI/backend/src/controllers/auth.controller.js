@@ -26,6 +26,18 @@ async function logout(request, response) {
 }
 
 const STATE_COOKIE = 'workshop_oauth_state';
+const OAUTH_CALLBACK_PATH = '/auth/callback';
+
+// OAuth is a full-page browser redirect, so the React app that started the
+// flow has already been unloaded. Returning JSON here would leave the user
+// staring at a raw payload on the API origin, so the browser is sent back to
+// the frontend instead. Tokens travel in the URL fragment because fragments
+// are never sent to a server: they stay out of access logs and Referer
+// headers. The frontend reads them on mount and clears the hash.
+function redirectToFrontend(response, params) {
+  const fragment = new URLSearchParams(params).toString();
+  response.redirect(`${serverConfig.frontendUrl}${OAUTH_CALLBACK_PATH}#${fragment}`);
+}
 
 function googleRedirect(request, response) {
   const state = createState();
@@ -44,8 +56,10 @@ function googleRedirect(request, response) {
 async function googleCallback(request, response) {
   const { code, state, error } = request.query;
 
+  // Failures redirect too: an AppError would render JSON on the API origin,
+  // which the frontend has no way to see or recover from.
   if (error) {
-    throw new AppError(401, 'GOOGLE_AUTH_DENIED', 'Google sign-in was cancelled or denied.');
+    return redirectToFrontend(response, { error: 'GOOGLE_AUTH_DENIED' });
   }
 
   const expectedState = request.cookies?.[STATE_COOKIE];
@@ -57,15 +71,23 @@ async function googleCallback(request, response) {
     || state.length !== expectedState.length
     || !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(expectedState))
   ) {
-    throw new AppError(401, 'INVALID_OAUTH_STATE', 'The sign-in request could not be verified.');
+    return redirectToFrontend(response, { error: 'INVALID_OAUTH_STATE' });
   }
 
   if (typeof code !== 'string' || code.length === 0) {
-    throw new AppError(400, 'MISSING_AUTH_CODE', 'Google did not return an authorization code.');
+    return redirectToFrontend(response, { error: 'MISSING_AUTH_CODE' });
   }
 
-  const result = await authService.loginWithGoogle(code);
-  response.status(200).json(result);
+  try {
+    const result = await authService.loginWithGoogle(code);
+    return redirectToFrontend(response, {
+      accessToken: result.tokens.accessToken,
+      refreshToken: result.tokens.refreshToken,
+    });
+  } catch (failure) {
+    const code_ = failure instanceof AppError ? failure.code : 'GOOGLE_AUTH_FAILED';
+    return redirectToFrontend(response, { error: code_ });
+  }
 }
 
 async function me(request, response) {
