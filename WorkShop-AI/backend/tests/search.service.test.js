@@ -96,3 +96,105 @@ describe('search service', () => {
     expect(searchRepository.search).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('search service natural-language intent', () => {
+  test('infers a categorySlug from q and passes it to the repository', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+    parseSearchText.mockReturnValue({ categorySlug: 'plumbing', keywords: '' });
+
+    await search({ page: 1, limit: 20, q: 'plumber' });
+
+    expect(searchRepository.search).toHaveBeenCalledWith(
+      expect.objectContaining({ categorySlug: 'plumbing' }),
+    );
+  });
+
+  test('an explicit categoryId overrides an inferred categorySlug', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+    parseSearchText.mockReturnValue({ categorySlug: 'plumbing', keywords: '' });
+
+    await search({ page: 1, limit: 20, q: 'plumber', categoryId: 'cat-electrician-uuid' });
+
+    expect(searchRepository.search).toHaveBeenCalledWith(
+      expect.objectContaining({ categoryId: 'cat-electrician-uuid', categorySlug: undefined }),
+    );
+  });
+
+  test('"near me" with coordinates infers sort=distance_asc and keeps the coordinates', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+    parseSearchText.mockReturnValue({ nearMe: true, keywords: '' });
+
+    await search({ page: 1, limit: 20, q: 'electrician near me', lat: -33.87, lng: 151.2 });
+
+    expect(searchRepository.search).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: 'distance_asc', lat: -33.87, lng: 151.2 }),
+    );
+  });
+
+  test('"near me" without coordinates rejects with a LOCATION_REQUIRED error instead of guessing', async () => {
+    parseSearchText.mockReturnValue({ nearMe: true, keywords: '' });
+
+    await expect(search({ page: 1, limit: 20, q: 'electrician near me' }))
+      .rejects.toMatchObject({ statusCode: 400, code: 'LOCATION_REQUIRED' });
+
+    expect(searchRepository.search).not.toHaveBeenCalled();
+  });
+
+  test('"affordable" infers sort=price_asc when no explicit sort is given', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+    parseSearchText.mockReturnValue({ sort: 'price_asc', keywords: '' });
+
+    await search({ page: 1, limit: 20, q: 'affordable plumber' });
+
+    expect(searchRepository.search).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: 'price_asc' }),
+    );
+  });
+
+  test('an explicit sort overrides both "affordable" and "near me" inference', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+    parseSearchText.mockReturnValue({ sort: 'price_asc', nearMe: true, keywords: '' });
+
+    await search({
+      page: 1, limit: 20, q: 'affordable electrician near me', lat: -33.87, lng: 151.2, sort: 'rating_desc',
+    });
+
+    expect(searchRepository.search).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: 'rating_desc' }),
+    );
+  });
+
+  test('defaults to sort=newest when nothing is explicit or inferred', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+
+    await search({ page: 1, limit: 20 });
+
+    expect(searchRepository.search).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: 'newest' }),
+    );
+  });
+
+  test('the three Week 5 example sentences produce the expected effective filters', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+
+    parseSearchText.mockReturnValueOnce({ categorySlug: 'electrician', nearMe: true, keywords: '' });
+    await search({ page: 1, limit: 20, q: 'Electrician near me', lat: -33.87, lng: 151.2 });
+    expect(searchRepository.search).toHaveBeenLastCalledWith(expect.objectContaining({
+      categorySlug: 'electrician', sort: 'distance_asc', lat: -33.87, lng: 151.2,
+    }));
+
+    parseSearchText.mockReturnValueOnce({ categorySlug: 'home-appliance-repair', keywords: '' });
+    await search({ page: 1, limit: 20, q: 'I need someone to repair my washing machine.' });
+    expect(searchRepository.search).toHaveBeenLastCalledWith(expect.objectContaining({
+      categorySlug: 'home-appliance-repair', q: undefined,
+    }));
+
+    parseSearchText.mockReturnValueOnce({
+      categorySlug: 'plumbing', sort: 'price_asc', availableOn: '2024-06-11', availableTime: '09:00', keywords: '',
+    });
+    await search({ page: 1, limit: 20, q: 'I need an affordable plumber tomorrow morning.' });
+    expect(searchRepository.search).toHaveBeenLastCalledWith(expect.objectContaining({
+      categorySlug: 'plumbing', sort: 'price_asc', availableOn: '2024-06-11', availableTime: '09:00',
+    }));
+  });
+});

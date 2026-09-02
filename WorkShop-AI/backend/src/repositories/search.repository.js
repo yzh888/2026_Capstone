@@ -45,6 +45,7 @@ async function search(filters, client) {
   ];
 
   if (filters.categoryId) conditions.push(`s.category_id = ${param(filters.categoryId)}`);
+  if (filters.categorySlug) conditions.push(`c.slug = ${param(filters.categorySlug)}`);
   if (filters.minPrice !== undefined) conditions.push(`s.price_minor >= ${param(filters.minPrice)}`);
   if (filters.maxPrice !== undefined) conditions.push(`s.price_minor <= ${param(filters.maxPrice)}`);
   if (filters.minRating !== undefined) conditions.push(`p.rating_average >= ${param(filters.minRating)}`);

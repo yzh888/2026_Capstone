@@ -27,7 +27,7 @@ const searchQuerySchema = paginatedQuery({
   availableOn: dateSchema.optional(),
   availableTime: timeSchema.optional(),
   verificationStatus: z.enum(verificationStatuses).optional(),
-  sort: z.enum(sortOptions).default('newest'),
+  sort: z.enum(sortOptions).optional(), // default('newest') moved to search.service.js so an explicit sort can be told apart from an inferred one
 })
   .refine(
     (query) => (query.lat === undefined) === (query.lng === undefined),

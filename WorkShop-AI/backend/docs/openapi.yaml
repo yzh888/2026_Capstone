@@ -1817,15 +1817,26 @@ paths:
         services from providers who are not rejected or suspended, so there
         is nothing caller-specific to gate. If q is supplied, it is first run
         through an MVP rule-based parser that recognises "today", "tomorrow",
-        "this morning", "this afternoon", "this evening", and a date word
-        combined with a time-of-day word (e.g. "tomorrow evening"). A
-        recognised date/time is merged into availableOn/availableTime only
-        when those were not already supplied explicitly as query parameters,
-        since explicit query parameters always win. Any words consumed this
-        way are removed from the keyword search text; anything else in q is
-        matched against the service title, description and category name.
-        The parser does not recognise prices, category names, or any phrase
-        beyond the ones listed here.
+        "this morning", "this afternoon", "this evening", a date word combined
+        with a time-of-day word (e.g. "tomorrow evening"), one of the project's
+        seed categories (electrician, plumber/plumbing, cleaner/cleaning,
+        locksmith, air conditioner/air conditioning/AC maintenance, washing
+        machine/appliance repair), the phrase "near me", the word
+        "affordable", and a few filler phrases ("I need", "I need someone
+        to", "someone to"). A recognised date/time or category is merged into
+        availableOn/availableTime/categoryId only when those were not already
+        supplied explicitly as query parameters, since explicit query
+        parameters always win. "near me" requires lat and lng: if they were
+        supplied, results sort by distance unless sort was given explicitly;
+        if they were not supplied, the request fails with a 400
+        LOCATION_REQUIRED error rather than guessing a location.
+        "affordable" similarly sorts by price ascending unless sort was given
+        explicitly. Neither ever invents a price ceiling, a latitude/longitude,
+        or a radius. Words consumed by any of the above are removed from the
+        keyword search text; anything else in q is matched against the service
+        title, description and category name. The parser does not recognise
+        prices, categories outside the seed list, or any phrase beyond the
+        ones listed here.
       parameters:
         - name: q
           in: query
@@ -1870,7 +1881,10 @@ paths:
           schema: { type: string, enum: [unverified, pending, verified, rejected, suspended] }
         - name: sort
           in: query
-          description: distance_asc requires lat and lng.
+          description: >
+            distance_asc requires lat and lng. When omitted, defaults to newest
+            unless q implies a sort ("near me" implies distance_asc, "affordable"
+            implies price_asc) — an explicit sort always overrides either.
           schema:
             type: string
             enum: [newest, price_asc, price_desc, rating_desc, distance_asc]
@@ -1910,4 +1924,24 @@ paths:
                   limit: 20
                   total: 1
                   totalPages: 1
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '400':
+          description: >
+            Request validation failed, or "near me" was requested in q without
+            lat/lng (LOCATION_REQUIRED).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                validationError:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Request validation failed.
+                      details:
+                        - field: lat
+                          message: lat and lng must be supplied together.
+                locationRequired:
+                  value:
+                    error:
+                      code: LOCATION_REQUIRED
+                      message: '"near me" requires lat and lng.'
