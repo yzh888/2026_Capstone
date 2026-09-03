@@ -18,6 +18,7 @@ tags:
   - name: Categories
   - name: Services
   - name: Locations
+  - name: Search
   - name: Service Areas
   - name: Availability
   - name: Service Requests
@@ -363,6 +364,31 @@ components:
         readAt: { type: string, format: date-time, nullable: true }
         createdAt: { type: string, format: date-time }
 
+    SearchResult:
+      type: object
+      properties:
+        serviceId: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        priceMinor:
+          type: integer
+          description: Integer minor units. 12500 means 125.00.
+          example: 12500
+        currency: { type: string, example: TRY }
+        categoryId: { type: string, format: uuid }
+        categoryName: { type: string }
+        providerId: { type: string, format: uuid }
+        businessName: { type: string }
+        ratingAverage: { type: number, example: 4.8 }
+        ratingCount: { type: integer }
+        verificationStatus: { type: string, example: verified }
+        distanceKm:
+          type: number
+          nullable: true
+          description: Present only when lat and lng were supplied. Null if no service area of the provider covers the point.
+          example: 3.2
+        createdAt: { type: string, format: date-time }
+
   parameters:
     Page:
       name: page
@@ -596,8 +622,22 @@ paths:
         profile. Google accounts whose email is not verified are rejected. If a
         user already exists with the same verified email, the new Google auth
         account is linked to that user rather than creating a duplicate, which
-        the auth_accounts schema already supports. On success the response is
-        the same session payload as password login.
+        the auth_accounts schema already supports.
+
+        This endpoint never returns JSON. OAuth is a full-page browser
+        redirect, so the frontend that started the flow has already been
+        unloaded and could not read a JSON body. Both success and failure send
+        the browser back to FRONTEND_URL/auth/callback, carrying the result in
+        the URL fragment. Fragments are never transmitted to a server, so the
+        tokens stay out of access logs and Referer headers.
+
+        Success carries `#accessToken=<jwt>&refreshToken=<jwt>`.
+        Failure carries `#error=<code>`, where code is one of
+        GOOGLE_AUTH_DENIED, INVALID_OAUTH_STATE, MISSING_AUTH_CODE or
+        GOOGLE_AUTH_FAILED.
+
+        The frontend should read the fragment on mount, store the tokens, then
+        clear the hash so they do not persist in browser history.
       parameters:
         - name: code
           in: query
@@ -614,26 +654,21 @@ paths:
           schema: { type: string }
           description: Present when the user cancelled or denied the consent screen.
       responses:
-        '200':
-          description: Signed in
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Session' }
-        '400':
-          description: Google did not return an authorization code
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '401':
-          description: The state could not be verified, or Google rejected the authorization code
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-        '403':
-          description: The Google account email is not verified, or the linked account is not active
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
+        '302':
+          description: >
+            Redirect to the frontend callback route. The fragment carries either
+            the session tokens or an error code; the status is 302 in both cases
+            because the browser, not an API client, is the consumer here.
+          headers:
+            Location:
+              description: >
+                FRONTEND_URL/auth/callback followed by
+                `#accessToken=<jwt>&refreshToken=<jwt>` on success, or
+                `#error=<code>` on failure.
+              schema: { type: string }
+            Set-Cookie:
+              description: Clears the httpOnly state cookie.
+              schema: { type: string }
 
   /users/me:
     get:
@@ -681,6 +716,44 @@ paths:
           description: Another account already uses this phone number
 
   /providers:
+    get:
+      tags: [Providers]
+      summary: List public provider profiles
+      description: >
+        Returns paginated provider profiles. Rejected and suspended provider
+        profiles are excluded from the public list.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: verificationStatus
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [unverified, pending, verified, rejected, suspended]
+        - name: minRating
+          in: query
+          required: false
+          schema:
+            type: number
+            minimum: 0
+            maximum: 5
+      responses:
+        '200':
+          description: Provider profiles returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Provider'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/ValidationError'
     post:
       tags: [Providers]
       summary: Create the caller's provider profile
@@ -713,6 +786,87 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
           description: The user already has a provider profile
+
+  /providers/me:
+    get:
+      tags: [Providers]
+      summary: Get the current provider profile
+      description: >
+        Returns the provider profile associated with the authenticated user's
+        ID. The client does not need to know the provider ID in advance.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current provider profile returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider]
+                properties:
+                  provider:
+                    $ref: '#/components/schemas/Provider'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      tags: [Providers]
+      summary: Update the current provider profile
+      description: >
+        Updates the provider profile associated with the authenticated user's
+        ID. Verification status and rating fields are system-managed and cannot
+        be modified through this endpoint.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                businessName:
+                  type: string
+                  minLength: 2
+                  maxLength: 160
+                profileDescription:
+                  type: string
+                  nullable: true
+                  minLength: 1
+                  maxLength: 2000
+                experienceYears:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+            example:
+              businessName: Sydney Home Repairs
+              profileDescription: Licensed local repair provider.
+              experienceYears: 6
+      responses:
+        '200':
+          description: Current provider profile updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider]
+                properties:
+                  provider:
+                    $ref: '#/components/schemas/Provider'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /providers/{id}:
     get:
@@ -2120,3 +2274,143 @@ paths:
         '200':
           description: Notification marked read
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /search:
+    get:
+      tags: [Search]
+      summary: Search services
+      description: >
+        Public discovery endpoint combining plain filters, a bounding-radius
+        distance search and a simple rule-based natural-language prototype.
+        No authentication is required: search only ever returns active
+        services from providers who are not rejected or suspended, so there
+        is nothing caller-specific to gate. If q is supplied, it is first run
+        through an MVP rule-based parser that recognises "today", "tomorrow",
+        "this morning", "this afternoon", "this evening", a date word combined
+        with a time-of-day word (e.g. "tomorrow evening"), one of the project's
+        seed categories (electrician, plumber/plumbing, cleaner/cleaning,
+        locksmith, air conditioner/air conditioning/AC maintenance, washing
+        machine/appliance repair), the phrase "near me", the word
+        "affordable", and a few filler phrases ("I need", "I need someone
+        to", "someone to"). A recognised date/time or category is merged into
+        availableOn/availableTime/categoryId only when those were not already
+        supplied explicitly as query parameters, since explicit query
+        parameters always win. "near me" requires lat and lng: if they were
+        supplied, results sort by distance unless sort was given explicitly;
+        if they were not supplied, the request fails with a 400
+        LOCATION_REQUIRED error rather than guessing a location.
+        "affordable" similarly sorts by price ascending unless sort was given
+        explicitly. Neither ever invents a price ceiling, a latitude/longitude,
+        or a radius. Words consumed by any of the above are removed from the
+        keyword search text; anything else in q is matched against the service
+        title, description and category name. The parser does not recognise
+        prices, categories outside the seed list, or any phrase beyond the
+        ones listed here.
+      parameters:
+        - name: q
+          in: query
+          description: Free-text search input. See the natural-language notes above.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: lat
+          in: query
+          description: Must be supplied together with lng.
+          schema: { type: number, minimum: -90, maximum: 90 }
+        - name: lng
+          in: query
+          description: Must be supplied together with lat.
+          schema: { type: number, minimum: -180, maximum: 180 }
+        - name: radiusKm
+          in: query
+          description: Requires lat and lng. Limits results to providers with a service area covering the point within this radius.
+          schema: { type: number, exclusiveMinimum: 0, maximum: 10000 }
+        - name: minPrice
+          in: query
+          description: Integer minor units.
+          schema: { type: integer, minimum: 0 }
+        - name: maxPrice
+          in: query
+          description: Integer minor units. Must not be less than minPrice.
+          schema: { type: integer, minimum: 0 }
+        - name: minRating
+          in: query
+          schema: { type: number, minimum: 0, maximum: 5 }
+        - name: availableOn
+          in: query
+          description: ISO date (YYYY-MM-DD). Required whenever availableTime is supplied explicitly.
+          schema: { type: string, format: date }
+        - name: availableTime
+          in: query
+          description: 24-hour HH:mm. Requires availableOn.
+          schema: { type: string, example: '09:00' }
+        - name: verificationStatus
+          in: query
+          schema: { type: string, enum: [unverified, pending, verified, rejected, suspended] }
+        - name: sort
+          in: query
+          description: >
+            distance_asc requires lat and lng. When omitted, defaults to newest
+            unless q implies a sort ("near me" implies distance_asc, "affordable"
+            implies price_asc) — an explicit sort always overrides either.
+          schema:
+            type: string
+            enum: [newest, price_asc, price_desc, rating_desc, distance_asc]
+            default: newest
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/SearchResult' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+              example:
+                results:
+                  - serviceId: 3c1f6f2e-9b2b-4b8d-9b0a-2f6b9e6a6a11
+                    title: Emergency locksmith callout
+                    description: 24/7 lockout and rekeying service.
+                    priceMinor: 12500
+                    currency: TRY
+                    categoryId: 6a2e9c34-0d5b-4a7f-8a2e-1c9f6b2e3a44
+                    categoryName: Locksmith
+                    providerId: 8f4a2d10-5e3b-4c9a-9f21-7b6c4d2a9e55
+                    businessName: Istanbul Locksmiths
+                    ratingAverage: 4.8
+                    ratingCount: 132
+                    verificationStatus: verified
+                    distanceKm: 3.2
+                    createdAt: '2026-06-11T09:00:00.000Z'
+                pagination:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  totalPages: 1
+        '400':
+          description: >
+            Request validation failed, or "near me" was requested in q without
+            lat/lng (LOCATION_REQUIRED).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                validationError:
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Request validation failed.
+                      details:
+                        - field: lat
+                          message: lat and lng must be supplied together.
+                locationRequired:
+                  value:
+                    error:
+                      code: LOCATION_REQUIRED
+                      message: '"near me" requires lat and lng.'

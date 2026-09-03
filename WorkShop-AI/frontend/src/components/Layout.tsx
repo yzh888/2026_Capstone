@@ -18,8 +18,9 @@ export function Layout() {
   return <>
     <header className="app-header">
       <NavLink className="brand" to={user ? dashboardPath(user) : '/'}>WorkShop AI</NavLink>
-      <nav aria-label="Account navigation">
-        <NavLink to="/profile">Profile</NavLink>
+      <nav>
+        {user && <NavLink to={dashboardPath(user)}>Dashboard</NavLink>}
+        <NavLink to="/profile">Account</NavLink>
         <button className="link-button" onClick={handleLogout} disabled={busy}>{busy ? 'Signing out…' : 'Sign out'}</button>
       </nav>
     </header>
