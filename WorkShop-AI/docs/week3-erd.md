@@ -266,6 +266,62 @@ erDiagram
         jsonb context
         timestamptz created_at
     }
+    
+    PROVIDER_BUSINESS_DETAILS {
+        uuid id PK
+        uuid provider_id FK,UK
+        varchar entity_type
+        varchar commercial_status
+        varchar legal_name
+        varchar trade_name
+        varchar registered_brand_name
+        varchar tax_office
+        varchar tax_number
+        char mersis_number
+        varchar kep_address
+        uuid registered_location_id FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PROVIDER_CREDENTIALS {
+        uuid id PK
+        uuid provider_id FK
+        uuid category_id FK
+        varchar credential_type_code
+        varchar credential_name
+        varchar issuer
+        text credential_number
+        text document_storage_key
+        date issue_date
+        date expiry_date
+        varchar verification_status
+        timestamptz verified_at
+        text rejection_reason
+        boolean is_public
+        text original_filename
+        varchar mime_type
+        bigint size_bytes
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PROVIDER_PORTFOLIO_ITEMS {
+        uuid id PK
+        uuid provider_id FK
+        uuid service_id FK
+        varchar media_type
+        text media_storage_key
+        text thumbnail_storage_key
+        text caption
+        int sort_order
+        boolean is_public
+        text original_filename
+        varchar mime_type
+        bigint size_bytes
+        timestamptz created_at
+        timestamptz updated_at
+    }
 
     USERS ||--o{ USER_ROLES : has
     ROLES ||--o{ USER_ROLES : grants
@@ -318,6 +374,13 @@ erDiagram
     SERVICE_REQUESTS o|--o{ RECOMMENDATION_LOGS : drives
     PROVIDERS o|--o{ RECOMMENDATION_LOGS : recommends_provider
     SERVICES o|--o{ RECOMMENDATION_LOGS : recommends_service
+    
+    PROVIDERS ||--o| PROVIDER_BUSINESS_DETAILS : has_business_identity
+    LOCATIONS o|--o{ PROVIDER_BUSINESS_DETAILS : registered_at
+    PROVIDERS ||--o{ PROVIDER_CREDENTIALS : holds
+    CATEGORIES o|--o{ PROVIDER_CREDENTIALS : qualifies_for
+    PROVIDERS ||--o{ PROVIDER_PORTFOLIO_ITEMS : showcases
+    SERVICES o|--o{ PROVIDER_PORTFOLIO_ITEMS : illustrates
 ```
 
 ## Relationship notes

@@ -10,6 +10,7 @@ const {
   providerParamsSchema,
   updateProviderBodySchema,
 } = require('../validators/provider.validators');
+const { uploadTo } = require('../middleware/upload');
 
 const providerRouter = express.Router();
 
@@ -39,6 +40,24 @@ providerRouter.patch(
   validateRequest({ body: updateProviderBodySchema }),
   asyncHandler(providerController.updateCurrentProvider),
 );
+
+providerRouter.put(
+  '/:id/avatar',
+  authenticate,
+  requireRole('provider', 'admin'),
+  uploadTo('avatar'),
+  validateRequest({ params: providerParamsSchema }),
+  asyncHandler(providerController.replaceProviderAvatar),
+);
+
+providerRouter.delete(
+  '/:id/avatar',
+  authenticate,
+  requireRole('provider', 'admin'),
+  validateRequest({ params: providerParamsSchema }),
+  asyncHandler(providerController.removeProviderAvatar),
+);
+
 providerRouter.get(
   '/:id',
   validateRequest({ params: providerParamsSchema }),
