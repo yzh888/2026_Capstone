@@ -1,6 +1,6 @@
 # WorkShop AI
 
-WorkShop AI is a university project for a local-service marketplace that connects customers with service providers. Week 3 now includes the Node.js/Express Backend API V1, Database V1, password authentication, JWT sessions, customer/provider accounts, marketplace catalog and request flows, and REST foundations for support modules.
+WorkShop AI is a university project for a local-service marketplace that connects customers with service providers. Week 3 now includes the Node.js/Express Backend API V1, Database V1, password authentication, JWT sessions, customer/provider accounts, marketplace catalog and request flows, provider avatar and credential-document management, and REST foundations for support modules.
 
 AI functionality, OAuth flows, real payment gateways, WebSocket messaging, and notification delivery providers are intentionally deferred. The payment API in this milestone stores internal mock-lifecycle records only and never processes money.
 
@@ -103,7 +103,11 @@ docker compose ps
 docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report seven applied migrations with zero pending.
+The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report eight applied migrations with zero pending.
+
+**`db:migrate` and `db:seed` are both required.** Migrations create the tables; the seed inserts the baseline roles. Running only `db:migrate` leaves the `roles` table empty, and every registration then fails with a 500 and `Required role is not seeded: customer`. This is easy to hit after resetting the database with `docker compose down -v`, which deletes the volume along with the seeded rows.
+
+Migration files record a SHA-256 checksum once applied. Editing a migration that has already run makes the checksum mismatch and `db:migrate` refuse to proceed. Either reset with `docker compose down -v` before re-running, or add a new numbered migration instead of editing an applied one.
 
 ## Database troubleshooting
 
@@ -286,6 +290,8 @@ Refresh tokens are one-time tokens: a successful refresh revokes the supplied to
 | `PATCH` | `/api/v1/providers/me` | Provider bearer token | Update the caller's own provider profile. |
 | `GET` | `/api/v1/providers/:id` | Public | Return a public provider profile by provider ID. |
 | `PATCH` | `/api/v1/providers/:id` | Provider/admin bearer token | Update an owned provider profile; an admin may override ownership. |
+| `PUT` | `/api/v1/providers/:id/avatar` | Provider/admin bearer token | Upload or replace an owned provider avatar. |
+| `DELETE` | `/api/v1/providers/:id/avatar` | Provider/admin bearer token | Remove an owned provider avatar. |
 
 The `/api/v1/providers/me` endpoints derive the current provider from the `userId` claim in the caller's JWT access token. The backend uses this value to find the provider profile associated with the authenticated user. The frontend therefore does not need to know or permanently store a `providerId` before retrieving or updating the current provider's profile.
 
@@ -295,6 +301,47 @@ Creating a provider profile adds the `provider` role in the database, but existi
 
 Registration accepts `name`, `email`, and a password of 12–128 characters. Provider creation and update accept `businessName`, `profileDescription`, and `experienceYears`; verification and rating fields are system-managed. Provider listing supports pagination and the optional `verificationStatus` and `minRating` filters. Validation and API errors use a consistent `{ "error": { "code", "message", "details" } }` shape, with `details` present only when appropriate.
 
+## Provider avatars and credentials
+
+Avatar and credential creation requests use `multipart/form-data`; the binary field must be named `file`. The default upload limit is 5 MiB and can be changed with `UPLOAD_MAX_BYTES`. `UPLOAD_ROOT` selects the storage directory and `PUBLIC_BASE_URL` is used when composing public media URLs.
+
+Provider avatars accept JPEG, PNG, and WebP. They are stored under the public upload area and provider responses expose a generated `profileImageUrl`, never the internal `profileImageStorageKey`. Uploading a replacement deletes the old avatar file, and deleting the avatar returns a provider with `profileImageUrl: null`.
+
+Credential documents accept JPEG, PNG, WebP, and PDF. They are stored under the private upload area and are never served by the public `/uploads` route. The supported endpoints are:
+
+| Method | Endpoint | Authentication | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/providers/:providerId/credentials` | Public with optional bearer token | Anonymous callers see only verified public credentials; owners/admins see the management view. |
+| `POST` | `/api/v1/providers/:providerId/credentials` | Provider/admin bearer token | Upload a private credential document and create a pending credential. |
+| `GET` | `/api/v1/providers/:providerId/credentials/:credentialId/file` | Provider/admin bearer token | Download an owned private credential document. |
+| `PATCH` | `/api/v1/providers/:providerId/credentials/:credentialId` | Provider/admin bearer token | Update editable credential metadata. |
+| `DELETE` | `/api/v1/providers/:providerId/credentials/:credentialId` | Provider/admin bearer token | Delete both the database record and stored document. |
+
+New credentials start with `verificationStatus: "pending"`. Anonymous listing requires both `isPublic: true` and `verificationStatus: "verified"`. Public responses omit credential numbers, rejection reasons, filenames, MIME types, file sizes, and storage keys. Owner responses include management metadata but still never expose `documentStorageKey`.
+
+Upload validation, category/date validation, provider ownership, exact-file deletion, and failed-upload cleanup are covered by the avatar and credential integration suites. Administrative credential approval/rejection is not part of these endpoints.
+
+Binary assets live on the filesystem, not in the database. Only a relative storage key is persisted, and the public URL is composed at response time, so changing host or port needs no data migration.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `UPLOAD_ROOT` | `./uploads` | Root directory for uploaded files. |
+| `UPLOAD_MAX_BYTES` | `5242880` | Per-file size limit in bytes (5 MB). |
+| `PUBLIC_BASE_URL` | `http://localhost:3001` | Origin used to build public asset URLs. |
+
+The upload root is split by visibility, and the split is enforced by where the static mount points:
+
+```text
+uploads/
+  public/          <- served as static files under /uploads
+    portfolio/     jpeg, png, webp
+    avatar/        jpeg, png, webp
+  private/         <- never served statically
+    credential/    jpeg, png, webp, pdf
+```
+
+Uploaded files are never given the client-supplied filename; each is stored under a generated UUID, with the original name kept in a database column for download. Files written by a request that then fails are removed automatically, so a rejected upload leaves nothing behind on disk. The `uploads/` directory is git-ignored apart from a `.gitkeep` placeholder — uploaded credentials must never enter version control.
+
 ## Backend API V1
 
 The complete request fields, status rules, ownership behavior, examples, response conventions, and known boundaries are documented in [docs/week3-api.md](docs/week3-api.md).
@@ -302,6 +349,9 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Module | Endpoints | Access summary |
 | --- | --- | --- |
 | Providers | `GET/POST /providers`, `GET/PATCH /providers/me`, `GET/PATCH /providers/:id` | Public listing/detail; authenticated creation; current-provider and ownership-protected updates. |
+| Portfolio | `GET /providers/:id/portfolio`, `POST /providers/:id/portfolio`, `DELETE /providers/:id/portfolio/:itemId` | Public paginated list; provider-owner/admin writes. Upload is `multipart/form-data` with the file in a field named `file`. |
+| Provider avatars | `PUT/DELETE /providers/:id/avatar` | Provider-owner/admin writes; generated avatar URL is public. |
+| Provider credentials | `GET/POST /providers/:providerId/credentials`, `GET .../:credentialId/file`, `PATCH/DELETE .../:credentialId` | Filtered public listing; provider-owner/admin management and private download. |
 | Categories | `GET /categories`, `GET /categories/:id` | Public. |
 | Services | `POST/GET /services`, `GET/PATCH/DELETE /services/:id` | Active reads are public; unpublished reads and writes are provider-owner/admin scoped; delete deactivates. |
 | Locations | `POST/GET /locations`, `GET/PATCH /locations/:id` | Public reads; authenticated creation; admin update. |
@@ -342,6 +392,18 @@ Invoke-RestMethod -Method Post `
 
 Google Sign-In and Apple Sign-In are **PENDING EXTERNAL CREDENTIALS**. The existing `auth_accounts` model and the placeholders in `backend/.env.example` prepare for those providers, but there are intentionally no OAuth endpoints or simulated successful flows in this phase. Required future values include Google client ID/secret and Apple client, team, key, and private-key values.
 
+## Backend conventions
+
+These hold across the whole backend. Each one is enforced somewhere, so ignoring them surfaces as a confusing failure rather than a review comment.
+
+**Errors.** Throw `new AppError(statusCode, code, message)` from `src/utils/app-error.js`. The central error handler reads `statusCode`; an error carrying only `status` is reported as a 500.
+
+**Migrations and the ERD.** A schema change must be mirrored in [docs/week3-erd.md](docs/week3-erd.md) in the same commit. `database/scripts/validate.js` compares the ERD column-by-column against the SQL and `npm test` fails on any mismatch.
+
+**Migration numbering.** Propose schema changes as files under `database/proposals/`, not `database/migrations/`. The backend lead assigns the migration number so two people cannot claim the same one, and at least one other backend member reviews before it moves into `migrations/`.
+
+**Uploads.** Use `uploadTo('<bucket>')` from `src/middleware/upload.js` rather than configuring multer per route. Buckets and their allowed MIME types are declared in `src/config/storage.js`, and adding a new asset type means adding a bucket there.
+
 ## Run tests
 
 From `backend/`:
@@ -350,9 +412,17 @@ From `backend/`:
 npm test
 ```
 
-The auth/account and Backend API V1 integration suites each run against a uniquely named temporary PostgreSQL schema, apply the real seven migrations and seed SQL, and drop only that schema after the suite. They do not modify normal development data.
+PostgreSQL integration suites run against uniquely named temporary schemas, apply the real eight migrations and seed SQL, and drop only those schemas after the suite. They do not modify normal development data. File-upload suites also remove only files created during their own run.
 
-Final Week 3 audit result: 5 test suites passed, 59 tests passed, and 0 tests failed.
+Run the focused provider-file suites with:
+
+```powershell
+npm test -- --runTestsByPath tests/provider-avatar.integration.test.js tests/credential.integration.test.js
+```
+
+These two suites contain 17 tests covering avatar and credential success, authorization, public/private disclosure, validation, download, exact-file deletion, and orphan-file cleanup. Run the complete `npm test` command before submission; the final test total documented in the audit files must match that actual run.
+
+Latest complete backend verification for this change: 9 test suites passed, 98 tests passed, and 0 tests failed.
 
 ## Current structure
 
@@ -390,4 +460,4 @@ docker-compose.yml
 
 The implemented schema, constraints, deletion rules, index strategy, migration order, and later pgvector extension path are documented in [docs/week3-database-plan.md](docs/week3-database-plan.md). The matching Mermaid diagram is in [docs/week3-erd.md](docs/week3-erd.md), and the concise table reference is [docs/week3-database-dictionary.md](docs/week3-database-dictionary.md). Final requirement-by-requirement evidence is recorded in [docs/WEEK3_COMPLETION_CHECKLIST.md](docs/WEEK3_COMPLETION_CHECKLIST.md).
 
-Database V1 has been validated locally against PostgreSQL 16.15: seven migrations applied, zero pending, and the repeatable seed/status commands succeeded.
+Database V1 contains eight ordered migrations. Use `npm run db:status` against the target PostgreSQL instance to confirm that all eight are applied with zero pending before submission.

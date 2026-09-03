@@ -461,7 +461,7 @@ test('protects the current-provider endpoint', async () => {
     'AUTHENTICATION_REQUIRED',
   );
 
-  // The customerAccessToken is an old token issued before the creation of the Provider. 
+  // The customerAccessToken is an old token issued before the creation of the Provider.
   // Therefore, it does not have the provider role.
   const staleTokenResponse = await request(app)
     .get('/api/v1/providers/me')
