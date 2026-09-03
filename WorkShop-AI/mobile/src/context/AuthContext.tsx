@@ -1,0 +1,37 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import { authApi, createProvider, restoreSession } from '@/src/api/client';
+import { clearTokens, readTokens, writeTokens } from '@/src/storage/authStorage';
+import type { AuthSession, LoginRequest, RegisterRequest, RegistrationRole, User } from '@/src/types/auth';
+
+interface AuthContextValue { user: User | null; token: string | null; isAuthenticated: boolean; loading: boolean; login(payload: LoginRequest): Promise<void>; register(payload: RegisterRequest, role: RegistrationRole, businessName?: string): Promise<void>; logout(): Promise<void> }
+const AuthContext = createContext<AuthContextValue | null>(null);
+export function AuthProvider({ children }: PropsWithChildren) {
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [loading, setLoading] = useState(true);
+  const applySession = useCallback(async (next: AuthSession) => { await writeTokens(next.tokens); setSession(next); }, []);
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const stored = await readTokens();
+      if (!stored) return;
+      try { const restored = await restoreSession(stored); if (active) await applySession(restored); }
+      catch { await clearTokens(); }
+    })().finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [applySession]);
+  const login = useCallback(async (payload: LoginRequest) => applySession(await authApi.login(payload)), [applySession]);
+  const register = useCallback(async (payload: RegisterRequest, role: RegistrationRole, businessName?: string) => {
+    const baseSession = await authApi.register(payload);
+    if (role === 'customer') { await applySession(baseSession); return; }
+    await createProvider(baseSession.tokens.accessToken, businessName!.trim());
+    await applySession(await authApi.refresh(baseSession.tokens.refreshToken));
+  }, [applySession]);
+  const logout = useCallback(async () => {
+    const refreshToken = session?.tokens.refreshToken;
+    try { if (refreshToken) await authApi.logout(refreshToken); }
+    finally { await clearTokens(); setSession(null); }
+  }, [session]);
+  const value = useMemo<AuthContextValue>(() => ({ user: session?.user ?? null, token: session?.tokens.accessToken ?? null, isAuthenticated: Boolean(session?.user && session.tokens.accessToken), loading, login, register, logout }), [session, loading, login, register, logout]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+export function useAuth() { const context = useContext(AuthContext); if (!context) throw new Error('useAuth must be used within AuthProvider.'); return context; }
