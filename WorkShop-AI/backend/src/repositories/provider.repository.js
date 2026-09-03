@@ -164,4 +164,4 @@ module.exports = {
   listProviders,
   setProviderProfileImage,
   updateProvider,
- };
+};

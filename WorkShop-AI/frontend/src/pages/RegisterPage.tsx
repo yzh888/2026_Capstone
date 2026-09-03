@@ -67,7 +67,7 @@ export function RegisterPage() {
   return <AuthLayout panelTitle="Your local service community, all in one place." panelCopy="Join a straightforward marketplace designed to help customers and providers work together with confidence.">
     <AuthLogo />
     <header className="auth-heading"><h1>Create your account</h1><p>Join Workshop AI and connect with trusted local services.</p></header>
-    <div className="account-type" role="group" aria-label="Account type">
+    <div className="account-type" role="group">
       <button type="button" className={accountType === 'customer' ? 'account-type-option selected' : 'account-type-option'} aria-pressed={accountType === 'customer'} onClick={() => setAccountType('customer')}>
         <strong>Customer</strong>
       </button>
