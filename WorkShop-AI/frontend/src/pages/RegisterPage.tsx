@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { dashboardPath } from '../auth/role';
 import { messageForError } from '../utils/errors';
-import { AuthLayout, AuthLogo, GooglePlaceholderButton } from '../components/AuthLayout';
+import { AuthLayout, AuthLogo, GoogleLoginButton  } from '../components/AuthLayout';
 
 export function RegisterPage() {
   const auth = useAuth();
@@ -83,7 +83,7 @@ export function RegisterPage() {
       <button className="primary" type="submit" disabled={busy}>{busy ? 'Creating account…' : accountType === 'provider' ? 'Continue as provider' : 'Create customer account'}</button>
     </form>
     <div className="auth-divider"><span>or</span></div>
-    <GooglePlaceholderButton />
+    <GoogleLoginButton/>
     <p className="auth-switch">Already have an account? <Link to="/login">Log in</Link></p>
   </AuthLayout>;
 }

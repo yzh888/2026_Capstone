@@ -1,4 +1,14 @@
-# Welcome to your Expo app 👋
+# Workshop AI Mobile
+
+Expo SDK 54 / React Native client for the Workshop AI authentication flow.
+
+## Authentication setup
+
+Copy `.env.example` to `.env.local` and set `EXPO_PUBLIC_API_BASE_URL`, then start the backend and run `npm start`. Use `http://10.0.2.2:3001/api/v1` for the Android emulator, `http://localhost:3001/api/v1` for the iOS simulator, or the development computer's LAN IP for a physical device.
+
+Tokens are stored with Expo SecureStore on iOS/Android. Google sign-in is intentionally a UI-only placeholder for this milestone.
+
+## Expo project
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
