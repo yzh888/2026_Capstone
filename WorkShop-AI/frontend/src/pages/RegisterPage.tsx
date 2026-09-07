@@ -68,10 +68,10 @@ export function RegisterPage() {
     <AuthLogo />
     <header className="auth-heading"><h1>Create your account</h1><p>Join Workshop AI and connect with trusted local services.</p></header>
     <div className="account-type" role="group">
-      <button type="button" className={accountType === 'customer' ? 'account-type-option selected' : 'account-type-option'} aria-pressed={accountType === 'customer'} onClick={() => setAccountType('customer')}>
+      <button type="button" className={accountType === 'customer' ? 'account-type-option selected' : 'account-type-option'} aria-pressed={accountType === 'customer'}   disabled={busy} onClick={() => setAccountType('customer')}>
         <strong>Customer</strong>
       </button>
-      <button type="button" className={accountType === 'provider' ? 'account-type-option selected' : 'account-type-option'} aria-pressed={accountType === 'provider'} onClick={() => setAccountType('provider')}>
+      <button type="button" className={accountType === 'provider' ? 'account-type-option selected' : 'account-type-option'} aria-pressed={accountType === 'provider'}  disabled={busy}  onClick={() => setAccountType('provider')}>
         <strong>Provider</strong>
       </button>
     </div>
