@@ -1,5 +1,5 @@
 const argon2 = require('argon2');
-const { exchangeCodeForProfile } = require('./google.service');
+const { exchangeCodeForProfile, verifyGoogleIdToken } = require('./google.service');
 const { withTransaction } = require('../config/database');
 const authRepository = require('../repositories/auth.repository');
 const userRepository = require('../repositories/user.repository');
@@ -114,9 +114,7 @@ async function refresh(refreshToken) {
   });
 }
 
-async function loginWithGoogle(code) {
-  const profile = await exchangeCodeForProfile(code);
-
+async function loginWithGoogleProfile(profile) {
   const existing = await authRepository.findOAuthAccount('google', profile.providerUserId);
 
   if (existing) {
@@ -156,6 +154,16 @@ async function loginWithGoogle(code) {
   });
 }
 
+async function loginWithGoogle(code) {
+  const profile = await exchangeCodeForProfile(code);
+  return loginWithGoogleProfile(profile);
+}
+
+async function loginWithGoogleIdToken(idToken) {
+  const profile = await verifyGoogleIdToken(idToken);
+  return loginWithGoogleProfile(profile);
+}
+
 async function logout(refreshToken) {
   try {
     verifyRefreshToken(refreshToken);
@@ -166,5 +174,12 @@ async function logout(refreshToken) {
   await authRepository.revokeRefreshTokenByHash(hashRefreshToken(refreshToken));
 }
 
-module.exports = { login, loginWithGoogle, logout, refresh, register };
+module.exports = {
+  login,
+  loginWithGoogle,
+  loginWithGoogleIdToken,
+  logout,
+  refresh,
+  register,
+};
 

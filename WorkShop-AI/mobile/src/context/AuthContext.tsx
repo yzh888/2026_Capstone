@@ -3,7 +3,22 @@ import { authApi, createProvider, restoreSession } from '@/src/api/client';
 import { clearTokens, readTokens, writeTokens } from '@/src/storage/authStorage';
 import type { AuthSession, LoginRequest, RegisterRequest, RegistrationRole, User } from '@/src/types/auth';
 
-interface AuthContextValue { user: User | null; token: string | null; isAuthenticated: boolean; loading: boolean; login(payload: LoginRequest): Promise<void>; register(payload: RegisterRequest, role: RegistrationRole, businessName?: string): Promise<void>; logout(): Promise<void> }
+interface AuthContextValue {
+  user: User | null;
+  token: string | null;
+  isAuthenticated: boolean;
+  loading: boolean;
+
+  login(payload: LoginRequest): Promise<void>;
+  loginWithGoogle(idToken: string): Promise<void>;
+  register(
+    payload: RegisterRequest,
+    role: RegistrationRole,
+    businessName?: string,
+  ): Promise<void>;
+  logout(): Promise<void>;
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -20,6 +35,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => { active = false; };
   }, [applySession]);
   const login = useCallback(async (payload: LoginRequest) => applySession(await authApi.login(payload)), [applySession]);
+
+  const loginWithGoogle = useCallback(
+    async (idToken: string) => {
+      const nextSession = await authApi.googleMobile(idToken);
+      await applySession(nextSession);
+    },
+    [applySession],
+  );
+
   const register = useCallback(async (payload: RegisterRequest, role: RegistrationRole, businessName?: string) => {
     const baseSession = await authApi.register(payload);
     if (role === 'customer') { await applySession(baseSession); return; }
@@ -31,7 +55,28 @@ export function AuthProvider({ children }: PropsWithChildren) {
     try { if (refreshToken) await authApi.logout(refreshToken); }
     finally { await clearTokens(); setSession(null); }
   }, [session]);
-  const value = useMemo<AuthContextValue>(() => ({ user: session?.user ?? null, token: session?.tokens.accessToken ?? null, isAuthenticated: Boolean(session?.user && session.tokens.accessToken), loading, login, register, logout }), [session, loading, login, register, logout]);
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user: session?.user ?? null,
+      token: session?.tokens.accessToken ?? null,
+      isAuthenticated: Boolean(
+        session?.user && session.tokens.accessToken,
+      ),
+      loading,
+      login,
+      loginWithGoogle,
+      register,
+      logout,
+    }),
+    [
+      session,
+      loading,
+      login,
+      loginWithGoogle,
+      register,
+      logout,
+    ],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 export function useAuth() { const context = useContext(AuthContext); if (!context) throw new Error('useAuth must be used within AuthProvider.'); return context; }
