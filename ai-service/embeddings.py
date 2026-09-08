@@ -1,0 +1,69 @@
+from sentence_transformers import SentenceTransformer, util
+
+from providers import PROVIDERS
+
+
+MODEL_NAME = "all-MiniLM-L6-v2"
+
+model = SentenceTransformer(MODEL_NAME)
+
+
+provider_texts = []
+
+for provider in PROVIDERS:
+    combined_text = (
+        f"{provider['category']} "
+        f"{provider['location']} "
+        f"{provider['description']}"
+    )
+
+    provider_texts.append(combined_text)
+
+
+provider_embeddings = model.encode(
+    provider_texts,
+    convert_to_tensor=True
+)
+
+
+def semantic_search(query: str, top_k: int = 3) -> list[dict]:
+    query_embedding = model.encode(
+        query,
+        convert_to_tensor=True
+    )
+
+    similarity_scores = util.cos_sim(
+        query_embedding,
+        provider_embeddings
+    )[0]
+
+    number_of_results = min(top_k, len(PROVIDERS))
+
+    top_results = similarity_scores.topk(
+        k=number_of_results
+    )
+
+    results = []
+
+    for score, index in zip(top_results.values, top_results.indices):
+        provider = PROVIDERS[index.item()].copy()
+        provider["similarity_score"] = round(score.item(), 4)
+        results.append(provider)
+
+    return results
+
+
+if __name__ == "__main__":
+    test_query = (
+        "I need an urgent plumber in Parramatta "
+        "because my kitchen pipe is leaking"
+    )
+
+    matches = semantic_search(test_query)
+
+    for match in matches:
+        print(
+            match["name"],
+            "- similarity:",
+            match["similarity_score"]
+        )
