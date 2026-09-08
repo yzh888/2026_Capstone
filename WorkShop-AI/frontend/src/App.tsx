@@ -12,6 +12,7 @@ import { ProviderRegistrationPage } from './pages/ProviderRegistrationPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ProtectedRoute } from './routes/ProtectedRoute';
 import { RoleGuard } from './routes/RoleGuard';
+import { OAuthCallbackPage } from './pages/OAuthCallbackPage';
 
 function HomeRedirect() {
   const auth = useAuth();
@@ -24,6 +25,7 @@ export default function App() {
     <Route path="/" element={<HomeRedirect />} />
     <Route path="/login" element={<LoginPage />} />
     <Route path="/register" element={<RegisterPage />} />
+    <Route path="/auth/callback" element={<OAuthCallbackPage />} />
     <Route element={<ProtectedRoute />}>
       <Route path="/register/provider-profile" element={<ProviderRegistrationPage />} />
       <Route element={<Layout />}>
