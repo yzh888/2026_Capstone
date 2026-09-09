@@ -83,10 +83,11 @@ async function insertService(providerId, categoryId, title, description, priceMi
   return result.rows[0].id;
 }
 
-async function insertLocation(city, latitude, longitude) {
+async function insertLocation(city, latitude, longitude, district = null) {
   const result = await databaseClient.query(
-    `INSERT INTO locations (country_code, city, latitude, longitude) VALUES ('AU', $1, $2, $3) RETURNING id`,
-    [city, latitude, longitude],
+    `INSERT INTO locations (country_code, city, district, latitude, longitude)
+     VALUES ('AU', $1, $2, $3, $4) RETURNING id`,
+    [city, district, latitude, longitude],
   );
   return result.rows[0].id;
 }
@@ -161,8 +162,8 @@ async function installFixtures() {
   // 2024-01-01 is a Monday (day_of_week 1), matching EXTRACT(DOW) used in search.repository.js.
   await insertAvailability(verified, 1, '09:00', '17:00');
 
-  const sydneyInner = await insertLocation('Sydney Inner', -33.88, 151.21);
-  const sydneyOuter = await insertLocation('Sydney Outer', -33.95, 151.15);
+  const sydneyInner = await insertLocation('Sydney Inner', -33.88, 151.21, 'Inner West');
+  const sydneyOuter = await insertLocation('Sydney Outer', -33.95, 151.15, 'Sutherland');
 
   const multiAreaProvider = await insertProvider('Multi Area Co', 'verified', 4, 6);
   fixtures.multiAreaService = await insertService(
@@ -182,6 +183,11 @@ async function installFixtures() {
   fixtures.backslashService = await insertService(
     backslashProvider, categoryElectrician.id, 'Emergency Repair \\ Install', 'Same-day fuse box service', 4900,
   );
+
+  // Location IDs the matched-location tests assert on.
+  fixtures.sydneyLocationId = sydney;
+  fixtures.sydneyInnerLocationId = sydneyInner;
+  fixtures.sydneyOuterLocationId = sydneyOuter;
 }
 
 beforeAll(async () => {
@@ -429,5 +435,80 @@ describe('search.repository categorySlug filter', () => {
 
     expect(result.items).toEqual([]);
     expect(result.total).toBe(0);
+  });
+});
+
+// Mirrors the spherical law of cosines used in search.repository.js, so the test
+// recomputes the distance independently instead of trusting the same SQL twice.
+function distanceKmBetween(latA, lngA, latB, lngB) {
+  const toRadians = (degrees) => (degrees * Math.PI) / 180;
+  const cosine = Math.cos(toRadians(latA)) * Math.cos(toRadians(latB)) * Math.cos(toRadians(lngB) - toRadians(lngA))
+    + Math.sin(toRadians(latA)) * Math.sin(toRadians(latB));
+
+  return 6371 * Math.acos(Math.min(1, Math.max(-1, cosine)));
+}
+
+describe('search.repository matched location', () => {
+  const searchPoint = { lat: -33.87, lng: 151.2 };
+
+  test('returns the matched service area with its metadata and numeric coordinates', async () => {
+    const result = await search(baseFilters({ ...searchPoint, radiusKm: 50, limit: 50 }));
+    const match = result.items.find((item) => item.serviceId === fixtures.verifiedService);
+
+    expect(match.matchedLocation).toEqual({
+      locationId: fixtures.sydneyLocationId,
+      countryCode: 'AU',
+      city: 'Sydney',
+      district: null,
+      latitude: -33.8688,
+      longitude: 151.2093,
+    });
+    expect(typeof match.matchedLocation.latitude).toBe('number');
+    expect(typeof match.matchedLocation.longitude).toBe('number');
+  });
+
+  test('distanceKm is the distance to the returned matchedLocation', async () => {
+    const result = await search(baseFilters({ ...searchPoint, radiusKm: 50, limit: 50 }));
+
+    expect(result.items.length).toBeGreaterThan(0);
+    for (const item of result.items) {
+      const expected = distanceKmBetween(
+        searchPoint.lat,
+        searchPoint.lng,
+        item.matchedLocation.latitude,
+        item.matchedLocation.longitude,
+      );
+
+      expect(item.distanceKm).toBeCloseTo(expected, 3);
+    }
+  });
+
+  test('a provider with several covering areas reports the nearest one', async () => {
+    const result = await search(baseFilters({ ...searchPoint, radiusKm: 50, limit: 50 }));
+    const match = result.items.find((item) => item.serviceId === fixtures.multiAreaService);
+
+    expect(match.matchedLocation).toMatchObject({
+      locationId: fixtures.sydneyInnerLocationId,
+      city: 'Sydney Inner',
+      district: 'Inner West',
+    });
+    expect(match.matchedLocation.locationId).not.toBe(fixtures.sydneyOuterLocationId);
+  });
+
+  test('a provider with several covering areas still returns one row per service', async () => {
+    const result = await search(baseFilters({ ...searchPoint, radiusKm: 50, limit: 50 }));
+    const ids = result.items.map((item) => item.serviceId);
+
+    expect(ids.filter((id) => id === fixtures.multiAreaService)).toHaveLength(1);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(result.total).toBe(ids.length);
+  });
+
+  test('matchedLocation is null when lat and lng are not supplied', async () => {
+    const result = await search(baseFilters({ categoryId: categoryElectrician.id, limit: 50 }));
+
+    expect(result.items.length).toBeGreaterThan(0);
+    expect(result.items.every((item) => item.matchedLocation === null)).toBe(true);
+    expect(result.items.every((item) => item.distanceKm === null)).toBe(true);
   });
 });
