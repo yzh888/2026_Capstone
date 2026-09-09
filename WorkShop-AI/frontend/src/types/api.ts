@@ -59,6 +59,14 @@ export interface SearchResult {
   createdAt: string;
 }
 
+export interface Category {
+  id: string;
+  parentId: string | null;
+  name: string;
+  slug: string;
+  isActive: boolean;
+}
+
 export interface Pagination {
   page: number;
   limit: number;
@@ -68,6 +76,11 @@ export interface Pagination {
 
 export interface SearchResponse {
   results: SearchResult[];
+  pagination: Pagination;
+}
+
+export interface CategoriesResponse {
+  categories: Category[];
   pagination: Pagination;
 }
 

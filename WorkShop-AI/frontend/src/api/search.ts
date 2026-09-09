@@ -7,6 +7,13 @@ export interface SearchQuery {
   lat?: number;
   lng?: number;
   radiusKm?: number;
+  minPrice?: number;
+  maxPrice?: number;
+  minRating?: number;
+  availableOn?: string;
+  availableTime?: string;
+  verificationStatus?: string;
+  sort?: 'newest' | 'price_asc' | 'price_desc' | 'rating_desc' | 'distance_asc';
   page?: number;
   limit?: number;
 }
@@ -23,6 +30,13 @@ export const searchApi = {
     appendParam(params, 'lat', query.lat);
     appendParam(params, 'lng', query.lng);
     appendParam(params, 'radiusKm', query.radiusKm);
+    appendParam(params, 'minPrice', query.minPrice);
+    appendParam(params, 'maxPrice', query.maxPrice);
+    appendParam(params, 'minRating', query.minRating);
+    appendParam(params, 'availableOn', query.availableOn);
+    appendParam(params, 'availableTime', query.availableTime);
+    appendParam(params, 'verificationStatus', query.verificationStatus);
+    appendParam(params, 'sort', query.sort);
     appendParam(params, 'page', query.page);
     appendParam(params, 'limit', query.limit);
 

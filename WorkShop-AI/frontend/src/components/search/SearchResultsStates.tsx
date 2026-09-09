@@ -13,10 +13,10 @@ export function SearchEmptyState({ onClear }: { onClear: () => void }) {
   return <section className="search-results-empty">
     <span className="search-results-state-mark" aria-hidden="true">⌕</span>
     <p className="search-eyebrow">No matches this time</p>
-    <h2>No services found</h2>
-    <p>Try a broader description, clear the current search, or explore another category.</p>
+    <h2>No services match your filters</h2>
+    <p>Try removing one or more filters.</p>
     <div className="search-results-state-actions">
-      <button type="button" onClick={onClear}>Clear search</button>
+      <button type="button" onClick={onClear}>Clear filters</button>
       <Link to="/search">Back to Search Home</Link>
     </div>
   </section>;
