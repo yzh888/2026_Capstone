@@ -6,6 +6,7 @@ const {
   loginBodySchema,
   refreshTokenBodySchema,
   registerBodySchema,
+  googleMobileBodySchema
 } = require('../validators/auth.validators');
 const { asyncHandler } = require('../utils/async-handler');
 
@@ -33,6 +34,11 @@ authRouter.post(
 );
 authRouter.get('/google', authController.googleRedirect);
 authRouter.get('/google/callback', asyncHandler(authController.googleCallback));
+authRouter.post(
+  '/google/mobile',
+  validateRequest({ body: googleMobileBodySchema }),
+  asyncHandler(authController.googleMobile),
+);
 authRouter.get('/me', authenticate, asyncHandler(authController.me));
 
 module.exports = { authRouter };
