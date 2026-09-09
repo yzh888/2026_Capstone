@@ -13,6 +13,17 @@ const testSchema = `workshop_ai_test_${process.pid}_${Date.now()}`.toLowerCase()
 process.env.DB_SCHEMA = testSchema;
 
 const { Client } = require('pg');
+
+// Google is never contacted from the test suite. auth.service destructures
+// these functions when it loads, so the mock is registered before the app is.
+jest.mock('../src/services/google.service', () => ({
+  buildAuthorizationUrl: jest.fn(() => 'https://accounts.google.com/o/oauth2/v2/auth'),
+  createState: jest.fn(() => 'test-oauth-state'),
+  exchangeCodeForProfile: jest.fn(),
+  verifyGoogleIdToken: jest.fn(),
+}));
+
+const googleService = require('../src/services/google.service');
 const { app } = require('../src/app');
 const { closePool } = require('../src/config/database');
 const { getDatabaseConfig } = require('../src/config/env');
@@ -533,3 +544,157 @@ test('updates the current provider without supplying a provider ID', async () =>
   );
 });
 
+describe('Google sign-in role handling', () => {
+  // The validator requires at least 100 characters. The value itself is never
+  // parsed, because the verification step is mocked.
+  const idToken = 'g'.repeat(120);
+
+  const googleCustomer = {
+    providerUserId: 'google-sub-new-customer',
+    email: 'google-customer@example.test',
+    displayName: 'Google Customer',
+  };
+
+  const googleLinkedProvider = {
+    providerUserId: 'google-sub-existing-provider',
+    email: 'google-provider@example.test',
+    displayName: 'Google Provider',
+  };
+
+  let googleCustomerTokens;
+
+  function signInWithGoogle(profile) {
+    googleService.verifyGoogleIdToken.mockResolvedValueOnce(profile);
+    return request(app).post('/api/v1/auth/google/mobile').send({ idToken });
+  }
+
+  test('a new Google user receives only the customer role and isNewUser true', async () => {
+    const response = await signInWithGoogle(googleCustomer);
+
+    expect(response.status).toBe(200);
+    expect(response.body.isNewUser).toBe(true);
+    expect(response.body.user).toMatchObject({
+      email: googleCustomer.email,
+      displayName: googleCustomer.displayName,
+      roles: ['customer'],
+    });
+
+    googleCustomerTokens = response.body.tokens;
+
+    const accounts = await databaseClient.query(
+      `
+        SELECT auth_accounts.provider, auth_accounts.provider_user_id
+        FROM auth_accounts
+        JOIN users ON users.id = auth_accounts.user_id
+        WHERE users.email = $1
+      `,
+      [googleCustomer.email],
+    );
+    expect(accounts.rows).toHaveLength(1);
+    expect(accounts.rows[0].provider).toBe('google');
+    expect(accounts.rows[0].provider_user_id).toBe(googleCustomer.providerUserId);
+  });
+
+  test('signing in again with the same Google account returns isNewUser false', async () => {
+    const response = await signInWithGoogle(googleCustomer);
+
+    expect(response.status).toBe(200);
+    expect(response.body.isNewUser).toBe(false);
+    expect(response.body.user.roles).toEqual(['customer']);
+  });
+
+  test('the Google request body refuses a role or admin field', async () => {
+    const response = await request(app)
+      .post('/api/v1/auth/google/mobile')
+      .send({ idToken, role: 'admin' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  test('an existing password provider keeps the provider role when Google is linked', async () => {
+    const registration = await request(app).post('/api/v1/auth/register').send({
+      name: 'Google Provider',
+      email: googleLinkedProvider.email,
+      password: 'Google-Provider-Password-42',
+    });
+    expect(registration.status).toBe(201);
+
+    const creation = await request(app)
+      .post('/api/v1/providers')
+      .set('Authorization', `Bearer ${registration.body.tokens.accessToken}`)
+      .send({ businessName: 'Google Provider Services' });
+    expect(creation.status).toBe(201);
+
+    const response = await signInWithGoogle(googleLinkedProvider);
+
+    expect(response.status).toBe(200);
+    expect(response.body.isNewUser).toBe(false);
+    expect(response.body.user.id).toBe(registration.body.user.id);
+    expect(response.body.user.roles).toEqual(['customer', 'provider']);
+
+    // The role must also be present in the issued access token, not only in the body.
+    const providerOnly = await request(app)
+      .get('/api/v1/providers/me')
+      .set('Authorization', `Bearer ${response.body.tokens.accessToken}`);
+    expect(providerOnly.status).toBe(200);
+
+    // Google was linked to the existing user instead of creating a second one.
+    const accounts = await databaseClient.query(
+      `
+        SELECT auth_accounts.provider
+        FROM auth_accounts
+        JOIN users ON users.id = auth_accounts.user_id
+        WHERE users.email = $1
+        ORDER BY auth_accounts.provider
+      `,
+      [googleLinkedProvider.email],
+    );
+    expect(accounts.rows.map((row) => row.provider)).toEqual(['google', 'password']);
+  });
+
+  test('an existing Google-linked provider keeps the provider role', async () => {
+    const response = await signInWithGoogle(googleLinkedProvider);
+
+    expect(response.status).toBe(200);
+    expect(response.body.isNewUser).toBe(false);
+    expect(response.body.user.roles).toEqual(['customer', 'provider']);
+  });
+
+  test('a Google customer becomes a provider through POST /providers and a refresh', async () => {
+    // The access token from Google sign-in was signed before the role existed.
+    const beforeOnboarding = await request(app)
+      .get('/api/v1/providers/me')
+      .set('Authorization', `Bearer ${googleCustomerTokens.accessToken}`);
+    expect(beforeOnboarding.status).toBe(403);
+
+    const creation = await request(app)
+      .post('/api/v1/providers')
+      .set('Authorization', `Bearer ${googleCustomerTokens.accessToken}`)
+      .send({ businessName: 'Google Customer Services' });
+    expect(creation.status).toBe(201);
+
+    const refreshed = await request(app).post('/api/v1/auth/refresh').send({
+      refreshToken: googleCustomerTokens.refreshToken,
+    });
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.user.roles).toEqual(['customer', 'provider']);
+    googleCustomerTokens = refreshed.body.tokens;
+
+    const afterOnboarding = await request(app)
+      .get('/api/v1/providers/me')
+      .set('Authorization', `Bearer ${googleCustomerTokens.accessToken}`);
+    expect(afterOnboarding.status).toBe(200);
+    expect(afterOnboarding.body.provider.businessName).toBe('Google Customer Services');
+  });
+
+  test('duplicate provider onboarding is rejected', async () => {
+    const response = await request(app)
+      .post('/api/v1/providers')
+      .set('Authorization', `Bearer ${googleCustomerTokens.accessToken}`)
+      .send({ businessName: 'Duplicate Google Provider' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('PROVIDER_PROFILE_EXISTS');
+  });
+});
