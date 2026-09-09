@@ -1,5 +1,5 @@
 const argon2 = require('argon2');
-const { exchangeCodeForProfile } = require('./google.service');
+const { exchangeCodeForProfile, verifyGoogleIdToken } = require('./google.service');
 const { withTransaction } = require('../config/database');
 const authRepository = require('../repositories/auth.repository');
 const userRepository = require('../repositories/user.repository');
@@ -114,9 +114,7 @@ async function refresh(refreshToken) {
   });
 }
 
-async function loginWithGoogle(code) {
-  const profile = await exchangeCodeForProfile(code);
-
+async function loginWithGoogleProfile(profile) {
   const existing = await authRepository.findOAuthAccount('google', profile.providerUserId);
 
   if (existing) {
@@ -126,11 +124,14 @@ async function loginWithGoogle(code) {
     const tokens = await withTransaction(async (client) => (
       persistTokenPair(client, existing.user, existing.authAccountId)
     ));
-    return { user: existing.user, tokens: tokens.response };
+    return { user: existing.user, tokens: tokens.response, isNewUser: false };
   }
 
   return withTransaction(async (client) => {
     let user = await userRepository.findUserByEmail(profile.email, client);
+    // Only a brand-new users row counts as a signup. Linking Google to an
+    // account that already exists must never change the roles it already has.
+    const isNewUser = !user;
 
     if (user) {
       if (user.accountStatus !== 'active') {
@@ -152,8 +153,18 @@ async function loginWithGoogle(code) {
     });
 
     const tokens = await persistTokenPair(client, user, authAccount.id);
-    return { user, tokens: tokens.response };
+    return { user, tokens: tokens.response, isNewUser };
   });
+}
+
+async function loginWithGoogle(code) {
+  const profile = await exchangeCodeForProfile(code);
+  return loginWithGoogleProfile(profile);
+}
+
+async function loginWithGoogleIdToken(idToken) {
+  const profile = await verifyGoogleIdToken(idToken);
+  return loginWithGoogleProfile(profile);
 }
 
 async function logout(refreshToken) {
@@ -166,5 +177,12 @@ async function logout(refreshToken) {
   await authRepository.revokeRefreshTokenByHash(hashRefreshToken(refreshToken));
 }
 
-module.exports = { login, loginWithGoogle, logout, refresh, register };
+module.exports = {
+  login,
+  loginWithGoogle,
+  loginWithGoogleIdToken,
+  logout,
+  refresh,
+  register,
+};
 

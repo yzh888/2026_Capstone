@@ -20,6 +20,7 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
 }
 export const authApi = {
   login: (payload: LoginRequest) => request<AuthSession>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
+  googleMobile: (idToken: string) =>request<AuthSession>('/auth/google/mobile', {method: 'POST', body: JSON.stringify({ idToken }) }),
   register: (payload: RegisterRequest) => request<AuthSession>('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
   refresh: (refreshToken: string) => request<AuthSession>('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) }),
   me: (accessToken: string) => request<{ user: User }>('/auth/me', {}, accessToken),
