@@ -1,6 +1,9 @@
 const crypto = require('node:crypto');
 const { getGoogleConfig } = require('../config/env');
 const { AppError } = require('../utils/app-error');
+const { OAuth2Client } = require('google-auth-library');
+
+const googleClient = new OAuth2Client();
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -77,4 +80,37 @@ async function exchangeCodeForProfile(code) {
     };
 }
 
-module.exports = { buildAuthorizationUrl, createState, exchangeCodeForProfile };
+async function verifyGoogleIdToken(idToken) {
+  const config = getGoogleConfig();
+
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: config.clientId,
+    });
+
+    const payload = ticket.getPayload();
+
+    if (
+      !payload?.sub
+      || !payload.email
+      || payload.email_verified !== true
+    ) {
+      throw new Error('Incomplete Google identity.');
+    }
+
+    return {
+      providerUserId: payload.sub,
+      email: payload.email.toLowerCase(),
+      displayName: payload.name || payload.email.split('@')[0],
+    };
+  } catch (_error) {
+    throw new AppError(
+      401,
+      'INVALID_GOOGLE_ID_TOKEN',
+      'Google identity could not be verified.',
+    );
+  }
+}
+
+module.exports = { buildAuthorizationUrl, createState, exchangeCodeForProfile, verifyGoogleIdToken };
