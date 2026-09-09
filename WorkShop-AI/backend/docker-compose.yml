@@ -3,7 +3,7 @@ services:
     image: postgres:16
     environment:
       POSTGRES_USER: workshop_ai
-      POSTGRES_PASSWORD: workshop_ai
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: workshop_ai
     ports:
       - "5433:5432"
@@ -25,7 +25,7 @@ services:
       DB_PORT: 5432
       DB_NAME: workshop_ai
       DB_USER: workshop_ai
-      DB_PASSWORD: workshop_ai
+      DB_PASSWORD: ${DB_PASSWORD}
       PORT: 3001
     depends_on:
       db:
@@ -37,3 +37,5 @@ services:
 
 volumes:
   pgdata:
+    external: true
+    name: workshop-ai_workshop_ai_postgres_data
