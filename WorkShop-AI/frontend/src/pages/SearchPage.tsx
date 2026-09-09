@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import '../search.css';
 
 const categories = [
@@ -27,33 +27,30 @@ function LocationIcon() {
 }
 
 export function SearchPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') ?? '');
   const [location, setLocation] = useState(() => searchParams.get('location') ?? 'Sydney CBD');
   const [radiusKm, setRadiusKm] = useState(() => searchParams.get('radiusKm') ?? '10');
   const [error, setError] = useState('');
-  const [submitted, setSubmitted] = useState(false);
 
   const updateQuery = (value: string) => {
     setQuery(value);
     setSelectedCategory('');
     setError('');
-    setSubmitted(false);
   };
 
   const chooseCategory = (category: (typeof categories)[number]) => {
     setSelectedCategory(category.slug);
     setQuery(category.name);
     setError('');
-    setSubmitted(false);
   };
 
   const choosePrompt = (prompt: string) => {
     setQuery(prompt);
     setSelectedCategory('');
     setError('');
-    setSubmitted(false);
   };
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -62,7 +59,6 @@ export function SearchPage() {
 
     if (!trimmedQuery) {
       setError('Enter a service or describe what you need.');
-      setSubmitted(false);
       return;
     }
 
@@ -73,9 +69,13 @@ export function SearchPage() {
     };
     if (selectedCategory) nextParams.category = selectedCategory;
 
-    setSearchParams(nextParams);
+    if (location === 'Sydney CBD') {
+      nextParams.lat = '-33.868820';
+      nextParams.lng = '151.209296';
+    }
+
     setError('');
-    setSubmitted(true);
+    navigate(`/search/results?${new URLSearchParams(nextParams).toString()}`);
   };
 
   return <main className="search-page">
@@ -114,14 +114,14 @@ export function SearchPage() {
           <div className="search-location-row">
             <label className="search-location-field">
               <span><LocationIcon /> Location</span>
-              <select value={location} onChange={(event) => { setLocation(event.target.value); setSubmitted(false); }}>
+              <select value={location} onChange={(event) => setLocation(event.target.value)}>
                 <option value="Sydney CBD">Sydney CBD</option>
                 <option value="Current location">Current location</option>
               </select>
             </label>
             <label className="search-location-field">
               <span>Search radius</span>
-              <select value={radiusKm} onChange={(event) => { setRadiusKm(event.target.value); setSubmitted(false); }}>
+              <select value={radiusKm} onChange={(event) => setRadiusKm(event.target.value)}>
                 <option value="5">Within 5 km</option>
                 <option value="10">Within 10 km</option>
                 <option value="25">Within 25 km</option>
@@ -131,7 +131,6 @@ export function SearchPage() {
           </div>
         </form>
 
-        {submitted ? <p className="search-submit-note" role="status">Search details updated.</p> : null}
         {/* Future AI interpretation summary mounts here without changing the search form structure. */}
       </section>
 
