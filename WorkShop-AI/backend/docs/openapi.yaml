@@ -402,6 +402,23 @@ components:
           nullable: true
           description: Present only when lat and lng were supplied. Null if no service area of the provider covers the point.
           example: 3.2
+        matchedLocation:
+          type: object
+          nullable: true
+          description: >
+            The provider service area that distanceKm was measured to: the
+            nearest location whose own radius covers the search point. Present
+            only when lat and lng were supplied, and null otherwise. A provider
+            with several covering areas still returns one result per service,
+            reporting only the nearest area. Latitude and longitude are returned
+            as JSON numbers.
+          properties:
+            locationId: { type: string, format: uuid }
+            countryCode: { type: string, minLength: 2, maxLength: 2, example: AU }
+            city: { type: string, example: Sydney }
+            district: { type: string, nullable: true, example: Inner West }
+            latitude: { type: number, example: -33.8688 }
+            longitude: { type: number, example: 151.2093 }
         createdAt: { type: string, format: date-time }
 
   parameters:
@@ -2386,6 +2403,11 @@ paths:
         title, description and category name. The parser does not recognise
         prices, categories outside the seed list, or any phrase beyond the
         ones listed here.
+
+        When lat and lng are supplied, every result also carries a
+        matchedLocation object describing the service area the distance was
+        measured to, so the frontend can place the match on a map. Without
+        lat and lng, distanceKm and matchedLocation are both null.
       parameters:
         - name: q
           in: query
@@ -2467,6 +2489,13 @@ paths:
                     ratingCount: 132
                     verificationStatus: verified
                     distanceKm: 3.2
+                    matchedLocation:
+                      locationId: b71f0f0c-6a2a-4a6e-9f0b-2d4c8b1e7a22
+                      countryCode: AU
+                      city: Sydney
+                      district: Inner West
+                      latitude: -33.8688
+                      longitude: 151.2093
                     createdAt: '2026-06-11T09:00:00.000Z'
                 pagination:
                   page: 1
