@@ -2408,6 +2408,17 @@ paths:
         matchedLocation object describing the service area the distance was
         measured to, so the frontend can place the match on a map. Without
         lat and lng, distanceKm and matchedLocation are both null.
+
+        Authentication is optional and the response contract is identical
+        either way. Searching works with no token at all; when a valid bearer
+        token is supplied, the search is also recorded as a `search`
+        user_interaction against that user so later personalization has a
+        history to work from. Only normalized filter values are recorded:
+        never the raw q text and never the exact coordinates. A supplied
+        invalid bearer token returns 401.
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - name: q
           in: query
