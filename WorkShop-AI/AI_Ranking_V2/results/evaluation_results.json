@@ -1,0 +1,2393 @@
+{
+  "dataset_name": "personnel2_synthetic_ranking_v1",
+  "dataset_version": 1,
+  "data_classification": "synthetic_manual_labels",
+  "request_count": 40,
+  "averaging": "macro average across requests",
+  "relevance": "manual binary provider relevance",
+  "metric_definitions": {
+    "precision_at_k": "relevant providers in top K divided by K",
+    "recall_at_k": "relevant providers in top K divided by all relevant providers",
+    "ndcg_at_k": "binary relevance DCG divided by ideal DCG through K"
+  },
+  "limitations": [
+    "All requests, providers, semantic scores, and labels are synthetic.",
+    "Manual labels encode the authors' rules rather than observed user outcomes.",
+    "Forty cases are too few to estimate production performance.",
+    "The dataset is not an independent test set for tuning ranking weights."
+  ],
+  "summary": [
+    {
+      "method": "semantic_only",
+      "precision_at_1": 0.65,
+      "precision_at_3": 0.425,
+      "recall_at_3": 0.9916666666666666,
+      "ndcg_at_3": 0.8714450342624455,
+      "ndcg_at_5": 0.8764977179249591
+    },
+    {
+      "method": "rating_only",
+      "precision_at_1": 0.7,
+      "precision_at_3": 0.4083333333333333,
+      "recall_at_3": 0.9541666666666666,
+      "ndcg_at_3": 0.857819966639007,
+      "ndcg_at_5": 0.8802412673176704
+    },
+    {
+      "method": "distance_only",
+      "precision_at_1": 0.85,
+      "precision_at_3": 0.425,
+      "recall_at_3": 0.9875,
+      "ndcg_at_3": 0.9365305591060004,
+      "ndcg_at_5": 0.9431322621703153
+    },
+    {
+      "method": "simple_hybrid",
+      "precision_at_1": 0.775,
+      "precision_at_3": 0.41666666666666663,
+      "recall_at_3": 0.9791666666666666,
+      "ndcg_at_3": 0.9030106591008584,
+      "ndcg_at_5": 0.9146650458276868
+    },
+    {
+      "method": "current_personnel2_hybrid",
+      "precision_at_1": 0.825,
+      "precision_at_3": 0.425,
+      "recall_at_3": 0.9875,
+      "ndcg_at_3": 0.9273038029452868,
+      "ndcg_at_5": 0.9339055060096018
+    }
+  ],
+  "per_request": {
+    "EVAL-P-01": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 1.0,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 1.0,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P006",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 1.0,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 1.0,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 1.0,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-P-02": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P003",
+          "P006",
+          "P001",
+          "P002"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.0,
+        "recall_at_3": 0.0,
+        "ndcg_at_3": 0.0,
+        "ndcg_at_5": 0.43067655807339306
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P003",
+          "P006",
+          "P001",
+          "P002"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P003",
+          "P001",
+          "P006",
+          "P002"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P003",
+          "P001",
+          "P002",
+          "P006"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-P-03": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P002",
+          "P006",
+          "P001",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6934264036172708,
+        "ndcg_at_5": 0.6934264036172708
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P002",
+          "P006",
+          "P001",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P002",
+          "P001",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.9197207891481876,
+        "ndcg_at_5": 0.9197207891481876
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P002",
+          "P001",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.9197207891481876,
+        "ndcg_at_5": 0.9197207891481876
+      }
+    },
+    "EVAL-P-04": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P004",
+          "P001"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P004"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P004",
+          "P001"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P004",
+          "P001"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P004",
+          "P001"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-P-05": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P007",
+          "P003",
+          "P002"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P007",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.5,
+        "ndcg_at_5": 0.5
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P007",
+          "P003",
+          "P001",
+          "P002"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P007",
+          "P001",
+          "P003",
+          "P002"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P007",
+          "P001",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-P-06": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P005",
+          "P006",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P005",
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P005",
+          "P001",
+          "P006",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P001",
+          "P005",
+          "P006",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P005",
+          "P001",
+          "P006",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-P-07": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P003",
+          "P006"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6934264036172708,
+        "ndcg_at_5": 0.6934264036172708
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 0.5,
+        "ndcg_at_3": 0.38685280723454163,
+        "ndcg_at_5": 0.6509209298071326
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P006",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 0.5,
+        "ndcg_at_3": 0.3065735963827292,
+        "ndcg_at_5": 0.5706417189553201
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 0.5,
+        "ndcg_at_3": 0.38685280723454163,
+        "ndcg_at_5": 0.6509209298071326
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 0.5,
+        "ndcg_at_3": 0.38685280723454163,
+        "ndcg_at_5": 0.6509209298071326
+      }
+    },
+    "EVAL-P-08": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P003",
+          "P005",
+          "P001",
+          "P006",
+          "P002"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 0.6666666666666666,
+        "ndcg_at_3": 0.5307212739772434,
+        "ndcg_at_5": 0.7328286204777911
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P005",
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 0.6666666666666666,
+        "ndcg_at_3": 0.7653606369886217,
+        "ndcg_at_5": 0.9674679834891693
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P006",
+          "P005",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 1.0,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P005",
+          "P003",
+          "P001",
+          "P006",
+          "P002"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 0.6666666666666666,
+        "ndcg_at_3": 0.7039180890341347,
+        "ndcg_at_5": 0.9060254355346823
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P001",
+          "P006",
+          "P005",
+          "P003",
+          "P002"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 1.0,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-P-09": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P003",
+          "P001",
+          "P006",
+          "P002"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6934264036172708,
+        "ndcg_at_5": 0.6934264036172708
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P006",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.9197207891481876,
+        "ndcg_at_5": 0.9197207891481876
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P006",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P003",
+          "P001",
+          "P006",
+          "P002"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6934264036172708,
+        "ndcg_at_5": 0.6934264036172708
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P001",
+          "P006",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-P-10": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P001",
+          "P002",
+          "P003"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P002",
+          "P001",
+          "P003"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-E-01": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-E-02": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P010",
+          "P008"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      }
+    },
+    "EVAL-E-03": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P009",
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P009",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P009",
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P009",
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P009",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      }
+    },
+    "EVAL-E-04": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      }
+    },
+    "EVAL-E-05": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-E-06": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P010",
+          "P008"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-E-07": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-E-08": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-E-09": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-E-10": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P009",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P008",
+          "P009",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P009",
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P009",
+          "P008",
+          "P010"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P008",
+          "P009",
+          "P010"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      }
+    },
+    "EVAL-C-01": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-C-02": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-C-03": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-C-04": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-C-05": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P012"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-C-06": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P011",
+          "P013"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P011",
+          "P013"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P011",
+          "P013"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-C-07": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-C-08": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P011",
+          "P013"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P011",
+          "P013"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P011",
+          "P013"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-C-09": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P013",
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-C-10": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P011"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-G-01": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-G-02": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-G-03": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-G-04": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      }
+    },
+    "EVAL-G-05": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P015",
+          "P014"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-G-06": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      }
+    },
+    "EVAL-G-07": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P014"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-G-08": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-G-09": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P015",
+          "P014"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P015",
+          "P014"
+        ],
+        "precision_at_1": 0.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 0.6309297535714575,
+        "ndcg_at_5": 0.6309297535714575
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.3333333333333333,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    },
+    "EVAL-G-10": {
+      "semantic_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "rating_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "distance_only": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "simple_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      },
+      "current_personnel2_hybrid": {
+        "ranked_provider_ids": [
+          "P014",
+          "P015"
+        ],
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.6666666666666666,
+        "recall_at_3": 1.0,
+        "ndcg_at_3": 1.0,
+        "ndcg_at_5": 1.0
+      }
+    }
+  }
+}
