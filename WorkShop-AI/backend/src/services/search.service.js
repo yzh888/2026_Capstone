@@ -1,9 +1,39 @@
 const searchRepository = require('../repositories/search.repository');
 const { parseSearchText } = require('./nlp-search.service');
+const { recordInteraction } = require('./interaction.service');
 const { paginationMeta } = require('../validators/common.validators');
 const { AppError } = require('../utils/app-error');
 
-async function search(filters) {
+// Week 6 personalization needs a history of what was searched for, not of who
+// searched or where they stood. The raw q text and the exact lat/lng are left
+// out on purpose; hasLocation records that a point was supplied without
+// recording the point itself. Fields the caller did not use are omitted.
+function buildSearchMetadata(filters, effectiveFilters, resultCount) {
+  const metadata = {
+    hasLocation: filters.lat !== undefined && filters.lng !== undefined,
+    sort: effectiveFilters.sort,
+    resultCount,
+  };
+
+  const optionalFields = {
+    categorySlug: effectiveFilters.categorySlug,
+    radiusKm: filters.radiusKm,
+    minPrice: filters.minPrice,
+    maxPrice: filters.maxPrice,
+    minRating: filters.minRating,
+    availableOn: effectiveFilters.availableOn,
+    availableTime: effectiveFilters.availableTime,
+    verificationStatus: filters.verificationStatus,
+  };
+
+  for (const [field, value] of Object.entries(optionalFields)) {
+    if (value !== undefined) metadata[field] = value;
+  }
+
+  return metadata;
+}
+
+async function search(filters, userId = null) {
   const parsed = filters.q ? parseSearchText(filters.q) : {};
 
   let inferredSort = parsed.sort; // "affordable" -> price_asc
@@ -25,6 +55,19 @@ async function search(filters) {
   };
 
   const result = await searchRepository.search(effectiveFilters);
+
+  try {
+    await recordInteraction({
+      type: 'search',
+      userId,
+      categoryId: filters.categoryId ?? null,
+      metadata: buildSearchMetadata(filters, effectiveFilters, result.total),
+    });
+  } catch (_error) {
+    // Logging is best effort. A search that succeeded must never be turned into
+    // an error because its interaction could not be written.
+  }
+
   return { results: result.items, pagination: paginationMeta(filters, result.total) };
 }
 

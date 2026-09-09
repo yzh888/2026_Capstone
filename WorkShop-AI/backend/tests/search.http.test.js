@@ -1,7 +1,12 @@
 jest.mock('../src/services/search.service');
 
+process.env.NODE_ENV = 'test';
+process.env.JWT_ACCESS_SECRET = 'search-http-test-access-secret-32-characters-minimum';
+process.env.JWT_REFRESH_SECRET = 'search-http-test-refresh-secret-different-32-minimum';
+
 const request = require('supertest');
 const searchService = require('../src/services/search.service');
+const { createTokenPair } = require('../src/services/token.service');
 const { app } = require('../src/app');
 
 function fakeSearchResponse(results = []) {
@@ -30,6 +35,7 @@ describe('GET /api/v1/search', () => {
 
     expect(searchService.search).toHaveBeenCalledWith(
       expect.objectContaining({ lat: -33.8, lng: 151.2, minRating: 4 }),
+      null,
     );
   });
 
@@ -47,5 +53,53 @@ describe('GET /api/v1/search', () => {
     await request(app).get('/api/v1/search');
 
     expect(searchService.search).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GET /api/v1/search authentication', () => {
+  const authenticatedUserId = '7c3f1a4e-2b6d-4f8a-9c1e-5d0b3a7e6f21';
+
+  function accessTokenFor(userId) {
+    return createTokenPair({ id: userId, roles: ['customer'] }).response.accessToken;
+  }
+
+  test('an anonymous search still succeeds and carries no user', async () => {
+    searchService.search.mockResolvedValue(fakeSearchResponse());
+
+    const response = await request(app).get('/api/v1/search');
+
+    expect(response.status).toBe(200);
+    expect(searchService.search).toHaveBeenCalledWith(expect.any(Object), null);
+  });
+
+  test('an authenticated search passes the userId taken from the access token', async () => {
+    searchService.search.mockResolvedValue(fakeSearchResponse());
+
+    const response = await request(app)
+      .get('/api/v1/search')
+      .set('Authorization', `Bearer ${accessTokenFor(authenticatedUserId)}`);
+
+    expect(response.status).toBe(200);
+    expect(searchService.search).toHaveBeenCalledWith(expect.any(Object), authenticatedUserId);
+  });
+
+  test('a userId supplied in the query string is rejected rather than trusted', async () => {
+    const response = await request(app)
+      .get('/api/v1/search')
+      .query({ userId: '7c3f1a4e-2b6d-4f8a-9c1e-5d0b3a7e6f21' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(searchService.search).not.toHaveBeenCalled();
+  });
+
+  test('an invalid bearer token is rejected instead of being treated as anonymous', async () => {
+    const response = await request(app)
+      .get('/api/v1/search')
+      .set('Authorization', 'Bearer not-a-valid-jwt');
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('INVALID_ACCESS_TOKEN');
+    expect(searchService.search).not.toHaveBeenCalled();
   });
 });
