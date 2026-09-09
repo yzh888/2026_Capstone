@@ -103,6 +103,21 @@ components:
         user: { $ref: '#/components/schemas/User' }
         tokens: { $ref: '#/components/schemas/Tokens' }
 
+    GoogleSession:
+      allOf:
+        - $ref: '#/components/schemas/Session'
+        - type: object
+          properties:
+            isNewUser:
+              type: boolean
+              description: >
+                True only when this request created a new user row. False when
+                a Google-linked user signs in again, and false when an existing
+                password account was matched by verified email and linked to
+                Google. The client uses it to decide whether to offer provider
+                onboarding; it never grants a role on its own.
+              example: true
+
     Provider:
       type: object
       properties:
@@ -631,7 +646,12 @@ paths:
         the URL fragment. Fragments are never transmitted to a server, so the
         tokens stay out of access logs and Referer headers.
 
-        Success carries `#accessToken=<jwt>&refreshToken=<jwt>`.
+        Success carries
+        `#accessToken=<jwt>&refreshToken=<jwt>&isNewUser=<true|false>`.
+        isNewUser is true only when this request created a new user row, so
+        the frontend can offer provider onboarding to a first-time Google
+        signup. It stays in the fragment with the tokens rather than becoming
+        a query parameter, so nothing about the session reaches access logs.
         Failure carries `#error=<code>`, where code is one of
         GOOGLE_AUTH_DENIED, INVALID_OAUTH_STATE, MISSING_AUTH_CODE or
         GOOGLE_AUTH_FAILED.
@@ -663,12 +683,65 @@ paths:
             Location:
               description: >
                 FRONTEND_URL/auth/callback followed by
-                `#accessToken=<jwt>&refreshToken=<jwt>` on success, or
-                `#error=<code>` on failure.
+                `#accessToken=<jwt>&refreshToken=<jwt>&isNewUser=<true|false>`
+                on success, or `#error=<code>` on failure.
               schema: { type: string }
             Set-Cookie:
               description: Clears the httpOnly state cookie.
               schema: { type: string }
+
+  /auth/google/mobile:
+    post:
+      tags: [Auth]
+      summary: Google Sign-In from the mobile app
+      description: >
+        The Android app obtains a Google ID token through the native Google
+        Sign-In SDK and posts it here. The signature, audience and expiry are
+        verified against Google's public keys, and an unverified Google email
+        is rejected. A verified email that already belongs to a user links the
+        Google auth account to that user instead of creating a duplicate, so
+        an existing provider keeps every role they already hold.
+
+        A newly created user receives only the customer role. The body accepts
+        nothing except idToken, so a client cannot request a role and cannot
+        request admin, and no role is ever inferred from the Google profile.
+
+        Becoming a provider uses the same two steps as password registration:
+        POST /providers with a business name, then POST /auth/refresh, because
+        the access token issued here was signed before the provider role
+        existed and still carries the old role list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken:
+                  type: string
+                  minLength: 100
+                  maxLength: 10000
+                  description: Google ID token issued to the Android client.
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GoogleSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: >
+            The Google identity could not be verified, which also covers an
+            unverified Google email (INVALID_GOOGLE_ID_TOKEN).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: The matched account is not active (ACCOUNT_NOT_AVAILABLE).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /users/me:
     get:
@@ -761,6 +834,11 @@ paths:
         Assigns the provider role in the database. Refresh or log in again so
         the next access token contains it. A user may hold at most one
         provider profile.
+
+        This is the single onboarding step for every account type. A password
+        registration and a Google sign-in both reach the provider experience
+        by calling this endpoint with a business name and then calling
+        POST /auth/refresh.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -785,7 +863,9 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
-          description: The user already has a provider profile
+          description: >
+            The user already has a provider profile
+            (PROVIDER_PROFILE_EXISTS).
 
   /providers/me:
     get:
