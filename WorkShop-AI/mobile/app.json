@@ -41,8 +41,6 @@
       ],
       "expo-secure-store",
       "expo-font",
-      "expo-image",
-      "expo-status-bar",
       "expo-web-browser",
       "@react-native-google-signin/google-signin"
     ],
@@ -51,10 +49,7 @@
       "reactCompiler": true
     },
     "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "320b097e-384d-465e-9ce5-02ab777c215a"
-      }
+      "router": {}
     }
   }
 }
