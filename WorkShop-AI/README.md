@@ -390,7 +390,8 @@ Invoke-RestMethod -Method Post `
 
 ### OAuth status
 
-Google Sign-In and Apple Sign-In are **PENDING EXTERNAL CREDENTIALS**. The existing `auth_accounts` model and the placeholders in `backend/.env.example` prepare for those providers, but there are intentionally no OAuth endpoints or simulated successful flows in this phase. Required future values include Google client ID/secret and Apple client, team, key, and private-key values.
+Google OAuth is implemented for Web and Android development builds.
+Apple Sign-In remains pending. Android Google Sign-In has been tested. iOS Google Sign-In configuration and testing remain pending.
 
 ## Backend conventions
 
