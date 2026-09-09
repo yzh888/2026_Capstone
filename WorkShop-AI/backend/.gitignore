@@ -2,3 +2,4 @@
 # uploaded files
 uploads/
 !uploads/.gitkeep
+docker-compose.yml
