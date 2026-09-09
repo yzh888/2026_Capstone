@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { categoriesApi } from '../api/categories';
 import { searchApi, type SearchQuery } from '../api/search';
+import { SearchActiveFilters, SearchFiltersSidebar, type SearchFilterUpdates } from '../components/search/SearchFilters';
 import { SearchResultCard } from '../components/search/SearchResultCard';
 import { SearchEmptyState, SearchErrorState, SearchResultsSkeleton } from '../components/search/SearchResultsStates';
-import type { SearchResponse } from '../types/api';
+import type { Category, SearchResponse } from '../types/api';
 import '../search.css';
 
 function optionalNumber(params: URLSearchParams, key: string) {
@@ -13,10 +15,28 @@ function optionalNumber(params: URLSearchParams, key: string) {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+const searchSorts = ['newest', 'price_asc', 'price_desc', 'rating_desc', 'distance_asc'] as const;
+
+function optionalMinorUnits(params: URLSearchParams, key: string) {
+  const value = optionalNumber(params, key);
+  return value !== undefined && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+function optionalSort(params: URLSearchParams, hasCoordinates: boolean): SearchQuery['sort'] {
+  const value = params.get('sort');
+  if (!searchSorts.some((sort) => sort === value)) return undefined;
+  if (value === 'distance_asc' && !hasCoordinates) return undefined;
+  return value as SearchQuery['sort'];
+}
+
 export function searchQueryFromParams(params: URLSearchParams): SearchQuery {
   const lat = optionalNumber(params, 'lat');
   const lng = optionalNumber(params, 'lng');
   const hasCoordinates = lat !== undefined && lng !== undefined;
+  const availableOn = /^\d{4}-\d{2}-\d{2}$/.test(params.get('availableOn') ?? '') ? params.get('availableOn') ?? undefined : undefined;
+  const minPrice = optionalMinorUnits(params, 'minPrice');
+  const maxPriceCandidate = optionalMinorUnits(params, 'maxPrice');
+  const maxPrice = minPrice !== undefined && maxPriceCandidate !== undefined && maxPriceCandidate < minPrice ? undefined : maxPriceCandidate;
 
   return {
     q: params.get('q')?.trim() || undefined,
@@ -24,6 +44,13 @@ export function searchQueryFromParams(params: URLSearchParams): SearchQuery {
     lat: hasCoordinates ? lat : undefined,
     lng: hasCoordinates ? lng : undefined,
     radiusKm: hasCoordinates ? optionalNumber(params, 'radiusKm') : undefined,
+    minPrice,
+    maxPrice,
+    minRating: optionalNumber(params, 'minRating'),
+    availableOn,
+    availableTime: availableOn ? params.get('availableTime') || undefined : undefined,
+    verificationStatus: params.get('verificationStatus') === 'verified' ? 'verified' : undefined,
+    sort: optionalSort(params, hasCoordinates),
     page: optionalNumber(params, 'page'),
     limit: optionalNumber(params, 'limit'),
   };
@@ -35,6 +62,8 @@ export function SearchResultsPage() {
   const [queryInput, setQueryInput] = useState(() => searchParams.get('q') ?? '');
   const [queryError, setQueryError] = useState('');
   const [response, setResponse] = useState<SearchResponse | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoriesStatus, setCategoriesStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [retryCount, setRetryCount] = useState(0);
   const resultsTopRef = useRef<HTMLDivElement>(null);
@@ -42,6 +71,21 @@ export function SearchResultsPage() {
   useEffect(() => {
     setQueryInput(new URLSearchParams(serializedParams).get('q') ?? '');
   }, [serializedParams]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    categoriesApi.list(controller.signal)
+      .then((nextResponse) => {
+        setCategories(nextResponse.categories);
+        setCategoriesStatus('success');
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.error('Category request failed', error);
+        setCategoriesStatus('error');
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,26 +116,42 @@ export function SearchResultsPage() {
 
     const next = new URLSearchParams(searchParams);
     next.set('q', query);
-    next.delete('page');
+    next.set('page', '1');
     next.delete('category');
     setQueryError('');
-    setSearchParams(next);
+    if (next.toString() !== serializedParams) setSearchParams(next);
+  };
+
+  const changeFilters = (updates: SearchFilterUpdates) => {
+    const next = new URLSearchParams(searchParams);
+    Object.entries(updates).forEach(([key, value]) => {
+      if (value === null || value === '') next.delete(key);
+      else next.set(key, value);
+    });
+    next.set('page', '1');
+    if (next.toString() !== serializedParams) setSearchParams(next);
+  };
+
+  const clearFilters = () => {
+    const next = new URLSearchParams(searchParams);
+    ['category', 'categoryId', 'radiusKm', 'minPrice', 'maxPrice', 'minRating', 'availableOn', 'availableTime', 'verificationStatus', 'sort'].forEach((key) => next.delete(key));
+    next.set('page', '1');
+    if (next.toString() !== serializedParams) setSearchParams(next);
   };
 
   const changePage = (page: number) => {
     const next = new URLSearchParams(searchParams);
     next.set('page', String(page));
-    setSearchParams(next);
+    if (next.toString() !== serializedParams) setSearchParams(next);
     resultsTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const clearSearch = () => {
-    setQueryInput('');
-    setSearchParams(new URLSearchParams());
   };
 
   const query = searchParams.get('q')?.trim() ?? '';
   const location = searchParams.get('location');
+  const lat = optionalNumber(searchParams, 'lat');
+  const lng = optionalNumber(searchParams, 'lng');
+  const hasCoordinates = lat !== undefined && lng !== undefined;
+  const sort = optionalSort(searchParams, hasCoordinates) ?? 'newest';
   const pagination = response?.pagination;
   const results = response?.results ?? [];
 
@@ -121,20 +181,38 @@ export function SearchResultsPage() {
           {status === 'success' && pagination ? <p><strong>{pagination.total}</strong> {pagination.total === 1 ? 'service' : 'services'} found</p> : null}
         </header>
 
-        {/* Part 3 filters and sort controls can be inserted between this summary and list. */}
+        <SearchActiveFilters params={searchParams} categories={categories} hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} />
 
-        {status === 'loading' ? <SearchResultsSkeleton /> : null}
-        {status === 'error' ? <SearchErrorState onRetry={() => setRetryCount((count) => count + 1)} /> : null}
-        {status === 'success' && results.length === 0 ? <SearchEmptyState onClear={clearSearch} /> : null}
-        {status === 'success' && results.length > 0 ? <div className="search-results-list">
-          {results.map((result) => <SearchResultCard result={result} key={result.serviceId} />)}
-        </div> : null}
+        <div className="search-results-layout">
+          <SearchFiltersSidebar params={searchParams} categories={categories} categoriesStatus={categoriesStatus} hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} />
 
-        {status === 'success' && pagination && pagination.totalPages > 1 ? <nav className="search-pagination" aria-label="Search results pages">
-          <button type="button" onClick={() => changePage(pagination.page - 1)} disabled={pagination.page <= 1}>← Previous</button>
-          <span>Page <strong>{pagination.page}</strong> of {pagination.totalPages}</span>
-          <button type="button" onClick={() => changePage(pagination.page + 1)} disabled={pagination.page >= pagination.totalPages}>Next →</button>
-        </nav> : null}
+          <section className="search-results-content" aria-label="Search results">
+            <div className="search-results-controls">
+              <label className="search-sort" htmlFor="search-sort-select"><span>Sort by</span>
+                <select id="search-sort-select" value={sort} onChange={(event) => changeFilters({ sort: event.target.value === 'newest' ? null : event.target.value })}>
+                  <option value="newest">Newest</option>
+                  <option value="price_asc">Price: Low to High</option>
+                  <option value="price_desc">Price: High to Low</option>
+                  <option value="rating_desc">Rating</option>
+                  <option value="distance_asc" disabled={!hasCoordinates}>Distance</option>
+                </select>
+              </label>
+            </div>
+
+            {status === 'loading' ? <SearchResultsSkeleton /> : null}
+            {status === 'error' ? <SearchErrorState onRetry={() => setRetryCount((count) => count + 1)} /> : null}
+            {status === 'success' && results.length === 0 ? <SearchEmptyState onClear={clearFilters} /> : null}
+            {status === 'success' && results.length > 0 ? <div className="search-results-list">
+              {results.map((result) => <SearchResultCard result={result} key={result.serviceId} />)}
+            </div> : null}
+
+            {status === 'success' && pagination && pagination.totalPages > 1 ? <nav className="search-pagination" aria-label="Search results pages">
+              <button type="button" onClick={() => changePage(pagination.page - 1)} disabled={pagination.page <= 1}>← Previous</button>
+              <span>Page <strong>{pagination.page}</strong> of {pagination.totalPages}</span>
+              <button type="button" onClick={() => changePage(pagination.page + 1)} disabled={pagination.page >= pagination.totalPages}>Next →</button>
+            </nav> : null}
+          </section>
+        </div>
       </div>
     </div>
   </main>;
