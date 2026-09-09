@@ -4,6 +4,8 @@ import { configureTokenStore, refreshSession } from '../api/client';
 import { clearTokens, readTokens, writeSession } from './storage';
 import type { AuthSession, LoginRequest, RegisterRequest, User } from '../types/api';
 
+const OAUTH_CALLBACK_PATH = '/auth/callback';
+
 interface AuthContextValue {
   user: User | null;
   accessToken: string | null;
@@ -46,11 +48,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+
     (async () => {
+
+      if (
+        window.location.pathname === OAUTH_CALLBACK_PATH
+      ){
+        if (active) {setIsLoading(false); }
+        return;
+      }
+      
       if (!readTokens()) { if (active) setIsLoading(false); return; }
       try { await loadCurrentUser(); } catch { if (active) clear(); }
       finally { if (active) setIsLoading(false); }
     })();
+
     return () => { active = false; };
   }, [clear, loadCurrentUser]);
 

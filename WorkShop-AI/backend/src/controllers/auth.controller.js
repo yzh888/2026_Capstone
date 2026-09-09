@@ -83,6 +83,7 @@ async function googleCallback(request, response) {
     return redirectToFrontend(response, {
       accessToken: result.tokens.accessToken,
       refreshToken: result.tokens.refreshToken,
+      isNewUser: String(result.isNewUser),
     });
   } catch (failure) {
     const code_ = failure instanceof AppError ? failure.code : 'GOOGLE_AUTH_FAILED';
@@ -90,10 +91,18 @@ async function googleCallback(request, response) {
   }
 }
 
+async function googleMobile(request, response) {
+  const result = await authService.loginWithGoogleIdToken(
+    request.validated.body.idToken,
+  );
+
+  response.status(200).json(result);
+}
+
 async function me(request, response) {
   const user = await userService.getCurrentUser(request.auth.userId);
   response.status(200).json({ user });
 }
 
-module.exports = { googleCallback, googleRedirect, login, logout, me, refresh, register };
+module.exports = { googleCallback, googleMobile, googleRedirect, login, logout, me, refresh, register };
 
