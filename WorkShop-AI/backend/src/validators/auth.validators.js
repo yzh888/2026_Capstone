@@ -33,9 +33,16 @@ const refreshTokenBodySchema = z
   })
   .strict();
 
+const googleMobileBodySchema = z
+  .object({
+    idToken: z.string().min(100).max(10000),
+})
+.strict();
+
 module.exports = {
   loginBodySchema,
   refreshTokenBodySchema,
   registerBodySchema,
+  googleMobileBodySchema
 };
 

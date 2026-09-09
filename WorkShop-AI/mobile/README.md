@@ -6,7 +6,30 @@ Expo SDK 54 / React Native client for the Workshop AI authentication flow.
 
 Copy `.env.example` to `.env.local` and set `EXPO_PUBLIC_API_BASE_URL`, then start the backend and run `npm start`. Use `http://10.0.2.2:3001/api/v1` for the Android emulator, `http://localhost:3001/api/v1` for the iOS simulator, or the development computer's LAN IP for a physical device.
 
-Tokens are stored with Expo SecureStore on iOS/Android. Google sign-in is intentionally a UI-only placeholder for this milestone.
+Tokens are stored with Expo SecureStore on iOS/Android.
+
+## Google Sign-In
+
+Google Sign-In is implemented using
+`@react-native-google-signin/google-signin`.
+
+Because this package contains native code, it cannot run in Expo Go.
+Use an Android or iOS development build.
+
+### Android setup
+
+1. Copy `.env.example` to `.env.local`.
+2. Set `EXPO_PUBLIC_API_BASE_URL`.
+3. Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
+4. Create an Android OAuth Client using:
+   - Package: `com.mygroup.workshopai`
+   - The developer machine's debug SHA-1
+5. Run:
+
+   ```cmd
+   npm ci
+   npx expo-doctor
+   npm run android
 
 ## Expo project
 

@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: workshop_ai
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: workshop_ai
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workshop_ai -d workshop_ai"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    ports:
+      - "3001:3001"
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: workshop_ai
+      DB_USER: workshop_ai
+      DB_PASSWORD: ${DB_PASSWORD}
+      PORT: 3001
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "npm run db:migrate && npm run db:seed && npm start"
+    volumes:
+      - ./src:/app/src
+      - ./uploads:/app/uploads
+
+volumes:
+  pgdata:
+    external: true
+    name: workshop-ai_workshop_ai_postgres_data
