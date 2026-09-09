@@ -4,6 +4,19 @@ function escapeLikePattern(value) {
   return value.replace(/[\\%_]/g, '\\$&');
 }
 
+function mapMatchedLocation(row) {
+  if (!row.location_id) return null;
+
+  return {
+    locationId: row.location_id,
+    countryCode: row.country_code,
+    city: row.city,
+    district: row.district,
+    latitude: Number(row.latitude),
+    longitude: Number(row.longitude),
+  };
+}
+
 function mapSearchResult(row) {
   return {
     serviceId: row.id,
@@ -19,6 +32,7 @@ function mapSearchResult(row) {
     ratingCount: row.rating_count,
     verificationStatus: row.verification_status,
     distanceKm: row.distance_km === null || row.distance_km === undefined ? null : Number(row.distance_km),
+    matchedLocation: mapMatchedLocation(row),
     createdAt: row.created_at,
   };
 }
@@ -76,6 +90,8 @@ async function search(filters, client) {
   // Distance needs a location to measure from, so this whole block is skipped when lat/lng aren't given.
   // The CTE finds, for each provider, their nearest service area that actually covers the search point
   // (distance <= that area's own radius_km) — plain spherical-law-of-cosines distance, no PostGIS needed.
+  // DISTINCT ON keeps that single nearest row per provider, so the matched location travels with the
+  // distance it produced and a provider with several covering areas still yields one row per service.
   let distanceCte = '';
   let distanceJoin = '';
   if (hasLocation) {
@@ -83,11 +99,25 @@ async function search(filters, client) {
     const lng = param(filters.lng);
     distanceCte = `
       WITH provider_distance AS (
-        SELECT provider_id, MIN(distance_km) AS distance_km
+        SELECT DISTINCT ON (provider_id)
+          provider_id,
+          distance_km,
+          location_id,
+          country_code,
+          city,
+          district,
+          latitude,
+          longitude
         FROM (
           SELECT
             psa.provider_id,
             psa.radius_km,
+            loc.id AS location_id,
+            loc.country_code,
+            loc.city,
+            loc.district,
+            loc.latitude,
+            loc.longitude,
             6371 * acos(LEAST(1, GREATEST(-1,
               cos(radians(${lat})) * cos(radians(loc.latitude)) * cos(radians(loc.longitude) - radians(${lng}))
               + sin(radians(${lat})) * sin(radians(loc.latitude))
@@ -96,7 +126,7 @@ async function search(filters, client) {
           JOIN locations loc ON loc.id = psa.location_id
         ) AS areas
         WHERE distance_km <= radius_km
-        GROUP BY provider_id
+        ORDER BY provider_id, distance_km, location_id
       )
     `;
     distanceJoin = 'JOIN provider_distance ON provider_distance.provider_id = p.id';
@@ -104,6 +134,16 @@ async function search(filters, client) {
       conditions.push(`provider_distance.distance_km <= ${param(filters.radiusKm)}`);
     }
   }
+
+  const distanceColumns = hasLocation
+    ? `provider_distance.distance_km,
+      provider_distance.location_id,
+      provider_distance.country_code,
+      provider_distance.city,
+      provider_distance.district,
+      provider_distance.latitude,
+      provider_distance.longitude,`
+    : 'NULL::numeric AS distance_km,';
 
   const orderBy = sortColumns[filters.sort] || sortColumns.newest;
   const limit = param(filters.limit);
@@ -114,7 +154,7 @@ async function search(filters, client) {
     SELECT
       s.*, c.name AS category_name,
       p.business_name, p.rating_average, p.rating_count, p.verification_status,
-      ${hasLocation ? 'provider_distance.distance_km,' : 'NULL::numeric AS distance_km,'}
+      ${distanceColumns}
       COUNT(*) OVER()::INTEGER AS total_count
     FROM services s
     JOIN providers p ON p.id = s.provider_id
