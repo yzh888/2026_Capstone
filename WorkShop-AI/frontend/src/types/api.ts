@@ -67,6 +67,18 @@ export interface Category {
   isActive: boolean;
 }
 
+export interface Location {
+  id: string;
+  countryCode: string;
+  city: string;
+  district: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Pagination {
   page: number;
   limit: number;
@@ -81,6 +93,11 @@ export interface SearchResponse {
 
 export interface CategoriesResponse {
   categories: Category[];
+  pagination: Pagination;
+}
+
+export interface LocationsResponse {
+  locations: Location[];
   pagination: Pagination;
 }
 

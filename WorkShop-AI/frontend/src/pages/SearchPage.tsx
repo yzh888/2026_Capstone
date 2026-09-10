@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocations } from '../hooks/useLocations';
+import { formatLocationLabel } from '../utils/location';
 import '../search.css';
 
 const categories = [
@@ -13,7 +15,7 @@ const categories = [
 
 const quickPrompts = [
   'Affordable plumber tomorrow morning',
-  'Washing machine repair near me',
+  'Washing machine repair',
   'Verified electrician in Sydney CBD',
   'Home cleaning this weekend',
 ] as const;
@@ -29,11 +31,14 @@ function LocationIcon() {
 export function SearchPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { locations, status: locationsStatus } = useLocations();
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') ?? '');
-  const [location, setLocation] = useState(() => searchParams.get('location') ?? 'Sydney CBD');
+  const [locationId, setLocationId] = useState(() => searchParams.get('locationId') ?? '');
   const [radiusKm, setRadiusKm] = useState(() => searchParams.get('radiusKm') ?? '10');
   const [error, setError] = useState('');
+  const selectedLocation = locations.find((location) => location.id === locationId);
+  const hasLocation = Boolean(selectedLocation && selectedLocation.latitude !== null && selectedLocation.longitude !== null);
 
   const updateQuery = (value: string) => {
     setQuery(value);
@@ -62,16 +67,15 @@ export function SearchPage() {
       return;
     }
 
-    const nextParams: Record<string, string> = {
-      q: trimmedQuery,
-      location,
-      radiusKm,
-    };
+    const nextParams: Record<string, string> = { q: trimmedQuery };
     if (selectedCategory) nextParams.category = selectedCategory;
 
-    if (location === 'Sydney CBD') {
-      nextParams.lat = '-33.868820';
-      nextParams.lng = '151.209296';
+    if (selectedLocation && selectedLocation.latitude !== null && selectedLocation.longitude !== null) {
+      nextParams.locationId = selectedLocation.id;
+      nextParams.location = formatLocationLabel(selectedLocation);
+      nextParams.lat = String(selectedLocation.latitude);
+      nextParams.lng = String(selectedLocation.longitude);
+      nextParams.radiusKm = radiusKm;
     }
 
     setError('');
@@ -114,21 +118,35 @@ export function SearchPage() {
           <div className="search-location-row">
             <label className="search-location-field">
               <span><LocationIcon /> Location</span>
-              <select value={location} onChange={(event) => setLocation(event.target.value)}>
-                <option value="Sydney CBD">Sydney CBD</option>
-                <option value="Current location">Current location</option>
+              <select
+                value={locationId}
+                disabled={locationsStatus === 'loading' || locationsStatus === 'error' || locations.length === 0}
+                onChange={(event) => setLocationId(event.target.value)}
+              >
+                <option value="">
+                  {locationsStatus === 'loading'
+                    ? 'Loading locations...'
+                    : locationsStatus === 'error'
+                      ? 'Locations unavailable'
+                      : locations.length === 0
+                        ? 'No locations available'
+                        : 'Choose location'}
+                </option>
+                {locations.map((location) => <option value={location.id} key={location.id}>{formatLocationLabel(location)}</option>)}
               </select>
             </label>
             <label className="search-location-field">
               <span>Search radius</span>
-              <select value={radiusKm} onChange={(event) => setRadiusKm(event.target.value)}>
+              <select value={radiusKm} disabled={!hasLocation} onChange={(event) => setRadiusKm(event.target.value)}>
                 <option value="5">Within 5 km</option>
                 <option value="10">Within 10 km</option>
-                <option value="25">Within 25 km</option>
+                <option value="20">Within 20 km</option>
                 <option value="50">Within 50 km</option>
               </select>
             </label>
           </div>
+          {locationsStatus === 'error' ? <p className="search-location-status search-location-status--error">Locations are unavailable. You can still search without a location.</p> : null}
+          {locationsStatus === 'success' && locations.length === 0 ? <p className="search-location-status">No locations available. You can still search by keyword.</p> : null}
         </form>
 
         {/* Future AI interpretation summary mounts here without changing the search form structure. */}

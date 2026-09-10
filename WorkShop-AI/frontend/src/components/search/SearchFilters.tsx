@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { Category } from '../../types/api';
+import type { Category, Location } from '../../types/api';
+import { formatLocationLabel } from '../../utils/location';
 
 export type SearchFilterUpdates = Record<string, string | null>;
 
@@ -7,7 +8,10 @@ interface SearchFiltersProps {
   params: URLSearchParams;
   categories: Category[];
   categoriesStatus: 'loading' | 'success' | 'error';
+  locations: Location[];
+  locationsStatus: 'loading' | 'success' | 'error';
   hasCoordinates: boolean;
+  onLocationChange: (locationId: string) => void;
   onChange: (updates: SearchFilterUpdates) => void;
   onClear: () => void;
 }
@@ -39,7 +43,10 @@ export function SearchFiltersSidebar({
   params,
   categories,
   categoriesStatus,
+  locations,
+  locationsStatus,
   hasCoordinates,
+  onLocationChange,
   onChange,
   onClear,
 }: SearchFiltersProps) {
@@ -96,6 +103,30 @@ export function SearchFiltersSidebar({
       </label>)}
       {categoriesStatus === 'loading' ? <p className="search-filter-note">Loading categories…</p> : null}
       {categoriesStatus === 'error' ? <p className="search-filter-note search-filter-note--error">Categories are temporarily unavailable.</p> : null}
+    </fieldset>
+
+    <fieldset className="search-filter-section search-filter-location">
+      <legend className="search-filter-title">Location</legend>
+      <label className="search-filter-select-label" htmlFor="search-location">Service area</label>
+      <select
+        id="search-location"
+        value={params.get('locationId') ?? ''}
+        disabled={locationsStatus === 'loading' || locationsStatus === 'error' || locations.length === 0}
+        onChange={(event) => onLocationChange(event.target.value)}
+      >
+        <option value="">
+          {locationsStatus === 'loading'
+            ? 'Loading locations...'
+            : locationsStatus === 'error'
+              ? 'Locations unavailable'
+              : locations.length === 0
+                ? 'No locations available'
+                : 'Choose location'}
+        </option>
+        {locations.map((location) => <option value={location.id} key={location.id}>{formatLocationLabel(location)}</option>)}
+      </select>
+      {locationsStatus === 'error' ? <p className="search-filter-note search-filter-note--error">Unable to load locations. Other filters remain available.</p> : null}
+      {locationsStatus === 'success' && locations.length === 0 ? <p className="search-filter-note">No locations available.</p> : null}
     </fieldset>
 
     <fieldset className="search-filter-section search-filter-distance" disabled={!hasCoordinates}>
@@ -163,12 +194,13 @@ export function SearchFiltersSidebar({
 interface ActiveFiltersProps {
   params: URLSearchParams;
   categories: Category[];
+  locations: Location[];
   hasCoordinates: boolean;
   onChange: (updates: SearchFilterUpdates) => void;
   onClear: () => void;
 }
 
-export function SearchActiveFilters({ params, categories, hasCoordinates, onChange, onClear }: ActiveFiltersProps) {
+export function SearchActiveFilters({ params, categories, locations, hasCoordinates, onChange, onClear }: ActiveFiltersProps) {
   const filters: Array<{ key: string; label: string; updates: SearchFilterUpdates }> = [];
   const categoryId = params.get('categoryId');
   const minPrice = params.get('minPrice');
@@ -176,8 +208,23 @@ export function SearchActiveFilters({ params, categories, hasCoordinates, onChan
   const minRating = params.get('minRating');
   const availableOn = params.get('availableOn');
   const availableTime = availableOn ? params.get('availableTime') : null;
+  const locationId = params.get('locationId');
+  const selectedLocation = locations.find((location) => location.id === locationId);
+  const locationLabel = params.get('location') || (selectedLocation ? formatLocationLabel(selectedLocation) : hasCoordinates ? 'Selected location' : '');
 
   if (categoryId) filters.push({ key: 'category', label: categories.find((category) => category.id === categoryId)?.name ?? 'Selected category', updates: { categoryId: null } });
+  if (hasCoordinates && locationLabel) filters.push({
+    key: 'location',
+    label: locationLabel,
+    updates: {
+      locationId: null,
+      location: null,
+      lat: null,
+      lng: null,
+      radiusKm: null,
+      ...(params.get('sort') === 'distance_asc' ? { sort: null } : {}),
+    },
+  });
   if (hasCoordinates && params.get('radiusKm')) filters.push({ key: 'radius', label: `Within ${params.get('radiusKm')} km`, updates: { radiusKm: null } });
   if (minPrice || maxPrice) {
     const range = minPrice && maxPrice ? `Price ${Number(minPrice) / 100}–${Number(maxPrice) / 100}` : minPrice ? `Price from ${Number(minPrice) / 100}` : `Price up to ${Number(maxPrice) / 100}`;

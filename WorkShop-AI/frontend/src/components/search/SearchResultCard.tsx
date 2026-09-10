@@ -25,7 +25,12 @@ function Rating({ average, count }: { average: number; count: number }) {
   return <span className="search-result-rating" aria-label={`Rated ${average.toFixed(1)} out of 5 from ${count} ratings`}><span aria-hidden="true">★</span> {average.toFixed(1)} ({count})</span>;
 }
 
-export function SearchResultCard({ result }: { result: SearchResult }) {
+interface SearchResultCardProps {
+  result: SearchResult;
+  onViewDetails: (result: SearchResult, trigger: HTMLButtonElement) => void;
+}
+
+export function SearchResultCard({ result, onViewDetails }: SearchResultCardProps) {
   const tone = categoryStyles[result.categoryName] ?? 'sage';
 
   return <article className="search-result-card">
@@ -54,7 +59,7 @@ export function SearchResultCard({ result }: { result: SearchResult }) {
       <div className="search-result-footer">
         <div className="search-result-price"><span>Listed price</span><strong>{formatMinorCurrency(result.priceMinor, result.currency)}</strong></div>
         <div className="search-result-actions">
-          <button type="button" disabled title="Service details are not available yet">View details</button>
+          <button type="button" onClick={(event) => onViewDetails(result, event.currentTarget)}>View details</button>
         </div>
       </div>
     </div>
