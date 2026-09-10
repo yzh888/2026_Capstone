@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { categoriesApi } from '../api/categories';
 import { searchApi, type SearchQuery } from '../api/search';
 import { SearchActiveFilters, SearchFiltersSidebar, type SearchFilterUpdates } from '../components/search/SearchFilters';
 import { SearchResultCard } from '../components/search/SearchResultCard';
+import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import { SearchEmptyState, SearchErrorState, SearchResultsSkeleton } from '../components/search/SearchResultsStates';
-import type { Category, SearchResponse } from '../types/api';
+import { useLocations } from '../hooks/useLocations';
+import type { Category, SearchResponse, SearchResult } from '../types/api';
+import { formatLocationLabel } from '../utils/location';
 import '../search.css';
 
 function optionalNumber(params: URLSearchParams, key: string) {
@@ -58,6 +61,7 @@ export function searchQueryFromParams(params: URLSearchParams): SearchQuery {
 
 export function SearchResultsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const serializedParams = searchParams.toString();
   const [queryInput, setQueryInput] = useState(() => searchParams.get('q') ?? '');
   const [queryError, setQueryError] = useState('');
@@ -66,7 +70,10 @@ export function SearchResultsPage() {
   const [categoriesStatus, setCategoriesStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [retryCount, setRetryCount] = useState(0);
+  const [selectedService, setSelectedService] = useState<SearchResult | null>(null);
+  const serviceDetailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
+  const { locations, status: locationsStatus } = useLocations();
 
   useEffect(() => {
     setQueryInput(new URLSearchParams(serializedParams).get('q') ?? '');
@@ -134,9 +141,33 @@ export function SearchResultsPage() {
 
   const clearFilters = () => {
     const next = new URLSearchParams(searchParams);
-    ['category', 'categoryId', 'radiusKm', 'minPrice', 'maxPrice', 'minRating', 'availableOn', 'availableTime', 'verificationStatus', 'sort'].forEach((key) => next.delete(key));
+    ['category', 'categoryId', 'locationId', 'location', 'lat', 'lng', 'radiusKm', 'minPrice', 'maxPrice', 'minRating', 'availableOn', 'availableTime', 'verificationStatus', 'sort'].forEach((key) => next.delete(key));
     next.set('page', '1');
     if (next.toString() !== serializedParams) setSearchParams(next);
+  };
+
+  const changeLocation = (locationId: string) => {
+    if (!locationId) {
+      changeFilters({
+        locationId: null,
+        location: null,
+        lat: null,
+        lng: null,
+        radiusKm: null,
+        ...(searchParams.get('sort') === 'distance_asc' ? { sort: null } : {}),
+      });
+      return;
+    }
+
+    const selected = locations.find((location) => location.id === locationId);
+    if (!selected || selected.latitude === null || selected.longitude === null) return;
+    changeFilters({
+      locationId: selected.id,
+      location: formatLocationLabel(selected),
+      lat: String(selected.latitude),
+      lng: String(selected.longitude),
+      radiusKm: searchParams.get('radiusKm') || '10',
+    });
   };
 
   const changePage = (page: number) => {
@@ -146,16 +177,37 @@ export function SearchResultsPage() {
     resultsTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const openServiceDetails = (service: SearchResult, trigger: HTMLButtonElement) => {
+    serviceDetailTriggerRef.current = trigger;
+    setSelectedService(service);
+  };
+
+  const closeServiceDetails = useCallback(() => {
+    setSelectedService(null);
+    window.requestAnimationFrame(() => serviceDetailTriggerRef.current?.focus());
+  }, []);
+
+  const requestBooking = () => {
+    if (!selectedService) return;
+    navigate(`/bookings/new?serviceId=${encodeURIComponent(selectedService.serviceId)}`, {
+      state: {
+        serviceTitle: selectedService.title,
+        returnTo: `/search/results${serializedParams ? `?${serializedParams}` : ''}`,
+      },
+    });
+  };
+
   const query = searchParams.get('q')?.trim() ?? '';
-  const location = searchParams.get('location');
   const lat = optionalNumber(searchParams, 'lat');
   const lng = optionalNumber(searchParams, 'lng');
   const hasCoordinates = lat !== undefined && lng !== undefined;
+  const selectedLocation = locations.find((location) => location.id === searchParams.get('locationId'));
+  const locationLabel = searchParams.get('location') || (selectedLocation ? formatLocationLabel(selectedLocation) : hasCoordinates ? 'Selected location' : '');
   const sort = optionalSort(searchParams, hasCoordinates) ?? 'newest';
   const pagination = response?.pagination;
   const results = response?.results ?? [];
 
-  return <main className="search-results-page">
+  return <><main className="search-results-page">
     <div className="search-results-shell">
       <div className="search-results-breadcrumb"><Link to={`/search${serializedParams ? `?${serializedParams}` : ''}`}>← Search Home</Link></div>
 
@@ -166,7 +218,7 @@ export function SearchResultsPage() {
             <span>Service search</span>
             <input id="results-search-query" value={queryInput} onChange={(event) => { setQueryInput(event.target.value); setQueryError(''); }} placeholder="Search for a service" aria-invalid={Boolean(queryError)} />
           </label>
-          {location ? <div className="search-results-location"><span>Near</span><strong>{location}</strong></div> : null}
+          {locationLabel ? <div className="search-results-location"><span>Near</span><strong>{locationLabel}</strong></div> : null}
           <button type="submit">Search</button>
         </form>
         {queryError ? <p className="search-error" role="alert">{queryError}</p> : null}
@@ -181,10 +233,20 @@ export function SearchResultsPage() {
           {status === 'success' && pagination ? <p><strong>{pagination.total}</strong> {pagination.total === 1 ? 'service' : 'services'} found</p> : null}
         </header>
 
-        <SearchActiveFilters params={searchParams} categories={categories} hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} />
+        <SearchActiveFilters params={searchParams} categories={categories} locations={locations} hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} />
 
         <div className="search-results-layout">
-          <SearchFiltersSidebar params={searchParams} categories={categories} categoriesStatus={categoriesStatus} hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} />
+          <SearchFiltersSidebar
+            params={searchParams}
+            categories={categories}
+            categoriesStatus={categoriesStatus}
+            locations={locations}
+            locationsStatus={locationsStatus}
+            hasCoordinates={hasCoordinates}
+            onLocationChange={changeLocation}
+            onChange={changeFilters}
+            onClear={clearFilters}
+          />
 
           <section className="search-results-content" aria-label="Search results">
             <div className="search-results-controls">
@@ -203,7 +265,7 @@ export function SearchResultsPage() {
             {status === 'error' ? <SearchErrorState onRetry={() => setRetryCount((count) => count + 1)} /> : null}
             {status === 'success' && results.length === 0 ? <SearchEmptyState onClear={clearFilters} /> : null}
             {status === 'success' && results.length > 0 ? <div className="search-results-list">
-              {results.map((result) => <SearchResultCard result={result} key={result.serviceId} />)}
+              {results.map((result) => <SearchResultCard result={result} onViewDetails={openServiceDetails} key={result.serviceId} />)}
             </div> : null}
 
             {status === 'success' && pagination && pagination.totalPages > 1 ? <nav className="search-pagination" aria-label="Search results pages">
@@ -215,5 +277,7 @@ export function SearchResultsPage() {
         </div>
       </div>
     </div>
-  </main>;
+  </main>
+  {selectedService ? <ServiceDetailModal key={selectedService.serviceId} service={selectedService} onClose={closeServiceDetails} onRequestBooking={requestBooking} /> : null}
+  </>;
 }
