@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: { port: 3000 },
   test: {
-    environment: 'jsdom'
+    environment: 'jsdom',
+    setupFiles: './src/test-setup.ts',
   },
 });
