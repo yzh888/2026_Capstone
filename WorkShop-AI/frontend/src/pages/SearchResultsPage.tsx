@@ -115,17 +115,26 @@ export function SearchResultsPage() {
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const query = queryInput.trim();
+
     if (!query) {
-      setQueryError('Enter a service or describe what you need.');
-      return;
+
+    setQueryError('');
+    setQueryInput('');
+
+    setSearchParams(new URLSearchParams({ page: '1' }));
+    return;
     }
 
     const next = new URLSearchParams(searchParams);
     next.set('q', query);
     next.set('page', '1');
     next.delete('category');
+    next.delete('categoryId');
+
     setQueryError('');
-    if (next.toString() !== serializedParams) setSearchParams(next);
+    if (next.toString() !== serializedParams) {
+      setSearchParams(next);
+    }
   };
 
   const changeFilters = (updates: SearchFilterUpdates) => {
