@@ -103,6 +103,21 @@ components:
         user: { $ref: '#/components/schemas/User' }
         tokens: { $ref: '#/components/schemas/Tokens' }
 
+    GoogleSession:
+      allOf:
+        - $ref: '#/components/schemas/Session'
+        - type: object
+          properties:
+            isNewUser:
+              type: boolean
+              description: >
+                True only when this request created a new user row. False when
+                a Google-linked user signs in again, and false when an existing
+                password account was matched by verified email and linked to
+                Google. The client uses it to decide whether to offer provider
+                onboarding; it never grants a role on its own.
+              example: true
+
     Provider:
       type: object
       properties:
@@ -387,6 +402,23 @@ components:
           nullable: true
           description: Present only when lat and lng were supplied. Null if no service area of the provider covers the point.
           example: 3.2
+        matchedLocation:
+          type: object
+          nullable: true
+          description: >
+            The provider service area that distanceKm was measured to: the
+            nearest location whose own radius covers the search point. Present
+            only when lat and lng were supplied, and null otherwise. A provider
+            with several covering areas still returns one result per service,
+            reporting only the nearest area. Latitude and longitude are returned
+            as JSON numbers.
+          properties:
+            locationId: { type: string, format: uuid }
+            countryCode: { type: string, minLength: 2, maxLength: 2, example: AU }
+            city: { type: string, example: Sydney }
+            district: { type: string, nullable: true, example: Inner West }
+            latitude: { type: number, example: -33.8688 }
+            longitude: { type: number, example: 151.2093 }
         createdAt: { type: string, format: date-time }
 
   parameters:
@@ -631,7 +663,12 @@ paths:
         the URL fragment. Fragments are never transmitted to a server, so the
         tokens stay out of access logs and Referer headers.
 
-        Success carries `#accessToken=<jwt>&refreshToken=<jwt>`.
+        Success carries
+        `#accessToken=<jwt>&refreshToken=<jwt>&isNewUser=<true|false>`.
+        isNewUser is true only when this request created a new user row, so
+        the frontend can offer provider onboarding to a first-time Google
+        signup. It stays in the fragment with the tokens rather than becoming
+        a query parameter, so nothing about the session reaches access logs.
         Failure carries `#error=<code>`, where code is one of
         GOOGLE_AUTH_DENIED, INVALID_OAUTH_STATE, MISSING_AUTH_CODE or
         GOOGLE_AUTH_FAILED.
@@ -663,12 +700,65 @@ paths:
             Location:
               description: >
                 FRONTEND_URL/auth/callback followed by
-                `#accessToken=<jwt>&refreshToken=<jwt>` on success, or
-                `#error=<code>` on failure.
+                `#accessToken=<jwt>&refreshToken=<jwt>&isNewUser=<true|false>`
+                on success, or `#error=<code>` on failure.
               schema: { type: string }
             Set-Cookie:
               description: Clears the httpOnly state cookie.
               schema: { type: string }
+
+  /auth/google/mobile:
+    post:
+      tags: [Auth]
+      summary: Google Sign-In from the mobile app
+      description: >
+        The Android app obtains a Google ID token through the native Google
+        Sign-In SDK and posts it here. The signature, audience and expiry are
+        verified against Google's public keys, and an unverified Google email
+        is rejected. A verified email that already belongs to a user links the
+        Google auth account to that user instead of creating a duplicate, so
+        an existing provider keeps every role they already hold.
+
+        A newly created user receives only the customer role. The body accepts
+        nothing except idToken, so a client cannot request a role and cannot
+        request admin, and no role is ever inferred from the Google profile.
+
+        Becoming a provider uses the same two steps as password registration:
+        POST /providers with a business name, then POST /auth/refresh, because
+        the access token issued here was signed before the provider role
+        existed and still carries the old role list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken:
+                  type: string
+                  minLength: 100
+                  maxLength: 10000
+                  description: Google ID token issued to the Android client.
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GoogleSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: >
+            The Google identity could not be verified, which also covers an
+            unverified Google email (INVALID_GOOGLE_ID_TOKEN).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: The matched account is not active (ACCOUNT_NOT_AVAILABLE).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /users/me:
     get:
@@ -761,6 +851,11 @@ paths:
         Assigns the provider role in the database. Refresh or log in again so
         the next access token contains it. A user may hold at most one
         provider profile.
+
+        This is the single onboarding step for every account type. A password
+        registration and a Google sign-in both reach the provider experience
+        by calling this endpoint with a business name and then calling
+        POST /auth/refresh.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -785,7 +880,9 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
-          description: The user already has a provider profile
+          description: >
+            The user already has a provider profile
+            (PROVIDER_PROFILE_EXISTS).
 
   /providers/me:
     get:
@@ -2306,6 +2403,22 @@ paths:
         title, description and category name. The parser does not recognise
         prices, categories outside the seed list, or any phrase beyond the
         ones listed here.
+
+        When lat and lng are supplied, every result also carries a
+        matchedLocation object describing the service area the distance was
+        measured to, so the frontend can place the match on a map. Without
+        lat and lng, distanceKm and matchedLocation are both null.
+
+        Authentication is optional and the response contract is identical
+        either way. Searching works with no token at all; when a valid bearer
+        token is supplied, the search is also recorded as a `search`
+        user_interaction against that user so later personalization has a
+        history to work from. Only normalized filter values are recorded:
+        never the raw q text and never the exact coordinates. A supplied
+        invalid bearer token returns 401.
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - name: q
           in: query
@@ -2387,6 +2500,13 @@ paths:
                     ratingCount: 132
                     verificationStatus: verified
                     distanceKm: 3.2
+                    matchedLocation:
+                      locationId: b71f0f0c-6a2a-4a6e-9f0b-2d4c8b1e7a22
+                      countryCode: AU
+                      city: Sydney
+                      district: Inner West
+                      latitude: -33.8688
+                      longitude: 151.2093
                     createdAt: '2026-06-11T09:00:00.000Z'
                 pagination:
                   page: 1

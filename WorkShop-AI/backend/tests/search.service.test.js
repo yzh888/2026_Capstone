@@ -1,8 +1,10 @@
 jest.mock('../src/repositories/search.repository');
 jest.mock('../src/services/nlp-search.service');
+jest.mock('../src/services/interaction.service');
 
 const searchRepository = require('../src/repositories/search.repository');
 const { parseSearchText } = require('../src/services/nlp-search.service');
+const { recordInteraction } = require('../src/services/interaction.service');
 const { search } = require('../src/services/search.service');
 
 function fakeRepositoryResult(items = []) {
@@ -12,6 +14,7 @@ function fakeRepositoryResult(items = []) {
 beforeEach(() => {
   searchRepository.search.mockReset();
   parseSearchText.mockReset();
+  recordInteraction.mockReset();
   // Safe default so a test that doesn't care about parsed values (e.g. just
   // checking the repository was called) never runs against an undefined
   // mock return. Tests that do care override this with their own mockReturnValue.
@@ -196,5 +199,115 @@ describe('search service natural-language intent', () => {
     expect(searchRepository.search).toHaveBeenLastCalledWith(expect.objectContaining({
       categorySlug: 'plumbing', sort: 'price_asc', availableOn: '2024-06-11', availableTime: '09:00',
     }));
+  });
+});
+
+describe('search service interaction logging', () => {
+  test('records exactly one search interaction for a successful search', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult([{ serviceId: 'service-1' }]));
+
+    await search({ page: 1, limit: 20, sort: 'price_asc', categoryId: 'category-1' }, 'user-1');
+
+    expect(recordInteraction).toHaveBeenCalledTimes(1);
+    expect(recordInteraction).toHaveBeenCalledWith({
+      type: 'search',
+      userId: 'user-1',
+      categoryId: 'category-1',
+      metadata: { hasLocation: false, sort: 'price_asc', resultCount: 1 },
+    });
+  });
+
+  test('an anonymous search is recorded with a null userId', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult([{ serviceId: 'service-1' }]));
+
+    await search({ page: 1, limit: 20, sort: 'newest' });
+
+    expect(recordInteraction).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'search', userId: null, categoryId: null }),
+    );
+  });
+
+  test('a search that matched nothing is still recorded', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult([]));
+
+    await search({ page: 1, limit: 20, sort: 'newest' }, 'user-1');
+
+    expect(recordInteraction).toHaveBeenCalledTimes(1);
+    expect(recordInteraction.mock.calls[0][0].metadata.resultCount).toBe(0);
+  });
+
+  test('the raw q text and the exact coordinates are never stored', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+    parseSearchText.mockReturnValue({ categorySlug: 'plumbing', keywords: 'burst pipe in my kitchen' });
+
+    await search({
+      page: 1,
+      limit: 20,
+      sort: 'newest',
+      q: 'burst pipe in my kitchen',
+      lat: -33.8688,
+      lng: 151.2093,
+      radiusKm: 5,
+    }, 'user-1');
+
+    const { metadata } = recordInteraction.mock.calls[0][0];
+    const serialized = JSON.stringify(metadata);
+
+    expect(metadata).not.toHaveProperty('q');
+    expect(metadata).not.toHaveProperty('lat');
+    expect(metadata).not.toHaveProperty('lng');
+    expect(serialized).not.toContain('burst pipe');
+    expect(serialized).not.toContain('-33.8688');
+    expect(serialized).not.toContain('151.2093');
+    expect(metadata).toMatchObject({ hasLocation: true, radiusKm: 5, categorySlug: 'plumbing' });
+  });
+
+  test('only the agreed filter fields reach the metadata', async () => {
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+
+    await search({
+      page: 2,
+      limit: 5,
+      sort: 'rating_desc',
+      minPrice: 1000,
+      maxPrice: 9000,
+      minRating: 4,
+      availableOn: '2024-06-11',
+      availableTime: '09:00',
+      verificationStatus: 'verified',
+    }, 'user-1');
+
+    expect(Object.keys(recordInteraction.mock.calls[0][0].metadata).sort()).toEqual([
+      'availableOn',
+      'availableTime',
+      'hasLocation',
+      'maxPrice',
+      'minPrice',
+      'minRating',
+      'resultCount',
+      'sort',
+      'verificationStatus',
+    ]);
+  });
+
+  test('a logging failure does not change the search result', async () => {
+    const items = [{ serviceId: 'service-1' }];
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult(items));
+    recordInteraction.mockRejectedValue(new Error('interaction write failed'));
+
+    const result = await search({ page: 1, limit: 20, sort: 'newest' }, 'user-1');
+
+    expect(result.results).toEqual(items);
+    expect(result.pagination).toMatchObject({ page: 1, limit: 20, total: 1 });
+  });
+
+  test('a rejected search records no interaction', async () => {
+    parseSearchText.mockReturnValue({ nearMe: true, keywords: '' });
+
+    await expect(search({ page: 1, limit: 20, q: 'electrician near me' }))
+      .rejects.toMatchObject({ code: 'LOCATION_REQUIRED' });
+
+    expect(searchRepository.search).not.toHaveBeenCalled();
+    expect(recordInteraction).not.toHaveBeenCalled();
   });
 });
