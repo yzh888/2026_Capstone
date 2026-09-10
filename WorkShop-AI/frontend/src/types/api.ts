@@ -62,6 +62,23 @@ export interface Pagination {
   total: number;
   totalPages: number;
 }
+
+export interface SearchResult {
+  serviceId: string;
+  title: string;
+  description: string;
+  priceMinor: number;
+  currency: string;
+  categoryId: string;
+  categoryName: string;
+  providerId: string;
+  businessName: string;
+  ratingAverage: number;
+  ratingCount: number;
+  verificationStatus: string;
+  distanceKm: number | null;
+  createdAt: string;
+}
 export interface Category {
   id: string;
   parentId: string | null;
@@ -168,6 +185,21 @@ export interface Review {
 export interface ApiErrorDetail {
   field?: string;
   message: string;
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+  pagination: Pagination;
+}
+
+export interface CategoriesResponse {
+  categories: Category[];
+  pagination: Pagination;
+}
+
+export interface LocationsResponse {
+  locations: Location[];
+  pagination: Pagination;
 }
 export interface ApiErrorBody {
   error?: { code?: string; message?: string; details?: ApiErrorDetail[] };

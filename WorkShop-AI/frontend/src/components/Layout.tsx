@@ -30,6 +30,9 @@ export function Layout() {
         </NavLink>
         <nav>
           {user && <NavLink to={dashboardPath(user)}>Dashboard</NavLink>}
+          {user?.roles.includes("customer") && (
+            <NavLink to="/search">Search</NavLink>
+          )}
           {user?.roles.includes("provider") && (
             <>
               <NavLink to="/provider/services">Services</NavLink>

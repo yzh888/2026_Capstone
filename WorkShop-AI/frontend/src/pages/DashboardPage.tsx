@@ -38,9 +38,10 @@ function CustomerDashboard({ name, status }: { name: string; status: string }) {
           <h1>Welcome back, {name}</h1>
           <p>Find trusted local help and keep your service journey moving.</p>
         </div>
-        <div className="dashboard-search-preview" aria-label="Service search is not available yet">
-          <SearchIcon /><div><strong>What service do you need today?</strong><span>Service search will appear here when available.</span></div>
-        </div>
+        <Link className="dashboard-search-preview search-dashboard-entry" to="/search" aria-label="Open service search">
+          <SearchIcon /><div><strong>What service do you need today?</strong><span>Search by service or describe the job in your own words.</span></div>
+          <span className="search-dashboard-entry-action">Explore <ArrowIcon /></span>
+        </Link>
       </section>
 
       <div className="dashboard-layout">

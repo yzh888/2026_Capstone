@@ -124,11 +124,14 @@ async function loginWithGoogleProfile(profile) {
     const tokens = await withTransaction(async (client) => (
       persistTokenPair(client, existing.user, existing.authAccountId)
     ));
-    return { user: existing.user, tokens: tokens.response };
+    return { user: existing.user, tokens: tokens.response, isNewUser: false };
   }
 
   return withTransaction(async (client) => {
     let user = await userRepository.findUserByEmail(profile.email, client);
+    // Only a brand-new users row counts as a signup. Linking Google to an
+    // account that already exists must never change the roles it already has.
+    const isNewUser = !user;
 
     if (user) {
       if (user.accountStatus !== 'active') {
@@ -150,7 +153,7 @@ async function loginWithGoogleProfile(profile) {
     });
 
     const tokens = await persistTokenPair(client, user, authAccount.id);
-    return { user, tokens: tokens.response };
+    return { user, tokens: tokens.response, isNewUser };
   });
 }
 

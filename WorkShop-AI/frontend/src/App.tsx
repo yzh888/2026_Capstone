@@ -4,30 +4,28 @@ import { dashboardPath } from "./auth/role";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { DashboardPage } from "./pages/DashboardPage";
+import { EditProviderProfilePage } from "./pages/EditProviderProfilePage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
-import { LoginPage } from "./pages/LoginPage";
 import { LandingPage } from "./pages/LandingPage";
+import { LoginPage } from "./pages/LoginPage";
+import { OAuthCallbackPage } from "./pages/OAuthCallbackPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { ProviderAvailabilityPage } from "./pages/ProviderAvailabilityPage";
+import { ProviderDashboardPage } from "./pages/ProviderDashboardPage";
 import { ProviderRegistrationPage } from "./pages/ProviderRegistrationPage";
+import { ProviderServiceFormPage } from "./pages/ProviderServiceFormPage";
+import { ProviderServicesPage } from "./pages/ProviderServicesPage";
+import { PublicProviderProfilePage } from "./pages/PublicProviderProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { SearchPage } from "./pages/SearchPage";
+import { SearchResultsPage } from "./pages/SearchResultsPage";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { RoleGuard } from "./routes/RoleGuard";
-import { OAuthCallbackPage } from "./pages/OAuthCallbackPage";
-import { ProviderDashboardPage } from "./pages/ProviderDashboardPage";
-import { EditProviderProfilePage } from "./pages/EditProviderProfilePage";
-import { ProviderServicesPage } from "./pages/ProviderServicesPage";
-import { ProviderServiceFormPage } from "./pages/ProviderServiceFormPage";
-import { ProviderAvailabilityPage } from "./pages/ProviderAvailabilityPage";
-import { PublicProviderProfilePage } from "./pages/PublicProviderProfilePage";
 
 function HomeRedirect() {
   const auth = useAuth();
   if (auth.isLoading) return <LoadingScreen />;
-  return auth.user ? (
-    <Navigate to={dashboardPath(auth.user)} replace />
-  ) : (
-    <LandingPage />
-  );
+  return auth.user ? <Navigate to={dashboardPath(auth.user)} replace /> : <LandingPage />;
 }
 
 export default function App() {
@@ -39,46 +37,24 @@ export default function App() {
       <Route path="/auth/callback" element={<OAuthCallbackPage />} />
       <Route path="/providers/:id" element={<PublicProviderProfilePage />} />
       <Route element={<ProtectedRoute />}>
-        <Route
-          path="/register/provider-profile"
-          element={<ProviderRegistrationPage />}
-        />
+        <Route path="/register/provider-profile" element={<ProviderRegistrationPage />} />
         <Route element={<Layout />}>
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/dashboard" element={<HomeRedirect />} />
           <Route path="/forbidden" element={<ForbiddenPage />} />
           <Route element={<RoleGuard allowed={["customer"]} />}>
-            <Route
-              path="/customer/*"
-              element={<DashboardPage role="customer" />}
-            />
+            <Route path="/customer/*" element={<DashboardPage role="customer" />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/search/results" element={<SearchResultsPage />} />
           </Route>
           <Route element={<RoleGuard allowed={["provider"]} />}>
             <Route path="/provider" element={<ProviderDashboardPage />} />
-            <Route
-              path="/provider/dashboard"
-              element={<ProviderDashboardPage />}
-            />
-            <Route
-              path="/provider/profile/edit"
-              element={<EditProviderProfilePage />}
-            />
-            <Route
-              path="/provider/services"
-              element={<ProviderServicesPage />}
-            />
-            <Route
-              path="/provider/services/new"
-              element={<ProviderServiceFormPage />}
-            />
-            <Route
-              path="/provider/services/:id/edit"
-              element={<ProviderServiceFormPage />}
-            />
-            <Route
-              path="/provider/availability"
-              element={<ProviderAvailabilityPage />}
-            />
+            <Route path="/provider/dashboard" element={<ProviderDashboardPage />} />
+            <Route path="/provider/profile/edit" element={<EditProviderProfilePage />} />
+            <Route path="/provider/services" element={<ProviderServicesPage />} />
+            <Route path="/provider/services/new" element={<ProviderServiceFormPage />} />
+            <Route path="/provider/services/:id/edit" element={<ProviderServiceFormPage />} />
+            <Route path="/provider/availability" element={<ProviderAvailabilityPage />} />
           </Route>
           <Route element={<RoleGuard allowed={["admin"]} />}>
             <Route path="/admin/*" element={<DashboardPage role="admin" />} />
