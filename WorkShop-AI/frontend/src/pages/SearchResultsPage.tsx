@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { categoriesApi } from '../api/categories';
 import { searchApi, type SearchQuery } from '../api/search';
 import { SearchActiveFilters, SearchFiltersSidebar, type SearchFilterUpdates } from '../components/search/SearchFilters';
@@ -61,7 +61,6 @@ export function searchQueryFromParams(params: URLSearchParams): SearchQuery {
 
 export function SearchResultsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const serializedParams = searchParams.toString();
   const [queryInput, setQueryInput] = useState(() => searchParams.get('q') ?? '');
   const [queryError, setQueryError] = useState('');
@@ -73,7 +72,7 @@ export function SearchResultsPage() {
   const [selectedService, setSelectedService] = useState<SearchResult | null>(null);
   const serviceDetailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
-  const { locations, status: locationsStatus } = useLocations();
+  const { locations: bookingLocations, selectableLocations: locations, status: locationsStatus } = useLocations();
 
   useEffect(() => {
     setQueryInput(new URLSearchParams(serializedParams).get('q') ?? '');
@@ -187,16 +186,6 @@ export function SearchResultsPage() {
     window.requestAnimationFrame(() => serviceDetailTriggerRef.current?.focus());
   }, []);
 
-  const requestBooking = () => {
-    if (!selectedService) return;
-    navigate(`/bookings/new?serviceId=${encodeURIComponent(selectedService.serviceId)}`, {
-      state: {
-        serviceTitle: selectedService.title,
-        returnTo: `/search/results${serializedParams ? `?${serializedParams}` : ''}`,
-      },
-    });
-  };
-
   const query = searchParams.get('q')?.trim() ?? '';
   const lat = optionalNumber(searchParams, 'lat');
   const lng = optionalNumber(searchParams, 'lng');
@@ -278,6 +267,6 @@ export function SearchResultsPage() {
       </div>
     </div>
   </main>
-  {selectedService ? <ServiceDetailModal key={selectedService.serviceId} service={selectedService} onClose={closeServiceDetails} onRequestBooking={requestBooking} /> : null}
+  {selectedService ? <ServiceDetailModal key={selectedService.serviceId} service={selectedService} locations={bookingLocations} locationsStatus={locationsStatus} onClose={closeServiceDetails} /> : null}
   </>;
 }

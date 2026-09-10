@@ -12,7 +12,6 @@ import { ProviderRegistrationPage } from './pages/ProviderRegistrationPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { SearchPage } from './pages/SearchPage';
 import { SearchResultsPage } from './pages/SearchResultsPage';
-import { BookingRequestPlaceholderPage } from './pages/BookingRequestPlaceholderPage';
 import { ProtectedRoute } from './routes/ProtectedRoute';
 import { RoleGuard } from './routes/RoleGuard';
 import { OAuthCallbackPage } from './pages/OAuthCallbackPage';
@@ -39,7 +38,6 @@ export default function App() {
           <Route path="/customer/*" element={<DashboardPage role="customer" />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/search/results" element={<SearchResultsPage />} />
-          <Route path="/bookings/new" element={<BookingRequestPlaceholderPage />} />
         </Route>
         <Route element={<RoleGuard allowed={['provider']} />}><Route path="/provider/*" element={<DashboardPage role="provider" />} /></Route>
         <Route element={<RoleGuard allowed={['admin']} />}><Route path="/admin/*" element={<DashboardPage role="admin" />} /></Route>

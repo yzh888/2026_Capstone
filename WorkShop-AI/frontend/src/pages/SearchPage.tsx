@@ -31,7 +31,7 @@ function LocationIcon() {
 export function SearchPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { locations, status: locationsStatus } = useLocations();
+  const { selectableLocations: locations, status: locationsStatus } = useLocations();
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') ?? '');
   const [locationId, setLocationId] = useState(() => searchParams.get('locationId') ?? '');

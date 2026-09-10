@@ -28,5 +28,5 @@ export function useLocations() {
     [locations],
   );
 
-  return { locations: selectableLocations, status };
+  return { locations, selectableLocations, status };
 }
