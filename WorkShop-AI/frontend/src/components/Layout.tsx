@@ -20,6 +20,9 @@ export function Layout() {
       <NavLink className="brand" to={user ? dashboardPath(user) : '/'}>WorkShop AI</NavLink>
       <nav>
         {user && <NavLink to={dashboardPath(user)}>Dashboard</NavLink>}
+        {user?.roles.includes('customer')&&(
+          <NavLink to="/search">Search</NavLink>
+        )}
         <NavLink to="/profile">Account</NavLink>
         <button className="link-button" onClick={handleLogout} disabled={busy}>{busy ? 'Signing out…' : 'Sign out'}</button>
       </nav>

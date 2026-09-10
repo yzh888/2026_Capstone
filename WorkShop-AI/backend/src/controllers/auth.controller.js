@@ -83,6 +83,7 @@ async function googleCallback(request, response) {
     return redirectToFrontend(response, {
       accessToken: result.tokens.accessToken,
       refreshToken: result.tokens.refreshToken,
+      isNewUser: String(result.isNewUser),
     });
   } catch (failure) {
     const code_ = failure instanceof AppError ? failure.code : 'GOOGLE_AUTH_FAILED';

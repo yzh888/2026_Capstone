@@ -13,6 +13,7 @@
   --auth-error: #984b50;
   --auth-radius: 12px;
 }
+
 * {
   box-sizing: border-box;
 }
