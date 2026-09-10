@@ -1,9 +1,22 @@
-import { useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLocations } from '../hooks/useLocations';
 import { formatLocationLabel } from '../utils/location';
 import '../search.css';
+import { categoriesApi } from '../api/categories';
+import type { Category } from '../types/api';
+import { nextTick } from 'process';
 
+const popularCategories = [
+  { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', description: 'Homes, offices and ongoing care' },
+  { slug: 'electrician', name: 'Electrician', mark: 'EL', tone: 'sky', description: 'Repairs, installs and safety checks' },
+  { slug: 'plumbing', name: 'Plumbing', mark: 'PL', tone: 'blue', description: 'Leaks, fixtures and urgent repairs' },
+  { slug: 'locksmith', name: 'Locksmith', mark: 'LK', tone: 'sand', description: 'Locks, access and emergency help' },
+  { slug: 'air-conditioner-maintenance', name: 'Air-conditioner Maintenance', mark: 'AC', tone: 'mint', description: 'Servicing, cleaning and repairs' },
+  { slug: 'home-appliance-repair', name: 'Home Appliance Repair', mark: 'HR', tone: 'lilac', description: 'Everyday appliance troubleshooting' },
+] as const;
+
+// after AI takein need delet
 const categories = [
   { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', description: 'Homes, offices and ongoing care' },
   { slug: 'electrician', name: 'Electrician', mark: 'EL', tone: 'sky', description: 'Repairs, installs and safety checks' },
@@ -32,24 +45,63 @@ export function SearchPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { selectableLocations: locations, status: locationsStatus } = useLocations();
+  const [backendCategories, setBackendCategories] = useState<Category[]>([]);
+
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
-  const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') ?? '');
   const [locationId, setLocationId] = useState(() => searchParams.get('locationId') ?? '');
   const [radiusKm, setRadiusKm] = useState(() => searchParams.get('radiusKm') ?? '10');
   const [error, setError] = useState('');
   const selectedLocation = locations.find((location) => location.id === locationId);
+
+  //need delete after AI build
+  const [selectedCategory, setSelectedCategory] = useState(
+    () => searchParams.get('category') ?? '',
+  );
+
   const hasLocation = Boolean(selectedLocation && selectedLocation.latitude !== null && selectedLocation.longitude !== null);
+
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    categoriesApi
+      .list(controller.signal)
+      .then((response) => {
+        setBackendCategories(response.categories);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+
+        console.error('Category request failed', error);
+        setBackendCategories([]);
+      });
+
+    return () => controller.abort();
+  }, []);
+
 
   const updateQuery = (value: string) => {
     setQuery(value);
-    setSelectedCategory('');
     setError('');
   };
 
-  const chooseCategory = (category: (typeof categories)[number]) => {
-    setSelectedCategory(category.slug);
-    setQuery(category.name);
-    setError('');
+  const chooseCategory = (category: (typeof popularCategories)[number]) => {
+    const backendCategory = backendCategories.find(
+      (item) => item.slug === category.slug,
+    );
+
+    const next = new URLSearchParams();
+
+    next.set('q', category.name);
+    next.set('page', '1');
+
+    if (backendCategory) {
+      next.set('categoryId', backendCategory.id);
+    }
+
+    navigate(`/search/results?${next.toString()}`);
+
+
   };
 
   const choosePrompt = (prompt: string) => {
@@ -154,9 +206,19 @@ export function SearchPage() {
 
       <section className="search-section" aria-labelledby="popular-categories-title">
         <div className="search-section-heading">
-          <div><p className="search-eyebrow">Browse services</p><h2 id="popular-categories-title">Popular categories</h2></div>
-          <p>Choose a category to add it to your search.</p>
+          <div><p className="search-eyebrow">Browse services</p>
+            <h2 id="popular-categories-title">Popular categories</h2>
+          </div>
+
+          <div className="search-results-breadcrumb">
+            <Link to="/search/results?page=1">
+              View all services →
+            </Link>
+          </div>
+
+
         </div>
+
         <div className="search-category-grid">
           {categories.map((category) => <button
             className={`search-category-card${selectedCategory === category.slug ? ' search-category-card--selected' : ''}`}
