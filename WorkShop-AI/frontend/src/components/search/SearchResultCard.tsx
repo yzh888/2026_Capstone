@@ -32,8 +32,14 @@ interface SearchResultCardProps {
 
 export function SearchResultCard({ result, onViewDetails }: SearchResultCardProps) {
   const tone = categoryStyles[result.categoryName] ?? 'sage';
+  const aiTopRank =
+    typeof result.rank === 'number' &&
+      result.rank >= 1 &&
+      result.rank <= 3
+      ? result.rank
+      : null;
 
-  return <article className="search-result-card">
+  return <article className={['search-result-card', aiTopRank ? `search-result-card--ai-${aiTopRank}` : '',].filter(Boolean).join(' ')}>
     <div className={`search-result-visual search-result-visual--${tone}`} aria-hidden="true">
       <span>{categoryMark(result.categoryName)}</span>
       <small>{result.categoryName}</small>
@@ -46,7 +52,23 @@ export function SearchResultCard({ result, onViewDetails }: SearchResultCardProp
           <h2 className="search-result-title">{result.title}</h2>
           <p className="search-result-business">{result.businessName}</p>
         </div>
-        {result.verificationStatus === 'verified' ? <span className="search-result-verified"><span aria-hidden="true">✓</span> Verified</span> : null}
+
+        <div className="search-result-badges">
+          {aiTopRank ? (
+            <span
+              className={`search-result-ai-badge search-result-ai-badge--${aiTopRank}`}
+            >
+              AI recommendation #{aiTopRank}
+            </span>
+          ) : null}
+
+          {result.verificationStatus === 'verified' ? (
+            <span className="search-result-verified">
+              <span aria-hidden="true">✓</span> Verified
+            </span>
+          ) : null}
+        </div>
+
       </div>
 
       <div className="search-result-meta">
@@ -55,6 +77,20 @@ export function SearchResultCard({ result, onViewDetails }: SearchResultCardProp
       </div>
 
       {result.description ? <p className="search-result-description">{result.description}</p> : null}
+
+      {aiTopRank && result.rankingReasons?.length ? (
+        <div className="search-result-ai-reasons">
+          <strong>Why AI recommends this service</strong>
+
+          <ul>
+            {result.rankingReasons.map((reason, index) => (
+              <li key={`${reason}-${index}`}>
+                {reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="search-result-footer">
         <div className="search-result-price"><span>Listed price</span><strong>{formatMinorCurrency(result.priceMinor, result.currency)}</strong></div>
