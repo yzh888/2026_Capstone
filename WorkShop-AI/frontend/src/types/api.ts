@@ -1,4 +1,4 @@
-export type UserRole = 'customer' | 'provider' | 'admin';
+export type UserRole = "customer" | "provider" | "admin";
 
 export interface User {
   id: string;
@@ -19,10 +19,23 @@ export interface AuthTokens {
   refreshExpiresIn: string;
 }
 
-export interface AuthSession { user: User; tokens: AuthTokens }
-export interface LoginRequest { email: string; password: string }
-export interface RegisterRequest { name: string; email: string; password: string }
-export interface UpdateProfileRequest { displayName?: string; phone?: string | null }
+export interface AuthSession {
+  user: User;
+  tokens: AuthTokens;
+}
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+export interface RegisterRequest {
+  name: string;
+  email: string;
+  password: string;
+}
+export interface UpdateProfileRequest {
+  displayName?: string;
+  phone?: string | null;
+}
 export interface CreateProviderRequest {
   businessName: string;
   profileDescription?: string;
@@ -38,11 +51,191 @@ export interface ProviderProfile {
   verificationStatus: string;
   ratingAverage: number | null;
   ratingCount: number;
+  profileImageUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface ApiErrorDetail { field?: string; message: string }
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface SearchResult {
+  serviceId: string;
+  title: string;
+  description: string;
+  priceMinor: number;
+  currency: string;
+  categoryId: string;
+  categoryName: string;
+  providerId: string;
+  businessName: string;
+  ratingAverage: number;
+  ratingCount: number;
+  verificationStatus: string;
+  distanceKm: number | null;
+  createdAt: string;
+
+  // AI recommend
+  skills?: string[];
+  categorySlug?: string;
+
+  rank?: number;
+  finalScore?: number;
+
+  factorScores?: {
+    semantic: number;
+    location: number;
+    availability: number;
+    rating: number;
+    price: number;
+    experience: number;
+    verification: number;
+  };
+
+  rankingReasons?: string[];
+}
+export interface Category {
+  id: string;
+  parentId: string | null;
+  name: string;
+  slug: string;
+  isActive: boolean;
+}
+export type ServiceStatus = "draft" | "active" | "inactive" | "archived";
+export interface Service {
+  id: string;
+  providerId: string;
+  categoryId: string;
+  title: string;
+  description: string;
+  priceMinor: number;
+  currency: string;
+  skills: string[];
+  status: ServiceStatus;
+}
+export interface ServicePayload {
+  categoryId: string;
+  title: string;
+  description: string;
+  priceMinor: number;
+  currency?: string;
+  skills?: string[];
+  status?: ServiceStatus;
+}
+export interface Location {
+  id: string;
+  countryCode: string;
+  city: string;
+  district: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+export interface ServiceArea {
+  id: string;
+  providerId: string;
+  locationId: string;
+  radiusKm: number;
+}
+export interface Availability {
+  id: string;
+  providerId: string;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  timezone: string;
+  validFrom: string | null;
+  validUntil: string | null;
+  isAvailable: boolean;
+}
+export interface AvailabilityPayload {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  timezone?: string;
+  validFrom?: string | null;
+  validUntil?: string | null;
+  isAvailable?: boolean;
+}
+export interface PortfolioItem {
+  id: string;
+  providerId: string;
+  serviceId: string | null;
+  mediaType: "image" | "video";
+  mediaUrl: string | null;
+  thumbnailUrl: string | null;
+  caption: string | null;
+  sortOrder: number;
+  isPublic: boolean;
+  originalFilename: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface Credential {
+  id: string;
+  providerId: string;
+  categoryId: string | null;
+  credentialTypeCode: string;
+  credentialName: string | null;
+  issuer: string | null;
+  issueDate: string | null;
+  expiryDate: string | null;
+  verificationStatus: "pending" | "verified" | "rejected" | "expired";
+  verifiedAt: string | null;
+  isPublic: boolean;
+  createdAt: string;
+  updatedAt: string;
+  credentialNumber?: string | null;
+  originalFilename?: string | null;
+}
+export interface Review {
+  id: string;
+  providerId: string;
+  overallRating: number;
+  reviewText: string | null;
+}
+
+export interface ApiErrorDetail {
+  field?: string;
+  message: string;
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+  pagination: Pagination;
+}
+
+//AI
+export interface RecommendationResponse extends SearchResponse {
+  requestId: string;
+  userId: string | null;
+  recommendationMethod: 'ai_v2';
+
+  parsedRequest: {
+    categorySlug: string;
+    preferredDate: string | null;
+    preferredTime: string | null;
+    urgency: string;
+    budgetMinMinor: number | null;
+    budgetMaxMinor: number | null;
+  };
+}
+
+export interface CategoriesResponse {
+  categories: Category[];
+  pagination: Pagination;
+}
+
+export interface LocationsResponse {
+  locations: Location[];
+  pagination: Pagination;
+}
 export interface ApiErrorBody {
   error?: { code?: string; message?: string; details?: ApiErrorDetail[] };
 }
