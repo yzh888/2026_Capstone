@@ -39,16 +39,16 @@ The logical input envelope is:
 {
   "job_request": {},
   "provider_candidates": [],
-  "top_k": 3,
+  "k": 5,
   "require_availability": true
 }
 ```
 
 `job_request` validates as `JobRequest`. Every item in `provider_candidates`
-validates as `ProviderCandidate`. `top_k` is a positive integer; V2 defaults to
+validates as `ProviderCandidate`. `k` is a positive integer; V2 defaults to
 5. `require_availability` is a boolean; V2 defaults to `true`. The envelope
 describes transport between components; the V2 Python interface passes these as
-`recommend_v2(job, candidates, k=top_k, require_availability=...)` arguments.
+`recommend_v2(job, candidates, k=k, require_availability=...)` arguments.
 
 The HTTP form of this boundary is `POST /ai/rank-providers`. It is an internal
 structured-data endpoint. Personnel 1 should call it only after request parsing,
@@ -64,9 +64,9 @@ The endpoint does not define Personnel 1's public `POST /ai/recommendations`.
 
 ### `JobRequest`
 
-| Field | JSON type | Required for new integration | Validation and meaning |
+| Field | JSON type | Runtime required | Validation and meaning |
 | --- | --- | --- | --- |
-| `request_id` | string | Yes | Non-empty upstream correlation ID. The model temporarily accepts omission for V1 callers. It does not affect ranking. |
+| `request_id` | string or null | No | Defaults to `null`. Recommended for new integrations as a non-empty request correlation/tracing ID. It does not affect ranking. |
 | `category` | string | Yes | Non-empty canonical category. V1 candidate matching is case-insensitive exact equality. Category aliases must be resolved by Personnel 1. |
 | `latitude` | number | Yes | Finite value from -90 through 90. |
 | `longitude` | number | Yes | Finite value from -180 through 180. |
@@ -114,7 +114,7 @@ rather than guessing how to repair it.
 
 ## Output
 
-The output is a JSON array containing no more than `top_k` `RankingResult`
+The output is a JSON array containing no more than `k` `RankingResult`
 objects. An empty eligible set returns `[]`.
 
 | Field | JSON type | Owner | Validation and meaning |
@@ -151,7 +151,7 @@ clipped to `[0,1]`. The README specifies zero-width and one-sided-budget cases.
 ## Example input
 
 The example envelope below represents one call from Personnel 1. The semantic
-scores are request-specific upstream results, while `top_k` remains an instruction
+scores are request-specific upstream results, while `k` remains an instruction
 to Personnel 2.
 
 ```json
@@ -213,7 +213,7 @@ to Personnel 2.
       "semantic_score": 0.88
     }
   ],
-  "top_k": 2,
+  "k": 2,
   "require_availability": true
 }
 ```
