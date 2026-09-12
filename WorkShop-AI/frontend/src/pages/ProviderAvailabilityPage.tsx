@@ -21,7 +21,7 @@ const toDateKey = (date: Date) => {
 };
 
 const formatDate = (dateKey: string) =>
-  new Intl.DateTimeFormat("en-AU", {
+  new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -36,6 +36,9 @@ export function ProviderAvailabilityPage() {
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [error, setError] = useState("");
+  const [savedRows, setSavedRows] = useState<Row[]>(
+    days.map(() => ({ enabled: false, start: "09:00", end: "17:00" })),
+  );
   const [exceptions, setExceptions] = useState<Availability[]>([]);
   const [exceptionForm, setExceptionForm] = useState({
     date: "",
@@ -124,8 +127,7 @@ export function ProviderAvailabilityPage() {
               (a.validFrom || "").localeCompare(b.validFrom || ""),
             ),
         );
-        setRows(
-          days.map((_, i) => {
+        const nextRows = days.map((_, i) => {
             const a = weekly.find((x) => x.dayOfWeek === i);
             return a
               ? {
@@ -135,8 +137,9 @@ export function ProviderAvailabilityPage() {
                   id: a.id,
                 }
               : { enabled: false, start: "09:00", end: "17:00" };
-          }),
-        );
+          });
+        setRows(nextRows);
+        setSavedRows(nextRows);
       })
       .catch((e) => setError(messageForError(e)));
   useEffect(() => {
@@ -147,29 +150,45 @@ export function ProviderAvailabilityPage() {
     setBusy(true);
     setError("");
     try {
-      await Promise.all(
-        rows.map((r, i) =>
-          r.id
-            ? providerApi.updateAvailability(r.id, {
-                dayOfWeek: i,
-                startTime: r.start,
-                endTime: r.end,
-                timezone: "Australia/Sydney",
-                isAvailable: r.enabled,
+      const changedRows = rows
+        .map((row, index) => ({ row, index }))
+        .filter(({ row, index }) => {
+          const saved = savedRows[index];
+          return !saved || row.enabled !== saved.enabled || row.start !== saved.start || row.end !== saved.end;
+        });
+      if (!changedRows.length) {
+        setMessage("Working hours are already up to date.");
+        return;
+      }
+      const saved = await Promise.all(
+        changedRows.map(({ row, index }) =>
+          row.id
+            ? providerApi.updateAvailability(row.id, {
+                dayOfWeek: index,
+                startTime: row.start,
+                endTime: row.end,
+                timezone: "Europe/Istanbul",
+                isAvailable: row.enabled,
               })
-            : r.enabled
+            : row.enabled
               ? providerApi.createAvailability(provider.id, {
-                  dayOfWeek: i,
-                  startTime: r.start,
-                  endTime: r.end,
-                  timezone: "Australia/Sydney",
+                  dayOfWeek: index,
+                  startTime: row.start,
+                  endTime: row.end,
+                  timezone: "Europe/Istanbul",
                   isAvailable: true,
                 })
-              : Promise.resolve(),
+              : Promise.resolve(null),
         ),
       );
+      const nextRows = rows.map((row) => ({ ...row }));
+      changedRows.forEach(({ index }, resultIndex) => {
+        const result = saved[resultIndex];
+        if (result) nextRows[index].id = result.availability.id;
+      });
+      setRows(nextRows);
+      setSavedRows(nextRows);
       setMessage("Working hours saved.");
-      await load();
     } catch (e) {
       setError(messageForError(e));
     } finally {
@@ -190,15 +209,18 @@ export function ProviderAvailabilityPage() {
     setBusy(true);
     setError("");
     try {
-      await providerApi.createAvailability(provider.id, {
+      const { availability } = await providerApi.createAvailability(provider.id, {
         dayOfWeek: new Date(`${exceptionForm.date}T12:00:00`).getDay(),
         startTime: exceptionForm.start,
         endTime: exceptionForm.end,
-        timezone: "Australia/Sydney",
+        timezone: "Europe/Istanbul",
         validFrom: exceptionForm.date,
         validUntil: exceptionForm.date,
         isAvailable: exceptionForm.isAvailable === "true",
       });
+      setExceptions((current) => [...current, availability].sort((a, b) =>
+        (a.validFrom || "").localeCompare(b.validFrom || ""),
+      ));
       setMessage("Date-specific availability added.");
       setExceptionForm({
         date: "",
@@ -206,7 +228,6 @@ export function ProviderAvailabilityPage() {
         end: "17:00",
         isAvailable: "false",
       });
-      await load();
     } catch (e) {
       setError(messageForError(e));
     } finally {
@@ -218,8 +239,8 @@ export function ProviderAvailabilityPage() {
     setError("");
     try {
       await providerApi.deleteAvailability(id);
+      setExceptions((current) => current.filter((item) => item.id !== id));
       setMessage("Availability exception removed.");
-      await load();
     } catch (e) {
       setError(messageForError(e));
     } finally {
@@ -248,7 +269,7 @@ export function ProviderAvailabilityPage() {
           <div className="card-heading">
             <div>
               <h2>Regular working hours</h2>
-              <p>These repeat every week in Australia/Sydney time.</p>
+              <p>These repeat every week in Europe/Istanbul time.</p>
             </div>
           </div>
           <div className="hours-list">
@@ -319,7 +340,7 @@ export function ProviderAvailabilityPage() {
                   ←
                 </button>
                 <strong>
-                  {calendarMonth.toLocaleDateString("en-AU", {
+                  {calendarMonth.toLocaleDateString("en-GB", {
                     month: "long",
                     year: "numeric",
                   })}
