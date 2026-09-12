@@ -79,37 +79,39 @@ export function SearchResultsPage() {
   }, [serializedParams]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    categoriesApi.list(controller.signal)
+    let active = true;
+    categoriesApi.list()
       .then((nextResponse) => {
+        if (!active) return;
         setCategories(nextResponse.categories);
         setCategoriesStatus('success');
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
         console.error('Category request failed', error);
         setCategoriesStatus('error');
       });
-    return () => controller.abort();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
     const currentParams = new URLSearchParams(serializedParams);
     setStatus('loading');
 
-    searchApi.search(searchQueryFromParams(currentParams), controller.signal)
+    searchApi.search(searchQueryFromParams(currentParams))
       .then((nextResponse) => {
+        if (!active) return;
         setResponse(nextResponse);
         setStatus('success');
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
         console.error('Search request failed', error);
         setStatus('error');
       });
 
-    return () => controller.abort();
+    return () => { active = false; };
   }, [serializedParams, retryCount]);
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {

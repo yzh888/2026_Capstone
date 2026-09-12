@@ -3,12 +3,7 @@ import { Link } from "react-router-dom";
 import { providerApi } from "../api/provider";
 import type { ProviderProfile, Service } from "../types/api";
 import { messageForError } from "../utils/errors";
-
-const money = (minor: number, currency: string) =>
-  new Intl.NumberFormat("en-AU", {
-    style: "currency",
-    currency: currency === "TRY" ? "AUD" : currency,
-  }).format(minor / 100);
+import { formatMinorCurrency } from "../utils/currency";
 export function ProviderServicesPage() {
   const [provider, setProvider] = useState<ProviderProfile | null>(null),
     [services, setServices] = useState<Service[]>([]),
@@ -31,8 +26,12 @@ export function ProviderServicesPage() {
   }, []);
   const remove = async (id: string) => {
     if (!window.confirm("Remove this service from public listings?")) return;
-    await providerApi.deactivateService(id);
-    load();
+    try {
+      const { service } = await providerApi.deactivateService(id);
+      setServices((current) => current.map((item) => item.id === id ? service : item));
+    } catch (caught) {
+      setError(messageForError(caught));
+    }
   };
   return (
     <main className="business-page">
@@ -76,7 +75,7 @@ export function ProviderServicesPage() {
                     <h2>{s.title}</h2>
                     <p>{s.description}</p>
                     <div className="service-meta">
-                      <strong>From {money(s.priceMinor, s.currency)}</strong>
+                      <strong>{formatMinorCurrency(s.priceMinor, s.currency)}</strong>
                       {s.skills.length > 0 && (
                         <span>{s.skills.join(" · ")}</span>
                       )}
