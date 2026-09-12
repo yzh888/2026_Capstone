@@ -12,7 +12,21 @@ type AreaDraft = {
   district: string;
   radius: number;
 };
-export function EditProviderProfilePage() {
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function uploadValidationMessage(file: File, kind: "avatar" | "credential" | "portfolio") {
+  const allowedTypes = kind === "credential" ? [...IMAGE_TYPES, "application/pdf"] : IMAGE_TYPES;
+  if (!allowedTypes.includes(file.type)) {
+    return kind === "credential"
+      ? "Choose a PDF, JPEG, PNG or WebP certificate file."
+      : "Choose a JPEG, PNG or WebP image.";
+  }
+  if (file.size > MAX_UPLOAD_BYTES) return "The selected file is larger than 5 MB.";
+  return "";
+}
+
+export function EditProviderProfilePage({ accountMode = false }: { accountMode?: boolean }) {
   const auth = useAuth();
   const [provider, setProvider] = useState<ProviderProfile | null>(null);
   const [form, setForm] = useState({
@@ -25,7 +39,7 @@ export function EditProviderProfilePage() {
   const [credentials, setCredentials] = useState<Credential[]>([]),
     [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
   const [areaForm, setAreaForm] = useState({
-    city: "Sydney",
+    city: "Istanbul",
     district: "",
     radius: "15",
   });
@@ -99,7 +113,7 @@ export function EditProviderProfilePage() {
       ...areaDrafts,
       { key: crypto.randomUUID(), city, district, radius },
     ]);
-    setAreaForm({ city: "Sydney", district: "", radius: "15" });
+    setAreaForm({ city: "Istanbul", district: "", radius: "15" });
     setError("");
   };
   const removeArea = (area: AreaDraft) => {
@@ -112,7 +126,7 @@ export function EditProviderProfilePage() {
     );
     for (const area of areaDrafts.filter((item) => !item.id)) {
       const { location } = await providerApi.createLocation({
-        countryCode: "AU",
+        countryCode: "TR",
         city: area.city,
         district: area.district || null,
       });
@@ -155,17 +169,30 @@ export function EditProviderProfilePage() {
   ) => {
     const file = e.target.files?.[0];
     if (!file || !provider) return;
+    const validationMessage = uploadValidationMessage(file, kind);
+    if (validationMessage) {
+      setError(validationMessage);
+      e.target.value = "";
+      return;
+    }
     setBusy(true);
+    setError("");
+    setMessage("");
     try {
-      if (kind === "avatar") await providerApi.uploadAvatar(provider.id, file);
-      else if (kind === "credential")
-        await providerApi.uploadCredential(
+      if (kind === "avatar") {
+        const { provider: updatedProvider } = await providerApi.uploadAvatar(provider.id, file);
+        setProvider(updatedProvider);
+      } else if (kind === "credential") {
+        const { credential } = await providerApi.uploadCredential(
           provider.id,
           file,
           file.name.replace(/\.[^.]+$/, ""),
         );
-      else
-        await providerApi.uploadPortfolio(provider.id, file, "Recent project");
+        setCredentials((current) => [credential, ...current]);
+      } else {
+        const { item } = await providerApi.uploadPortfolio(provider.id, file, "Recent project");
+        setPortfolio((current) => [item, ...current]);
+      }
       setMessage(
         kind === "avatar"
           ? "Profile photo updated."
@@ -173,7 +200,6 @@ export function EditProviderProfilePage() {
             ? "Certificate uploaded for verification."
             : "Portfolio image added.",
       );
-      load();
     } catch (x) {
       setError(messageForError(x));
     } finally {
@@ -192,9 +218,9 @@ export function EditProviderProfilePage() {
       <div className="business-shell">
         <section className="page-title-row">
           <div>
-            <p className="business-kicker">Business profile</p>
-            <h1>Edit professional profile</h1>
-            <p>Keep the information customers use to choose your service.</p>
+            <p className="business-kicker">{accountMode ? "Account" : "Business profile"}</p>
+            <h1>{accountMode ? "Account & professional profile" : "Edit professional profile"}</h1>
+            <p>Manage your account details and the information customers use to choose your service.</p>
           </div>
           <Link className="secondary-action" to={`/providers/${provider.id}`}>
             Preview public profile
@@ -204,7 +230,7 @@ export function EditProviderProfilePage() {
         {message && <p className="success">{message}</p>}
         <form className="profile-editor" onSubmit={submit}>
           <section className="business-card editor-main">
-            <h2>Profile details</h2>
+            <h2>Account &amp; profile details</h2>
             <div className="avatar-editor">
               {provider.profileImageUrl ? (
                 <img src={provider.profileImageUrl} alt="Provider" />
@@ -301,7 +327,7 @@ export function EditProviderProfilePage() {
               <label>
                 District <span className="hint">Optional</span>
                 <input
-                  placeholder="e.g. Rhodes"
+                  placeholder="e.g. Kadıköy"
                   value={areaForm.district}
                   onChange={(e) =>
                     setAreaForm({ ...areaForm, district: e.target.value })
@@ -393,13 +419,13 @@ export function EditProviderProfilePage() {
               <div className="card-heading">
                 <div>
                   <h2>Portfolio</h2>
-                  <p>Show customers examples of your work.</p>
+                  <p>Show customers your work. JPEG, PNG or WebP, up to 5 MB.</p>
                 </div>
                 <label className="upload-button">
                   ＋ Add photo
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     onChange={(e) => upload(e, "portfolio")}
                   />
                 </label>

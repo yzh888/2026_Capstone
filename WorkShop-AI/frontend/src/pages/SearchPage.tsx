@@ -5,7 +5,6 @@ import { formatLocationLabel } from '../utils/location';
 import '../search.css';
 import { categoriesApi } from '../api/categories';
 import type { Category } from '../types/api';
-import { nextTick } from 'process';
 
 const popularCategories = [
   { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', description: 'Homes, offices and ongoing care' },
@@ -29,7 +28,7 @@ const categories = [
 const quickPrompts = [
   'Affordable plumber tomorrow morning',
   'Washing machine repair',
-  'Verified electrician in Sydney CBD',
+  'Verified electrician in Istanbul',
   'Home cleaning this weekend',
 ] as const;
 
@@ -62,21 +61,22 @@ export function SearchPage() {
 
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
 
     categoriesApi
-      .list(controller.signal)
+      .list()
       .then((response) => {
+        if (!active) return;
         setBackendCategories(response.categories);
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
 
         console.error('Category request failed', error);
         setBackendCategories([]);
       });
 
-    return () => controller.abort();
+    return () => { active = false; };
   }, []);
 
 
