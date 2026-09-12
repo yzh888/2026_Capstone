@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
+import { supportApi } from '../../api/support';
 import type { LocationsStatus } from '../../hooks/useLocations';
 import type { Location, SearchResult } from '../../types/api';
 import { formatMinorCurrency } from '../../utils/currency';
 import { formatLocationLabel } from '../../utils/location';
+import { messageForError } from '../../utils/errors';
 import { BookingRequestForm, type BookingRequestDraft } from '../booking/BookingRequestForm';
 
 const categoryStyles: Record<string, string> = {
@@ -32,13 +35,17 @@ interface ServiceDetailModalProps {
   onClose: () => void;
 }
 
-type ServiceModalStep = 'detail' | 'booking' | 'review';
+type ServiceModalStep = 'detail' | 'booking' | 'review' | 'message' | 'message-sent';
 
 export function ServiceDetailModal({ service, locations, locationsStatus, onClose }: ServiceDetailModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousStepRef = useRef<ServiceModalStep>('detail');
   const [step, setStep] = useState<ServiceModalStep>('detail');
+  const [messageBody, setMessageBody] = useState('');
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [messageBusy, setMessageBusy] = useState(false);
+  const [messageError, setMessageError] = useState('');
 
   const [draft, setDraft] = useState<BookingRequestDraft>({
     serviceId: service.serviceId,
@@ -134,6 +141,31 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
     if (event.target === event.currentTarget) onClose();
   };
 
+  const sendMessage = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const body = messageBody.trim();
+    if (!body) {
+      setMessageError('Enter a message before sending.');
+      return;
+    }
+    setMessageBusy(true);
+    setMessageError('');
+    try {
+      let currentConversationId = conversationId;
+      if (!currentConversationId) {
+        const { conversation } = await supportApi.createConversation(service.providerId);
+        currentConversationId = conversation.id;
+        setConversationId(conversation.id);
+      }
+      await supportApi.sendMessage(currentConversationId, body);
+      setStep('message-sent');
+    } catch (error) {
+      setMessageError(messageForError(error));
+    } finally {
+      setMessageBusy(false);
+    }
+  };
+
   return createPortal(
     <div className="service-detail-overlay" onClick={closeFromOverlay}>
       <div
@@ -157,7 +189,10 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
             <div className="service-detail-identity">
               <p className="service-detail-category">{service.categoryName}</p>
               <h2 id={titleId} data-service-modal-step-heading tabIndex={-1}>{service.title}</h2>
-              <p className="service-detail-provider">Provided by <strong>{service.businessName}</strong></p>
+              <div className="service-detail-provider-row">
+                <p className="service-detail-provider">Provided by <strong>{service.businessName}</strong></p>
+                <Link className="service-detail-profile-link" to={`/providers/${service.providerId}`}>View profile</Link>
+              </div>
               <div className="service-detail-meta">
                 {service.ratingCount > 0
                   ? <span className="service-detail-rating" aria-label={`Rated ${service.ratingAverage.toFixed(1)} out of 5 from ${service.ratingCount} reviews`}><span aria-hidden="true">★</span> {service.ratingAverage.toFixed(1)} ({service.ratingCount} reviews)</span>
@@ -188,8 +223,46 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
 
           <footer className="service-detail-footer">
             <div className="service-detail-price"><span>Listed price</span><strong>{formattedPrice}</strong></div>
+            <button className="service-detail-message-button" type="button" onClick={() => setStep('message')}>Message</button>
             <button className="service-detail-booking-button" type="button" onClick={() => setStep('booking')}>Request a Quote</button>
           </footer></> : null}
+
+        {step === 'message' ? <form className="service-message-step" onSubmit={sendMessage}>
+          <div className="service-message-content">
+            <button className="booking-request-back" type="button" onClick={() => setStep('detail')}><span aria-hidden="true">←</span> Back to service details</button>
+            <p className="search-eyebrow">Message provider</p>
+            <h2 id={titleId} data-service-modal-step-heading tabIndex={-1}>Message {service.businessName}</h2>
+            <p>Introduce yourself and briefly explain what you need. A conversation will be created when you send the message.</p>
+            <label className="service-message-field" htmlFor={`provider-message-${service.serviceId}`}>
+              <span>Your message</span>
+              <textarea
+                id={`provider-message-${service.serviceId}`}
+                rows={7}
+                maxLength={5000}
+                value={messageBody}
+                onChange={(event) => { setMessageBody(event.target.value); setMessageError(''); }}
+                placeholder={`Hi ${service.businessName}, I would like to ask about ${service.title}.`}
+                disabled={messageBusy}
+              />
+              <small>{messageBody.length}/5000</small>
+            </label>
+            {messageError ? <p className="booking-request-error" role="alert">{messageError}</p> : null}
+          </div>
+          <footer className="booking-request-actions">
+            <button className="booking-request-secondary" type="button" onClick={() => setStep('detail')} disabled={messageBusy}>Cancel</button>
+            <button className="booking-request-continue" type="submit" disabled={messageBusy}>{messageBusy ? 'Sending…' : 'Send message'}</button>
+          </footer>
+        </form> : null}
+
+        {step === 'message-sent' ? <div className="service-message-step">
+          <div className="service-message-success">
+            <span aria-hidden="true">✓</span>
+            <p className="search-eyebrow">Message sent</p>
+            <h2 id={titleId} data-service-modal-step-heading tabIndex={-1}>Conversation started</h2>
+            <p>Your message was sent to {service.businessName}.</p>
+            <button className="service-detail-booking-button" type="button" onClick={onClose}>Done</button>
+          </div>
+        </div> : null}
 
         {step === 'booking' ? <BookingRequestForm
           service={service}

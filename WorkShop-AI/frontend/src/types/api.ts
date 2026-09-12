@@ -182,6 +182,25 @@ export interface Review {
   reviewText: string | null;
 }
 
+export interface Conversation {
+  id: string;
+  customerId: string;
+  providerId: string;
+  serviceRequestId: string | null;
+  bookingId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  body: string;
+  sentAt: string;
+  readAt: string | null;
+}
+
 export interface ApiErrorDetail {
   field?: string;
   message: string;
