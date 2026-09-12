@@ -1,9 +1,163 @@
-import { apiRequest } from './client';
-import type { CreateProviderRequest, ProviderProfile } from '../types/api';
+import { apiRequest } from "./client";
+import type {
+  Availability,
+  AvailabilityPayload,
+  Category,
+  CreateProviderRequest,
+  Credential,
+  Location,
+  Pagination,
+  PortfolioItem,
+  ProviderProfile,
+  Review,
+  Service,
+  ServiceArea,
+  ServicePayload,
+} from "../types/api";
 
 export const providerApi = {
-  createProfile: (payload: CreateProviderRequest) => apiRequest<{ provider: ProviderProfile }>(
-    '/providers',
-    { method: 'POST', body: JSON.stringify(payload) },
-  ),
+  createProfile: (payload: CreateProviderRequest) =>
+    apiRequest<{ provider: ProviderProfile }>("/providers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  getCurrent: () => apiRequest<{ provider: ProviderProfile }>("/providers/me"),
+  getPublic: (id: string) =>
+    apiRequest<{ provider: ProviderProfile }>(`/providers/${id}`, {}, false),
+  updateCurrent: (payload: Partial<CreateProviderRequest>) =>
+    apiRequest<{ provider: ProviderProfile }>("/providers/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  uploadAvatar: (id: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return apiRequest<{ provider: ProviderProfile }>(
+      `/providers/${id}/avatar`,
+      {
+        method: "PUT",
+        body,
+      },
+    );
+  },
+  listServices: (providerId: string, status: string = "active") =>
+    apiRequest<{ services: Service[]; pagination: Pagination }>(
+      `/services?providerId=${providerId}&status=${status}`,
+    ),
+  getService: (id: string) =>
+    apiRequest<{ service: Service }>(`/services/${id}`),
+  createService: (payload: ServicePayload) =>
+    apiRequest<{ service: Service }>("/services", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateService: (id: string, payload: Partial<ServicePayload>) =>
+    apiRequest<{ service: Service }>(`/services/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deactivateService: (id: string) =>
+    apiRequest<{ service: Service }>(`/services/${id}`, { method: "DELETE" }),
+  listCategories: () =>
+    apiRequest<{ categories: Category[]; pagination: Pagination }>(
+      "/categories?active=true&limit=50",
+      {},
+      false,
+    ),
+  listLocations: () =>
+    apiRequest<{ locations: Location[]; pagination: Pagination }>(
+      "/locations?limit=50",
+      {},
+      false,
+    ),
+  createLocation: (payload: {
+    countryCode: string;
+    city: string;
+    district?: string | null;
+    address?: string | null;
+  }) =>
+    apiRequest<{ location: Location }>("/locations", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listServiceAreas: (id: string) =>
+    apiRequest<{ serviceAreas: ServiceArea[]; pagination: Pagination }>(
+      `/providers/${id}/service-areas?limit=50`,
+      {},
+      false,
+    ),
+  createServiceArea: (
+    id: string,
+    payload: { locationId: string; radiusKm: number },
+  ) =>
+    apiRequest<{ serviceArea: ServiceArea }>(`/providers/${id}/service-areas`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateServiceArea: (id: string, radiusKm: number) =>
+    apiRequest<{ serviceArea: ServiceArea }>(`/provider-service-areas/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ radiusKm }),
+    }),
+  deleteServiceArea: (id: string) =>
+    apiRequest<{ message: string }>(`/provider-service-areas/${id}`, {
+      method: "DELETE",
+    }),
+  listAvailability: (id: string) =>
+    apiRequest<{ availability: Availability[]; pagination: Pagination }>(
+      `/providers/${id}/availability?limit=50`,
+      {},
+      false,
+    ),
+  createAvailability: (id: string, payload: AvailabilityPayload) =>
+    apiRequest<{ availability: Availability }>(
+      `/providers/${id}/availability`,
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  updateAvailability: (id: string, payload: Partial<AvailabilityPayload>) =>
+    apiRequest<{ availability: Availability }>(`/availability/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteAvailability: (id: string) =>
+    apiRequest<{ message: string }>(`/availability/${id}`, {
+      method: "DELETE",
+    }),
+  listPortfolio: (id: string) =>
+    apiRequest<{ items: PortfolioItem[]; pagination: Pagination }>(
+      `/providers/${id}/portfolio?limit=50`,
+      {},
+      false,
+    ),
+  uploadPortfolio: (id: string, file: File, caption: string) => {
+    const body = new FormData();
+    body.append("file", file);
+    if (caption) body.append("caption", caption);
+    return apiRequest<{ item: PortfolioItem }>(`/providers/${id}/portfolio`, {
+      method: "POST",
+      body,
+    });
+  },
+  listCredentials: (id: string, authenticated = true) =>
+    apiRequest<{ credentials: Credential[]; pagination: Pagination }>(
+      `/providers/${id}/credentials?limit=50`,
+      {},
+      authenticated,
+    ),
+  uploadCredential: (id: string, file: File, name: string) => {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("credentialTypeCode", "professional_licence");
+    if (name) body.append("credentialName", name);
+    return apiRequest<{ credential: Credential }>(
+      `/providers/${id}/credentials`,
+      { method: "POST", body },
+    );
+  },
+  listReviews: (id: string) =>
+    apiRequest<{ reviews: Review[]; pagination: Pagination }>(
+      `/providers/${id}/reviews?limit=10`,
+      {},
+      false,
+    ),
 };

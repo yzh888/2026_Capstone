@@ -1,0 +1,400 @@
+import { useState, type FormEvent } from 'react';
+import type { Location, SearchResult } from '../../types/api';
+import type { LocationsStatus } from '../../hooks/useLocations';
+import { formatMinorCurrency } from '../../utils/currency';
+import { formatLocationLabel } from '../../utils/location';
+
+export interface BookingRequestDraft {
+  serviceId: string;
+  providerId: string;
+
+  rawQuery: string;
+  preferredDate: string;
+  preferredTime: string;
+  locationId: string;
+  description: string;
+
+  budgetMin: string;
+  budgetMax: string;
+}
+
+interface BookingRequestErrors {
+  service?: string;
+  rawQuery?: string;
+  preferredDate?: string;
+  preferredTime?: string;
+  locationId?: string;
+  description?: string;
+  budgetMin?: string;
+  budgetMax?: string;
+}
+
+interface BookingRequestFormProps {
+  service: SearchResult;
+  locations: Location[];
+  locationsStatus: LocationsStatus;
+  draft: BookingRequestDraft;
+  headingId: string;
+  onDraftChange: (draft: BookingRequestDraft) => void;
+  onBack: () => void;
+  onContinue: () => void;
+}
+
+function localDateValue(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+//
+function validateDraft(
+  draft: BookingRequestDraft,
+  locations: Location[],
+): BookingRequestErrors {
+  const errors: BookingRequestErrors = {};
+
+  if (!draft.serviceId || !draft.providerId) {
+    errors.service =
+      'This service is missing information required to continue.';
+  }
+
+  if (!draft.rawQuery.trim()) {
+    errors.rawQuery = 'Describe the service you need.';
+  } else if (draft.rawQuery.length > 4000) {
+    errors.rawQuery =
+      'Service request must be 4,000 characters or fewer.';
+  }
+
+  if (!draft.preferredDate) {
+    errors.preferredDate = 'Choose a preferred date.';
+  } else if (draft.preferredDate < localDateValue()) {
+    errors.preferredDate = 'Preferred date cannot be in the past.';
+  }
+
+  if (!draft.preferredTime) {
+    errors.preferredTime = 'Choose a preferred time.';
+  }
+
+  if (!draft.locationId) {
+    errors.locationId = 'Choose a service location.';
+  } else if (
+    !locations.some((location) => location.id === draft.locationId)
+  ) {
+    errors.locationId = 'Choose a valid service location.';
+  }
+
+  if (draft.description.length > 5000) {
+    errors.description =
+      'Additional details must be 5,000 characters or fewer.';
+  }
+
+  const minimumBudget = draft.budgetMin
+    ? Number(draft.budgetMin)
+    : null;
+
+  const maximumBudget = draft.budgetMax
+    ? Number(draft.budgetMax)
+    : null;
+
+  if (
+    minimumBudget !== null &&
+    (!Number.isFinite(minimumBudget) || minimumBudget < 0)
+  ) {
+    errors.budgetMin = 'Enter a valid minimum budget.';
+  }
+
+  if (
+    maximumBudget !== null &&
+    (!Number.isFinite(maximumBudget) || maximumBudget < 0)
+  ) {
+    errors.budgetMax = 'Enter a valid maximum budget.';
+  }
+
+  if (
+    minimumBudget !== null &&
+    maximumBudget !== null &&
+    Number.isFinite(minimumBudget) &&
+    Number.isFinite(maximumBudget) &&
+    maximumBudget < minimumBudget
+  ) {
+    errors.budgetMax =
+      'Maximum budget must be at least the minimum budget.';
+  }
+
+  return errors;
+}
+
+export function BookingRequestForm({
+  service,
+  locations,
+  locationsStatus,
+  draft,
+  headingId,
+  onDraftChange,
+  onBack,
+  onContinue,
+}: BookingRequestFormProps) {
+  const [errors, setErrors] = useState<BookingRequestErrors>({});
+  const listedPrice = formatMinorCurrency(service.priceMinor, service.currency);
+
+  const update = <Key extends keyof BookingRequestDraft>(key: Key, value: BookingRequestDraft[Key]) => {
+    onDraftChange({ ...draft, [key]: value });
+    setErrors((current) => ({ ...current, [key]: undefined }));
+  };
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const nextErrors = validateDraft(draft, locations);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length === 0) onContinue();
+  };
+
+  return <form className="booking-request-form" onSubmit={submit} noValidate>
+    <div className="booking-request-scroll">
+      <header className="booking-request-header">
+        <button className="booking-request-back" type="button" onClick={onBack}><span aria-hidden="true">←</span> Back to service details</button>
+        <p className="search-eyebrow">Quote request</p>
+        <h2 id={headingId} data-service-modal-step-heading tabIndex={-1}>Request a quote</h2>
+        <p>Share the job details so providers can prepare a quote.</p>
+        {/* request be visible to other eligible providers. */}
+      </header>
+
+      <section className="booking-request-summary" aria-label="Selected service">
+        <div>
+          <span>{service.categoryName}</span>
+          <h3>{service.title}</h3>
+          <p>{service.businessName}</p>
+          <div className="booking-request-summary-meta">
+            {service.ratingCount > 0 ? <span><span aria-hidden="true">★</span> {service.ratingAverage.toFixed(1)} ({service.ratingCount})</span> : <span>No ratings yet</span>}
+            {service.verificationStatus === 'verified' ? <span><span aria-hidden="true">✓</span> Verified</span> : null}
+          </div>
+        </div>
+        <div className="booking-request-listed-price"><span>Listed price</span><strong>{listedPrice}</strong></div>
+      </section>
+      {errors.service ? <p className="booking-request-error booking-request-service-error" role="alert">{errors.service}</p> : null}
+
+      <section
+        className="booking-request-section"
+        aria-labelledby="quote-request-service-heading"
+      >
+        <div className="booking-request-section-heading">
+          <span>01</span>
+
+          <div>
+            <h3 id="quote-request-service-heading">
+              What service do you need?
+            </h3>
+
+            <p>
+              Describe the job providers should prepare a quote for.
+            </p>
+          </div>
+        </div>
+
+        <label
+          className="booking-request-field"
+          htmlFor="quote-request-summary"
+        >
+          <span>Service request</span>
+
+          <input
+            id="quote-request-summary"
+            type="text"
+            value={draft.rawQuery}
+            maxLength={4000}
+            onChange={(event) =>
+              update('rawQuery', event.target.value)
+            }
+            aria-invalid={Boolean(errors.rawQuery)}
+            aria-describedby={
+              errors.rawQuery
+                ? 'quote-request-summary-error'
+                : undefined
+            }
+          />
+
+          {errors.rawQuery ? (
+            <small
+              className="booking-request-error"
+              id="quote-request-summary-error"
+            >
+              {errors.rawQuery}
+            </small>
+          ) : null}
+        </label>
+      </section>
+
+      <section className="booking-request-section" aria-labelledby="booking-preferences-heading">
+        <div className="booking-request-section-heading">
+          <span>02</span>
+          <div><h3 id="booking-preferences-heading">When would you prefer the service?</h3><p>Your provider will confirm the final schedule later.</p></div>
+        </div>
+        <div className="booking-request-field-grid">
+          <label className="booking-request-field" htmlFor="booking-preferred-date">
+            <span>Preferred date</span>
+            <input
+              id="booking-preferred-date"
+              type="date"
+              min={localDateValue()}
+              value={draft.preferredDate}
+              onChange={(event) => {
+                const preferredDate = event.target.value;
+                onDraftChange({ ...draft, preferredDate, preferredTime: preferredDate ? draft.preferredTime : '' });
+                setErrors((current) => ({ ...current, preferredDate: undefined, preferredTime: preferredDate ? current.preferredTime : undefined }));
+              }}
+              aria-invalid={Boolean(errors.preferredDate)}
+              aria-describedby={errors.preferredDate ? 'booking-preferred-date-error' : undefined}
+            />
+            {errors.preferredDate ? <small className="booking-request-error" id="booking-preferred-date-error">{errors.preferredDate}</small> : null}
+          </label>
+
+          <label className="booking-request-field" htmlFor="booking-preferred-time">
+            <span>Preferred time</span>
+            <input
+              id="booking-preferred-time"
+              type="time"
+              value={draft.preferredTime}
+              disabled={!draft.preferredDate}
+              onChange={(event) => update('preferredTime', event.target.value)}
+              aria-invalid={Boolean(errors.preferredTime)}
+              aria-describedby={errors.preferredTime ? 'booking-preferred-time-error' : 'booking-preferred-time-hint'}
+            />
+
+            {errors.preferredTime ? <small className="booking-request-error" id="booking-preferred-time-error">{errors.preferredTime}</small> : null}
+          </label>
+        </div>
+      </section>
+
+      <section className="booking-request-section" aria-labelledby="booking-location-heading">
+        <div className="booking-request-section-heading">
+          <span>03</span>
+          <div><h3 id="booking-location-heading">Choose where the service is needed.</h3></div>
+        </div>
+        <label className="booking-request-field" htmlFor="booking-location">
+          <span>Service location</span>
+          <select
+            id="booking-location"
+            value={draft.locationId}
+            disabled={locationsStatus === 'loading' || locationsStatus === 'error' || locations.length === 0}
+            onChange={(event) => update('locationId', event.target.value)}
+            aria-invalid={Boolean(errors.locationId)}
+            aria-describedby={errors.locationId ? 'booking-location-error' : 'booking-location-hint'}
+          >
+            <option value="">
+              {locationsStatus === 'loading'
+                ? 'Loading locations...'
+                : locationsStatus === 'error'
+                  ? 'Locations unavailable'
+                  : locations.length === 0
+                    ? 'No locations available'
+                    : 'Choose a service location'}
+            </option>
+            {locations.map((location) => <option value={location.id} key={location.id}>{formatLocationLabel(location)}</option>)}
+          </select>
+          <small className="booking-request-hint" id="booking-location-hint">This location will be included in the quote request.</small>
+          {locationsStatus === 'error' ? <small className="booking-request-error">We couldn't load service locations. Close and try again later.</small> : null}
+          {errors.locationId ? <small className="booking-request-error" id="booking-location-error">{errors.locationId}</small> : null}
+        </label>
+      </section>
+
+      <section
+  className="booking-request-section"
+  aria-labelledby="quote-request-budget-heading"
+>
+  <div className="booking-request-section-heading">
+    <span>04</span>
+
+    <div>
+      <h3 id="quote-request-budget-heading">
+        What is your budget?
+      </h3>
+    </div>
+  </div>
+
+  <div className="booking-request-field-grid">
+    <label
+      className="booking-request-field"
+      htmlFor="quote-budget-min"
+    >
+      <span>
+        Minimum budget <em>Optional</em>
+      </span>
+
+      <input
+        id="quote-budget-min"
+        type="number"
+        min="0"
+        step="0.01"
+        value={draft.budgetMin}
+        onChange={(event) =>
+          update('budgetMin', event.target.value)
+        }
+        aria-invalid={Boolean(errors.budgetMin)}
+      />
+
+      {errors.budgetMin ? (
+        <small className="booking-request-error">
+          {errors.budgetMin}
+        </small>
+      ) : null}
+    </label>
+
+    <label
+      className="booking-request-field"
+      htmlFor="quote-budget-max"
+    >
+      <span>
+        Maximum budget <em>Optional</em>
+      </span>
+
+      <input
+        id="quote-budget-max"
+        type="number"
+        min="0"
+        step="0.01"
+        value={draft.budgetMax}
+        onChange={(event) =>
+          update('budgetMax', event.target.value)
+        }
+        aria-invalid={Boolean(errors.budgetMax)}
+      />
+
+      {errors.budgetMax ? (
+        <small className="booking-request-error">
+          {errors.budgetMax}
+        </small>
+      ) : null}
+    </label>
+  </div>
+</section>
+
+      <section className="booking-request-section" aria-labelledby="booking-notes-heading">
+        <div className="booking-request-section-heading">
+          <span>05</span>
+          <div><h3 id="booking-notes-heading">Anything else the provider should know?</h3></div>
+        </div>
+        <label className="booking-request-field" htmlFor="booking-notes">
+          <span>Additional details <em>Optional</em></span>
+          <textarea
+            id="booking-notes"
+            value={draft.description}
+            maxLength={5000}
+            rows={5}
+            placeholder="Describe anything the provider should know about the job."
+            onChange={(event) => update('description', event.target.value)}
+            aria-invalid={Boolean(errors.description)}
+            aria-describedby="booking-notes-count"
+          />
+          <small className="booking-request-count" id="booking-notes-count">{draft.description.length.toLocaleString()} / 5,000</small>
+          {errors.description ? <small className="booking-request-error">{errors.description}</small> : null}
+        </label>
+      </section>
+    </div>
+
+    <footer className="booking-request-actions">
+      <button className="booking-request-secondary" type="button" onClick={onBack}>Back</button>
+      <button className="booking-request-continue" type="submit">Continue to Review</button>
+    </footer>
+  </form>;
+}
