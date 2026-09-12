@@ -30,3 +30,8 @@ coverage/
 
 # 本地上传的媒体文件
 uploads/
+
+# Python virtual environments and caches
+.venv/
+__pycache__/
+*.py[cod]

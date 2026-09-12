@@ -52,6 +52,36 @@ def semantic_search(query: str, top_k: int = 3) -> list[dict]:
 
     return results
 
+# // add: to connect real DB
+
+def score_candidate_texts(
+    query: str,
+    candidate_texts: list[str]
+) -> list[float]:
+    """Calculate one request-specific semantic score per candidate."""
+    if not candidate_texts:
+        return []
+
+    query_embedding = model.encode(
+        query,
+        convert_to_tensor=True
+    )
+
+    candidate_embeddings = model.encode(
+        candidate_texts,
+        convert_to_tensor=True
+    )
+
+    similarity_scores = util.cos_sim(
+        query_embedding,
+        candidate_embeddings
+    )[0]
+
+    return [
+        round(max(0.0, min(1.0, score.item())), 6)
+        for score in similarity_scores
+    ]
+
 
 if __name__ == "__main__":
     test_query = (

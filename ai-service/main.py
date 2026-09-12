@@ -1,20 +1,24 @@
 import re
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from providers import PROVIDERS
-from embeddings import semantic_search
+# from embeddings import semantic_search
+from embeddings import semantic_search, score_candidate_texts
+
+from schemas import IntegratedRecommendationRequest, RankingResult
+from v2_client import rank_with_v2
 
 app = FastAPI()
 
 
-# 用户提交的数据格式
+# The data format submitted by the user
 class JobRequest(BaseModel):
     text: str
 
 
-# 后端返回的结构化结果格式
+#The structured result format returned by the backend
 class ParsedJobRequest(BaseModel):
     original_text: str
     service_category: str
@@ -68,7 +72,7 @@ def detect_service_category(text: str) -> str:
     return "Other"
 
 
-# 识别紧急程度
+# Identify the level of urgency
 def detect_urgency(text: str) -> str:
     lower_text = text.lower()
 
@@ -86,7 +90,7 @@ def detect_urgency(text: str) -> str:
     return "Normal"
 
 
-# 识别地点
+# location
 def detect_location(text: str) -> str | None:
     lower_text = text.lower()
 
@@ -105,7 +109,7 @@ def detect_location(text: str) -> str | None:
     return None
 
 
-# 识别预算
+# budget
 def detect_budget(text: str) -> float | None:
     match = re.search(r"\$\s*(\d+(?:\.\d{1,2})?)", text)
 
@@ -115,7 +119,7 @@ def detect_budget(text: str) -> float | None:
     return None
 
 
-# 识别用户偏好的时间
+# user preferences time
 def detect_preferred_time(text: str) -> str | None:
     lower_text = text.lower()
 
@@ -289,7 +293,7 @@ def build_hybrid_recommendation(text: str) -> dict:
     }
 
 
-# 检查后端是否正常运行
+# Check whether the backend is operating normally
 @app.get("/")
 def home():
     return {"message": "WorkShop AI is running"}
@@ -307,7 +311,7 @@ def recommend_providers(request: JobRequest):
     return matches
 
 
-# 接收并解析用户的自然语言需求
+# Receive and interpret the natural language requests from users
 @app.post("/parse-request", response_model=ParsedJobRequest)
 def parse_request(request: JobRequest):
     return build_parsed_request(request.text)
@@ -327,3 +331,54 @@ def semantic_recommendations(request: JobRequest):
 )
 def hybrid_recommendations(request: JobRequest):
     return build_hybrid_recommendation(request.text)
+
+
+@app.post(
+    "/ai/integrated-recommendations",
+    response_model=list[RankingResult],
+)
+def integrated_recommendations(
+    request: IntegratedRecommendationRequest
+):
+    candidate_texts = [
+        candidate.semantic_text
+        for candidate in request.provider_candidates
+    ]
+
+    semantic_scores = score_candidate_texts(
+        query=request.text,
+        candidate_texts=candidate_texts,
+    )
+
+    ranked_candidates = []
+
+    for candidate, semantic_score in zip(
+        request.provider_candidates,
+        semantic_scores,
+    ):
+        candidate_data = candidate.model_dump(
+            mode="json",
+            exclude={"semantic_text"},
+        )
+
+        candidate_data["semantic_score"] = semantic_score
+        ranked_candidates.append(candidate_data)
+
+    ranking_payload = {
+        "job_request": request.job_request.model_dump(
+            mode="json"
+        ),
+        "provider_candidates": ranked_candidates,
+        "k": request.k,
+        "require_availability": (
+            request.require_availability
+        ),
+    }
+
+    try:
+        return rank_with_v2(ranking_payload)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=str(exc),
+        ) from exc
