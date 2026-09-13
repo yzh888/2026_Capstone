@@ -78,6 +78,25 @@ export interface SearchResult {
   verificationStatus: string;
   distanceKm: number | null;
   createdAt: string;
+
+  // AI recommend
+  skills?: string[];
+  categorySlug?: string;
+
+  rank?: number;
+  finalScore?: number;
+
+  factorScores?: {
+    semantic: number;
+    location: number;
+    availability: number;
+    rating: number;
+    price: number;
+    experience: number;
+    verification: number;
+  };
+
+  rankingReasons?: string[];
 }
 export interface Category {
   id: string;
@@ -209,6 +228,22 @@ export interface ApiErrorDetail {
 export interface SearchResponse {
   results: SearchResult[];
   pagination: Pagination;
+}
+
+//AI
+export interface RecommendationResponse extends SearchResponse {
+  requestId: string;
+  userId: string | null;
+  recommendationMethod: 'ai_v2';
+
+  parsedRequest: {
+    categorySlug: string;
+    preferredDate: string | null;
+    preferredTime: string | null;
+    urgency: string;
+    budgetMinMinor: number | null;
+    budgetMaxMinor: number | null;
+  };
 }
 
 export interface CategoriesResponse {

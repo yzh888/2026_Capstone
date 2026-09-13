@@ -7,9 +7,10 @@ import { SearchResultCard } from '../components/search/SearchResultCard';
 import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import { SearchEmptyState, SearchErrorState, SearchResultsSkeleton } from '../components/search/SearchResultsStates';
 import { useLocations } from '../hooks/useLocations';
-import type { Category, SearchResponse, SearchResult } from '../types/api';
+import type { Category, SearchResponse, SearchResult, RecommendationResponse } from '../types/api';
 import { formatLocationLabel } from '../utils/location';
 import '../search.css';
+import { recommendationApi } from '../api/recommendations';
 
 function optionalNumber(params: URLSearchParams, key: string) {
   const value = params.get(key);
@@ -64,7 +65,9 @@ export function SearchResultsPage() {
   const serializedParams = searchParams.toString();
   const [queryInput, setQueryInput] = useState(() => searchParams.get('q') ?? '');
   const [queryError, setQueryError] = useState('');
-  const [response, setResponse] = useState<SearchResponse | null>(null);
+
+  const [response, setResponse] = useState<SearchResponse | RecommendationResponse | null>(null);
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesStatus, setCategoriesStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
@@ -97,9 +100,64 @@ export function SearchResultsPage() {
   useEffect(() => {
     let active = true;
     const currentParams = new URLSearchParams(serializedParams);
+    const currentQuery = searchQueryFromParams(currentParams);
+
     setStatus('loading');
 
-    searchApi.search(searchQueryFromParams(currentParams))
+    const selectedCategory = categories.find(
+      (category) => category.id === currentQuery.categoryId,
+    );
+
+    const aiText =
+      currentQuery.q ||
+      selectedCategory?.name ||
+      '';
+
+    const hasCoordinates =
+      currentQuery.lat !== undefined &&
+      currentQuery.lng !== undefined;
+
+    const hasUnsupportedAiFilters =
+      currentQuery.minRating !== undefined ||
+      currentQuery.verificationStatus !== undefined ||
+      (
+        currentQuery.sort !== undefined &&
+        currentQuery.sort !== 'newest'
+      ) ||
+      (currentQuery.page ?? 1) > 1;
+
+    const canUseAi =
+      Boolean(aiText) &&
+      hasCoordinates &&
+      !hasUnsupportedAiFilters &&
+      (
+        currentQuery.categoryId === undefined ||
+        selectedCategory !== undefined
+      );
+
+    const request = canUseAi
+      ? recommendationApi.recommend({
+          text: aiText,
+          categorySlug: selectedCategory?.slug,
+
+          latitude: currentQuery.lat!,
+          longitude: currentQuery.lng!,
+
+          budgetMinMinor: currentQuery.minPrice,
+          budgetMaxMinor: currentQuery.maxPrice,
+
+          preferredDate: currentQuery.availableOn,
+          preferredTime: currentQuery.availableTime,
+
+          urgency: 'normal',
+          k: 40,
+
+          requireAvailability:
+            currentQuery.availableOn !== undefined,
+        })
+      : searchApi.search(currentQuery);
+
+    request
       .then((nextResponse) => {
         if (!active) return;
         setResponse(nextResponse);
@@ -112,7 +170,11 @@ export function SearchResultsPage() {
       });
 
     return () => { active = false; };
-  }, [serializedParams, retryCount]);
+  }, [
+    serializedParams,
+    retryCount,
+    categories,
+  ]);
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -120,11 +182,11 @@ export function SearchResultsPage() {
 
     if (!query) {
 
-    setQueryError('');
-    setQueryInput('');
+      setQueryError('');
+      setQueryInput('');
 
-    setSearchParams(new URLSearchParams({ page: '1' }));
-    return;
+      setSearchParams(new URLSearchParams({ page: '1' }));
+      return;
     }
 
     const next = new URLSearchParams(searchParams);
@@ -207,6 +269,9 @@ export function SearchResultsPage() {
   const pagination = response?.pagination;
   const results = response?.results ?? [];
 
+  const isAiResults = response !== null && 'recommendationMethod' in response && response.recommendationMethod === 'ai_v2';
+
+
   return <><main className="search-results-page">
     <div className="search-results-shell">
       <div className="search-results-breadcrumb"><Link to={`/search${serializedParams ? `?${serializedParams}` : ''}`}>← Search Home</Link></div>
@@ -250,6 +315,12 @@ export function SearchResultsPage() {
 
           <section className="search-results-content" aria-label="Search results">
             <div className="search-results-controls">
+              {isAiResults ? (
+                <span className="search-ai-status">
+                  ⭐ Results ranked by AI-recommendation
+                </span>
+              ) : null}
+
               <label className="search-sort" htmlFor="search-sort-select"><span>Sort by</span>
                 <select id="search-sort-select" value={sort} onChange={(event) => changeFilters({ sort: event.target.value === 'newest' ? null : event.target.value })}>
                   <option value="newest">Newest</option>
@@ -278,6 +349,6 @@ export function SearchResultsPage() {
       </div>
     </div>
   </main>
-  {selectedService ? <ServiceDetailModal key={selectedService.serviceId} service={selectedService} locations={bookingLocations} locationsStatus={locationsStatus} onClose={closeServiceDetails} /> : null}
+    {selectedService ? <ServiceDetailModal key={selectedService.serviceId} service={selectedService} locations={bookingLocations} locationsStatus={locationsStatus} onClose={closeServiceDetails} /> : null}
   </>;
 }
