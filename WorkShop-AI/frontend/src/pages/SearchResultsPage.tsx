@@ -82,22 +82,23 @@ export function SearchResultsPage() {
   }, [serializedParams]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    categoriesApi.list(controller.signal)
+    let active = true;
+    categoriesApi.list()
       .then((nextResponse) => {
+        if (!active) return;
         setCategories(nextResponse.categories);
         setCategoriesStatus('success');
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
         console.error('Category request failed', error);
         setCategoriesStatus('error');
       });
-    return () => controller.abort();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
     const currentParams = new URLSearchParams(serializedParams);
     const currentQuery = searchQueryFromParams(currentParams);
 
@@ -135,8 +136,7 @@ export function SearchResultsPage() {
       );
 
     const request = canUseAi
-      ? recommendationApi.recommend(
-        {
+      ? recommendationApi.recommend({
           text: aiText,
           categorySlug: selectedCategory?.slug,
 
@@ -154,27 +154,22 @@ export function SearchResultsPage() {
 
           requireAvailability:
             currentQuery.availableOn !== undefined,
-        },
-        controller.signal,
-      )
-      : searchApi.search(
-        currentQuery,
-        controller.signal,
-      );
+        })
+      : searchApi.search(currentQuery);
 
     request
       .then((nextResponse) => {
+        if (!active) return;
         setResponse(nextResponse);
         setStatus('success');
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-
+        if (!active) return;
         console.error('Search request failed', error);
         setStatus('error');
       });
 
-    return () => controller.abort();
+    return () => { active = false; };
   }, [
     serializedParams,
     retryCount,
