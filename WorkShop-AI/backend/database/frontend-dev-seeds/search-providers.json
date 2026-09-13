@@ -419,6 +419,678 @@
         "endTime": "23:59",
         "timezone": "Australia/Sydney"
       }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000011",
+      "providerId": "20000000-0000-4000-8000-000000000011",
+      "locationId": "30000000-0000-4000-8000-000000000011",
+      "serviceId": "40000000-0000-4000-8000-000000000011",
+      "email": "search.plumbing3@workshop-ai.local",
+      "phone": "+61410000111",
+      "displayName": "Amelia Roberts",
+      "businessName": "Parramatta Emergency Plumbing",
+      "profileDescription": "Affordable round-the-clock plumbing support for urgent household leaks and burst pipes across Parramatta.",
+      "experienceYears": 5,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.35,
+      "ratingCount": 28,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Parramatta",
+        "address": "George Street, Parramatta NSW",
+        "latitude": -33.815,
+        "longitude": 151.0011,
+        "radiusKm": 16
+      },
+      "service": {
+        "categorySlug": "plumbing",
+        "title": "Affordable Emergency Leak Repair",
+        "description": "Same-day emergency assistance for burst pipes, leaking kitchen sinks, damaged taps and household water leaks.",
+        "priceMinor": 9900,
+        "currency": "AUD",
+        "skills": [
+          "emergency plumbing",
+          "burst pipe repair",
+          "leak detection"
+        ]
+      },
+      "availability": {
+        "days": [0, 1, 2, 3, 4, 5, 6],
+        "startTime": "00:00",
+        "endTime": "23:59",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000012",
+      "providerId": "20000000-0000-4000-8000-000000000012",
+      "locationId": "30000000-0000-4000-8000-000000000012",
+      "serviceId": "40000000-0000-4000-8000-000000000012",
+      "email": "search.plumbing4@workshop-ai.local",
+      "phone": "+61410000112",
+      "displayName": "Henry Collins",
+      "businessName": "Precision Drain Diagnostics",
+      "profileDescription": "Highly rated plumbing specialists using inspection equipment to diagnose difficult drainage and pipe problems.",
+      "experienceYears": 16,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.94,
+      "ratingCount": 143,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Harris Park",
+        "address": "Wigram Street, Harris Park NSW",
+        "latitude": -33.8234,
+        "longitude": 151.0081,
+        "radiusKm": 20
+      },
+      "service": {
+        "categorySlug": "plumbing",
+        "title": "CCTV Drain Inspection and Repair",
+        "description": "Premium camera inspection, blocked-drain diagnosis, tree-root detection and precision pipe repair for recurring drainage faults.",
+        "priceMinor": 22000,
+        "currency": "AUD",
+        "skills": [
+          "CCTV drain inspection",
+          "blocked drains",
+          "pipe diagnostics"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5],
+        "startTime": "08:00",
+        "endTime": "17:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000013",
+      "providerId": "20000000-0000-4000-8000-000000000013",
+      "locationId": "30000000-0000-4000-8000-000000000013",
+      "serviceId": "40000000-0000-4000-8000-000000000013",
+      "email": "search.plumbing5@workshop-ai.local",
+      "phone": "+61410000113",
+      "displayName": "Grace Nguyen",
+      "businessName": "Westside Hot Water Care",
+      "profileDescription": "Hot-water system specialists serving western Sydney homes with weekend appointments and replacement advice.",
+      "experienceYears": 10,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.68,
+      "ratingCount": 52,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Granville",
+        "address": "South Street, Granville NSW",
+        "latitude": -33.8331,
+        "longitude": 151.0127,
+        "radiusKm": 24
+      },
+      "service": {
+        "categorySlug": "plumbing",
+        "title": "Hot Water System Repair",
+        "description": "Diagnosis and repair of electric hot-water units, low water pressure, leaking tanks and unreliable household hot water.",
+        "priceMinor": 16500,
+        "currency": "AUD",
+        "skills": [
+          "hot water systems",
+          "leaking tank repair",
+          "water pressure"
+        ]
+      },
+      "availability": {
+        "days": [2, 3, 4, 5, 6],
+        "startTime": "09:00",
+        "endTime": "18:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000014",
+      "providerId": "20000000-0000-4000-8000-000000000014",
+      "locationId": "30000000-0000-4000-8000-000000000014",
+      "serviceId": "40000000-0000-4000-8000-000000000014",
+      "email": "search.plumbing6@workshop-ai.local",
+      "phone": "+61410000114",
+      "displayName": "Thomas Kelly",
+      "businessName": "Northmead Tap and Bathroom Repairs",
+      "profileDescription": "Reliable scheduled plumbing for bathroom fixtures, dripping taps and routine home maintenance in the Parramatta region.",
+      "experienceYears": 7,
+      "verificationStatus": "pending",
+      "ratingAverage": 4.52,
+      "ratingCount": 36,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Northmead",
+        "address": "Windsor Road, Northmead NSW",
+        "latitude": -33.7838,
+        "longitude": 150.9982,
+        "radiusKm": 14
+      },
+      "service": {
+        "categorySlug": "plumbing",
+        "title": "Tap, Toilet and Bathroom Repairs",
+        "description": "Scheduled repairs for dripping taps, running toilets, shower fittings and minor bathroom plumbing problems.",
+        "priceMinor": 12500,
+        "currency": "AUD",
+        "skills": [
+          "tap repair",
+          "toilet repair",
+          "bathroom fixtures"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5],
+        "startTime": "09:00",
+        "endTime": "16:30",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000015",
+      "providerId": "20000000-0000-4000-8000-000000000015",
+      "locationId": "30000000-0000-4000-8000-000000000015",
+      "serviceId": "40000000-0000-4000-8000-000000000015",
+      "email": "search.electrician3@workshop-ai.local",
+      "phone": "+61410000115",
+      "displayName": "Charlotte Evans",
+      "businessName": "Sydney Emergency Power",
+      "profileDescription": "Twenty-four-hour licensed electrical response for dangerous faults, blackouts and switchboard emergencies in central Sydney.",
+      "experienceYears": 15,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.9,
+      "ratingCount": 126,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Sydney CBD",
+        "address": "Pitt Street, Sydney NSW",
+        "latitude": -33.8708,
+        "longitude": 151.2073,
+        "radiusKm": 22
+      },
+      "service": {
+        "categorySlug": "electrician",
+        "title": "24/7 Emergency Electrical Response",
+        "description": "Urgent help for power outages, burning smells, tripping circuits, damaged switchboards and unsafe electrical faults.",
+        "priceMinor": 23000,
+        "currency": "AUD",
+        "skills": [
+          "emergency electrician",
+          "switchboard faults",
+          "power outage repair"
+        ]
+      },
+      "availability": {
+        "days": [0, 1, 2, 3, 4, 5, 6],
+        "startTime": "00:00",
+        "endTime": "23:59",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000016",
+      "providerId": "20000000-0000-4000-8000-000000000016",
+      "locationId": "30000000-0000-4000-8000-000000000016",
+      "serviceId": "40000000-0000-4000-8000-000000000016",
+      "email": "search.electrician4@workshop-ai.local",
+      "phone": "+61410000116",
+      "displayName": "William Scott",
+      "businessName": "Budget Power Point Services",
+      "profileDescription": "Affordable residential electrician for everyday power-point, light fitting and switch repairs in the inner city.",
+      "experienceYears": 4,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.31,
+      "ratingCount": 22,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Redfern",
+        "address": "Regent Street, Redfern NSW",
+        "latitude": -33.893,
+        "longitude": 151.2044,
+        "radiusKm": 13
+      },
+      "service": {
+        "categorySlug": "electrician",
+        "title": "Affordable Power Point and Lighting Repairs",
+        "description": "Budget-friendly installation and repair of wall sockets, power points, switches, ceiling lights and common household fittings.",
+        "priceMinor": 10500,
+        "currency": "AUD",
+        "skills": [
+          "power points",
+          "light fittings",
+          "electrical switches"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5],
+        "startTime": "08:30",
+        "endTime": "17:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000017",
+      "providerId": "20000000-0000-4000-8000-000000000017",
+      "locationId": "30000000-0000-4000-8000-000000000017",
+      "serviceId": "40000000-0000-4000-8000-000000000017",
+      "email": "search.electrician5@workshop-ai.local",
+      "phone": "+61410000117",
+      "displayName": "Zoe Anderson",
+      "businessName": "GreenDrive EV Electrical",
+      "profileDescription": "Specialist electrical contractor for electric-vehicle charging, solar integration and high-capacity home circuits.",
+      "experienceYears": 9,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.83,
+      "ratingCount": 47,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Marrickville",
+        "address": "Illawarra Road, Marrickville NSW",
+        "latitude": -33.9104,
+        "longitude": 151.1555,
+        "radiusKm": 26
+      },
+      "service": {
+        "categorySlug": "electrician",
+        "title": "Home EV Charger Installation",
+        "description": "Assessment and installation of electric-vehicle chargers, dedicated circuits, solar connections and load-management equipment.",
+        "priceMinor": 34000,
+        "currency": "AUD",
+        "skills": [
+          "EV chargers",
+          "dedicated circuits",
+          "solar integration"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5],
+        "startTime": "07:30",
+        "endTime": "16:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000018",
+      "providerId": "20000000-0000-4000-8000-000000000018",
+      "locationId": "30000000-0000-4000-8000-000000000018",
+      "serviceId": "40000000-0000-4000-8000-000000000018",
+      "email": "search.electrician6@workshop-ai.local",
+      "phone": "+61410000118",
+      "displayName": "Oscar Bennett",
+      "businessName": "SafeHome Electrical Inspections",
+      "profileDescription": "Home electrical safety specialists offering careful inspections and compliance-focused maintenance, including Saturdays.",
+      "experienceYears": 12,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.72,
+      "ratingCount": 68,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Pyrmont",
+        "address": "Harris Street, Pyrmont NSW",
+        "latitude": -33.8714,
+        "longitude": 151.1949,
+        "radiusKm": 17
+      },
+      "service": {
+        "categorySlug": "electrician",
+        "title": "Electrical Safety and Smoke Alarm Inspection",
+        "description": "Safety checks for household wiring, switchboards, smoke alarms, ageing circuits and rental-property electrical compliance.",
+        "priceMinor": 14500,
+        "currency": "AUD",
+        "skills": [
+          "electrical inspection",
+          "smoke alarms",
+          "wiring safety"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5, 6],
+        "startTime": "08:00",
+        "endTime": "18:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000019",
+      "providerId": "20000000-0000-4000-8000-000000000019",
+      "locationId": "30000000-0000-4000-8000-000000000019",
+      "serviceId": "40000000-0000-4000-8000-000000000019",
+      "email": "search.cleaning3@workshop-ai.local",
+      "phone": "+61410000119",
+      "displayName": "Ruby Foster",
+      "businessName": "BondBack Lease Cleaning",
+      "profileDescription": "Detailed end-of-lease cleaners focused on rental handovers, inspection preparation and full-property cleaning.",
+      "experienceYears": 8,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.89,
+      "ratingCount": 104,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Strathfield",
+        "address": "The Boulevarde, Strathfield NSW",
+        "latitude": -33.8732,
+        "longitude": 151.0932,
+        "radiusKm": 27
+      },
+      "service": {
+        "categorySlug": "cleaning",
+        "title": "Complete End-of-Lease Cleaning",
+        "description": "Full move-out cleaning for rental inspections, including kitchens, bathrooms, cupboards, floors and detailed bond-clean preparation.",
+        "priceMinor": 32000,
+        "currency": "AUD",
+        "skills": [
+          "end-of-lease cleaning",
+          "bond cleaning",
+          "move-out cleaning"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5, 6],
+        "startTime": "07:00",
+        "endTime": "18:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000020",
+      "providerId": "20000000-0000-4000-8000-000000000020",
+      "locationId": "30000000-0000-4000-8000-000000000020",
+      "serviceId": "40000000-0000-4000-8000-000000000020",
+      "email": "search.cleaning4@workshop-ai.local",
+      "phone": "+61410000120",
+      "displayName": "Leo Murphy",
+      "businessName": "Simple Weekly Home Care",
+      "profileDescription": "Affordable recurring home-cleaning support for busy households, apartments and older residents.",
+      "experienceYears": 3,
+      "verificationStatus": "unverified",
+      "ratingAverage": 4.18,
+      "ratingCount": 17,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Burwood",
+        "address": "Burwood Road, Burwood NSW",
+        "latitude": -33.8774,
+        "longitude": 151.1038,
+        "radiusKm": 12
+      },
+      "service": {
+        "categorySlug": "cleaning",
+        "title": "Affordable Weekly Home Cleaning",
+        "description": "Routine weekly cleaning for kitchens, bathrooms, bedrooms, dusting, vacuuming and general household upkeep.",
+        "priceMinor": 9000,
+        "currency": "AUD",
+        "skills": [
+          "weekly cleaning",
+          "general housework",
+          "apartment cleaning"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5],
+        "startTime": "09:00",
+        "endTime": "15:30",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000021",
+      "providerId": "20000000-0000-4000-8000-000000000021",
+      "locationId": "30000000-0000-4000-8000-000000000021",
+      "serviceId": "40000000-0000-4000-8000-000000000021",
+      "email": "search.cleaning5@workshop-ai.local",
+      "phone": "+61410000121",
+      "displayName": "Maya Singh",
+      "businessName": "Weekend Deep Clean Sydney",
+      "profileDescription": "Weekend deep-cleaning team for neglected rooms, seasonal refreshes and intensive whole-home cleaning.",
+      "experienceYears": 6,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.76,
+      "ratingCount": 61,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Chatswood",
+        "address": "Help Street, Chatswood NSW",
+        "latitude": -33.7963,
+        "longitude": 151.1818,
+        "radiusKm": 21
+      },
+      "service": {
+        "categorySlug": "cleaning",
+        "title": "Weekend Whole-Home Deep Clean",
+        "description": "Intensive weekend cleaning covering built-up grime, detailed kitchens and bathrooms, surfaces, floors and hard-to-reach areas.",
+        "priceMinor": 18500,
+        "currency": "AUD",
+        "skills": [
+          "deep cleaning",
+          "weekend cleaning",
+          "seasonal home cleaning"
+        ]
+      },
+      "availability": {
+        "days": [0, 6],
+        "startTime": "08:00",
+        "endTime": "19:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000022",
+      "providerId": "20000000-0000-4000-8000-000000000022",
+      "locationId": "30000000-0000-4000-8000-000000000022",
+      "serviceId": "40000000-0000-4000-8000-000000000022",
+      "email": "search.cleaning6@workshop-ai.local",
+      "phone": "+61410000122",
+      "displayName": "James Lee",
+      "businessName": "AfterHours Office Cleaning",
+      "profileDescription": "Commercial cleaners working outside office hours for small businesses, studios and shared workspaces in central Sydney.",
+      "experienceYears": 9,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.67,
+      "ratingCount": 44,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Sydney CBD",
+        "address": "York Street, Sydney NSW",
+        "latitude": -33.8695,
+        "longitude": 151.2053,
+        "radiusKm": 19
+      },
+      "service": {
+        "categorySlug": "cleaning",
+        "title": "Evening Office and Workspace Cleaning",
+        "description": "After-hours commercial cleaning for desks, meeting rooms, shared kitchens, washrooms and office floors.",
+        "priceMinor": 15000,
+        "currency": "AUD",
+        "skills": [
+          "office cleaning",
+          "commercial cleaning",
+          "evening service"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5],
+        "startTime": "17:00",
+        "endTime": "23:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000023",
+      "providerId": "20000000-0000-4000-8000-000000000023",
+      "locationId": "30000000-0000-4000-8000-000000000023",
+      "serviceId": "40000000-0000-4000-8000-000000000023",
+      "email": "search.locksmith3@workshop-ai.local",
+      "phone": "+61410000123",
+      "displayName": "Isabella Wright",
+      "businessName": "Rapid 24/7 Lockout",
+      "profileDescription": "Round-the-clock mobile locksmith for urgent home and apartment lockouts throughout western Sydney.",
+      "experienceYears": 13,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.92,
+      "ratingCount": 137,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Parramatta",
+        "address": "Smith Street, Parramatta NSW",
+        "latitude": -33.8144,
+        "longitude": 151.0052,
+        "radiusKm": 32
+      },
+      "service": {
+        "categorySlug": "locksmith",
+        "title": "24/7 Emergency Home Lockout",
+        "description": "Immediate mobile assistance for lost keys, locked doors, broken keys and urgent residential lockouts at any hour.",
+        "priceMinor": 19500,
+        "currency": "AUD",
+        "skills": [
+          "emergency lockout",
+          "lost keys",
+          "non-destructive entry"
+        ]
+      },
+      "availability": {
+        "days": [0, 1, 2, 3, 4, 5, 6],
+        "startTime": "00:00",
+        "endTime": "23:59",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000024",
+      "providerId": "20000000-0000-4000-8000-000000000024",
+      "locationId": "30000000-0000-4000-8000-000000000024",
+      "serviceId": "40000000-0000-4000-8000-000000000024",
+      "email": "search.locksmith4@workshop-ai.local",
+      "phone": "+61410000124",
+      "displayName": "Benjamin Adams",
+      "businessName": "Affordable Rekey Sydney",
+      "profileDescription": "Cost-conscious locksmith providing scheduled rekeying and replacement services for homes and rental properties.",
+      "experienceYears": 6,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.41,
+      "ratingCount": 33,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Ryde",
+        "address": "Church Street, Ryde NSW",
+        "latitude": -33.8148,
+        "longitude": 151.1043,
+        "radiusKm": 15
+      },
+      "service": {
+        "categorySlug": "locksmith",
+        "title": "Affordable Home Rekeying",
+        "description": "Budget-friendly rekeying, replacement keys and standard lock changes for homeowners, tenants and property managers.",
+        "priceMinor": 11000,
+        "currency": "AUD",
+        "skills": [
+          "rekeying",
+          "replacement keys",
+          "residential lock changes"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5],
+        "startTime": "09:00",
+        "endTime": "17:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000025",
+      "providerId": "20000000-0000-4000-8000-000000000025",
+      "locationId": "30000000-0000-4000-8000-000000000025",
+      "serviceId": "40000000-0000-4000-8000-000000000025",
+      "email": "search.locksmith5@workshop-ai.local",
+      "phone": "+61410000125",
+      "displayName": "Sienna Cooper",
+      "businessName": "Metro Car Key Rescue",
+      "profileDescription": "Mobile automotive locksmith specialising in lost car keys, remote replacements and vehicle access problems.",
+      "experienceYears": 11,
+      "verificationStatus": "verified",
+      "ratingAverage": 4.81,
+      "ratingCount": 89,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Liverpool",
+        "address": "George Street, Liverpool NSW",
+        "latitude": -33.921,
+        "longitude": 150.9244,
+        "radiusKm": 38
+      },
+      "service": {
+        "categorySlug": "locksmith",
+        "title": "Mobile Car Key Replacement",
+        "description": "On-site help for lost vehicle keys, locked cars, replacement remotes, transponder keys and broken automotive keys.",
+        "priceMinor": 24500,
+        "currency": "AUD",
+        "skills": [
+          "car key replacement",
+          "vehicle lockout",
+          "transponder keys"
+        ]
+      },
+      "availability": {
+        "days": [0, 1, 2, 3, 4, 5, 6],
+        "startTime": "06:00",
+        "endTime": "22:00",
+        "timezone": "Australia/Sydney"
+      }
+    },
+    {
+      "userId": "10000000-0000-4000-8000-000000000026",
+      "providerId": "20000000-0000-4000-8000-000000000026",
+      "locationId": "30000000-0000-4000-8000-000000000026",
+      "serviceId": "40000000-0000-4000-8000-000000000026",
+      "email": "search.locksmith6@workshop-ai.local",
+      "phone": "+61410000126",
+      "displayName": "Daniel Park",
+      "businessName": "SecureTech Smart Locks",
+      "profileDescription": "Security-focused locksmith installing connected entry systems and high-grade locks for modern homes and small offices.",
+      "experienceYears": 10,
+      "verificationStatus": "pending",
+      "ratingAverage": 4.74,
+      "ratingCount": 58,
+      "location": {
+        "countryCode": "AU",
+        "city": "Sydney",
+        "district": "Chatswood",
+        "address": "Pacific Highway, Chatswood NSW",
+        "latitude": -33.7959,
+        "longitude": 151.1803,
+        "radiusKm": 20
+      },
+      "service": {
+        "categorySlug": "locksmith",
+        "title": "Smart Lock and High-Security Installation",
+        "description": "Installation and setup of keypad locks, smart locks, digital access systems and high-security deadbolts.",
+        "priceMinor": 28500,
+        "currency": "AUD",
+        "skills": [
+          "smart locks",
+          "digital access",
+          "high-security deadbolts"
+        ]
+      },
+      "availability": {
+        "days": [1, 2, 3, 4, 5, 6],
+        "startTime": "08:30",
+        "endTime": "17:30",
+        "timezone": "Australia/Sydney"
+      }
     }
   ]
 }
