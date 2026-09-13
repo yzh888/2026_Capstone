@@ -1,7 +1,9 @@
 import type { ApiErrorBody, AuthSession } from '../types/api';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '');
-const GET_CACHE_TTL_MS = 15_000;
+// Keep short-lived page data in memory so navigation and React remounts do not
+// send the same request repeatedly. Mutations clear this cache immediately.
+const GET_CACHE_TTL_MS = 60_000;
 
 export class ApiError extends Error {
   constructor(

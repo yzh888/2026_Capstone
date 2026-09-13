@@ -9,18 +9,19 @@ export function useLocations() {
   const [status, setStatus] = useState<LocationsStatus>('loading');
 
   useEffect(() => {
-    const controller = new AbortController();
-    locationsApi.list(controller.signal)
+    let active = true;
+    locationsApi.list()
       .then((response) => {
+        if (!active) return;
         setLocations(response.locations);
         setStatus('success');
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
         console.error('Location request failed', error);
         setStatus('error');
       });
-    return () => controller.abort();
+    return () => { active = false; };
   }, []);
 
   const selectableLocations = useMemo(

@@ -12,6 +12,7 @@ import type {
   ServiceArea,
 } from "../types/api";
 import { messageForError } from "../utils/errors";
+import { formatMinorCurrency } from "../utils/currency";
 const days = [
   "Sunday",
   "Monday",
@@ -21,11 +22,6 @@ const days = [
   "Friday",
   "Saturday",
 ];
-const money = (n: number, c: string) =>
-  new Intl.NumberFormat("en-AU", {
-    style: "currency",
-    currency: c === "TRY" ? "AUD" : c,
-  }).format(n / 100);
 export function PublicProviderProfilePage() {
   const { id } = useParams();
   const [provider, setProvider] = useState<ProviderProfile | null>(null),
@@ -36,14 +32,15 @@ export function PublicProviderProfilePage() {
     [credentials, setCredentials] = useState<Credential[]>([]),
     [portfolio, setPortfolio] = useState<PortfolioItem[]>([]),
     [reviews, setReviews] = useState<Review[]>([]),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [partialError, setPartialError] = useState("");
   useEffect(() => {
     if (!id) return;
     providerApi
       .getPublic(id)
       .then(async ({ provider: p }) => {
         setProvider(p);
-        const [s, a, sa, l, c, po, r] = await Promise.all([
+        const results = await Promise.allSettled([
           providerApi.listServices(p.id),
           providerApi.listAvailability(p.id),
           providerApi.listServiceAreas(p.id),
@@ -52,13 +49,18 @@ export function PublicProviderProfilePage() {
           providerApi.listPortfolio(p.id),
           providerApi.listReviews(p.id),
         ]);
-        setServices(s.services);
-        setAvailability(a.availability);
-        setAreas(sa.serviceAreas);
-        setLocations(l.locations);
-        setCredentials(c.credentials);
-        setPortfolio(po.items);
-        setReviews(r.reviews);
+        const [s, a, sa, l, c, po, r] = results;
+        if (s.status === "fulfilled") setServices(s.value.services);
+        if (a.status === "fulfilled") setAvailability(a.value.availability);
+        if (sa.status === "fulfilled") setAreas(sa.value.serviceAreas);
+        if (l.status === "fulfilled") setLocations(l.value.locations);
+        if (c.status === "fulfilled") setCredentials(c.value.credentials);
+        if (po.status === "fulfilled") setPortfolio(po.value.items);
+        if (r.status === "fulfilled") setReviews(r.value.reviews);
+        const failedCount = results.filter((result) => result.status === "rejected").length;
+        if (failedCount) {
+          setPartialError(`${failedCount} profile section${failedCount === 1 ? " is" : "s are"} temporarily unavailable.`);
+        }
       })
       .catch((e) => setError(messageForError(e)));
   }, [id]);
@@ -72,21 +74,30 @@ export function PublicProviderProfilePage() {
   const startingPrice = activeServices.length
     ? Math.min(...activeServices.map((service) => service.priceMinor))
     : null;
-  const today = new Date();
-  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const istanbulDateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Istanbul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+  }).formatToParts(new Date());
+  const datePart = (type: Intl.DateTimeFormatPartTypes) =>
+    istanbulDateParts.find((part) => part.type === type)?.value || "";
+  const todayKey = `${datePart("year")}-${datePart("month")}-${datePart("day")}`;
+  const todayDayOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(datePart("weekday"));
   const todayExceptions = availability.filter(
     (item) =>
       item.validFrom &&
       item.validFrom <= todayKey &&
       (!item.validUntil || item.validUntil >= todayKey) &&
-      item.dayOfWeek === today.getDay(),
+      item.dayOfWeek === todayDayOfWeek,
   );
   const todayAvailability = todayExceptions.length
     ? todayExceptions.filter((item) => item.isAvailable)
     : availability.filter(
         (item) =>
           !item.validFrom &&
-          item.dayOfWeek === today.getDay() &&
+          item.dayOfWeek === todayDayOfWeek &&
           item.isAvailable,
       );
   const todaySummary = todayAvailability.length
@@ -117,6 +128,7 @@ export function PublicProviderProfilePage() {
         </Link>
       </header>
       <div className="public-shell">
+        {partialError && <p className="warning" role="status">{partialError} The remaining information is shown below.</p>}
         <section className="public-hero">
           <div className="public-avatar">
             {provider.profileImageUrl ? (
@@ -167,14 +179,14 @@ export function PublicProviderProfilePage() {
           <article>
             <span>Availability</span>
             <strong>{todaySummary}</strong>
-            <small>Today · Australia/Sydney</small>
+            <small>Today · Europe/Istanbul</small>
           </article>
           <article>
             <span>Starting price</span>
             <strong>
               {startingPrice === null
                 ? "Not listed"
-                : `From ${money(startingPrice, activeServices[0]?.currency || "AUD")}`}
+                : formatMinorCurrency(startingPrice, activeServices[0]?.currency || "TRY")}
             </strong>
             <small>See service details below</small>
           </article>
@@ -200,15 +212,15 @@ export function PublicProviderProfilePage() {
                   <h2>Services &amp; pricing</h2>
                 </div>
               </div>
-              {services.length ? (
+              {activeServices.length ? (
                 <div className="public-services">
-                  {services.map((s) => (
+                  {activeServices.map((s) => (
                     <article key={s.id}>
                       <div>
                         <h3>{s.title}</h3>
                         <p>{s.description}</p>
                       </div>
-                      <strong>From {money(s.priceMinor, s.currency)}</strong>
+                      <strong>{formatMinorCurrency(s.priceMinor, s.currency)}</strong>
                     </article>
                   ))}
                 </div>
@@ -295,10 +307,14 @@ export function PublicProviderProfilePage() {
                     <li key={c.id}>
                       <div>
                         <strong>
-                          ✓ {c.credentialName || "Professional credential"}
+                          {c.verificationStatus === "verified" ? "✓ " : ""}
+                          {c.credentialName || "Professional credential"}
                         </strong>
-                        <span>{c.issuer}</span>
+                        <span>{c.issuer || "Issuer not provided"}</span>
                       </div>
+                      <span className={`status-chip ${c.verificationStatus}`}>
+                        {c.verificationStatus}
+                      </span>
                     </li>
                   ))}
                 </ul>
