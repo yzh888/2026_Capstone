@@ -143,7 +143,7 @@ export function SearchFiltersSidebar({
     </fieldset>
 
     <form className="search-filter-section search-filter-price" onSubmit={applyPrice} noValidate>
-      <h3 className="search-filter-title">Price</h3>
+      <h3 className="search-filter-title">Price (₺)</h3>
       <div className="search-filter-price-fields">
         <label htmlFor="search-min-price"><span>Min price</span><input id="search-min-price" inputMode="decimal" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} placeholder="0" /></label>
         <span aria-hidden="true">–</span>

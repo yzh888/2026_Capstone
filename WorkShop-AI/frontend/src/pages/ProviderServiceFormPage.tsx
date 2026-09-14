@@ -11,9 +11,7 @@ export function ProviderServiceFormPage() {
     categoryId: "",
     title: "",
     description: "",
-    pricingType: "starting",
     price: "",
-    duration: "",
     skills: "",
     status: "active" as ServiceStatus,
   });
@@ -32,15 +30,8 @@ export function ProviderServiceFormPage() {
             categoryId: s.categoryId,
             title: s.title,
             description: s.description,
-            pricingType: "starting",
             price: (s.priceMinor / 100).toFixed(2),
-            duration:
-              s.skills
-                .find((item) => item.startsWith("Duration: "))
-                ?.replace("Duration: ", "") || "",
-            skills: s.skills
-              .filter((item) => !item.startsWith("Duration: "))
-              .join(", "),
+            skills: s.skills.join(", "),
             status: s.status,
           }),
         )
@@ -55,14 +46,12 @@ export function ProviderServiceFormPage() {
         .split(",")
         .map((x) => x.trim())
         .filter(Boolean);
-      if (form.duration.trim())
-        skills.push(`Duration: ${form.duration.trim()}`);
       const payload = {
         categoryId: form.categoryId,
         title: form.title.trim(),
         description: form.description.trim(),
         priceMinor: Math.round(Number(form.price) * 100),
-        currency: "AUD",
+        currency: "TRY",
         skills,
         status: form.status,
       };
@@ -126,39 +115,18 @@ export function ProviderServiceFormPage() {
                 required
               />
             </label>
-            <div className="form-two">
-              <label>
-                Pricing type
-                <select
-                  value={form.pricingType}
-                  onChange={(e) =>
-                    setForm({ ...form, pricingType: e.target.value })
-                  }
-                >
-                  <option value="fixed">Fixed</option>
-                  <option value="hourly">Hourly</option>
-                  <option value="starting">Starting from</option>
-                </select>
-              </label>
-              <label>
-                Price (AUD)
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value })}
-                  required
-                />
-              </label>
-            </div>
             <label>
-              Estimated duration
+              Price (TRY)
               <input
-                value={form.duration}
-                onChange={(e) => setForm({ ...form, duration: e.target.value })}
-                placeholder="e.g. 1–2 hours"
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: e.target.value })}
+                placeholder="e.g. 1500"
+                required
               />
+              <span className="hint">Prices are stored and displayed in Turkish lira (₺).</span>
             </label>
             <label>
               Skills <span className="hint">Separate with commas</span>
