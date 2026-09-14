@@ -4,7 +4,6 @@ import { dashboardPath } from "./auth/role";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { DashboardPage } from "./pages/DashboardPage";
-import { EditProviderProfilePage } from "./pages/EditProviderProfilePage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -50,7 +49,7 @@ export default function App() {
           <Route element={<RoleGuard allowed={["provider"]} />}>
             <Route path="/provider" element={<ProviderDashboardPage />} />
             <Route path="/provider/dashboard" element={<ProviderDashboardPage />} />
-            <Route path="/provider/profile/edit" element={<EditProviderProfilePage />} />
+            <Route path="/provider/profile/edit" element={<Navigate to="/profile" replace />} />
             <Route path="/provider/services" element={<ProviderServicesPage />} />
             <Route path="/provider/services/new" element={<ProviderServiceFormPage />} />
             <Route path="/provider/services/:id/edit" element={<ProviderServiceFormPage />} />

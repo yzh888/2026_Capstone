@@ -1,4 +1,4 @@
-export function formatMinorCurrency(priceMinor: number, currency: string, locale = 'en-US') {
+export function formatMinorCurrency(priceMinor: number, currency = 'TRY', locale = 'tr-TR') {
   try {
     const formatter = new Intl.NumberFormat(locale, {
       style: 'currency',
