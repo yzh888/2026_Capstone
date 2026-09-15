@@ -13,6 +13,7 @@ const { notFound } = require('./middleware/not-found');
 const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
 const { credentialRouter } = require('./routes/credential.routes');
+const { recommendationRouter} = require('./routes/recommendation.routes');
 
 const {
   availabilityRouter,
@@ -76,6 +77,9 @@ app.use('/api/v1/categories', categoryRouter);
 app.use('/api/v1/services', serviceRouter);
 app.use('/api/v1/locations', locationRouter);
 app.use('/api/v1/search', searchRouter);
+// AI recommend
+app.use('/api/v1/recommendations', recommendationRouter,);
+
 app.use('/api/v1/provider-service-areas', serviceAreaRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/service-requests', serviceRequestRouter);
@@ -94,6 +98,7 @@ app.use('/api/v1/providers', providerRouter);
 
 
 const { UPLOAD_ROOT } = require('./config/storage');
+const { recommend } = require('./services/recommendation.service');
 
 app.use('/uploads', express.static(path.join(UPLOAD_ROOT, 'public'), {
   index: false,
