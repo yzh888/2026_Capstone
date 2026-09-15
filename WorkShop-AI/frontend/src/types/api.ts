@@ -220,6 +220,81 @@ export interface Message {
   readAt: string | null;
 }
 
+export type ServiceRequestUrgency = "low" | "normal" | "high" | "emergency";
+export type ServiceRequestStatus = "draft" | "open" | "matched" | "quoted" | "booked" | "cancelled" | "closed";
+
+export interface ServiceRequest {
+  id: string;
+  customerId?: string;
+  categoryId: string | null;
+  locationId: string;
+  rawQuery: string;
+  description: string | null;
+  budgetMinMinor: number | null;
+  budgetMaxMinor: number | null;
+  currency: string;
+  preferredStartAt: string | null;
+  preferredEndAt: string | null;
+  urgency: ServiceRequestUrgency;
+  status: ServiceRequestStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateServiceRequestPayload {
+  rawQuery: string;
+  description?: string | null;
+  categoryId?: string | null;
+  locationId: string;
+  budgetMinMinor?: number | null;
+  budgetMaxMinor?: number | null;
+  currency?: string;
+  preferredStartAt?: string | null;
+  preferredEndAt?: string | null;
+  urgency?: ServiceRequestUrgency;
+  status?: "draft" | "open";
+}
+
+export interface Quote {
+  id: string;
+  serviceRequestId: string;
+  providerId: string;
+  serviceId: string | null;
+  amountMinor: number;
+  currency: string;
+  message: string | null;
+  proposedStartAt: string | null;
+  proposedEndAt: string | null;
+  status: "pending" | "accepted" | "rejected" | "withdrawn" | "expired";
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateQuotePayload {
+  serviceId?: string | null;
+  amountMinor: number;
+  currency?: string;
+  message?: string | null;
+  proposedStartAt?: string | null;
+  proposedEndAt?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface UpdateQuotePayload extends Partial<CreateQuotePayload> {
+  status?: "accepted" | "rejected" | "withdrawn";
+}
+
+export interface ServiceRequestsResponse {
+  serviceRequests: ServiceRequest[];
+  pagination: Pagination;
+}
+
+export interface QuotesResponse {
+  quotes: Quote[];
+  pagination: Pagination;
+}
+
 export interface ApiErrorDetail {
   field?: string;
   message: string;

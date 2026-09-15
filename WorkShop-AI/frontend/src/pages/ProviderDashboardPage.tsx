@@ -159,17 +159,18 @@ export function ProviderDashboardPage() {
           <section className="business-card">
             <div className="card-heading">
               <div>
-                <p className="business-kicker">Recent requests</p>
-                <h2>Customer enquiries</h2>
+                <p className="business-kicker">Public marketplace</p>
+                <h2>Available requests</h2>
               </div>
+              <Link to="/provider/requests">View requests</Link>
             </div>
             <div className="empty-panel">
-              <b>○</b>
-              <strong>No new requests</strong>
+              <b>↗</b>
+              <strong>Discover service requests</strong>
               <p>
-                New quote requests will appear here when the quote journey is
-                connected.
+                Browse real public requests and submit a quote when your business is a good fit.
               </p>
+              <Link className="secondary-action" to="/provider/requests">View available requests</Link>
             </div>
           </section>
         </div>
