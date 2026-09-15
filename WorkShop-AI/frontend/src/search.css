@@ -2115,6 +2115,30 @@
   gap: 18px;
 }
 
+.booking-request-time-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.booking-review-disclosure {
+  margin: 18px 0 0;
+  padding: 13px 15px;
+  border: 1px solid #d9dfda;
+  border-radius: 10px;
+  background: #f5f6f2;
+  color: #5f6b66;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.booking-submit-error {
+  margin-top: 14px;
+}
+
+.booking-request-actions button:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
 .booking-request-field {
   display: grid;
   gap: 8px;
@@ -2430,6 +2454,7 @@
   }
 
   .booking-request-field-grid,
+  .booking-request-time-grid,
   .booking-review-card dl {
     grid-template-columns: 1fr;
   }

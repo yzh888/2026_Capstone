@@ -18,6 +18,10 @@ import { PublicProviderProfilePage } from "./pages/PublicProviderProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SearchResultsPage } from "./pages/SearchResultsPage";
+import { CustomerRequestsPage } from "./pages/CustomerRequestsPage";
+import { CustomerRequestDetailPage } from "./pages/CustomerRequestDetailPage";
+import { ProviderRequestsPage } from "./pages/ProviderRequestsPage";
+import { ProviderRequestDetailPage } from "./pages/ProviderRequestDetailPage";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { RoleGuard } from "./routes/RoleGuard";
 
@@ -42,6 +46,8 @@ export default function App() {
           <Route path="/dashboard" element={<HomeRedirect />} />
           <Route path="/forbidden" element={<ForbiddenPage />} />
           <Route element={<RoleGuard allowed={["customer"]} />}>
+            <Route path="/customer/requests" element={<CustomerRequestsPage />} />
+            <Route path="/customer/requests/:id" element={<CustomerRequestDetailPage />} />
             <Route path="/customer/*" element={<DashboardPage role="customer" />} />
             <Route path="/search" element={<SearchPage />} />
             <Route path="/search/results" element={<SearchResultsPage />} />
@@ -54,6 +60,8 @@ export default function App() {
             <Route path="/provider/services/new" element={<ProviderServiceFormPage />} />
             <Route path="/provider/services/:id/edit" element={<ProviderServiceFormPage />} />
             <Route path="/provider/availability" element={<ProviderAvailabilityPage />} />
+            <Route path="/provider/requests" element={<ProviderRequestsPage />} />
+            <Route path="/provider/requests/:id" element={<ProviderRequestDetailPage />} />
           </Route>
           <Route element={<RoleGuard allowed={["admin"]} />}>
             <Route path="/admin/*" element={<DashboardPage role="admin" />} />
