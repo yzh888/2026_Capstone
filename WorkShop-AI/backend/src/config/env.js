@@ -16,6 +16,19 @@ const serverEnvSchema = z.object({
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   // Where the browser is sent after an OAuth round trip completes.
   FRONTEND_URL: z.string().url().default('http://localhost:3000'),
+
+  // AI
+  AI_SERVICE_URL: z
+    .string()
+    .url()
+    .default('http://127.0.0.1:8000'),
+
+  AI_SERVICE_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(30_000)
+    .default(10_000),
 });
 
 const databaseEnvSchema = z.object({
@@ -86,6 +99,10 @@ const serverConfig = Object.freeze({
   corsOrigins: parsedServerEnv.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean),
+    
+  //AI
+  aiServiceUrl: parsedServerEnv.AI_SERVICE_URL.replace(/\/+$/, ''),
+  aiServiceTimeoutMs: parsedServerEnv.AI_SERVICE_TIMEOUT_MS,
 });
 
 function getDatabaseConfig() {

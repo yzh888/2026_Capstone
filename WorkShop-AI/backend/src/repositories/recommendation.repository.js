@@ -1,0 +1,157 @@
+const { getPool } = require('../config/database');
+
+function mapCandidate(row) {
+  return {
+    serviceId: row.service_id,
+    providerId: row.provider_id,
+    businessName: row.business_name,
+    profileDescription: row.profile_description,
+    experienceYears: Number(row.experience_years),
+    verificationStatus: row.verification_status,
+    ratingAverage: Number(row.rating_average),
+    ratingCount: Number(row.rating_count),
+
+    categoryId: row.category_id,
+    categoryName: row.category_name,
+    categorySlug: row.category_slug,
+
+    title: row.title,
+    description: row.description,
+    skills: row.skills || [],
+    priceMinor: Number(row.price_minor),
+    currency: row.currency,
+
+    location: {
+      locationId: row.location_id,
+      countryCode: row.country_code,
+      city: row.city,
+      district: row.district,
+      latitude: Number(row.latitude),
+      longitude: Number(row.longitude),
+      serviceRadiusKm: Number(row.service_radius_km),
+    },
+
+    availability: row.availability_rows || [],
+    createdAt: row.created_at,
+  };
+}
+
+async function findRecommendationCandidates(
+  {
+    categorySlug,
+    latitude,
+    longitude,
+    limit = 50,
+  },
+  client,
+) {
+  const sql = `
+    SELECT
+      s.id AS service_id,
+      s.provider_id,
+      s.title,
+      s.description,
+      s.skills,
+      s.price_minor,
+      s.currency,
+      s.created_at,
+
+      p.business_name,
+      p.profile_description,
+      p.experience_years,
+      p.verification_status,
+      p.rating_average,
+      p.rating_count,
+
+      c.id AS category_id,
+      c.name AS category_name,
+      c.slug AS category_slug,
+
+      nearest_area.location_id,
+      nearest_area.country_code,
+      nearest_area.city,
+      nearest_area.district,
+      nearest_area.latitude,
+      nearest_area.longitude,
+      nearest_area.service_radius_km,
+
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object(
+              'dayOfWeek', a.day_of_week,
+              'startTime', to_char(a.start_time, 'HH24:MI'),
+              'endTime', to_char(a.end_time, 'HH24:MI'),
+              'timezone', a.timezone
+            )
+            ORDER BY a.day_of_week, a.start_time
+          )
+          FROM availability a
+          WHERE a.provider_id = p.id
+            AND a.is_available = TRUE
+        ),
+        '[]'::json
+      ) AS availability_rows
+
+    FROM services s
+
+    JOIN providers p
+      ON p.id = s.provider_id
+
+    JOIN categories c
+      ON c.id = s.category_id
+
+    JOIN LATERAL (
+      SELECT
+        psa.location_id,
+        psa.radius_km AS service_radius_km,
+        loc.country_code,
+        loc.city,
+        loc.district,
+        loc.latitude,
+        loc.longitude
+      FROM provider_service_areas psa
+      JOIN locations loc
+        ON loc.id = psa.location_id
+      WHERE psa.provider_id = p.id
+        AND loc.latitude IS NOT NULL
+        AND loc.longitude IS NOT NULL
+      ORDER BY
+        POWER(
+          loc.latitude::double precision - $1::double precision,
+          2
+        )
+        +
+        POWER(
+          loc.longitude::double precision - $2::double precision,
+          2
+        )
+      LIMIT 1
+    ) nearest_area
+      ON TRUE
+
+    WHERE s.status = 'active'
+      AND c.slug = $3
+      AND p.verification_status NOT IN ('rejected', 'suspended')
+
+    ORDER BY
+      p.rating_average DESC,
+      p.rating_count DESC,
+      s.id
+
+    LIMIT $4
+  `;
+
+  const result = await (client || getPool()).query(sql, [
+    latitude,
+    longitude,
+    categorySlug,
+    limit,
+  ]);
+
+  return result.rows.map(mapCandidate);
+}
+
+module.exports = {
+  findRecommendationCandidates,
+};

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { userApi } from '../api/user';
 import { useAuth } from '../auth/AuthContext';
 import { messageForError } from '../utils/errors';
+import { EditProviderProfilePage } from './EditProviderProfilePage';
 
 function ProfileSection({ title, className = '', children }: { title: string; className?: string; children: ReactNode }) {
   return <section className={`profile-card ${className}`}><h2>{title}</h2>{children}</section>;
@@ -16,7 +17,7 @@ function EmptyState({ children }: { children: ReactNode }) {
   return <p className="profile-empty">{children}</p>;
 }
 
-export function ProfilePage() {
+function CustomerAccountPage() {
   const auth = useAuth();
   const nameRef = useRef<HTMLInputElement>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -66,7 +67,7 @@ export function ProfilePage() {
 
   const user = auth.user!;
   const isProvider = user.roles.includes('provider');
-  const joined = new Intl.DateTimeFormat('en-AU', { month: 'long', year: 'numeric' }).format(new Date(user.createdAt));
+  const joined = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(user.createdAt));
   const accountLabel = user.accountStatus.replace(/_/g, ' ');
 
   return <main className={`profile-page ${isProvider ? 'provider-profile' : 'customer-profile'}`}>
@@ -139,4 +140,12 @@ export function ProfilePage() {
       </div>}
     </div>
   </main>;
+}
+
+export function ProfilePage() {
+  const auth = useAuth();
+  if (auth.user?.roles.includes('provider')) {
+    return <EditProviderProfilePage accountMode />;
+  }
+  return <CustomerAccountPage />;
 }
