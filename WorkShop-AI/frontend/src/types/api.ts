@@ -135,6 +135,22 @@ export interface Location {
   latitude: number | null;
   longitude: number | null;
 }
+export interface SearchLocation {
+  placeId?: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+}
+export interface LocationSuggestion
+  extends SearchLocation {
+  placeId: string;
+  mainText: string;
+  secondaryText: string;
+  resultType: string | null;
+}
+export interface LocationSuggestionsResponse {
+  suggestions: LocationSuggestion[];
+}
 export interface ServiceArea {
   id: string;
   providerId: string;
