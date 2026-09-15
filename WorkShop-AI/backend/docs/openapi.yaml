@@ -18,6 +18,7 @@ tags:
   - name: Categories
   - name: Services
   - name: Locations
+  - name: Location Suggestions
   - name: Search
   - name: Service Areas
   - name: Availability
@@ -1234,6 +1235,72 @@ paths:
         '200':
           description: Service deactivated
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /location-suggestions:
+    get:
+      tags: [Location Suggestions]
+      summary: Suggest locations from user input
+      description: >
+        Public Geoapify autocomplete proxy. Results include
+        normalized display text and coordinates. Suggested search
+        locations are not inserted into the locations table.
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 200
+      responses:
+        '200':
+          description: Location suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - placeId
+                        - label
+                        - mainText
+                        - secondaryText
+                        - latitude
+                        - longitude
+                      properties:
+                        placeId:
+                          type: string
+                        label:
+                          type: string
+                        mainText:
+                          type: string
+                        secondaryText:
+                          type: string
+                        latitude:
+                          type: number
+                          minimum: -90
+                          maximum: 90
+                        longitude:
+                          type: number
+                          minimum: -180
+                          maximum: 180
+                        resultType:
+                          type: string
+                          nullable: true
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          description: Too many requests
+        '502':
+          description: Geoapify request failed
+        '504':
+          description: Geoapify request timed out
 
   /locations:
     post:

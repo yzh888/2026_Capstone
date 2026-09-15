@@ -14,6 +14,7 @@ const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
 const { credentialRouter } = require('./routes/credential.routes');
 const { recommendationRouter} = require('./routes/recommendation.routes');
+const { locationSuggestionRouter } = require('./routes/location-suggestion.routes');
 
 const {
   availabilityRouter,
@@ -65,7 +66,11 @@ app.use(
     limit: 100,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    skip: () => serverConfig.nodeEnv === 'test',
+    skip: (request) =>
+      serverConfig.nodeEnv === 'test' ||
+      request.path.startsWith(
+        '/location-suggestions',
+      ),
   }),
 );
 
@@ -75,10 +80,22 @@ app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', userRouter);
 app.use('/api/v1/categories', categoryRouter);
 app.use('/api/v1/services', serviceRouter);
+app.use(
+  '/api/v1/location-suggestions',
+  rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skip: () =>
+      serverConfig.nodeEnv === 'test',
+  }),
+  locationSuggestionRouter,
+);
 app.use('/api/v1/locations', locationRouter);
 app.use('/api/v1/search', searchRouter);
 // AI recommend
-app.use('/api/v1/recommendations', recommendationRouter,);
+app.use('/api/v1/recommendations', recommendationRouter);
 
 app.use('/api/v1/provider-service-areas', serviceAreaRouter);
 app.use('/api/v1/availability', availabilityRouter);
