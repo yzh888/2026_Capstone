@@ -31,10 +31,14 @@ export function Layout() {
         <nav>
           {user && <NavLink to={dashboardPath(user)}>Dashboard</NavLink>}
           {user?.roles.includes("customer") && (
-            <NavLink to="/search">Search</NavLink>
+            <>
+              <NavLink to="/search">Search</NavLink>
+              <NavLink to="/customer/requests">My Requests</NavLink>
+            </>
           )}
           {user?.roles.includes("provider") && (
             <>
+              <NavLink to="/provider/requests">Requests</NavLink>
               <NavLink to="/provider/services">Services</NavLink>
               <NavLink to="/provider/availability">Availability</NavLink>
             </>
