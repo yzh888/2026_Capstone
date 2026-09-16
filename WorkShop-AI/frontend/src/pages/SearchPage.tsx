@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useLocations } from '../hooks/useLocations';
-import { formatLocationLabel } from '../utils/location';
 import '../search.css';
 import { categoriesApi } from '../api/categories';
-import type { Category } from '../types/api';
+import { LocationAutocomplete } from '../components/search/LocationAutocomplete';
+import type { Category, SearchLocation } from '../types/api';
+import { searchLocationFromParams } from '../utils/searchLocation';
 
 const popularCategories = [
   { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', description: 'Homes, offices and ongoing care' },
@@ -43,21 +43,20 @@ function LocationIcon() {
 export function SearchPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { selectableLocations: locations, status: locationsStatus } = useLocations();
   const [backendCategories, setBackendCategories] = useState<Category[]>([]);
 
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
-  const [locationId, setLocationId] = useState(() => searchParams.get('locationId') ?? '');
+  const [selectedLocation, setSelectedLocation] = useState<SearchLocation | null>(() =>searchLocationFromParams(searchParams));
   const [radiusKm, setRadiusKm] = useState(() => searchParams.get('radiusKm') ?? '10');
   const [error, setError] = useState('');
-  const selectedLocation = locations.find((location) => location.id === locationId);
+  
 
   //need delete after AI build
   const [selectedCategory, setSelectedCategory] = useState(
     () => searchParams.get('category') ?? '',
   );
 
-  const hasLocation = Boolean(selectedLocation && selectedLocation.latitude !== null && selectedLocation.longitude !== null);
+  const hasLocation = selectedLocation !== null;
 
 
   useEffect(() => {
@@ -122,9 +121,8 @@ export function SearchPage() {
     const nextParams: Record<string, string> = { q: trimmedQuery };
     if (selectedCategory) nextParams.category = selectedCategory;
 
-    if (selectedLocation && selectedLocation.latitude !== null && selectedLocation.longitude !== null) {
-      nextParams.locationId = selectedLocation.id;
-      nextParams.location = formatLocationLabel(selectedLocation);
+    if (selectedLocation) {
+      nextParams.location =selectedLocation.label;
       nextParams.lat = String(selectedLocation.latitude);
       nextParams.lng = String(selectedLocation.longitude);
       nextParams.radiusKm = radiusKm;
@@ -168,25 +166,13 @@ export function SearchPage() {
           {error ? <p className="search-error" id="search-error" role="alert">{error}</p> : null}
 
           <div className="search-location-row">
-            <label className="search-location-field">
-              <span><LocationIcon /> Location</span>
-              <select
-                value={locationId}
-                disabled={locationsStatus === 'loading' || locationsStatus === 'error' || locations.length === 0}
-                onChange={(event) => setLocationId(event.target.value)}
-              >
-                <option value="">
-                  {locationsStatus === 'loading'
-                    ? 'Loading locations...'
-                    : locationsStatus === 'error'
-                      ? 'Locations unavailable'
-                      : locations.length === 0
-                        ? 'No locations available'
-                        : 'Choose location'}
-                </option>
-                {locations.map((location) => <option value={location.id} key={location.id}>{formatLocationLabel(location)}</option>)}
-              </select>
-            </label>
+            <div className="search-location-field">
+              <span>
+                <LocationIcon />
+                Location
+              </span>
+              <LocationAutocomplete id="home-search-location" ariaLabel="Search location" value={selectedLocation} onChange={setSelectedLocation} />
+            </div>
             <label className="search-location-field">
               <span>Search radius</span>
               <select value={radiusKm} disabled={!hasLocation} onChange={(event) => setRadiusKm(event.target.value)}>
@@ -197,8 +183,6 @@ export function SearchPage() {
               </select>
             </label>
           </div>
-          {locationsStatus === 'error' ? <p className="search-location-status search-location-status--error">Locations are unavailable. You can still search without a location.</p> : null}
-          {locationsStatus === 'success' && locations.length === 0 ? <p className="search-location-status">No locations available. You can still search by keyword.</p> : null}
         </form>
 
         {/* Future AI interpretation summary mounts here without changing the search form structure. */}
