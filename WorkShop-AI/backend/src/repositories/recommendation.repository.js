@@ -41,6 +41,7 @@ async function findRecommendationCandidates(
     categorySlug,
     latitude,
     longitude,
+    radiusKm = null,
     limit = 50,
   },
   client,
@@ -79,15 +80,28 @@ async function findRecommendationCandidates(
         (
           SELECT json_agg(
             json_build_object(
-              'dayOfWeek', a.day_of_week,
-              'startTime', to_char(a.start_time, 'HH24:MI'),
-              'endTime', to_char(a.end_time, 'HH24:MI'),
-              'timezone', a.timezone
+              'dayOfWeek',
+              a.day_of_week,
+              'startTime',
+              to_char(
+                a.start_time,
+                'HH24:MI'
+              ),
+              'endTime',
+              to_char(
+                a.end_time,
+                'HH24:MI'
+              ),
+              'timezone',
+              a.timezone
             )
-            ORDER BY a.day_of_week, a.start_time
+            ORDER BY
+              a.day_of_week,
+              a.start_time
           )
           FROM availability a
-          WHERE a.provider_id = p.id
+          WHERE
+            a.provider_id = p.id
             AND a.is_available = TRUE
         ),
         '[]'::json
@@ -103,49 +117,102 @@ async function findRecommendationCandidates(
 
     JOIN LATERAL (
       SELECT
-        psa.location_id,
-        psa.radius_km AS service_radius_km,
-        loc.country_code,
-        loc.city,
-        loc.district,
-        loc.latitude,
-        loc.longitude
-      FROM provider_service_areas psa
-      JOIN locations loc
-        ON loc.id = psa.location_id
-      WHERE psa.provider_id = p.id
-        AND loc.latitude IS NOT NULL
-        AND loc.longitude IS NOT NULL
+        matching_area.location_id,
+        matching_area.country_code,
+        matching_area.city,
+        matching_area.district,
+        matching_area.latitude,
+        matching_area.longitude,
+        matching_area.service_radius_km,
+        matching_area.distance_km
+      FROM (
+        SELECT
+          psa.location_id,
+          psa.radius_km
+            AS service_radius_km,
+          loc.country_code,
+          loc.city,
+          loc.district,
+          loc.latitude,
+          loc.longitude,
+
+          6371 * acos(
+            LEAST(
+              1,
+              GREATEST(
+                -1,
+                cos(radians($1))
+                * cos(
+                    radians(
+                      loc.latitude
+                    )
+                  )
+                * cos(
+                    radians(
+                      loc.longitude
+                    )
+                    - radians($2)
+                  )
+                + sin(radians($1))
+                * sin(
+                    radians(
+                      loc.latitude
+                    )
+                  )
+              )
+            )
+          ) AS distance_km
+
+        FROM provider_service_areas psa
+
+        JOIN locations loc
+          ON loc.id = psa.location_id
+
+        WHERE
+          psa.provider_id = p.id
+          AND loc.latitude IS NOT NULL
+          AND loc.longitude IS NOT NULL
+      ) matching_area
+
+      WHERE
+        matching_area.distance_km
+          <= matching_area.service_radius_km
+
+        AND (
+          $4::double precision IS NULL
+          OR matching_area.distance_km
+            <= $4::double precision
+        )
+
       ORDER BY
-        POWER(
-          loc.latitude::double precision - $1::double precision,
-          2
-        )
-        +
-        POWER(
-          loc.longitude::double precision - $2::double precision,
-          2
-        )
+        matching_area.distance_km,
+        matching_area.location_id
+
       LIMIT 1
     ) nearest_area
       ON TRUE
 
-    WHERE s.status = 'active'
+    WHERE
+      s.status = 'active'
       AND c.slug = $3
-      AND p.verification_status NOT IN ('rejected', 'suspended')
+      AND p.verification_status
+        NOT IN ('rejected', 'suspended')
 
     ORDER BY
       p.rating_average DESC,
       p.rating_count DESC,
       s.id
 
-    LIMIT $4
+    LIMIT $5
   `;
 
-  const result = await (client || getPool()).query(sql, [
+  const result = await (
+    client || getPool()
+  ).query(sql, [
     latitude,
     longitude,
     categorySlug,
+    radiusKm,
     limit,
   ]);
 

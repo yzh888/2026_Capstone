@@ -7,6 +7,7 @@ export interface RecommendationQuery {
 
   latitude: number;
   longitude: number;
+  radiusKm?: number;
 
   budgetMinMinor?: number;
   budgetMaxMinor?: number;
