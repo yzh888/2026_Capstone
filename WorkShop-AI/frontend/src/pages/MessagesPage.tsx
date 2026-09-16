@@ -1,0 +1,269 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { supportApi } from '../api/support';
+import { providerApi } from '../api/provider';
+import { serviceRequestsApi } from '../api/serviceRequests';
+import { ApiError } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
+import type { Conversation, Message } from '../types/api';
+import { messageForError } from '../utils/errors';
+import '../messages.css';
+
+export function mergeMessages(current: Message[], incoming: Message[]) {
+  return [...new Map([...current, ...incoming].map((message) => [message.id, message])).values()]
+    .sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.id.localeCompare(b.id));
+}
+interface ConversationView extends Conversation { providerName?: string; requestSummary?: string; canViewRequest?: boolean }
+const time = (value: string) => new Date(value).toLocaleString();
+function partner(c: ConversationView, userId: string) {
+  return c.customerId === userId ? c.providerName || `Service provider · ${c.providerId.slice(0, 8)}` : `Customer · ${c.customerId.slice(0, 8)}`;
+}
+function identity(c: Conversation, userId: string) {
+  return c.customerId === userId ? 'You are the customer · Service provider' : 'You are the service provider · Customer';
+}
+
+// One request cycle at a time; abort on hide/unmount, resume immediately on return.
+function useVisibleRefresh(load: (signal: AbortSignal) => Promise<void>, revision: number) {
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const run = async () => {
+      if (stopped || document.hidden) return;
+      const cycle = new AbortController(); controller = cycle;
+      await load(cycle.signal);
+      if (!stopped && !cycle.signal.aborted && !document.hidden) timer = setTimeout(run, 10000);
+    };
+    const visibility = () => {
+      controller?.abort(); clearTimeout(timer);
+      if (!document.hidden) void run();
+    };
+    void run(); document.addEventListener('visibilitychange', visibility);
+    return () => { stopped = true; controller?.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
+  }, [load, revision]);
+}
+
+export function MessagesPage() {
+  const { user } = useAuth();
+  const { conversationId } = useParams();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const workspace = location.pathname.startsWith('/provider/') ? 'provider' : 'customer';
+  const isNew = location.pathname === '/customer/messages/new';
+  if (!user) return null;
+  return <MessagesWorkspace key={`${user.id}:${workspace}`} userId={user.id} canStart={workspace === 'customer' && user.roles.includes('customer')} workspace={workspace}
+    conversationId={conversationId} providerId={isNew ? params.get('providerId') || undefined : undefined}
+    requestId={isNew ? params.get('serviceRequestId') || undefined : undefined} isNew={isNew} />;
+}
+
+function MessagesWorkspace({ userId, canStart, workspace, conversationId, providerId, requestId, isNew }: {
+  userId: string; canStart: boolean; workspace: 'customer' | 'provider'; conversationId?: string; providerId?: string; requestId?: string; isNew: boolean;
+}) {
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [pages, setPages] = useState(1);
+  const [ownProviderId, setOwnProviderId] = useState<string>();
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(async (signal: AbortSignal) => {
+    try {
+      const currentProvider = workspace === 'provider' ? await providerApi.getCurrent() : null;
+      if (signal.aborted) return;
+      // Filter only after reading every API page: incoming conversations can be
+      // behind pages of the same account's customer-side enquiries.
+      const items = await supportApi.listAll(signal);
+      if (signal.aborted) return;
+      setOwnProviderId(currentProvider?.provider.id);
+      setConversations(items); setLoaded(true); setError('');
+    } catch (caught) { if (!signal.aborted) setError(messageForError(caught)); }
+  }, [workspace]);
+  useVisibleRefresh(refresh, revision);
+  const view = workspace;
+  const scoped = conversations.filter((c) => view === 'provider'
+    ? c.providerId === ownProviderId && c.customerId !== userId : c.customerId === userId);
+  const visible = scoped.slice(0, pages * 20);
+  const hasMore = scoped.length > visible.length;
+  useEffect(() => setPages(1), [view]);
+  return <main className={`messages-page ${conversationId || isNew ? 'messages-page--detail' : ''}`}>
+    <aside className="messages-sidebar" aria-label="Conversations"><h1>Messages</h1>
+      <p>{view === 'provider' ? 'Receive and reply to customers contacting your business.' : 'Your enquiries to service providers and their replies.'}</p>
+      {!loaded && !error && <p role="status">Loading conversations…</p>}
+      {error && <div role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>Retry conversations</button></div>}
+      {loaded && !error && !scoped.length && <p>{view === 'provider' ? 'No customer messages yet. Conversations will appear here when customers contact your business.' : 'No enquiries yet. Contact a provider from a service page.'}</p>}
+      <nav>{visible.map((c) => <Link key={c.id} className={`conversation-link ${c.id === conversationId ? 'selected' : ''}`} to={`/${workspace}/messages/${c.id}`} aria-current={c.id === conversationId ? 'page' : undefined}>
+        <strong>{partner(c, userId)}</strong><small>{identity(c, userId)}</small>
+        <span>{c.serviceRequestId ? 'Request conversation' : c.bookingId ? 'Booking conversation' : 'General enquiry'}</span>
+        <small>Conversation {c.id.slice(0, 8)}</small>
+        <time dateTime={c.updatedAt}>Updated {time(c.updatedAt)}</time>
+      </Link>)}</nav>
+      {hasMore && <button onClick={() => setPages((n) => n + 1)}>Load more conversations</button>}
+    </aside>
+    {conversationId || isNew ? <ConversationPanel key={`${userId}:${conversationId || `${providerId}:${requestId}`}`}
+      workspace={workspace} userId={userId} canStart={canStart} conversationId={conversationId} providerId={providerId} requestId={requestId}
+      onSent={() => setRevision((n) => n + 1)} /> : <section className="messages-empty"><h2>Select a conversation</h2><p>Your messages and replies are saved here.</p></section>}
+  </main>;
+}
+
+function ConversationPanel({ workspace, userId, canStart, conversationId, providerId, requestId, onSent }: {
+  workspace: 'customer' | 'provider'; userId: string; canStart: boolean; conversationId?: string; providerId?: string; requestId?: string; onSent: () => void;
+}) {
+  const [conversation, setConversation] = useState<ConversationView | null>(null);
+  const { user } = useAuth();
+  const [otherWorkspace, setOtherWorkspace] = useState<'customer' | 'provider' | null>(null);
+  const [name, setName] = useState('');
+  const [existing, setExisting] = useState<Conversation[]>([]);
+  const [requestSummary, setRequestSummary] = useState('');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const messagesRef = useRef<Message[]>([]);
+  const createdId = useRef(conversationId);
+  const alive = useRef(true);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+  const [sendError, setSendError] = useState('');
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const historyLock = useRef(false);
+  const historyController = useRef<AbortController | null>(null);
+  const [hasEarlier, setHasEarlier] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const scroll = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const prepend = useRef<{ height: number; top: number } | null>(null);
+  const initialized = useRef(false);
+  const oldestPage = useRef(1);
+  const lastPage = useRef<number | undefined>(undefined);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; historyController.current?.abort(); }; }, []);
+  const merge = useCallback((incoming: Message[]) => {
+    messagesRef.current = mergeMessages(messagesRef.current, incoming);
+    setMessages(messagesRef.current);
+  }, []);
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    if (prepend.current) { el.scrollTop = prepend.current.top + el.scrollHeight - prepend.current.height; prepend.current = null; }
+    else if (nearBottom.current) el.scrollTop = el.scrollHeight;
+  }, [messages]);
+
+  const refresh = useCallback(async (signal: AbortSignal) => {
+    try {
+      if (!conversationId) {
+        if (!canStart || !providerId) throw new Error('Choose a provider from a service page to start a conversation.');
+        if (!initialized.current) {
+          const available = await supportApi.listAll(signal);
+          if (signal.aborted) return;
+          setExisting(available.filter((c) => c.customerId === userId && c.providerId === providerId && c.serviceRequestId === (requestId ?? null) && c.bookingId === null));
+          const provider = await providerApi.getPublic(providerId);
+          if (signal.aborted) return;
+          setName(provider.provider.businessName);
+          if (requestId) {
+            const response = await serviceRequestsApi.get(requestId);
+            if (signal.aborted) return;
+            if (response.serviceRequest.customerId !== userId) throw new Error('This request does not belong to you.');
+            setRequestSummary(response.serviceRequest.rawQuery);
+          }
+          initialized.current = true;
+        }
+      } else if (!initialized.current) {
+        const info = await supportApi.get(conversationId, signal);
+        if (signal.aborted) return;
+        const details: ConversationView = info.conversation;
+        const isCustomer = details.customerId === userId;
+        if ((workspace === 'customer' && !isCustomer) || (workspace === 'provider' && isCustomer)) {
+          setOtherWorkspace(isCustomer ? 'customer' : 'provider'); return;
+        }
+        if (workspace === 'provider') {
+          const current = await providerApi.getCurrent();
+          if (signal.aborted) return;
+          if (current.provider.id !== details.providerId) throw new Error('This conversation is not available in your provider workspace.');
+        }
+        if (details.customerId === userId) {
+          const provider = await providerApi.getPublic(details.providerId);
+          if (signal.aborted) return;
+          details.providerName = provider.provider.businessName;
+        }
+        if (details.serviceRequestId) {
+          try {
+            const linked = await serviceRequestsApi.get(details.serviceRequestId);
+            if (signal.aborted) return;
+            details.requestSummary = linked.serviceRequest.rawQuery;
+            details.canViewRequest = true;
+          } catch { /* Request access is independent of private conversation access. */ }
+        }
+        if (signal.aborted) return;
+        setConversation(details); initialized.current = true;
+      }
+      const id = createdId.current;
+      if (id) {
+        const result = await supportApi.messages(id, lastPage.current ? { fromPage: lastPage.current } : {}, signal);
+        if (signal.aborted) return;
+        if (!lastPage.current) { oldestPage.current = result.oldestPage; setHasEarlier(result.oldestPage > 1); }
+        lastPage.current = result.lastPage;
+        merge(result.messages);
+      }
+      if (!signal.aborted) { setReady(true); setError(''); }
+    } catch (caught) { if (!signal.aborted) setError(messageForError(caught)); }
+  }, [conversationId, providerId, requestId, canStart, userId, workspace, merge]);
+  useVisibleRefresh(refresh, revision);
+
+  const earlier = async () => {
+    if (historyLock.current || !createdId.current || !messagesRef.current.length) return;
+    historyLock.current = true; setHistoryBusy(true);
+    const controller = new AbortController(); historyController.current = controller;
+    try {
+      const result = await supportApi.messages(createdId.current, { beforePage: oldestPage.current - 1 }, controller.signal);
+      if (!alive.current || controller.signal.aborted) return;
+      if (scroll.current) prepend.current = { height: scroll.current.scrollHeight, top: scroll.current.scrollTop };
+      merge(result.messages); oldestPage.current = result.oldestPage; setHasEarlier(result.oldestPage > 1); setError('');
+    } catch (caught) { if (alive.current && !controller.signal.aborted) setError(messageForError(caught)); }
+    finally { historyLock.current = false; if (alive.current) setHistoryBusy(false); }
+  };
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    const body = draft.trim();
+    if (!conversationId || !ready || sending.current || !body || body.length > 5000) return;
+    sending.current = true; setBusy(true); setSendError('');
+    try {
+      const result = await supportApi.sendMessage(conversationId, body);
+      if (!alive.current) return;
+      nearBottom.current = true; merge([result.message]); setDraft(''); onSent();
+    } catch (caught) {
+      if (alive.current) {
+        const uncertain = caught instanceof ApiError && (caught.status === null || (caught.status ?? 0) >= 500);
+        setSendError(uncertain ? 'Delivery could not be confirmed. Your text is saved below. Refresh messages and check before choosing to send again.' : messageForError(caught));
+        setRevision((n) => n + 1);
+      }
+    } finally { sending.current = false; if (alive.current) setBusy(false); }
+  };
+  const linkedRequest = conversation?.serviceRequestId || requestId;
+  const canView = conversation ? conversation.canViewRequest : Boolean(requestSummary);
+  const customerSide = !conversation || conversation.customerId === userId;
+  if (otherWorkspace) return <section className="conversation-panel"><div className="message-notice" role="status">
+    <h2>This conversation belongs to your {otherWorkspace} workspace</h2>
+    <p>Switch workspace to read and reply using the correct identity.</p>
+    {user?.roles.includes(otherWorkspace) && <Link to={`/${otherWorkspace}/messages/${conversationId}`}>Switch to {otherWorkspace === 'customer' ? 'Customer' : 'Provider'} and open conversation</Link>}
+    <p><Link to={`/${workspace}/messages`}>Back to messages</Link></p>
+  </div></section>;
+  return <section className="conversation-panel" aria-label="Conversation">
+    <header><Link className="messages-back" to={`/${workspace}/messages`}>← {customerSide ? 'My enquiries' : 'Customer messages'}</Link><h2>{conversation ? partner(conversation, userId) : name || 'New conversation'}</h2>
+      <p>{conversation ? identity(conversation, userId) : 'You are the customer · Service provider'}</p>
+      <small>{linkedRequest ? 'Request conversation' : 'General enquiry'}</small>
+      {linkedRequest && canView && <div className="message-request"><strong>{conversation?.requestSummary || requestSummary}</strong><Link to={`/${customerSide ? 'customer' : 'provider'}/requests/${linkedRequest}`}>View request</Link></div>}
+    </header>
+    {error && <div className="message-notice" role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>Retry messages</button></div>}
+    <div className="message-history" ref={scroll} onScroll={() => { const el = scroll.current; if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
+      {!ready && !error && <p role="status">Loading conversation…</p>}
+      {hasEarlier && <button disabled={historyBusy} onClick={() => void earlier()}>{historyBusy ? 'Loading…' : 'Load earlier messages'}</button>}
+      {ready && !messages.length && <p>No messages yet.</p>}
+      <ol>{messages.map((m) => <li className={m.senderId === userId ? 'message-own' : 'message-other'} key={m.id}><span>{m.senderId === userId ? 'You' : conversation ? partner(conversation, userId) : name}</span><p>{m.body}</p><time dateTime={m.sentAt}>{time(m.sentAt)}</time></li>)}</ol>
+    </div>
+    {!conversationId && existing.length > 0 && <div className="message-notice"><strong>Existing conversations for this provider and context</strong><ul>{existing.map((c) => <li key={c.id}><Link to={`/customer/messages/${c.id}`}>Open conversation · {c.id.slice(0, 8)}</Link></li>)}</ul></div>}
+    {!conversationId && <div className="message-notice" role="status"><strong>Starting a new conversation is awaiting backend support.</strong><p>The current API cannot reliably find or reuse a conversation. You can open an existing conversation from Messages and continue replying there.</p><Link to="/customer/messages">View existing conversations</Link></div>}
+    <form className="message-compose" onSubmit={send}>
+      {sendError && <p role="alert">{sendError}</p>}
+      <label htmlFor="message-body">Your message</label><textarea id="message-body" rows={3} maxLength={5000} value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy || !ready || !conversationId} />
+      <div><small>{draft.length} / 5,000</small><button type="button" onClick={() => setRevision((n) => n + 1)}>Refresh messages</button><button type="submit" disabled={!conversationId || !ready || busy || !draft.trim()}>{busy ? 'Sending…' : 'Send message'}</button></div>
+    </form>
+  </section>;
+}

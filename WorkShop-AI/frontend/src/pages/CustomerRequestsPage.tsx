@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
 import { categoriesApi } from '../api/categories';
 import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
@@ -30,6 +31,17 @@ function formatSchedule(request: ServiceRequest) {
 }
 
 export function CustomerRequestsPage() {
+  const { user } = useAuth();
+  if (user?.roles.some((role) => role === 'provider' || role === 'admin')) {
+    return <main className="request-page"><div className="request-shell"><h1>My service requests</h1>
+      <section className="request-state" role="status"><h2>Your request list is not available yet</h2>
+      <p>Listing your own requests while using a dual-role account is awaiting an update. Existing requests are preserved.</p>
+      <Link to="/customer/search">Find a service</Link></section></div></main>;
+  }
+  return <CustomerRequestList />;
+}
+
+function CustomerRequestList() {
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
@@ -73,7 +85,7 @@ export function CustomerRequestsPage() {
           <h1>My service requests</h1>
           <p>Track the quote requests you have submitted.</p>
         </div>
-        <Link className="primary-action" to="/search">Find a service</Link>
+        <Link className="primary-action" to="/customer/search">Find a service</Link>
       </header>
 
       {status === 'loading' ? <section className="request-state" aria-live="polite">Loading your requests…</section> : null}
@@ -84,7 +96,7 @@ export function CustomerRequestsPage() {
         <span className="request-state-icon" aria-hidden="true">Q</span>
         <h2>No quote requests yet</h2>
         <p>Search for a service and submit your first request.</p>
-        <Link className="primary-action" to="/search">Search services</Link>
+        <Link className="primary-action" to="/customer/search">Search services</Link>
       </section> : null}
 
       {status === 'ready' && requests.length > 0 ? <>

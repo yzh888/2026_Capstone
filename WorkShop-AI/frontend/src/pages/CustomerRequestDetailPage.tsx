@@ -1,3 +1,5 @@
+import { useAuth } from '../auth/AuthContext';
+import { RequestConversations } from '../components/messages/RequestConversations';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { categoriesApi } from '../api/categories';
@@ -33,6 +35,7 @@ function isPastExpiry(quote: Quote) {
 
 export function CustomerRequestDetailPage() {
   const { id = '' } = useParams();
+  const { user } = useAuth();
   const location = useLocation();
   const routeSuccess = (location.state as RouteState | null)?.successMessage;
   const [request, setRequest] = useState<ServiceRequest | null>(null);
@@ -59,6 +62,7 @@ export function CustomerRequestDetailPage() {
         locationsApi.list(),
         serviceRequestsApi.listQuotes(id, 1, 100),
       ]);
+      if (requestResponse.serviceRequest.customerId !== user?.id) throw new Error('This request is not available in your customer workspace.');
       const uniqueProviderIds = [...new Set(quoteResponse.quotes.map((quote) => quote.providerId))];
       const providerResponses = await Promise.all(uniqueProviderIds.map((providerId) => providerApi.getPublic(providerId)));
       setRequest(requestResponse.serviceRequest);
@@ -74,7 +78,7 @@ export function CustomerRequestDetailPage() {
       if (showLoading) setStatus('error');
       return false;
     }
-  }, [id]);
+  }, [id, user?.id]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -128,7 +132,7 @@ export function CustomerRequestDetailPage() {
     {success ? <div className="success" role="status">{success}</div> : null}
     {status === 'loading' ? <section className="request-state" aria-live="polite">Loading request…</section> : null}
     {status === 'error' ? <section className="request-state request-state--error" role="alert"><h1>Request unavailable</h1><p>{error}</p><Link className="secondary-action" to="/customer/requests">Return to requests</Link></section> : null}
-    {status === 'ready' && request ? <>
+    {status === 'ready' && request ? <><RequestConversations requestId={id} />
       <header className="request-detail-header"><div><p className="business-kicker">{categoryName ?? 'Service request'}</p><h1>{request.rawQuery}</h1><p>Submitted {new Date(request.createdAt).toLocaleString()}</p></div><div className="customer-request-header-actions"><span className={`status-chip ${request.status}`}>{request.status}</span>{canClose ? <button className="close-request-button" type="button" onClick={closeRequest} disabled={closeBusy}>{closeBusy ? 'Closing…' : 'Close Request'}</button> : null}</div></header>
       {error ? <p className="error" role="alert">{error}</p> : null}
       <section className="request-detail-card request-detail-main"><h2>Request details</h2><dl className="request-detail-facts"><div><dt>Service category</dt><dd>{categoryName ?? 'Not specified'}</dd></div><div><dt>Location</dt><dd>{locationName ?? 'Location unavailable'}</dd></div><div><dt>Requested start</dt><dd>{displayDateTime(request.preferredStartAt)}</dd></div><div><dt>Requested end</dt><dd>{displayDateTime(request.preferredEndAt)}</dd></div><div><dt>Budget</dt><dd>{displayBudget(request)}</dd></div><div><dt>Urgency</dt><dd className="capitalize">{request.urgency}</dd></div></dl><div className="request-description"><h3>Additional details</h3><p>{request.description || 'No additional details were provided.'}</p></div></section>
