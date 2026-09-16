@@ -49,6 +49,12 @@ const recommendationBodySchema = z
       .min(-180)
       .max(180),
 
+    radiusKm: z
+      .number()
+      .positive()
+      .max(10_000)
+      .optional(),
+
     budgetMinMinor: optionalMoneySchema,
     budgetMaxMinor: optionalMoneySchema,
 
