@@ -148,14 +148,14 @@ async function recommend(body, userId = null) {
   const preferredTime =
     body.preferredTime || parsed.availableTime || null;
 
-  const candidates =
-    await recommendationRepository
-      .findRecommendationCandidates({
-        categorySlug,
-        latitude: body.latitude,
-        longitude: body.longitude,
-        limit: 50,
-      });
+  const candidates = await recommendationRepository.findRecommendationCandidates({
+    categorySlug,
+    latitude: body.latitude,
+    longitude: body.longitude,
+    radiusKm:
+      body.radiusKm ?? null,
+    limit: 50,
+  });
 
   if (candidates.length === 0) {
     return {
