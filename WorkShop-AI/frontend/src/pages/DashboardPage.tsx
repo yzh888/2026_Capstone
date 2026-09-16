@@ -25,7 +25,7 @@ function AccountCard({ status }: { status: string }) {
   return <aside className="dashboard-side-card">
     <p className="dashboard-label">Your account</p>
     <div className="dashboard-account-status"><span aria-hidden="true">✓</span><div><strong>Account ready</strong><p>Status: {status.replace(/_/g, ' ')}</p></div></div>
-    <Link className="dashboard-text-link" to="/profile">View account <ArrowIcon /></Link>
+    <Link className="dashboard-text-link" to="/customer/account">View account <ArrowIcon /></Link>
   </aside>;
 }
 
@@ -38,7 +38,7 @@ function CustomerDashboard({ name, status }: { name: string; status: string }) {
           <h1>Welcome back, {name}</h1>
           <p>Find trusted local help and keep your service journey moving.</p>
         </div>
-        <Link className="dashboard-search-preview search-dashboard-entry" to="/search" aria-label="Open service search">
+        <Link className="dashboard-search-preview search-dashboard-entry" to="/customer/search" aria-label="Open service search">
           <SearchIcon /><div><strong>What service do you need today?</strong><span>Search by service or describe the job in your own words.</span></div>
           <span className="search-dashboard-entry-action">Explore <ArrowIcon /></span>
         </Link>
@@ -82,7 +82,7 @@ function ProviderDashboard({ name, status }: { name: string; status: string }) {
           <p className="dashboard-label">Provider workspace</p>
           <h1>Welcome back, {name}</h1>
           <p>Stay ready for new opportunities and keep upcoming work organised.</p>
-          <Link className="dashboard-primary-link" to="/profile">Review your profile <ArrowIcon /></Link>
+          <Link className="dashboard-primary-link" to="/customer/account">Review your profile <ArrowIcon /></Link>
         </div>
         <div className="dashboard-hero-mark" aria-hidden="true"><span /><span /><span /></div>
       </section>
@@ -107,7 +107,7 @@ function ProviderDashboard({ name, status }: { name: string; status: string }) {
               <li><span>○</span><div><strong>Availability</strong><small>Not connected here</small></div></li>
               <li><span>○</span><div><strong>Verification</strong><small>Not connected here</small></div></li>
             </ul>
-            <Link className="dashboard-text-link" to="/profile">Review profile <ArrowIcon /></Link>
+            <Link className="dashboard-text-link" to="/customer/account">Review profile <ArrowIcon /></Link>
           </aside>
           <AccountCard status={status} />
         </div>
@@ -124,5 +124,5 @@ export function DashboardPage({ role }: { role: UserRole }) {
   if (role === 'customer') return <CustomerDashboard name={name} status={status} />;
   if (role === 'provider') return <ProviderDashboard name={name} status={status} />;
 
-  return <main className="page"><section className="hero-card"><p className="eyebrow">Authenticated workspace</p><h1>Admin Dashboard</h1><p>Welcome, {name}.</p><Link className="button-link" to="/profile">View profile</Link></section></main>;
+  return <main className="page"><section className="hero-card"><p className="eyebrow">Authenticated workspace</p><h1>Admin Dashboard</h1><p>Welcome, {name}.</p><Link className="button-link" to="/customer/account">View profile</Link></section></main>;
 }

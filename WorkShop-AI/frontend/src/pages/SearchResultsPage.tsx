@@ -283,7 +283,7 @@ export function SearchResultsPage() {
 
   return <><main className="search-results-page">
     <div className="search-results-shell">
-      <div className="search-results-breadcrumb"><Link to={`/search${serializedParams ? `?${serializedParams}` : ''}`}>← Search Home</Link></div>
+      <div className="search-results-breadcrumb"><Link to={`/customer/search${serializedParams ? `?${serializedParams}` : ''}`}>← Search Home</Link></div>
 
       <section className="search-results-toolbar" aria-label="Update service search">
         <form onSubmit={submitSearch} noValidate>

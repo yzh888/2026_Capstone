@@ -63,7 +63,7 @@ export function ProviderDashboardPage() {
               customers.
             </p>
           </div>
-          <Link className="primary-action" to="/profile">
+          <Link className="primary-action" to="/provider/account">
             Manage account &amp; profile
           </Link>
         </section>

@@ -2574,3 +2574,7 @@ button:disabled {
     margin-left: 0;
   }
 }
+
+/* The current workspace is determined by its route, not by all account roles. */
+.workspace-label { font-size: .75rem; font-weight: 700; color: #697470; padding: 6px 10px; border-radius: 8px; background: #edf1ed; }
+.app-header .workspace-switch { border: 1px solid #cbd3cf; border-radius: 8px; padding: 7px 10px; color: #356c63; }
