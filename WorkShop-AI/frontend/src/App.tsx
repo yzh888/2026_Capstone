@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
 import { dashboardPath } from "./auth/role";
 import { Layout } from "./components/Layout";
@@ -25,10 +25,25 @@ import { ProviderRequestDetailPage } from "./pages/ProviderRequestDetailPage";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { RoleGuard } from "./routes/RoleGuard";
 
+import { MessagesPage } from "./pages/MessagesPage";
+
 function HomeRedirect() {
   const auth = useAuth();
   if (auth.isLoading) return <LoadingScreen />;
   return auth.user ? <Navigate to={dashboardPath(auth.user)} replace /> : <LandingPage />;
+}
+
+function LegacyRedirect({ target }: { target?: string }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  const { conversationId } = useParams();
+  const query = new URLSearchParams(location.search);
+  const role = query.get('view') === 'customer' || location.pathname === '/messages/new'
+    ? 'customer' : user?.roles.includes('provider') ? 'provider' : 'customer';
+  query.delete('view');
+  const destination = target || (location.pathname === '/profile' ? `/${role}/account`
+    : `/${role}/messages${conversationId ? `/${conversationId}` : location.pathname.endsWith('/new') ? '/new' : ''}`);
+  return <Navigate to={`${destination}${query.size ? `?${query}` : ''}`} replace />;
 }
 
 export default function App() {
@@ -41,21 +56,36 @@ export default function App() {
       <Route path="/providers/:id" element={<PublicProviderProfilePage />} />
       <Route element={<ProtectedRoute />}>
         <Route path="/register/provider-profile" element={<ProviderRegistrationPage />} />
-        <Route element={<Layout />}>
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/dashboard" element={<HomeRedirect />} />
-          <Route path="/forbidden" element={<ForbiddenPage />} />
-          <Route element={<RoleGuard allowed={["customer"]} />}>
+        <Route path="/dashboard" element={<HomeRedirect />} />
+        <Route path="/profile" element={<LegacyRedirect />} />
+        <Route path="/search" element={<LegacyRedirect target="/customer/search" />} />
+        <Route path="/search/results" element={<LegacyRedirect target="/customer/search/results" />} />
+        <Route path="/messages" element={<LegacyRedirect />} />
+        <Route path="/messages/new" element={<LegacyRedirect />} />
+        <Route path="/messages/:conversationId" element={<LegacyRedirect />} />
+        <Route path="/forbidden" element={<ForbiddenPage />} />
+        <Route element={<RoleGuard allowed={["customer"]} />}>
+          <Route element={<Layout workspace="customer" />}>
+            <Route path="/customer" element={<DashboardPage role="customer" />} />
+            <Route path="/customer/dashboard" element={<Navigate to="/customer" replace />} />
+            <Route path="/customer/account" element={<ProfilePage workspace="customer" />} />
+            <Route path="/customer/search" element={<SearchPage />} />
+            <Route path="/customer/search/results" element={<SearchResultsPage />} />
+            <Route path="/customer/messages" element={<MessagesPage />} />
+            <Route path="/customer/messages/new" element={<MessagesPage />} />
+            <Route path="/customer/messages/:conversationId" element={<MessagesPage />} />
             <Route path="/customer/requests" element={<CustomerRequestsPage />} />
             <Route path="/customer/requests/:id" element={<CustomerRequestDetailPage />} />
-            <Route path="/customer/*" element={<DashboardPage role="customer" />} />
-            <Route path="/search" element={<SearchPage />} />
-            <Route path="/search/results" element={<SearchResultsPage />} />
           </Route>
-          <Route element={<RoleGuard allowed={["provider"]} />}>
+        </Route>
+        <Route element={<RoleGuard allowed={["provider"]} />}>
+          <Route element={<Layout workspace="provider" />}>
             <Route path="/provider" element={<ProviderDashboardPage />} />
-            <Route path="/provider/dashboard" element={<ProviderDashboardPage />} />
-            <Route path="/provider/profile/edit" element={<Navigate to="/profile" replace />} />
+            <Route path="/provider/dashboard" element={<Navigate to="/provider" replace />} />
+            <Route path="/provider/account" element={<ProfilePage workspace="provider" />} />
+            <Route path="/provider/profile/edit" element={<Navigate to="/provider/account" replace />} />
+            <Route path="/provider/messages" element={<MessagesPage />} />
+            <Route path="/provider/messages/:conversationId" element={<MessagesPage />} />
             <Route path="/provider/services" element={<ProviderServicesPage />} />
             <Route path="/provider/services/new" element={<ProviderServiceFormPage />} />
             <Route path="/provider/services/:id/edit" element={<ProviderServiceFormPage />} />
@@ -63,7 +93,10 @@ export default function App() {
             <Route path="/provider/requests" element={<ProviderRequestsPage />} />
             <Route path="/provider/requests/:id" element={<ProviderRequestDetailPage />} />
           </Route>
-          <Route element={<RoleGuard allowed={["admin"]} />}>
+        </Route>
+        <Route element={<RoleGuard allowed={["admin"]} />}>
+          <Route element={<Layout workspace="admin" />}>
+            <Route path="/admin/account" element={<ProfilePage workspace="customer" />} />
             <Route path="/admin/*" element={<DashboardPage role="admin" />} />
           </Route>
         </Route>

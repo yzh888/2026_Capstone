@@ -22,9 +22,16 @@ export interface TokenStore {
 }
 
 let tokenStore: TokenStore | null = null;
-let refreshPromise: Promise<AuthSession> | null = null;
+let authGeneration = 0;
+let refreshFlight: { generation: number; token: string; promise: Promise<AuthSession> } | null = null;
 const getCache = new Map<string, { expiresAt: number; value: unknown }>();
 const inFlightGets = new Map<string, Promise<unknown>>();
+
+// Invalidate old authenticated responses as well as their cached data.
+export function clearApiCache() { authGeneration++; refreshFlight = null; getCache.clear(); inFlightGets.clear(); }
+function assertSession(generation: number) {
+  if (generation !== authGeneration) throw new ApiError('The signed-in account changed. Please try again.', null, 'SESSION_CHANGED', undefined);
+}
 
 export function configureTokenStore(store: TokenStore) { tokenStore = store; }
 
@@ -67,26 +74,54 @@ async function rawRequest<T>(path: string, options: RequestInit = {}, accessToke
 }
 
 async function rotateTokens(): Promise<AuthSession> {
+  const generation = authGeneration;
   const refreshToken = tokenStore?.getRefreshToken();
   if (!refreshToken) throw new ApiError('No refresh token is available.', 401, 'NO_REFRESH_TOKEN', undefined);
-  const session = await rawRequest<AuthSession>('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) });
-  tokenStore?.setSession(session);
-  return session;
+  if (refreshFlight?.generation === generation && refreshFlight.token === refreshToken) return refreshFlight.promise;
+  const promise = (async () => {
+    const session = await rawRequest<AuthSession>('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) });
+    assertSession(generation);
+    if (tokenStore?.getRefreshToken() !== refreshToken) throw new ApiError('The signed-in account changed.', null, 'SESSION_CHANGED', undefined);
+    tokenStore?.setSession(session);
+    return session;
+  })();
+  refreshFlight = { generation, token: refreshToken, promise };
+  try { return await promise; }
+  finally { if (refreshFlight?.promise === promise) refreshFlight = null; }
 }
 
 async function requestWithRefresh<T>(path: string, options: RequestInit, authenticated: boolean): Promise<T> {
+  const generation = authGeneration;
   const token = authenticated ? tokenStore?.getAccessToken() : null;
   try {
-    return await rawRequest<T>(path, options, token);
+    const value = await rawRequest<T>(path, options, token);
+    if (authenticated) assertSession(generation);
+    return value;
   } catch (error) {
+    if (authenticated) assertSession(generation);
     if (!authenticated || !(error instanceof ApiError) || error.status !== 401 || path === '/auth/refresh') throw error;
+    let nextToken = tokenStore?.getAccessToken();
+    if (nextToken === token) {
+      const refreshToken = tokenStore?.getRefreshToken();
+      try {
+        const session = await rotateTokens();
+        assertSession(generation);
+        nextToken = session.tokens.accessToken;
+      } catch (refreshError) {
+        assertSession(generation);
+        if (refreshError instanceof ApiError && refreshError.status === 401 && tokenStore?.getRefreshToken() === refreshToken) tokenStore?.clear();
+        throw refreshError;
+      }
+    }
+    assertSession(generation);
     try {
-      refreshPromise ??= rotateTokens().finally(() => { refreshPromise = null; });
-      const session = await refreshPromise;
-      return await rawRequest<T>(path, options, session.tokens.accessToken);
-    } catch (refreshError) {
-      tokenStore?.clear();
-      throw refreshError;
+      const value = await rawRequest<T>(path, options, nextToken);
+      assertSession(generation);
+      return value;
+    } catch (retryError) {
+      assertSession(generation);
+      if (retryError instanceof ApiError && retryError.status === 401 && tokenStore?.getAccessToken() === nextToken) tokenStore?.clear();
+      throw retryError;
     }
   }
 }
@@ -94,7 +129,7 @@ async function requestWithRefresh<T>(path: string, options: RequestInit, authent
 export async function apiRequest<T>(path: string, options: RequestInit = {}, authenticated = true): Promise<T> {
   const method = (options.method || 'GET').toUpperCase();
   const canReuse = method === 'GET' && !options.signal;
-  const cacheKey = `${authenticated ? 'private' : 'public'}:${path}`;
+  const cacheKey = `${authenticated ? tokenStore?.getAccessToken() ?? 'anonymous' : 'public'}:${path}`;
 
   if (canReuse) {
     const cached = getCache.get(cacheKey);

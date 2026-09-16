@@ -18,7 +18,8 @@ export function LoginPage() {
     event.preventDefault(); setError(''); setBusy(true);
     try {
       const user = await auth.login({ email, password });
-      const requested = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
+      const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+      const requested = from?.pathname ? `${from.pathname}${from.search || ''}${from.hash || ''}` : undefined;
       navigate(requested || dashboardPath(user), { replace: true });
     } catch (caught) { setError(messageForError(caught)); }
     finally { setBusy(false); }
@@ -29,7 +30,7 @@ export function LoginPage() {
     <form onSubmit={submit}>
       <label>Email address<input type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
       <label>Password<input type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-      <label className="remember-option"><input type="checkbox" /> <span>Remember me</span></label>
+      <p className="auth-session-note">You stay signed in within this tab. Other tabs can use a different account.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Log in'}</button>
     </form>
