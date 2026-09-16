@@ -308,28 +308,149 @@ describe('search.repository price and rating filters', () => {
   });
 });
 
-describe('search.repository location-based search', () => {
-  test('includes a provider within their service-area radius and excludes a farther one', async () => {
-    const result = await search(baseFilters({ lat: -33.87, lng: 151.2, radiusKm: 50, limit: 50 }));
-    const ids = result.items.map((item) => item.serviceId);
+describe(
+  'search.repository location-based search',
+  () => {
+    const selectedPoint = {
+      lat: -33.873,
+      lng: 151.206,
+    };
 
-    expect(ids).toContain(fixtures.verifiedService);
-    expect(ids).not.toContain(fixtures.farAwayService);
+    test('matches providers from a selected coordinate that is not stored in locations', async () => {
+      const storedLocation =
+        await databaseClient.query(
+          `
+            SELECT id
+            FROM locations
+            WHERE latitude = $1
+              AND longitude = $2
+          `,
+          [
+            selectedPoint.lat,
+            selectedPoint.lng,
+          ],
+        );
 
-    const match = result.items.find((item) => item.serviceId === fixtures.verifiedService);
-    expect(match.distanceKm).not.toBeNull();
-    expect(match.distanceKm).toBeLessThan(50);
-  });
+      expect(
+        storedLocation.rowCount,
+      ).toBe(0);
 
-  test('a provider with overlapping service areas appears once, at the nearest distance', async () => {
-    const result = await search(baseFilters({ lat: -33.87, lng: 151.2, radiusKm: 50, limit: 50 }));
-    const matches = result.items.filter((item) => item.serviceId === fixtures.multiAreaService);
+      const result = await search(
+        baseFilters({
+          categoryId:
+            categoryElectrician.id,
+          ...selectedPoint,
+          radiusKm: 50,
+          limit: 50,
+        }),
+      );
 
-    expect(matches).toHaveLength(1);
-    expect(matches[0].distanceKm).not.toBeNull();
-    expect(matches[0].distanceKm).toBeLessThan(5);
-  });
-});
+      const ids = result.items.map(
+        (item) => item.serviceId,
+      );
+
+      expect(ids).toContain(
+        fixtures.verifiedService,
+      );
+
+      expect(ids).not.toContain(
+        fixtures.farAwayService,
+      );
+
+      const match = result.items.find(
+        (item) =>
+          item.serviceId ===
+          fixtures.verifiedService,
+      );
+
+      expect(match).toBeDefined();
+
+      expect(
+        match.distanceKm,
+      ).not.toBeNull();
+
+      expect(
+        match.distanceKm,
+      ).toBeLessThan(20);
+    });
+
+    test('returns an empty result when no provider covers the selected coordinate', async () => {
+      const result = await search(
+        baseFilters({
+          categoryId:
+            categoryElectrician.id,
+          lat: -31.9523,
+          lng: 115.8613,
+
+          radiusKm: 50,
+          limit: 50,
+        }),
+      );
+
+      expect(result.items).toEqual([]);
+      expect(result.total).toBe(0);
+    });
+
+    test('does not let a large user radius bypass provider service coverage', async () => {
+      const result = await search(
+        baseFilters({
+          categoryId:
+            categoryElectrician.id,
+          lat: -35.2809,
+          lng: 149.13,
+
+          radiusKm: 1000,
+          limit: 50,
+        }),
+      );
+
+      expect(result.items).toEqual([]);
+      expect(result.total).toBe(0);
+    });
+
+    test('applies the user radius when it is smaller than provider coverage', async () => {
+      const result = await search(
+        baseFilters({
+          categoryId:
+            categoryElectrician.id,
+          ...selectedPoint,
+          radiusKm: 0.1,
+          limit: 50,
+        }),
+      );
+
+      expect(result.items).toEqual([]);
+      expect(result.total).toBe(0);
+    });
+
+    test('a provider with overlapping service areas appears once at the nearest distance', async () => {
+      const result = await search(
+        baseFilters({
+          ...selectedPoint,
+          radiusKm: 50,
+          limit: 50,
+        }),
+      );
+
+      const matches =
+        result.items.filter(
+          (item) =>
+            item.serviceId ===
+            fixtures.multiAreaService,
+        );
+
+      expect(matches).toHaveLength(1);
+
+      expect(
+        matches[0].distanceKm,
+      ).not.toBeNull();
+
+      expect(
+        matches[0].distanceKm,
+      ).toBeLessThan(5);
+    });
+  },
+);
 
 describe('search.repository availability filters', () => {
   test('includes a provider available on that day and within the time window', async () => {

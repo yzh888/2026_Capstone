@@ -63,6 +63,28 @@ const googleEnvSchema = z.object({
     .default('http://localhost:3001/api/v1/auth/google/callback'),
 });
 
+const geoapifyEnvSchema = z.object({
+  GEOAPIFY_API_KEY: z
+    .string()
+    .min(1, 'Geoapify API key is not configured.'),
+
+  GEOAPIFY_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(500)
+    .max(15_000)
+    .default(5000),
+
+  GEOAPIFY_COUNTRY_CODES: z
+    .string()
+    .trim()
+    .regex(
+      /^(?:[A-Za-z]{2}(?:,[A-Za-z]{2})*)?$/,
+      'Use comma-separated two-letter country codes.',
+    )
+    .default(''),
+});
+
 function getGoogleConfig() {
   const parsed = parseOrThrow(googleEnvSchema, process.env, 'Google OAuth');
   return {
@@ -70,6 +92,29 @@ function getGoogleConfig() {
     clientSecret: parsed.GOOGLE_CLIENT_SECRET,
     redirectUri: parsed.GOOGLE_REDIRECT_URI,
   };
+}
+
+function getGeoapifyConfig() {
+  const parsed = parseOrThrow(
+    geoapifyEnvSchema,
+    process.env,
+    'Geoapify',
+  );
+
+  return {
+    apiKey: parsed.GEOAPIFY_API_KEY,
+    timeoutMs:
+      parsed.GEOAPIFY_TIMEOUT_MS,
+    countryCodes:
+      parsed.GEOAPIFY_COUNTRY_CODES
+        .toLowerCase(),
+  };
+}
+
+function isGeoapifyConfigured() {
+  return Boolean(
+    process.env.GEOAPIFY_API_KEY,
+  );
 }
 
 function isGoogleConfigured() {
@@ -142,6 +187,8 @@ function getAuthConfig() {
 module.exports = {
   getAuthConfig,
   getDatabaseConfig,
+  getGeoapifyConfig,
+  isGeoapifyConfigured,
   getGoogleConfig,
   isGoogleConfigured,
   serverConfig,
