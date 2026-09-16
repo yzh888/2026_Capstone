@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { providerApi } from "../api/provider";
 import type {
   Availability,
@@ -24,6 +24,7 @@ const days = [
 ];
 export function PublicProviderProfilePage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [provider, setProvider] = useState<ProviderProfile | null>(null),
     [services, setServices] = useState<Service[]>([]),
     [availability, setAvailability] = useState<Availability[]>([]),
@@ -149,7 +150,11 @@ export function PublicProviderProfilePage() {
           </div>
           <div className="public-actions">
             <button className="primary">Request quote</button>
-            <button className="secondary">Message</button>
+            <button
+              className="secondary"
+              type="button"
+              onClick={() => navigate(`/customer/messages/new?providerId=${encodeURIComponent(provider.id)}`)}
+            >Message</button>
           </div>
         </section>
         <section className="public-key-facts" aria-label="Provider summary">

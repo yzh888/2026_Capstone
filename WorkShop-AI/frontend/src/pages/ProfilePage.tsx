@@ -66,46 +66,23 @@ function CustomerAccountPage() {
   if (error && !auth.user) return <main className="profile-page"><p className="error" role="alert">{error}</p></main>;
 
   const user = auth.user!;
-  const isProvider = user.roles.includes('provider');
   const joined = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(user.createdAt));
   const accountLabel = user.accountStatus.replace(/_/g, ' ');
 
-  return <main className={`profile-page ${isProvider ? 'provider-profile' : 'customer-profile'}`}>
+  return <main className="profile-page customer-profile">
     <div className="profile-shell">
       <section className="profile-hero">
         <div className="unwired-profile-value profile-avatar-state"><Initials name={user.displayName} /><small>Photo not connected</small></div>
         <div className="profile-identity">
-          <p className="profile-kicker">{isProvider ? 'Provider profile' : 'Customer account'}</p>
+          <p className="profile-kicker">Customer account</p>
           <h1>{user.displayName}</h1>
-          <div className="profile-status-line"><span className="status-badge">{accountLabel}</span><span>{isProvider ? 'Service provider' : 'Customer'}</span></div>
+          <div className="profile-status-line"><span className="status-badge">{accountLabel}</span><span>Customer</span></div>
           <p className="profile-meta"><span>{user.email}</span><span>Member since {joined}</span></p>
         </div>
         <div className="profile-actions"><button className="primary" type="button" onClick={startEditing}>Edit profile</button></div>
       </section>
 
-      {isProvider ? <div className="profile-grid provider-grid">
-        <ProfileSection title="About" className="provider-about">
-          <p className="unwired-profile-value">Your public provider introduction has not been added to this account view yet.</p>
-          <h3>Services &amp; pricing</h3>
-          <EmptyState>No service and pricing details are available here yet.</EmptyState>
-        </ProfileSection>
-        <ProfileSection title="Availability" className="provider-availability">
-          <EmptyState>Availability has not been added.</EmptyState>
-          <div className="detail-row"><span>Next available</span><strong className="unwired-profile-value">TBC</strong></div>
-        </ProfileSection>
-        <ProfileSection title="Verification" className="provider-verification">
-          <div className="detail-row"><span>Account status</span><strong>{accountLabel}</strong></div>
-          <EmptyState>No licence or qualification details are available.</EmptyState>
-        </ProfileSection>
-        <ProfileSection title="Portfolio" className="provider-portfolio">
-          <div className="portfolio-grid" >
-            {[1, 2, 3, 4].map((item) => <div className="portfolio-placeholder unwired-profile-value" key={item}><span aria-hidden="true">＋</span><small>Project image</small></div>)}
-          </div>
-        </ProfileSection>
-        <ProfileSection title="Customer reviews" className="provider-reviews">
-          <EmptyState>No customer reviews are available yet.</EmptyState>
-        </ProfileSection>
-      </div> : <div className="profile-grid customer-grid">
+      <div className="profile-grid customer-grid">
         <ProfileSection title="Personal information" className="customer-details">
           <dl className="profile-details">
             <div><dt>Name</dt><dd>{user.displayName}</dd></div>
@@ -121,7 +98,7 @@ function CustomerAccountPage() {
         <ProfileSection title="Booking activity" className="customer-activity">
           <EmptyState>Booking activity will appear here when available.</EmptyState>
         </ProfileSection>
-      </div>}
+      </div>
 
       {isEditing && <div className="profile-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setIsEditing(false); }}>
         <div className="profile-modal" role="dialog" aria-modal="true">
@@ -142,9 +119,8 @@ function CustomerAccountPage() {
   </main>;
 }
 
-export function ProfilePage() {
-  const auth = useAuth();
-  if (auth.user?.roles.includes('provider')) {
+export function ProfilePage({ workspace = 'customer' }: { workspace?: 'customer' | 'provider' }) {
+  if (workspace === 'provider') {
     return <EditProviderProfilePage accountMode />;
   }
   return <CustomerAccountPage />;
