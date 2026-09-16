@@ -4,6 +4,7 @@ const providerRepository = require('../repositories/provider.repository');
 const supportRepository = require('../repositories/support.repository');
 const workflowRepository = require('../repositories/workflow.repository');
 const { AppError } = require('../utils/app-error');
+const { assertProviderSlot } = require('./booking-availability.service');
 const { paginationMeta } = require('../validators/common.validators');
 const { recordInteraction } = require('./interaction.service');
 
@@ -267,6 +268,11 @@ async function createBooking(userId, bookingInput) {
       }
       const location = await marketplaceRepository.findLocationById(bookingInput.locationId, client);
       if (!location) throw new AppError(400, 'INVALID_LOCATION', 'Location does not exist.');
+
+      // The provider must be available for this window and must not already
+      // have an active booking that overlaps it.
+      await assertProviderSlot(quote.providerId, bookingInput.startsAt, bookingInput.endsAt, { client });
+
       const created = await workflowRepository.createBooking({
         ...bookingInput,
         customerId: userId,
@@ -295,8 +301,16 @@ async function createBooking(userId, bookingInput) {
     });
     return booking;
   } catch (error) {
-    if (error?.code === '23505' && ['bookings_request_unique', 'bookings_quote_unique'].includes(error.constraint)) {
-      throw new AppError(409, 'BOOKING_EXISTS', 'This accepted quote already has a booking.');
+    if (
+      error?.code === '23505'
+      && [
+        'bookings_request_unique',
+        'bookings_quote_unique',
+        'bookings_request_active_unique',
+        'bookings_quote_active_unique',
+      ].includes(error.constraint)
+    ) {
+      throw new AppError(409, 'BOOKING_EXISTS', 'This accepted quote already has an active booking.');
     }
     throw error;
   }
@@ -356,7 +370,41 @@ async function updateBooking(id, userId, roles, { status }) {
   if (!allowed) {
     throw new AppError(409, 'INVALID_STATUS_TRANSITION', 'Booking status transition is not allowed.');
   }
-  return workflowRepository.updateBookingStatus(id, status);
+
+  // Another booking may have taken the slot while this one was pending, so
+  // the provider's confirmation re-checks the window against everything else.
+  if (status === 'confirmed') {
+    await assertProviderSlot(booking.providerId, booking.startsAt, booking.endsAt, {
+      excludeBookingId: booking.id,
+    });
+  }
+
+  const updated = await workflowRepository.updateBookingStatus(id, status);
+
+  // A cancelled booking hands the request back to the quote stage so the
+  // customer can book again (migration 009 makes the unique indexes ignore
+  // cancelled bookings).
+  if (status === 'cancelled') {
+    await workflowRepository.setServiceRequestStatus(booking.serviceRequestId, 'quoted');
+  }
+
+  // Notify the other party: a customer's change goes to the provider and a
+  // provider's change goes to the customer. An admin change notifies both.
+  const providerUserId = (await providerRepository.findProviderById(booking.providerId))?.userId;
+  const recipients = new Set();
+  if (!access.isCustomerOwner && booking.customerId) recipients.add(booking.customerId);
+  if (!access.isProviderOwner && providerUserId) recipients.add(providerUserId);
+  const label = status.replace('_', ' ');
+  for (const recipientId of recipients) {
+    await supportRepository.createNotification(recipientId, {
+      type: `booking_${status}`,
+      title: `Booking ${label}`,
+      body: `Booking ${booking.id} is now ${label}.`,
+      metadata: { bookingId: booking.id, status },
+    });
+  }
+
+  return updated;
 }
 
 module.exports = {
