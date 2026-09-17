@@ -13,13 +13,14 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  if (!auth.isLoading && auth.user) return <Navigate to={dashboardPath(auth.user)} replace />;
+  const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+  const requested = from?.pathname?.startsWith('/') && !from.pathname.startsWith('//') && from.pathname !== '/login'
+    ? `${from.pathname}${from.search || ''}${from.hash || ''}` : undefined;
+  if (!auth.isLoading && auth.user) return <Navigate to={requested || dashboardPath(auth.user)} replace />;
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(''); setBusy(true);
     try {
       const user = await auth.login({ email, password });
-      const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
-      const requested = from?.pathname ? `${from.pathname}${from.search || ''}${from.hash || ''}` : undefined;
       navigate(requested || dashboardPath(user), { replace: true });
     } catch (caught) { setError(messageForError(caught)); }
     finally { setBusy(false); }
