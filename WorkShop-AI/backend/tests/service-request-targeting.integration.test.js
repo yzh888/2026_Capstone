@@ -1,0 +1,598 @@
+const crypto = require('node:crypto');
+const request = require('supertest');
+
+const { dropTestSchema, installTestSchema } = require('./helpers/test-schema');
+
+const { Client } = require('pg');
+const { app } = require('../src/app');
+const { closePool } = require('../src/config/database');
+const { getDatabaseConfig } = require('../src/config/env');
+
+jest.setTimeout(60_000);
+
+let db;
+let category;
+let location;
+
+const actors = {};
+let recipientService;
+let inactiveService;
+let suspendedProviderId;
+
+function authorization(actor) {
+  return { Authorization: `Bearer ${actor.accessToken}` };
+}
+
+async function registerActor(key, name) {
+  const password = `${name.replace(/\s+/g, '-')}-Password-42`;
+  const response = await request(app).post('/api/v1/auth/register').send({
+    name,
+    email: `${key.toLowerCase()}@targeting.test`,
+    password,
+  });
+  expect(response.status).toBe(201);
+  actors[key] = {
+    accessToken: response.body.tokens.accessToken,
+    refreshToken: response.body.tokens.refreshToken,
+    password,
+    user: response.body.user,
+  };
+}
+
+async function makeProvider(key, businessName) {
+  const created = await request(app)
+    .post('/api/v1/providers')
+    .set(authorization(actors[key]))
+    .send({ businessName });
+  expect(created.status).toBe(201);
+
+  // The access token was signed before the provider role existed.
+  const refreshed = await request(app).post('/api/v1/auth/refresh').send({
+    refreshToken: actors[key].refreshToken,
+  });
+  expect(refreshed.status).toBe(200);
+  actors[key].accessToken = refreshed.body.tokens.accessToken;
+  actors[key].refreshToken = refreshed.body.tokens.refreshToken;
+  actors[key].provider = created.body.provider;
+}
+
+function baseRequestBody(overrides = {}) {
+  return {
+    rawQuery: 'Kitchen tap is leaking badly.',
+    description: 'Water pooling under the sink.',
+    categoryId: category.id,
+    locationId: location.id,
+    providerId: actors.recipient.provider.id,
+    serviceId: recipientService.id,
+    currency: 'AUD',
+    urgency: 'normal',
+    ...overrides,
+  };
+}
+
+async function createTargetedRequest(actorKey = 'customer', overrides = {}) {
+  const response = await request(app)
+    .post('/api/v1/service-requests')
+    .set(authorization(actors[actorKey]))
+    .send(baseRequestBody(overrides));
+  return response;
+}
+
+// A pre-Week-7 row: created directly with provider_id NULL, the way every
+// request looked before targeting existed.
+async function insertLegacyRequest() {
+  const result = await db.query(
+    `
+      INSERT INTO service_requests (customer_id, category_id, location_id, raw_query, status)
+      VALUES ($1, $2, $3, 'Legacy public request', 'open')
+      RETURNING id
+    `,
+    [actors.customer.user.id, category.id, location.id],
+  );
+  return result.rows[0].id;
+}
+
+beforeAll(async () => {
+  await installTestSchema();
+  db = new Client(getDatabaseConfig());
+  await db.connect();
+
+  category = (await db.query(`SELECT id FROM categories WHERE slug = 'plumbing'`)).rows[0];
+  location = (
+    await db.query(
+      `INSERT INTO locations (country_code, city, latitude, longitude)
+       VALUES ('AU', 'Sydney', -33.8688, 151.2093) RETURNING id`,
+    )
+  ).rows[0];
+
+  await registerActor('customer', 'Targeting Customer');
+  await registerActor('otherCustomer', 'Other Customer');
+  await registerActor('recipient', 'Recipient Provider');
+  await registerActor('outsider', 'Outsider Provider');
+  await registerActor('dual', 'Dual Role Account');
+  await registerActor('suspended', 'Suspended Provider');
+  await registerActor('admin', 'Targeting Admin');
+
+  await makeProvider('recipient', 'Recipient Plumbing');
+  await makeProvider('outsider', 'Outsider Plumbing');
+  await makeProvider('dual', 'Dual Role Plumbing');
+  await makeProvider('suspended', 'Suspended Plumbing');
+
+  await db.query(`UPDATE providers SET verification_status = 'suspended' WHERE id = $1`, [
+    actors.suspended.provider.id,
+  ]);
+  suspendedProviderId = actors.suspended.provider.id;
+
+  const created = await request(app)
+    .post('/api/v1/services')
+    .set(authorization(actors.recipient))
+    .send({
+      categoryId: category.id,
+      title: 'Emergency tap repair',
+      description: 'Same-day leak repair.',
+      priceMinor: 12000,
+      currency: 'AUD',
+      status: 'active',
+    });
+  expect(created.status).toBe(201);
+  recipientService = created.body.service;
+
+  const second = await request(app)
+    .post('/api/v1/services')
+    .set(authorization(actors.recipient))
+    .send({
+      categoryId: category.id,
+      title: 'Retired drain service',
+      description: 'No longer offered.',
+      priceMinor: 9000,
+      currency: 'AUD',
+    });
+  expect(second.status).toBe(201);
+  inactiveService = second.body.service;
+  await db.query(`UPDATE services SET status = 'inactive' WHERE id = $1`, [inactiveService.id]);
+
+  const adminRole = await db.query(`SELECT id FROM roles WHERE code = 'admin'`);
+  await db.query('INSERT INTO user_roles (user_id, role_id) VALUES ($1, $2)', [
+    actors.admin.user.id,
+    adminRole.rows[0].id,
+  ]);
+  const adminLogin = await request(app).post('/api/v1/auth/login').send({
+    email: actors.admin.user.email,
+    password: actors.admin.password,
+  });
+  expect(adminLogin.status).toBe(200);
+  actors.admin.accessToken = adminLogin.body.tokens.accessToken;
+});
+
+afterAll(async () => {
+  await closePool();
+  if (db) await db.end();
+  await dropTestSchema();
+});
+
+describe('targeted service request creation', () => {
+  test('a customer creates a request addressed to the selected provider and service', async () => {
+    const response = await createTargetedRequest();
+
+    expect(response.status).toBe(201);
+    expect(response.body.serviceRequest).toMatchObject({
+      providerId: actors.recipient.provider.id,
+      serviceId: recipientService.id,
+      customerId: actors.customer.user.id,
+      status: 'open',
+    });
+  });
+
+  test('providerId is required', async () => {
+    const body = baseRequestBody();
+    delete body.providerId;
+    delete body.serviceId;
+
+    const response = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  test('serviceId is optional', async () => {
+    const body = baseRequestBody();
+    delete body.serviceId;
+
+    const response = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+
+    expect(response.status).toBe(201);
+    expect(response.body.serviceRequest.serviceId).toBeNull();
+  });
+
+  test('an unknown provider is rejected', async () => {
+    const response = await createTargetedRequest('customer', {
+      providerId: crypto.randomUUID(),
+      serviceId: undefined,
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_PROVIDER');
+  });
+
+  test('a suspended provider cannot be targeted', async () => {
+    const response = await createTargetedRequest('customer', {
+      providerId: suspendedProviderId,
+      serviceId: undefined,
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_PROVIDER');
+  });
+
+  test('a service owned by a different provider is rejected', async () => {
+    const response = await createTargetedRequest('customer', {
+      providerId: actors.outsider.provider.id,
+      serviceId: recipientService.id,
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_SERVICE');
+  });
+
+  test('an inactive service is rejected', async () => {
+    const response = await createTargetedRequest('customer', { serviceId: inactiveService.id });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('INVALID_SERVICE');
+  });
+
+  test('the target cannot be changed after creation', async () => {
+    const created = await createTargetedRequest();
+    expect(created.status).toBe(201);
+
+    const response = await request(app)
+      .patch(`/api/v1/service-requests/${created.body.serviceRequest.id}`)
+      .set(authorization(actors.customer))
+      .send({ providerId: actors.outsider.provider.id });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('targeted service request authorization', () => {
+  let targeted;
+
+  beforeAll(async () => {
+    const created = await createTargetedRequest();
+    expect(created.status).toBe(201);
+    targeted = created.body.serviceRequest;
+  });
+
+  test('the owning customer reads their own request', async () => {
+    const response = await request(app)
+      .get(`/api/v1/service-requests/${targeted.id}`)
+      .set(authorization(actors.customer));
+
+    expect(response.status).toBe(200);
+    expect(response.body.serviceRequest.customerId).toBe(actors.customer.user.id);
+  });
+
+  test('the targeted provider reads it without the customer identity', async () => {
+    const response = await request(app)
+      .get(`/api/v1/service-requests/${targeted.id}`)
+      .set(authorization(actors.recipient));
+
+    expect(response.status).toBe(200);
+    expect(response.body.serviceRequest.id).toBe(targeted.id);
+    expect(response.body.serviceRequest).not.toHaveProperty('customerId');
+  });
+
+  test('an unrelated provider is told the request does not exist', async () => {
+    const response = await request(app)
+      .get(`/api/v1/service-requests/${targeted.id}`)
+      .set(authorization(actors.outsider));
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('SERVICE_REQUEST_NOT_FOUND');
+  });
+
+  test('an unrelated customer is forbidden', async () => {
+    const response = await request(app)
+      .get(`/api/v1/service-requests/${targeted.id}`)
+      .set(authorization(actors.otherCustomer));
+
+    expect(response.status).toBe(403);
+  });
+
+  test('an admin keeps read access', async () => {
+    const response = await request(app)
+      .get(`/api/v1/service-requests/${targeted.id}`)
+      .set(authorization(actors.admin));
+
+    expect(response.status).toBe(200);
+    expect(response.body.serviceRequest.customerId).toBe(actors.customer.user.id);
+  });
+
+  test('an unrelated provider does not see the request in their list', async () => {
+    const response = await request(app)
+      .get('/api/v1/service-requests?limit=100')
+      .set(authorization(actors.outsider));
+
+    expect(response.status).toBe(200);
+    expect(response.body.serviceRequests.map((item) => item.id)).not.toContain(targeted.id);
+  });
+
+  test('the targeted provider sees it in their list', async () => {
+    const response = await request(app)
+      .get('/api/v1/service-requests?limit=100')
+      .set(authorization(actors.recipient));
+
+    expect(response.status).toBe(200);
+    expect(response.body.serviceRequests.map((item) => item.id)).toContain(targeted.id);
+    expect(response.body.serviceRequests.every((item) => !('customerId' in item))).toBe(true);
+  });
+
+  test('a dual-role account sees its own requests and the ones addressed to it', async () => {
+    const own = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.dual))
+      .send(baseRequestBody({ rawQuery: 'Dual role account needs a plumber.' }));
+    expect(own.status).toBe(201);
+
+    const addressed = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(baseRequestBody({
+        providerId: actors.dual.provider.id,
+        serviceId: undefined,
+        rawQuery: 'Addressed to the dual role provider.',
+      }));
+    expect(addressed.status).toBe(201);
+
+    const response = await request(app)
+      .get('/api/v1/service-requests?limit=100')
+      .set(authorization(actors.dual));
+
+    expect(response.status).toBe(200);
+    const byId = new Map(response.body.serviceRequests.map((item) => [item.id, item]));
+
+    // Its own request keeps the customer identity; the one addressed to it does not.
+    expect(byId.get(own.body.serviceRequest.id).customerId).toBe(actors.dual.user.id);
+    expect(byId.get(addressed.body.serviceRequest.id)).not.toHaveProperty('customerId');
+  });
+});
+
+describe('quoting a targeted service request', () => {
+  let targeted;
+
+  beforeAll(async () => {
+    const created = await createTargetedRequest();
+    expect(created.status).toBe(201);
+    targeted = created.body.serviceRequest;
+  });
+
+  test('an unrelated provider cannot quote', async () => {
+    const response = await request(app)
+      .post(`/api/v1/service-requests/${targeted.id}/quotes`)
+      .set(authorization(actors.outsider))
+      .send({ amountMinor: 11000, currency: 'AUD' });
+
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('SERVICE_REQUEST_NOT_FOUND');
+  });
+
+  test('a dual-role customer cannot quote on their own request', async () => {
+    const own = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.dual))
+      .send(baseRequestBody({
+        providerId: actors.dual.provider.id,
+        serviceId: undefined,
+        rawQuery: 'Dual role account quoting itself.',
+      }));
+    expect(own.status).toBe(201);
+
+    const response = await request(app)
+      .post(`/api/v1/service-requests/${own.body.serviceRequest.id}/quotes`)
+      .set(authorization(actors.dual))
+      .send({ amountMinor: 11000, currency: 'AUD' });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('CANNOT_QUOTE_OWN_REQUEST');
+  });
+
+  test('the targeted provider can quote', async () => {
+    const response = await request(app)
+      .post(`/api/v1/service-requests/${targeted.id}/quotes`)
+      .set(authorization(actors.recipient))
+      .send({ serviceId: recipientService.id, amountMinor: 11000, currency: 'AUD' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.quote.providerId).toBe(actors.recipient.provider.id);
+  });
+
+  test('existing status restrictions still apply to the recipient', async () => {
+    const created = await createTargetedRequest();
+    expect(created.status).toBe(201);
+
+    const cancelled = await request(app)
+      .patch(`/api/v1/service-requests/${created.body.serviceRequest.id}`)
+      .set(authorization(actors.customer))
+      .send({ status: 'cancelled' });
+    expect(cancelled.status).toBe(200);
+
+    const response = await request(app)
+      .post(`/api/v1/service-requests/${created.body.serviceRequest.id}/quotes`)
+      .set(authorization(actors.recipient))
+      .send({ amountMinor: 11000, currency: 'AUD' });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('REQUEST_NOT_QUOTABLE');
+  });
+
+  test('an unrelated provider cannot list quotes on a targeted request', async () => {
+    const response = await request(app)
+      .get(`/api/v1/service-requests/${targeted.id}/quotes`)
+      .set(authorization(actors.outsider));
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe('legacy pre-targeting requests', () => {
+  test('a request with no provider stays readable and quotable by any provider', async () => {
+    const legacyId = await insertLegacyRequest();
+
+    const read = await request(app)
+      .get(`/api/v1/service-requests/${legacyId}`)
+      .set(authorization(actors.outsider));
+    expect(read.status).toBe(200);
+    expect(read.body.serviceRequest.providerId).toBeNull();
+
+    const listed = await request(app)
+      .get('/api/v1/service-requests?limit=100')
+      .set(authorization(actors.outsider));
+    expect(listed.body.serviceRequests.map((item) => item.id)).toContain(legacyId);
+
+    const quoted = await request(app)
+      .post(`/api/v1/service-requests/${legacyId}/quotes`)
+      .set(authorization(actors.outsider))
+      .send({ amountMinor: 10500, currency: 'TRY' });
+    expect(quoted.status).toBe(201);
+  });
+});
+
+describe('submission idempotency', () => {
+  test('replaying the same key and payload returns the original request with 200', async () => {
+    const submissionId = crypto.randomUUID();
+    const body = baseRequestBody({ submissionId, rawQuery: 'Replay me exactly.' });
+
+    const first = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+    expect(first.status).toBe(201);
+
+    const second = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+    expect(second.status).toBe(200);
+    expect(second.body.serviceRequest.id).toBe(first.body.serviceRequest.id);
+
+    const rows = await db.query(
+      'SELECT COUNT(*)::int AS count FROM service_requests WHERE submission_id = $1',
+      [submissionId],
+    );
+    expect(rows.rows[0].count).toBe(1);
+  });
+
+  test('the same key with a different payload is a conflict', async () => {
+    const submissionId = crypto.randomUUID();
+
+    const first = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(baseRequestBody({ submissionId, rawQuery: 'Original wording.' }));
+    expect(first.status).toBe(201);
+
+    const changed = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(baseRequestBody({ submissionId, rawQuery: 'Different wording entirely.' }));
+
+    expect(changed.status).toBe(409);
+    expect(changed.body.error.code).toBe('SUBMISSION_PAYLOAD_MISMATCH');
+  });
+
+  test('a later edit to the request does not turn a genuine retry into a conflict', async () => {
+    const submissionId = crypto.randomUUID();
+    const body = baseRequestBody({ submissionId, rawQuery: 'Retry after an edit.' });
+
+    const first = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+    expect(first.status).toBe(201);
+
+    const edited = await request(app)
+      .patch(`/api/v1/service-requests/${first.body.serviceRequest.id}`)
+      .set(authorization(actors.customer))
+      .send({ description: 'Customer added more detail afterwards.' });
+    expect(edited.status).toBe(200);
+
+    const retry = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+
+    expect(retry.status).toBe(200);
+    expect(retry.body.serviceRequest.id).toBe(first.body.serviceRequest.id);
+  });
+
+  test('concurrent retries of one submission create a single request', async () => {
+    const submissionId = crypto.randomUUID();
+    const body = baseRequestBody({ submissionId, rawQuery: 'Sent twice at once.' });
+
+    const [a, b] = await Promise.all([
+      request(app).post('/api/v1/service-requests').set(authorization(actors.customer)).send(body),
+      request(app).post('/api/v1/service-requests').set(authorization(actors.customer)).send(body),
+    ]);
+
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    expect(a.body.serviceRequest.id).toBe(b.body.serviceRequest.id);
+
+    const rows = await db.query(
+      'SELECT COUNT(*)::int AS count FROM service_requests WHERE submission_id = $1',
+      [submissionId],
+    );
+    expect(rows.rows[0].count).toBe(1);
+  });
+
+  test('a key is scoped to its customer and never returns another customer request', async () => {
+    const submissionId = crypto.randomUUID();
+    const body = baseRequestBody({ submissionId, rawQuery: 'Shared key by accident.' });
+
+    const mine = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+    expect(mine.status).toBe(201);
+
+    const theirs = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.otherCustomer))
+      .send(body);
+
+    expect(theirs.status).toBe(201);
+    expect(theirs.body.serviceRequest.id).not.toBe(mine.body.serviceRequest.id);
+    expect(theirs.body.serviceRequest.customerId).toBe(actors.otherCustomer.user.id);
+  });
+
+  test('two separate jobs for the same provider and service are both allowed', async () => {
+    const first = await createTargetedRequest('customer', { rawQuery: 'Leak at the first address.' });
+    const second = await createTargetedRequest('customer', { rawQuery: 'Leak at the second address.' });
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(second.body.serviceRequest.id).not.toBe(first.body.serviceRequest.id);
+  });
+});
+
+describe('deletion cannot widen access', () => {
+  test('a provider with targeted requests cannot be deleted, so the target can never become NULL', async () => {
+    const created = await createTargetedRequest();
+    expect(created.status).toBe(201);
+
+    await expect(
+      db.query('DELETE FROM providers WHERE id = $1', [actors.recipient.provider.id]),
+    ).rejects.toMatchObject({ code: '23503' });
+
+    const still = await db.query('SELECT provider_id FROM service_requests WHERE id = $1', [
+      created.body.serviceRequest.id,
+    ]);
+    expect(still.rows[0].provider_id).toBe(actors.recipient.provider.id);
+  });
+});
