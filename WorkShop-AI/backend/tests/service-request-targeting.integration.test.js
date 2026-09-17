@@ -439,6 +439,113 @@ describe('quoting a targeted service request', () => {
 
     expect(response.status).toBe(404);
   });
+
+  test('the provider lists their own quotes with request summaries', async () => {
+    const response = await request(app)
+      .get('/api/v1/quotes?status=pending&page=1&limit=20')
+      .set(authorization(actors.recipient));
+
+    expect(response.status).toBe(200);
+    expect(response.body.quotes.length).toBeGreaterThan(0);
+    expect(response.body.pagination).toMatchObject({
+      page: 1,
+      limit: 20,
+    });
+    const listedQuote = response.body.quotes.find((item) => item.serviceRequestId === targeted.id);
+    expect(listedQuote).toBeDefined();
+    expect(listedQuote.providerId).toBe(
+      actors.recipient.provider.id,
+    );
+    expect(listedQuote.request.id).toBe(targeted.id);
+    expect(listedQuote.request).not.toHaveProperty('customerId');
+  });
+
+  test('a customer cannot use the provider quote listing', async () => {
+    const response = await request(app)
+      .get('/api/v1/quotes')
+      .set(authorization(actors.customer));
+    expect(response.status).toBe(403);
+  });
+
+  test('a provider quote listing excludes quotes owned by another provider', async () => {
+    const createdRequest = await createTargetedRequest('customer', {
+      providerId: actors.outsider.provider.id,
+      serviceId: undefined,
+      rawQuery: 'Request addressed to the outsider provider.',
+    });
+
+    expect(createdRequest.status).toBe(201);
+
+    const createdQuote = await request(app)
+      .post(
+        `/api/v1/service-requests/${createdRequest.body.serviceRequest.id}/quotes`,
+      )
+      .set(authorization(actors.outsider))
+      .send({
+        amountMinor: 13000,
+        currency: 'AUD',
+        message: 'Quote owned by the outsider provider.',
+      });
+
+    expect(createdQuote.status).toBe(201);
+
+    const outsiderQuote = createdQuote.body.quote;
+
+    const response = await request(app)
+      .get('/api/v1/quotes?limit=100')
+      .set(authorization(actors.recipient));
+
+    expect(response.status).toBe(200);
+
+    expect(
+      response.body.quotes.map((item) => item.id),
+    ).not.toContain(outsiderQuote.id);
+  });
+
+  test('a provider filters their quote listing by status', async () => {
+    const createdRequest = await createTargetedRequest('customer', {
+      rawQuery: 'Request used to test accepted quote filtering.',
+    });
+
+    expect(createdRequest.status).toBe(201);
+
+    const createdQuote = await request(app)
+      .post(
+        `/api/v1/service-requests/${createdRequest.body.serviceRequest.id}/quotes`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        serviceId: recipientService.id,
+        amountMinor: 14000,
+        currency: 'AUD',
+        message: 'Quote that will be accepted.',
+      });
+
+    expect(createdQuote.status).toBe(201);
+
+    const accepted = await request(app)
+      .patch(`/api/v1/quotes/${createdQuote.body.quote.id}`)
+      .set(authorization(actors.customer))
+      .send({ status: 'accepted' });
+
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.quote.status).toBe('accepted');
+
+    const response = await request(app)
+      .get('/api/v1/quotes?status=accepted&limit=100')
+      .set(authorization(actors.recipient));
+
+    expect(response.status).toBe(200);
+
+    expect(
+      response.body.quotes.map((item) => item.id),
+    ).toContain(createdQuote.body.quote.id);
+
+    expect(
+      response.body.quotes.every((item) => item.status === 'accepted'),
+    ).toBe(true);
+  });
+  
 });
 
 describe('legacy pre-targeting requests', () => {

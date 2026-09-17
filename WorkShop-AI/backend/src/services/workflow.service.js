@@ -298,6 +298,28 @@ async function listQuotes(requestId, userId, roles, query) {
   return { quotes: result.items, pagination: paginationMeta(query, result.total) };
 }
 
+async function listProviderQuotes(userId, query) {
+  const provider = await getProviderForUser(userId);
+
+  if (!provider) {
+    throw new AppError(
+      403,
+      'PROVIDER_PROFILE_REQUIRED',
+      'A provider profile is required.',
+    );
+  }
+
+  const result = await workflowRepository.listQuotesForProvider(
+    provider.id,
+    query,
+  );
+
+  return {
+    quotes: result.items,
+    pagination: paginationMeta(query, result.total),
+  };
+}
+
 async function getQuote(id, userId, roles) {
   return (await getQuoteAccess(id, userId, roles)).quote;
 }
@@ -568,6 +590,7 @@ module.exports = {
   getServiceRequest,
   listBookings,
   listQuotes,
+  listProviderQuotes,
   listServiceRequests,
   updateBooking,
   updateQuote,

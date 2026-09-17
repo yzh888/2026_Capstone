@@ -47,6 +47,21 @@ function mapQuote(row) {
   };
 }
 
+function mapProviderQuote(row) {
+  return {
+    ...mapQuote(row),
+    request: {
+      id: row.service_request_id,
+      rawQuery: row.request_raw_query,
+      description: row.request_description,
+      urgency: row.request_urgency,
+      status: row.request_status,
+      preferredStartAt: row.request_preferred_start_at,
+      preferredEndAt: row.request_preferred_end_at,
+    },
+  };
+}
+
 function mapBooking(row) {
   if (!row) return null;
   return {
@@ -259,6 +274,48 @@ async function listQuotesForRequest(requestId, filters, providerId, client) {
   };
 }
 
+async function listQuotesForProvider(providerId, filters, client) {
+  const conditions = ['q.provider_id = $1'];
+  const values = [providerId];
+
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`q.status = $${values.length}`);
+  }
+
+  values.push(
+    filters.limit,
+    (filters.page - 1) * filters.limit,
+  );
+
+  const result = await queryable(client).query(
+    `
+      SELECT
+        q.*,
+        sr.raw_query AS request_raw_query,
+        sr.description AS request_description,
+        sr.urgency AS request_urgency,
+        sr.status AS request_status,
+        sr.preferred_start_at AS request_preferred_start_at,
+        sr.preferred_end_at AS request_preferred_end_at,
+        COUNT(*) OVER()::INTEGER AS total_count
+      FROM quotes q
+      JOIN service_requests sr
+        ON sr.id = q.service_request_id
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY q.created_at DESC, q.id DESC
+      LIMIT $${values.length - 1}
+      OFFSET $${values.length}
+    `,
+    values,
+  );
+
+  return {
+    items: result.rows.map(mapProviderQuote),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
 async function updateQuote(id, changes, client) {
   const columnMap = {
     serviceId: 'service_id',
@@ -376,6 +433,7 @@ module.exports = {
   findServiceRequestById,
   findServiceRequestSubmission,
   listBookings,
+  listQuotesForProvider,
   listQuotesForRequest,
   listServiceRequests,
   rejectOtherPendingQuotes,
