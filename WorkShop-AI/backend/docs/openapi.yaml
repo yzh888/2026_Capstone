@@ -272,6 +272,27 @@ components:
           description: Removed from responses shown to providers, so the customer stays anonymous until a booking exists.
         categoryId: { type: string, format: uuid, nullable: true }
         locationId: { type: string, format: uuid }
+        providerId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            The one provider this request is addressed to. Null only on rows
+            created before Week 7 targeting existed; those keep their original
+            behaviour of being readable and quotable by any provider while they
+            are still taking quotes. Immutable after creation.
+        serviceId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >
+            The service the customer selected. Optional, but when present it is
+            an active service owned by providerId. Immutable after creation.
+        submissionId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The idempotency key the client supplied, echoed back.
         rawQuery:
           type: string
           description: Stored exactly as the customer typed it and immutable after creation. No AI parsing happens in Week 3.
@@ -283,6 +304,24 @@ components:
         preferredEndAt: { type: string, format: date-time, nullable: true }
         urgency: { type: string, enum: [low, normal, high, emergency] }
         status: { type: string, enum: [draft, open, matched, quoted, booked, cancelled, closed] }
+
+    RequestAttachment:
+      type: object
+      description: >
+        Metadata for one photo or video clip attached to a service request. The
+        internal storage key and the absolute path on disk are never returned;
+        fetch the bytes through downloadPath, which requires the same bearer
+        token as the rest of the API.
+      properties:
+        id: { type: string, format: uuid }
+        serviceRequestId: { type: string, format: uuid }
+        originalFilename: { type: string, example: kitchen-leak.jpg }
+        mimeType: { type: string, enum: [image/jpeg, image/png, image/webp, video/mp4] }
+        sizeBytes: { type: integer, example: 482113 }
+        createdAt: { type: string, format: date-time }
+        downloadPath:
+          type: string
+          example: /api/v1/service-requests/3c1f.../attachments/9a2b.../file
 
     Quote:
       type: object
@@ -1854,6 +1893,22 @@ paths:
       description: >
         Requires the customer role. rawQuery is stored verbatim and cannot be
         changed afterwards. No AI parsing happens in Week 3.
+
+        A request is addressed to exactly one provider: providerId is required
+        and must be a provider that exists and is neither rejected nor
+        suspended. serviceId is optional, and when supplied must be an active
+        service owned by that same provider. Nothing is ever forwarded to any
+        other provider, and neither field can be changed after creation.
+
+        submissionId is an optional idempotency key. Send the same value when
+        retrying one submission: an identical retry returns the original
+        request with 200 instead of creating a second one, and two concurrent
+        retries still produce exactly one request. The key is scoped to the
+        authenticated customer, so it can never return another customer's
+        request, and it is compared against the payload as first accepted, so a
+        later PATCH does not turn a genuine retry into a conflict. Reusing a key
+        with a different payload returns 409. Two genuinely separate jobs for
+        the same provider and service are allowed; use a fresh key for each.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -1861,12 +1916,24 @@ paths:
           application/json:
             schema:
               type: object
-              required: [rawQuery, locationId]
+              required: [rawQuery, locationId, providerId]
               properties:
                 rawQuery: { type: string, example: Need an electrician for a recurring circuit fault }
                 description: { type: string, nullable: true }
                 categoryId: { type: string, format: uuid, nullable: true }
                 locationId: { type: string, format: uuid }
+                providerId:
+                  type: string
+                  format: uuid
+                  description: The provider the customer selected. Required.
+                serviceId:
+                  type: string
+                  format: uuid
+                  description: Optional; must be an active service owned by providerId.
+                submissionId:
+                  type: string
+                  format: uuid
+                  description: Optional idempotency key; reuse it when retrying one submission.
                 budgetMinMinor: { type: integer, example: 10000 }
                 budgetMaxMinor: { type: integer, example: 20000 }
                 currency: { type: string, example: TRY }
@@ -1874,6 +1941,17 @@ paths:
                 preferredEndAt: { type: string, format: date-time }
                 urgency: { type: string, enum: [low, normal, high, emergency] }
       responses:
+        '200':
+          description: >
+            Idempotent replay. The submissionId matched an earlier submission
+            with the same payload, so the original request is returned and
+            nothing new was created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serviceRequest: { $ref: '#/components/schemas/ServiceRequest' }
         '201':
           description: Service request created
           content:
@@ -1882,14 +1960,33 @@ paths:
                 type: object
                 properties:
                   serviceRequest: { $ref: '#/components/schemas/ServiceRequest' }
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '400':
+          description: >
+            VALIDATION_ERROR for a malformed body or a missing providerId;
+            INVALID_PROVIDER when the provider does not exist or is rejected or
+            suspended; INVALID_SERVICE when the service is inactive or belongs
+            to a different provider; INVALID_LOCATION or INVALID_CATEGORY as
+            before.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: >
+            SUBMISSION_PAYLOAD_MISMATCH. This submissionId was already used for
+            a different request payload.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     get:
       tags: [Service Requests]
       summary: List service requests
       description: >
-        Customers see their own requests. Providers see discoverable requests
-        with customerId removed. Admins see everything.
+        Customers see their own requests. Providers see requests addressed to
+        them, plus pre-targeting requests that are still taking quotes, with
+        customerId removed. Admins see everything. An account holding both roles
+        sees both sets in one list: its own requests keep customerId, and
+        requests addressed to it as a provider do not.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Page'
@@ -1918,6 +2015,11 @@ paths:
     get:
       tags: [Service Requests]
       summary: Service request detail
+      description: >
+        Readable by the owning customer, by an admin, and by the provider the
+        request is addressed to, who receives it without customerId. A
+        pre-targeting request stays readable by any provider while it is still
+        taking quotes.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -1925,11 +2027,23 @@ paths:
         '200':
           description: OK
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404':
+          description: >
+            The request does not exist, or it is addressed to a different
+            provider. A provider receives 404 rather than 403 in that case,
+            because confirming that another customer's targeted request exists
+            would itself be a disclosure.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
     patch:
       tags: [Service Requests]
       summary: Update an owned service request
-      description: Only the request customer may update it, and rawQuery is immutable.
+      description: >
+        Only the request customer may update it. rawQuery, providerId and
+        serviceId are immutable: the body rejects unknown fields, so sending
+        providerId or serviceId here returns 400 VALIDATION_ERROR. Retargeting
+        means creating a new request.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -1954,6 +2068,187 @@ paths:
         '409':
           description: Status transition is not allowed
 
+  /service-requests/{requestId}/attachments:
+    post:
+      tags: [Service Requests]
+      summary: Attach a photo or video clip to a service request
+      description: >
+        multipart/form-data with one binary field named file. JPEG, PNG, WebP
+        and MP4 are accepted for this MVP, up to the configured per-file limit
+        (UPLOAD_MAX_BYTES, currently 5 MiB). That is enough for photos and a
+        short clip, not for a long recording.
+
+        Only the owning customer may upload, and only while the request is a
+        draft or still open. Once a quote arrives the request becomes quoted,
+        accepting one makes it matched, and from either point on the
+        attachments are read-only, as they are for booked, cancelled and
+        closed requests. At most 10 attachments per request, enforced inside
+        the database transaction so concurrent uploads cannot exceed it.
+
+        A caller who may not see the request at all receives 404, exactly as
+        the read endpoints do, so uploading cannot be used to discover whether
+        someone else's request exists. The addressed provider and admins may
+        read but receive 403 when they try to upload.
+
+        Files are stored under the private upload root and are never served by
+        the public /uploads mount. The stored name is generated server-side;
+        the client filename is kept only as display metadata. The first bytes
+        of the file must match the declared type, so renaming a file to .jpg
+        does not get it past validation. This is a basic type check on the
+        leading bytes, not a guarantee that an accepted file decodes or plays.
+        A rejected upload leaves nothing on disk.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Attachment stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  attachment: { $ref: '#/components/schemas/RequestAttachment' }
+        '400':
+          description: FILE_REQUIRED when no file field was sent, or VALIDATION_ERROR.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Only the owning customer may upload.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: >
+            SERVICE_REQUEST_NOT_FOUND. Also returned to a provider the request
+            is not addressed to, so the request's existence is not disclosed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: >
+            REQUEST_NOT_EDITABLE once the request has been quoted, matched,
+            booked, cancelled or closed; TOO_MANY_ATTACHMENTS at the 10-file
+            limit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: FILE_TOO_LARGE.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: >
+            UNSUPPORTED_MEDIA_TYPE for a type outside the allow-list, and also
+            when the file contents do not match the declared type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    get:
+      tags: [Service Requests]
+      summary: List a service request's attachments
+      description: >
+        Metadata only. Readable by the owning customer, by an admin, and by the
+        provider the request is addressed to. Attachments are stricter than the
+        request itself: a pre-targeting request with no providerId is readable
+        by any provider, but its attachments are not, because they may show the
+        inside of the customer's home.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  attachments:
+                    type: array
+                    items: { $ref: '#/components/schemas/RequestAttachment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /service-requests/{requestId}/attachments/{attachmentId}/file:
+    get:
+      tags: [Service Requests]
+      summary: Download an attachment
+      description: >
+        Streams the stored file to the same callers who may list attachments.
+        The response is marked private and no-store. The attachment must belong
+        to the requestId in the path, so an id borrowed from another request is
+        not found.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: attachmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The stored file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: ATTACHMENT_NOT_FOUND or SERVICE_REQUEST_NOT_FOUND.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /service-requests/{requestId}/attachments/{attachmentId}:
+    delete:
+      tags: [Service Requests]
+      summary: Delete an attachment
+      description: >
+        Only the owning customer, and only while the request is a draft or still
+        open. Removes the row and that attachment's own stored file; no other
+        attachment is affected. Admins and the addressed provider may read but
+        not delete. The check and the delete run under one request lock, and the
+        file is removed only after the transaction commits, so a request that
+        becomes read-only at the same moment keeps its attachment and its file.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: attachmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Attachment deleted
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: ATTACHMENT_NOT_FOUND or SERVICE_REQUEST_NOT_FOUND.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: >
+            REQUEST_NOT_EDITABLE once the request has been quoted, matched,
+            booked, cancelled or closed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /service-requests/{requestId}/quotes:
     post:
       tags: [Quotes]
@@ -1962,6 +2257,13 @@ paths:
         Requires the provider role. One quote per provider per request. The
         currency must match the service request, and any quoted service must
         be active and owned by the quoting provider.
+
+        Only the provider the request is addressed to may quote on it; any
+        other provider receives 404. Permission to read a request never implies
+        permission to quote on it, so the owning customer and an admin cannot
+        quote, and an account holding both roles cannot quote on its own
+        request (403 CANNOT_QUOTE_OWN_REQUEST). A pre-targeting request remains
+        quotable by any provider.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/RequestId'

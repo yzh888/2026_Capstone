@@ -443,6 +443,9 @@ describe('Backend API V1 marketplace flow', () => {
         description: 'Repair a recurring circuit fault.',
         categoryId: category.id,
         locationId: location.id,
+        // Week 7: requests are addressed to the provider the customer picked.
+        providerId: actors.providerOne.provider.id,
+        serviceId: service.id,
         budgetMinMinor: 10000,
         budgetMaxMinor: 20000,
         currency: 'AUD',

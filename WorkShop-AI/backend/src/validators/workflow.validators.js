@@ -17,6 +17,15 @@ const requestFields = {
   description: z.string().trim().min(1).max(5000).nullable().optional(),
   categoryId: uuidSchema.nullable().optional(),
   locationId: uuidSchema,
+  // Week 7: a request is addressed to exactly one provider. serviceId is
+  // optional, but when supplied it must be an active service owned by that
+  // provider (checked in workflow.service.js). Neither may change after
+  // creation, which is why updateServiceRequestBodySchema does not list them.
+  providerId: uuidSchema,
+  serviceId: uuidSchema.optional(),
+  // Optional idempotency key. Reuse the same value when retrying one
+  // submission; a fresh submission needs a fresh key.
+  submissionId: uuidSchema.optional(),
   budgetMinMinor: moneyMinorSchema.nullable().optional(),
   budgetMaxMinor: moneyMinorSchema.nullable().optional(),
   currency: currencySchema.optional(),
