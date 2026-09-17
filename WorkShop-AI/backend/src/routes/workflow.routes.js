@@ -59,6 +59,12 @@ serviceRequestRouter.patch(
 const quoteRouter = express.Router();
 quoteRouter.use(authenticate);
 quoteRouter.get(
+  '/',
+  requireRole('provider'),
+  validateRequest({ query: quoteListQuerySchema }),
+  asyncHandler(workflowController.listProviderQuotes),
+);
+quoteRouter.get(
   '/:id',
   validateRequest({ params: quoteParamsSchema }),
   asyncHandler(workflowController.getQuote),

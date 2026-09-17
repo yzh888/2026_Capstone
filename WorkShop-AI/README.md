@@ -358,7 +358,7 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Service areas | `POST/GET /providers/:providerId/service-areas`, `PATCH/DELETE /provider-service-areas/:id` | Public list; provider-owner/admin writes. |
 | Availability | `POST/GET /providers/:providerId/availability`, `PATCH/DELETE /availability/:id` | Public list; provider-owner/admin writes. |
 | Service requests | `POST/GET /service-requests`, `GET/PATCH /service-requests/:id` | Authenticated, with customer ownership and provider discovery rules. |
-| Quotes | `POST/GET /service-requests/:requestId/quotes`, `GET/PATCH /quotes/:id` | Request customer, quoting provider, or admin as appropriate. |
+| Quotes | `GET /quotes`, `POST/GET /service-requests/:requestId/quotes`, `GET/PATCH /quotes/:id` | Providers list their own quotes; request customers, quoting providers, or admins access request-specific quotes as appropriate. |
 | Bookings | `POST/GET /bookings`, `GET/PATCH /bookings/:id` | Booking participants/admin. |
 | Favorites | `POST/DELETE /favorites/:providerId`, `GET /favorites` | Authenticated customer. |
 | Messages | `POST/GET /conversations`, `GET/POST /conversations/:id/messages` | Conversation participants/admin. REST only. |

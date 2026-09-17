@@ -338,6 +338,32 @@ components:
         status: { type: string, enum: [pending, accepted, rejected, withdrawn, expired] }
         expiresAt: { type: string, format: date-time, nullable: true }
 
+    ProviderQuoteListItem:
+      allOf:
+        - $ref: '#/components/schemas/Quote'
+        - type: object
+          properties:
+            request:
+              type: object
+              properties:
+                id: { type: string, format: uuid }
+                rawQuery: { type: string }
+                description: { type: string, nullable: true }
+                urgency:
+                  type: string
+                  enum: [low, normal, high, emergency]
+                status:
+                  type: string
+                  enum: [draft, open, matched, quoted, booked, cancelled, closed]
+                preferredStartAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+                preferredEndAt:
+                  type: string
+                  format: date-time
+                  nullable: true
+
     Booking:
       type: object
       properties:
@@ -2325,6 +2351,42 @@ paths:
                     items: { $ref: '#/components/schemas/Quote' }
                   pagination: { $ref: '#/components/schemas/Pagination' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /quotes:
+    get:
+      tags: [Quotes]
+      summary: List the current provider's quotes
+      description: >
+        Requires the provider role. Returns only quotes belonging to the
+        provider profile associated with the authenticated user. The request
+        summary deliberately omits customer identity.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, accepted, rejected, withdrawn, expired]
+      responses:
+        '200':
+          description: Provider quotes returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quotes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProviderQuoteListItem'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /quotes/{id}:
     get:

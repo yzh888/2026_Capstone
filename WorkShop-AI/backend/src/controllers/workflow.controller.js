@@ -54,6 +54,15 @@ async function listQuotes(request, response) {
   ));
 }
 
+async function listProviderQuotes(request, response) {
+  response.status(200).json(
+    await workflowService.listProviderQuotes(
+      request.auth.userId,
+      request.validated.query,
+    ),
+  );
+}
+
 async function getQuote(request, response) {
   const quote = await workflowService.getQuote(
     request.validated.params.id,
@@ -114,6 +123,7 @@ module.exports = {
   getServiceRequest,
   listBookings,
   listQuotes,
+  listProviderQuotes,
   listServiceRequests,
   updateBooking,
   updateQuote,
