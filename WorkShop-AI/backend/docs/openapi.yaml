@@ -304,6 +304,24 @@ components:
         urgency: { type: string, enum: [low, normal, high, emergency] }
         status: { type: string, enum: [draft, open, matched, quoted, booked, cancelled, closed] }
 
+    RequestAttachment:
+      type: object
+      description: >
+        Metadata for one photo or video clip attached to a service request. The
+        internal storage key and the absolute path on disk are never returned;
+        fetch the bytes through downloadPath, which requires the same bearer
+        token as the rest of the API.
+      properties:
+        id: { type: string, format: uuid }
+        serviceRequestId: { type: string, format: uuid }
+        originalFilename: { type: string, example: kitchen-leak.jpg }
+        mimeType: { type: string, enum: [image/jpeg, image/png, image/webp, video/mp4] }
+        sizeBytes: { type: integer, example: 482113 }
+        createdAt: { type: string, format: date-time }
+        downloadPath:
+          type: string
+          example: /api/v1/service-requests/3c1f.../attachments/9a2b.../file
+
     Quote:
       type: object
       properties:
@@ -1982,6 +2000,187 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
           description: Status transition is not allowed
+
+  /service-requests/{requestId}/attachments:
+    post:
+      tags: [Service Requests]
+      summary: Attach a photo or video clip to a service request
+      description: >
+        multipart/form-data with one binary field named file. JPEG, PNG, WebP
+        and MP4 are accepted for this MVP, up to the configured per-file limit
+        (UPLOAD_MAX_BYTES, currently 5 MiB). That is enough for photos and a
+        short clip, not for a long recording.
+
+        Only the owning customer may upload, and only while the request is a
+        draft or still open. Once a quote arrives the request becomes quoted,
+        accepting one makes it matched, and from either point on the
+        attachments are read-only, as they are for booked, cancelled and
+        closed requests. At most 10 attachments per request, enforced inside
+        the database transaction so concurrent uploads cannot exceed it.
+
+        A caller who may not see the request at all receives 404, exactly as
+        the read endpoints do, so uploading cannot be used to discover whether
+        someone else's request exists. The addressed provider and admins may
+        read but receive 403 when they try to upload.
+
+        Files are stored under the private upload root and are never served by
+        the public /uploads mount. The stored name is generated server-side;
+        the client filename is kept only as display metadata. The first bytes
+        of the file must match the declared type, so renaming a file to .jpg
+        does not get it past validation. This is a basic type check on the
+        leading bytes, not a guarantee that an accepted file decodes or plays.
+        A rejected upload leaves nothing on disk.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Attachment stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  attachment: { $ref: '#/components/schemas/RequestAttachment' }
+        '400':
+          description: FILE_REQUIRED when no file field was sent, or VALIDATION_ERROR.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Only the owning customer may upload.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: >
+            SERVICE_REQUEST_NOT_FOUND. Also returned to a provider the request
+            is not addressed to, so the request's existence is not disclosed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: >
+            REQUEST_NOT_EDITABLE once the request has been quoted, matched,
+            booked, cancelled or closed; TOO_MANY_ATTACHMENTS at the 10-file
+            limit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: FILE_TOO_LARGE.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: >
+            UNSUPPORTED_MEDIA_TYPE for a type outside the allow-list, and also
+            when the file contents do not match the declared type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    get:
+      tags: [Service Requests]
+      summary: List a service request's attachments
+      description: >
+        Metadata only. Readable by the owning customer, by an admin, and by the
+        provider the request is addressed to. Attachments are stricter than the
+        request itself: a pre-targeting request with no providerId is readable
+        by any provider, but its attachments are not, because they may show the
+        inside of the customer's home.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  attachments:
+                    type: array
+                    items: { $ref: '#/components/schemas/RequestAttachment' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /service-requests/{requestId}/attachments/{attachmentId}/file:
+    get:
+      tags: [Service Requests]
+      summary: Download an attachment
+      description: >
+        Streams the stored file to the same callers who may list attachments.
+        The response is marked private and no-store. The attachment must belong
+        to the requestId in the path, so an id borrowed from another request is
+        not found.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: attachmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The stored file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: ATTACHMENT_NOT_FOUND or SERVICE_REQUEST_NOT_FOUND.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /service-requests/{requestId}/attachments/{attachmentId}:
+    delete:
+      tags: [Service Requests]
+      summary: Delete an attachment
+      description: >
+        Only the owning customer, and only while the request is a draft or still
+        open. Removes the row and that attachment's own stored file; no other
+        attachment is affected. Admins and the addressed provider may read but
+        not delete. The check and the delete run under one request lock, and the
+        file is removed only after the transaction commits, so a request that
+        becomes read-only at the same moment keeps its attachment and its file.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: attachmentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Attachment deleted
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: ATTACHMENT_NOT_FOUND or SERVICE_REQUEST_NOT_FOUND.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: >
+            REQUEST_NOT_EDITABLE once the request has been quoted, matched,
+            booked, cancelled or closed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /service-requests/{requestId}/quotes:
     post:
