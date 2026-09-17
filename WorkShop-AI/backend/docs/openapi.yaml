@@ -2264,6 +2264,12 @@ paths:
         quote, and an account holding both roles cannot quote on its own
         request (403 CANNOT_QUOTE_OWN_REQUEST). A pre-targeting request remains
         quotable by any provider.
+
+        proposedStartAt and proposedEndAt must be supplied together. When they
+        are present, the proposed window must fall inside the provider's
+        published availability and must not overlap an active booking. A
+        provider without published availability is still allowed to quote,
+        subject to booking-conflict checks.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/RequestId'
@@ -2293,7 +2299,7 @@ paths:
                   quote: { $ref: '#/components/schemas/Quote' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: This provider already quoted this request, or the request is not accepting quotes
+          description: The provider already quoted the request, the request is not accepting quotes, the proposed window is outside published availability, or it conflicts with an active booking.
     get:
       tags: [Quotes]
       summary: List quotes for a request
@@ -2340,6 +2346,9 @@ paths:
         The quoting provider may withdraw the quote or edit its content while
         it is still pending. Accepting one quote automatically rejects the
         other pending quotes on the same request.
+        When a provider or admin changes either proposed time, validation uses
+        the stored and submitted values together and re-checks availability
+        and active-booking conflicts.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2361,7 +2370,7 @@ paths:
           description: Quote updated
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: The quote is no longer pending, or it has expired
+          description: The quote is no longer pending, it has expired, or its updated proposed window is unavailable or conflicts with an active booking.
 
   /bookings:
     post:
