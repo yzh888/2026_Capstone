@@ -232,6 +232,7 @@ async function createQuote(requestId, userId, quote) {
   if (quote.currency && quote.currency !== request.currency) {
     throw new AppError(400, 'CURRENCY_MISMATCH', 'Quote currency must match the service request.');
   }
+  await validateQuoteWindow(provider.id, quote);
   if (quote.expiresAt && new Date(quote.expiresAt) <= new Date()) {
     throw new AppError(400, 'INVALID_EXPIRY', 'Quote expiry must be in the future.');
   }
@@ -301,6 +302,35 @@ async function getQuote(id, userId, roles) {
   return (await getQuoteAccess(id, userId, roles)).quote;
 }
 
+async function validateQuoteWindow(providerId, quote) {
+  const hasStart = quote.proposedStartAt != null;
+  const hasEnd = quote.proposedEndAt != null;
+
+  if (hasStart !== hasEnd) {
+    throw new AppError(
+      400,
+      'INVALID_TIME_WINDOW',
+      'Proposed start and end time must be provided together.',
+    );
+  }
+
+  if (!hasStart) return;
+
+  if (new Date(quote.proposedEndAt) <= new Date(quote.proposedStartAt)) {
+    throw new AppError(
+      400,
+      'INVALID_TIME_WINDOW',
+      'Proposed end time must be later than the start time.',
+    );
+  }
+
+  await assertProviderSlot(
+    providerId,
+    quote.proposedStartAt,
+    quote.proposedEndAt,
+  );
+}
+
 async function validateQuoteService(serviceId, providerId) {
   if (!serviceId) return;
   const service = await marketplaceRepository.findServiceById(serviceId);
@@ -330,7 +360,14 @@ async function updateQuote(id, userId, roles, changes) {
   } else if (!roles.includes('admin')) {
     throw new AppError(403, 'FORBIDDEN', 'You cannot update this quote.');
   }
-
+  const proposedWindowChanged = Object.prototype.hasOwnProperty.call(changes, 'proposedStartAt') || 
+    Object.prototype.hasOwnProperty.call(changes, 'proposedEndAt');
+  if (proposedWindowChanged) {
+    await validateQuoteWindow(
+      access.quote.providerId,
+      { ...access.quote, ...changes },
+    );
+  }
   if (changes.status === 'accepted') {
     if (access.quote.expiresAt && access.quote.expiresAt <= new Date()) {
       throw new AppError(409, 'QUOTE_EXPIRED', 'Expired quotes cannot be accepted.');

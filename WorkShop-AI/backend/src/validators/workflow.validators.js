@@ -44,6 +44,11 @@ function validDateTimeWindow(value, startField, endField) {
     || value[endField] == null
     || new Date(value[endField]) > new Date(value[startField]);
 }
+function validDateTimePair(value, startField, endField) {
+  const hasStart = value[startField] != null;
+  const hasEnd = value[endField] != null;
+  return hasStart === hasEnd;
+}
 const createServiceRequestBodySchema = z
   .object(requestFields)
   .strict()
@@ -91,6 +96,10 @@ const quoteFields = {
 const createQuoteBodySchema = z
   .object(quoteFields)
   .strict()
+  .refine(
+    (value) => validDateTimePair(value, 'proposedStartAt', 'proposedEndAt'),
+    'Proposed start and end time must be provided together.',
+  )
   .refine(
     (value) => validDateTimeWindow(value, 'proposedStartAt', 'proposedEndAt'),
     'Proposed end time must be later than the start time.',
