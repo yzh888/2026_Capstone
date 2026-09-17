@@ -225,6 +225,16 @@ export function SearchResultsPage() {
     if (next.toString() !== serializedParams) setSearchParams(next);
   };
 
+  const applySuggestedQuery = (suggestedQuery: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('q', suggestedQuery);
+    next.set('page', '1');
+    next.delete('category');
+    next.delete('categoryId');
+    setQueryInput(suggestedQuery);
+    setSearchParams(next);
+  };
+
   const changeLocation = (location: SearchLocation | null,) => {
     if (!location) {
       changeFilters({
@@ -279,6 +289,11 @@ export function SearchResultsPage() {
   const results = response?.results ?? [];
 
   const isAiResults = response !== null && 'recommendationMethod' in response && response.recommendationMethod === 'ai_v2';
+  const aiResponse = isAiResults ? response as RecommendationResponse : null;
+  const showAiClarification = Boolean(
+    status === 'success' &&
+    aiResponse?.needsClarification,
+  );
 
 
   return <><main className="search-results-page">
@@ -342,7 +357,26 @@ export function SearchResultsPage() {
 
             {status === 'loading' ? <SearchResultsSkeleton /> : null}
             {status === 'error' ? <SearchErrorState onRetry={() => setRetryCount((count) => count + 1)} /> : null}
-            {status === 'success' && results.length === 0 ? <SearchEmptyState onClear={clearFilters} /> : null}
+            {showAiClarification && aiResponse ? (
+              <section className="search-ai-clarification" aria-live="polite">
+                <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
+                <p className="search-eyebrow">A little more detail would help</p>
+                <h2>{aiResponse.clarificationQuestion}</h2>
+                <p>{aiResponse.message}</p>
+                <div className="search-ai-suggestions" aria-label="Suggested searches">
+                  {aiResponse.suggestedQueries.map((suggestion) => (
+                    <button
+                      type="button"
+                      onClick={() => applySuggestedQuery(suggestion.query)}
+                      key={suggestion.label}
+                    >
+                      {suggestion.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {status === 'success' && results.length === 0 && !showAiClarification ? <SearchEmptyState onClear={clearFilters} /> : null}
             {status === 'success' && results.length > 0 ? <div className="search-results-list">
               {results.map((result) => <SearchResultCard result={result} onViewDetails={openServiceDetails} key={result.serviceId} />)}
             </div> : null}

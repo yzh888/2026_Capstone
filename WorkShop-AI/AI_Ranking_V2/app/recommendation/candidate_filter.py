@@ -8,6 +8,7 @@ from app.schemas import JobRequest, Provider
 
 
 EARTH_RADIUS_KM = 6371.0088
+ALL_CATEGORIES = "__all__"
 
 
 def haversine_distance_km(
@@ -34,10 +35,14 @@ def filter_candidates(
     *,
     require_availability: bool = True,
 ) -> list[Provider]:
-    """Keep category matches within their radius and, by default, available."""
+    """Keep eligible nearby providers, optionally across every category."""
     candidates = []
+    requested_category = job.category.casefold()
     for provider in providers:
-        if provider.category.casefold() != job.category.casefold():
+        if (
+            requested_category != ALL_CATEGORIES
+            and provider.category.casefold() != requested_category
+        ):
             continue
         if require_availability and availability_match_score(job, provider) <= 0:
             continue
