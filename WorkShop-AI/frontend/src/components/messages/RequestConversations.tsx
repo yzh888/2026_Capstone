@@ -19,7 +19,7 @@ export function RequestConversations({ requestId, asProvider = false }: { reques
       try {
         const provider = asProvider ? (await providerApi.getCurrent()).provider : null;
         if (controller.signal.aborted) return;
-        const all = await supportApi.listAll(controller.signal);
+        const all = await supportApi.listAll(controller.signal, revision > 0);
         if (controller.signal.aborted) return;
         setItems(all.filter((c) => c.serviceRequestId === requestId && (asProvider ? c.providerId === provider?.id : c.customerId === user?.id)));
       } catch (caught) { if (!controller.signal.aborted) setError(messageForError(caught)); }

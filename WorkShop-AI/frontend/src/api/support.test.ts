@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest } from './client';
+import { apiRequest, cachedApiRead } from './client';
 import { supportApi } from './support';
-vi.mock('./client', async (original) => ({ ...await original<typeof import('./client')>(), apiRequest: vi.fn() }));
+vi.mock('./client', async (original) => ({ ...await original<typeof import('./client')>(), apiRequest: vi.fn(), cachedApiRead: vi.fn() }));
 const api = vi.mocked(apiRequest);
 const page = (messages: { id: string }[], current: number, totalPages: number) => ({ messages, pagination: { page: current, limit: 30, total: totalPages * 30, totalPages } });
 beforeEach(() => vi.resetAllMocks());
@@ -26,7 +26,7 @@ describe('existing REST message pagination', () => {
     expect(result.oldestPage).toBe(2); expect(api).toHaveBeenCalledTimes(1);
   });
   it('reads all conversation pages, deduplicating moving page boundaries', async () => {
-    api.mockResolvedValueOnce({ conversations: [{ id: 'a' }], pagination: { totalPages: 3 } })
+    vi.mocked(cachedApiRead).mockResolvedValueOnce({ conversations: [{ id: 'a' }], pagination: { totalPages: 3 } })
       .mockResolvedValueOnce({ conversations: [{ id: 'a' }, { id: 'b' }], pagination: { totalPages: 3 } })
       .mockResolvedValueOnce({ conversations: [{ id: 'c' }], pagination: { totalPages: 3 } });
     expect((await supportApi.listAll()).map((c) => c.id)).toEqual(['a', 'b', 'c']);

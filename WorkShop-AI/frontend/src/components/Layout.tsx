@@ -46,6 +46,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               <NavLink to="/provider/availability">Availability</NavLink>
             </>
           )}
+          {activeRole !== 'admin' && user && <NavLink to={`${home}/bookings`}>Bookings</NavLink>}
           {activeRole !== 'admin' && user?.roles.some((role) => role === "customer" || role === "provider") && <NavLink to={`${home}/messages`}>Messages</NavLink>}
           <NavLink to={`${home}/account`}>Account</NavLink>
           <span className="workspace-label">{activeRole === 'provider' ? 'Provider workspace' : activeRole === 'customer' ? 'Customer workspace' : 'Admin workspace'}</span>
