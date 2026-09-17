@@ -1,3 +1,4 @@
+import { UpcomingBookings } from '../components/bookings/BookingShared';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { UserRole } from '../types/api';
@@ -60,7 +61,7 @@ function CustomerDashboard({ name, status }: { name: string; status: string }) {
           </section>
           <section className="dashboard-section dashboard-booking-section">
             <div className="dashboard-section-heading"><div><p className="dashboard-label">Schedule</p><h2>Upcoming bookings</h2></div></div>
-            <EmptyDashboardSection icon="calendar" title="No upcoming bookings to show" copy="Your next confirmed service will be easy to find here." />
+            <UpcomingBookings role="customer" />
           </section>
         </div>
         <div className="dashboard-side-column">
@@ -95,7 +96,7 @@ function ProviderDashboard({ name, status }: { name: string; status: string }) {
           </section>
           <section className="dashboard-section dashboard-booking-section">
             <div className="dashboard-section-heading"><div><p className="dashboard-label">Schedule</p><h2>Upcoming work</h2></div></div>
-            <EmptyDashboardSection icon="calendar" title="No upcoming jobs to show" copy="Confirmed bookings and their scheduled times will appear here." />
+            <UpcomingBookings role="provider" />
           </section>
         </div>
         <div className="dashboard-side-column">

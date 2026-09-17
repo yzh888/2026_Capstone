@@ -1,7 +1,8 @@
+import { QuoteBookingLink } from '../components/bookings/QuoteBookingLink';
 import { useAuth } from '../auth/AuthContext';
 import { RequestConversations } from '../components/messages/RequestConversations';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { categoriesApi } from '../api/categories';
 import { locationsApi } from '../api/locations';
 import { providerApi } from '../api/provider';
@@ -37,6 +38,12 @@ export function CustomerRequestDetailPage() {
   const { id = '' } = useParams();
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+  const decisionLock = useRef(false);
+  const decisionScope = useRef({ id, userId: user?.id });
+  decisionScope.current = { id, userId: user?.id };
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const routeSuccess = (location.state as RouteState | null)?.successMessage;
   const [request, setRequest] = useState<ServiceRequest | null>(null);
   const [quotes, setQuotes] = useState<Quote[]>([]);
@@ -60,7 +67,15 @@ export function CustomerRequestDetailPage() {
         serviceRequestsApi.get(id),
         categoriesApi.list(),
         locationsApi.list(),
-        serviceRequestsApi.listQuotes(id, 1, 100),
+        (async () => {
+          const first = await serviceRequestsApi.listQuotes(id, 1, 100);
+          const all = new Map(first.quotes.map(q => [q.id, q]));
+          for (let page = 2; page <= first.pagination.totalPages; page++) {
+            const result = await serviceRequestsApi.listQuotes(id, page, 100);
+            result.quotes.forEach(q => all.set(q.id, q));
+          }
+          return { quotes: [...all.values()], pagination: first.pagination };
+        })(),
       ]);
       if (requestResponse.serviceRequest.customerId !== user?.id) throw new Error('This request is not available in your customer workspace.');
       const uniqueProviderIds = [...new Set(quoteResponse.quotes.map((quote) => quote.providerId))];
@@ -91,23 +106,32 @@ export function CustomerRequestDetailPage() {
   const canClose = request && ['open', 'matched', 'quoted'].includes(request.status);
 
   const confirmDecision = async () => {
-    if (!decision || decisionBusy) return;
+    if (!decision || decisionBusy || decisionLock.current) return;
+    decisionLock.current = true;
+    const scope = decisionScope.current;
     setDecisionBusy(true);
     setDecisionError('');
     try {
-      if (decision.action === 'accept') await serviceRequestsApi.acceptQuote(decision.quote.id);
-      else await serviceRequestsApi.rejectQuote(decision.quote.id);
+      if (decision.action === 'accept') {
+        await serviceRequestsApi.acceptQuote(decision.quote.id);
+        if (!mounted.current || scope.id !== decisionScope.current.id || scope.userId !== decisionScope.current.userId) return;
+        setDecision(null);
+        navigate(`/customer/bookings/new?quoteId=${encodeURIComponent(decision.quote.id)}`);
+        return;
+      }
+      await serviceRequestsApi.rejectQuote(decision.quote.id);
       const refreshed = await load(false);
       if (!refreshed) {
         setDecisionError('The decision was saved, but the latest request data could not be loaded. Refresh the page.');
         return;
       }
-      setSuccess(decision.action === 'accept' ? 'Quote accepted successfully.' : 'Quote rejected successfully.');
+      setSuccess('Quote rejected successfully.');
       setDecision(null);
     } catch (caught) {
       setDecisionError(messageForError(caught));
     } finally {
-      setDecisionBusy(false);
+      decisionLock.current = false;
+      if (mounted.current) setDecisionBusy(false);
     }
   };
 
@@ -150,7 +174,7 @@ export function CustomerRequestDetailPage() {
               <strong className="customer-quote-price">{formatMinorCurrency(quote.amountMinor, quote.currency)}</strong>
               <dl><div><dt>Proposed start</dt><dd>{quote.proposedStartAt ? displayDateTime(quote.proposedStartAt) : 'No alternative proposed'}</dd></div><div><dt>Proposed end</dt><dd>{quote.proposedEndAt ? displayDateTime(quote.proposedEndAt) : 'No alternative proposed'}</dd></div><div><dt>Valid until</dt><dd>{displayDateTime(quote.expiresAt)}{expired && quote.status === 'pending' ? <span className="quote-expiry-warning">Past expiry</span> : null}</dd></div><div><dt>Description</dt><dd>{quote.message || 'No description provided.'}</dd></div></dl>
               <div className="customer-quote-actions"><Link className="secondary-action" to={`/providers/${quote.providerId}`}>View Provider</Link>{canDecide ? <><button className="quote-reject-button" type="button" onClick={() => { setDecision({ action: 'reject', quote }); setDecisionError(''); }}>Reject</button><button className="primary-action" type="button" onClick={() => { setDecision({ action: 'accept', quote }); setDecisionError(''); }}>Accept</button></> : null}</div>
-              {quote.status === 'accepted' ? <div className="accepted-quote-next"><strong>Quote accepted</strong><button type="button" disabled>Proceed to booking</button></div> : null}
+              {quote.status === 'accepted' ? <div className="accepted-quote-next"><strong>Quote accepted</strong><QuoteBookingLink quoteId={quote.id} request={request} /></div> : null}
             </article>;
           })}
         </div>}

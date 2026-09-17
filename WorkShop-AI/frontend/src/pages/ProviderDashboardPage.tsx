@@ -1,3 +1,4 @@
+import { UpcomingBookings } from '../components/bookings/BookingShared';
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { providerApi } from "../api/provider";
@@ -97,6 +98,7 @@ export function ProviderDashboardPage() {
             <small>{provider.ratingCount} reviews</small>
           </article>
         </section>
+        <section className="business-card"><h2>Upcoming bookings</h2><UpcomingBookings role="provider" /></section>
         <div className="business-grid">
           <section className="business-card wide-card">
             <div className="card-heading">

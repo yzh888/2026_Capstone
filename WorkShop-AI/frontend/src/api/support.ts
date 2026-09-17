@@ -1,15 +1,15 @@
-import { apiRequest, ApiError } from './client';
+import { apiRequest, cachedApiRead, ApiError } from './client';
 import type { Conversation, Message, Pagination } from '../types/api';
 
-// Private messaging always bypasses the general page cache.
+// Message bodies always bypass the page cache; participant lists share short-lived reads.
 const fresh = (signal?: AbortSignal) => ({ signal: signal ?? new AbortController().signal });
-async function list(page = 1, signal?: AbortSignal) {
-  return apiRequest<{ conversations: Conversation[]; pagination: Pagination }>(`/conversations?page=${page}&limit=20`, fresh(signal));
+async function list(page = 1, signal?: AbortSignal, force = false) {
+  return cachedApiRead<{ conversations: Conversation[]; pagination: Pagination }>(`/conversations?page=${page}&limit=20`, signal, force);
 }
-async function listAll(signal?: AbortSignal) {
+async function listAll(signal?: AbortSignal, force = false) {
   const items = new Map<string, Conversation>();
   for (let page = 1; ; page++) {
-    const result = await list(page, signal);
+    const result = await list(page, signal, force);
     result.conversations.forEach((item) => items.set(item.id, item));
     if (signal?.aborted || page >= result.pagination.totalPages) break;
   }

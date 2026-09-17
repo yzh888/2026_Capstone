@@ -23,7 +23,7 @@ function identity(c: Conversation, userId: string) {
 }
 
 // One request cycle at a time; abort on hide/unmount, resume immediately on return.
-function useVisibleRefresh(load: (signal: AbortSignal) => Promise<void>, revision: number) {
+function useVisibleRefresh(load: (signal: AbortSignal) => Promise<void>, revision: number, intervalMs = 60000) {
   useEffect(() => {
     let controller: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,7 +32,7 @@ function useVisibleRefresh(load: (signal: AbortSignal) => Promise<void>, revisio
       if (stopped || document.hidden) return;
       const cycle = new AbortController(); controller = cycle;
       await load(cycle.signal);
-      if (!stopped && !cycle.signal.aborted && !document.hidden) timer = setTimeout(run, 10000);
+      if (!stopped && !cycle.signal.aborted && !document.hidden) timer = setTimeout(run, intervalMs);
     };
     const visibility = () => {
       controller?.abort(); clearTimeout(timer);
@@ -40,7 +40,7 @@ function useVisibleRefresh(load: (signal: AbortSignal) => Promise<void>, revisio
     };
     void run(); document.addEventListener('visibilitychange', visibility);
     return () => { stopped = true; controller?.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
-  }, [load, revision]);
+  }, [load, revision, intervalMs]);
 }
 
 export function MessagesPage() {
@@ -71,13 +71,13 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       if (signal.aborted) return;
       // Filter only after reading every API page: incoming conversations can be
       // behind pages of the same account's customer-side enquiries.
-      const items = await supportApi.listAll(signal);
+      const items = await supportApi.listAll(signal, true);
       if (signal.aborted) return;
       setOwnProviderId(currentProvider?.provider.id);
       setConversations(items); setLoaded(true); setError('');
     } catch (caught) { if (!signal.aborted) setError(messageForError(caught)); }
   }, [workspace]);
-  useVisibleRefresh(refresh, revision);
+  useVisibleRefresh(refresh, revision, 180000);
   const view = workspace;
   const scoped = conversations.filter((c) => view === 'provider'
     ? c.providerId === ownProviderId && c.customerId !== userId : c.customerId === userId);
@@ -151,7 +151,7 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
       if (!conversationId) {
         if (!canStart || !providerId) throw new Error('Choose a provider from a service page to start a conversation.');
         if (!initialized.current) {
-          const available = await supportApi.listAll(signal);
+          const available = await supportApi.listAll(signal, true);
           if (signal.aborted) return;
           setExisting(available.filter((c) => c.customerId === userId && c.providerId === providerId && c.serviceRequestId === (requestId ?? null) && c.bookingId === null));
           const provider = await providerApi.getPublic(providerId);
