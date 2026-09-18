@@ -37,6 +37,66 @@ function mapSearchResult(row) {
   };
 }
 
+// Shared by search() and findAlternativeProviders(). For every provider it keeps
+// the single nearest service area that actually covers the given point
+// (distance <= that area's own radius_km) - plain spherical law of cosines, no
+// PostGIS needed. DISTINCT ON keeps that one nearest row per provider, so the
+// matched location always travels with the distance it produced.
+function distanceCteSql(latParam, lngParam) {
+  return `
+      WITH provider_distance AS (
+        SELECT DISTINCT ON (provider_id)
+          provider_id,
+          distance_km,
+          location_id,
+          country_code,
+          city,
+          district,
+          latitude,
+          longitude
+        FROM (
+          SELECT
+            psa.provider_id,
+            psa.radius_km,
+            loc.id AS location_id,
+            loc.country_code,
+            loc.city,
+            loc.district,
+            loc.latitude,
+            loc.longitude,
+            6371 * acos(LEAST(1, GREATEST(-1,
+              cos(radians(${latParam})) * cos(radians(loc.latitude)) * cos(radians(loc.longitude) - radians(${lngParam}))
+              + sin(radians(${latParam})) * sin(radians(loc.latitude))
+            ))) AS distance_km
+          FROM provider_service_areas psa
+          JOIN locations loc ON loc.id = psa.location_id
+        ) AS areas
+        WHERE distance_km <= radius_km
+        ORDER BY provider_id, distance_km, location_id
+      )
+    `;
+}
+
+// Also shared: the provider must have an availability row for that weekday that
+// is still valid on that date, and that covers the time of day when one is given.
+function availabilityExistsSql(dayParam, timeParam) {
+  let check = `
+      EXISTS (
+        SELECT 1 FROM availability a
+        WHERE a.provider_id = p.id
+          AND a.is_available = TRUE
+          AND a.day_of_week = EXTRACT(DOW FROM ${dayParam}::date)
+          AND (a.valid_from IS NULL OR a.valid_from <= ${dayParam}::date)
+          AND (a.valid_until IS NULL OR a.valid_until >= ${dayParam}::date)
+    `;
+
+  if (timeParam) {
+    check += ` AND ${timeParam}::time BETWEEN a.start_time AND a.end_time`;
+  }
+
+  return check + ')';
+}
+
 const sortColumns = {
   newest: 's.created_at DESC',
   price_asc: 's.price_minor ASC',
@@ -72,63 +132,18 @@ async function search(filters, client) {
 
   if (filters.availableOn) {
     const day = param(filters.availableOn);
-    let check = `
-      EXISTS (
-        SELECT 1 FROM availability a
-        WHERE a.provider_id = p.id
-          AND a.is_available = TRUE
-          AND a.day_of_week = EXTRACT(DOW FROM ${day}::date)
-          AND (a.valid_from IS NULL OR a.valid_from <= ${day}::date)
-          AND (a.valid_until IS NULL OR a.valid_until >= ${day}::date)
-    `;
-    if (filters.availableTime) {
-      check += ` AND ${param(filters.availableTime)}::time BETWEEN a.start_time AND a.end_time`;
-    }
-    conditions.push(check + ')');
+    const time = filters.availableTime ? param(filters.availableTime) : null;
+    conditions.push(availabilityExistsSql(day, time));
   }
 
   // Distance needs a location to measure from, so this whole block is skipped when lat/lng aren't given.
-  // The CTE finds, for each provider, their nearest service area that actually covers the search point
-  // (distance <= that area's own radius_km) — plain spherical-law-of-cosines distance, no PostGIS needed.
-  // DISTINCT ON keeps that single nearest row per provider, so the matched location travels with the
-  // distance it produced and a provider with several covering areas still yields one row per service.
+  // A provider with several covering areas still yields one row per service, reporting the nearest area.
   let distanceCte = '';
   let distanceJoin = '';
   if (hasLocation) {
     const lat = param(filters.lat);
     const lng = param(filters.lng);
-    distanceCte = `
-      WITH provider_distance AS (
-        SELECT DISTINCT ON (provider_id)
-          provider_id,
-          distance_km,
-          location_id,
-          country_code,
-          city,
-          district,
-          latitude,
-          longitude
-        FROM (
-          SELECT
-            psa.provider_id,
-            psa.radius_km,
-            loc.id AS location_id,
-            loc.country_code,
-            loc.city,
-            loc.district,
-            loc.latitude,
-            loc.longitude,
-            6371 * acos(LEAST(1, GREATEST(-1,
-              cos(radians(${lat})) * cos(radians(loc.latitude)) * cos(radians(loc.longitude) - radians(${lng}))
-              + sin(radians(${lat})) * sin(radians(loc.latitude))
-            ))) AS distance_km
-          FROM provider_service_areas psa
-          JOIN locations loc ON loc.id = psa.location_id
-        ) AS areas
-        WHERE distance_km <= radius_km
-        ORDER BY provider_id, distance_km, location_id
-      )
-    `;
+    distanceCte = distanceCteSql(lat, lng);
     distanceJoin = 'JOIN provider_distance ON provider_distance.provider_id = p.id';
     if (filters.radiusKm !== undefined) {
       conditions.push(`provider_distance.distance_km <= ${param(filters.radiusKm)}`);
@@ -172,4 +187,105 @@ async function search(filters, client) {
   };
 }
 
-module.exports = { search };
+// Week 7 alternative providers, for the card list under a provider's details.
+//
+// A separate query from search() on purpose. It has to return one row per
+// PROVIDER (search returns one row per service), it has to drop the provider the
+// customer is already looking at, and both of those must happen before the top
+// three are picked. DISTINCT ON insists on its own column first in ORDER BY, so
+// the de-duplication runs in an inner query and the real ordering in the outer
+// one.
+//
+// When a provider has several matching services, the card shows the most
+// recently listed one - the same 'newest' idea search() already uses, and not a
+// price comparison. The service id is the final tie-breaker, so the order never
+// changes between two runs over the same data.
+//
+// Ties are broken with plain columns, in order, not with a combined score:
+// two providers the same distance away are separated by their rating, and two
+// equal ratings by how many reviews that average is based on. Nothing here is
+// weighted, and price is never part of the ordering. These lists are used only
+// by findAlternativeProviders; search() keeps its own sortColumns above.
+const alternativeSortColumns = {
+  distance_asc: {
+    inner: 'provider_distance.distance_km ASC, p.rating_average DESC, p.rating_count DESC',
+    outer: 'distance_km ASC, rating_average DESC, rating_count DESC',
+  },
+  rating_desc: {
+    inner: 'p.rating_average DESC, p.rating_count DESC',
+    outer: 'rating_average DESC, rating_count DESC',
+  },
+};
+
+async function findAlternativeProviders(filters, client) {
+  const values = [];
+  function param(value) {
+    values.push(value);
+    return `$${values.length}`;
+  }
+
+  const hasLocation = filters.lat !== undefined && filters.lng !== undefined;
+  const conditions = [
+    "s.status = 'active'",
+    "p.verification_status NOT IN ('rejected', 'suspended')",
+    `p.id <> ${param(filters.excludeProviderId)}`,
+  ];
+
+  if (filters.categoryId) conditions.push(`s.category_id = ${param(filters.categoryId)}`);
+  if (filters.categorySlug) conditions.push(`c.slug = ${param(filters.categorySlug)}`);
+
+  if (filters.availableOn) {
+    const day = param(filters.availableOn);
+    const time = filters.availableTime ? param(filters.availableTime) : null;
+    conditions.push(availabilityExistsSql(day, time));
+  }
+
+  let distanceCte = '';
+  let distanceJoin = '';
+  if (hasLocation) {
+    const lat = param(filters.lat);
+    const lng = param(filters.lng);
+    distanceCte = distanceCteSql(lat, lng);
+    distanceJoin = 'JOIN provider_distance ON provider_distance.provider_id = p.id';
+    if (filters.radiusKm !== undefined) {
+      conditions.push(`provider_distance.distance_km <= ${param(filters.radiusKm)}`);
+    }
+  }
+
+  const distanceColumns = hasLocation
+    ? `provider_distance.distance_km,
+      provider_distance.location_id,
+      provider_distance.country_code,
+      provider_distance.city,
+      provider_distance.district,
+      provider_distance.latitude,
+      provider_distance.longitude,`
+    : 'NULL::numeric AS distance_km,';
+
+  const sort = alternativeSortColumns[filters.sort] || alternativeSortColumns.rating_desc;
+  const limit = param(filters.limit);
+
+  const sql = `
+    ${distanceCte}
+    SELECT * FROM (
+      SELECT DISTINCT ON (p.id)
+        s.*, c.name AS category_name,
+        p.business_name, p.rating_average, p.rating_count, p.verification_status,
+        ${distanceColumns}
+        s.id AS tie_break_id
+      FROM services s
+      JOIN providers p ON p.id = s.provider_id
+      JOIN categories c ON c.id = s.category_id
+      ${distanceJoin}
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY p.id, ${sort.inner}, s.created_at DESC, s.id
+    ) AS one_service_per_provider
+    ORDER BY ${sort.outer}, tie_break_id
+    LIMIT ${limit}
+  `;
+
+  const result = await (client || getPool()).query(sql, values);
+  return result.rows.map(mapSearchResult);
+}
+
+module.exports = { findAlternativeProviders, search };
