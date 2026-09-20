@@ -127,6 +127,37 @@ async function createAcceptedQuote(providerKey) {
   return accepted.body.quote;
 }
 
+async function submitQuote(providerKey, quoteFields = {}) {
+  const requestResponse = await request(app)
+    .post('/api/v1/service-requests')
+    .set(authorization(actors.customer))
+    .send({
+      rawQuery: 'Request for quote time validation',
+      categoryId: category.id,
+      locationId: location.id,
+      providerId: actors[providerKey].provider.id,
+      currency: 'AUD',
+      urgency: 'normal',
+    });
+
+  expect(requestResponse.status).toBe(201);
+
+  const quoteResponse = await request(app)
+    .post(`/api/v1/service-requests/${requestResponse.body.serviceRequest.id}/quotes`)
+    .set(authorization(actors[providerKey]))
+    .send({
+      amountMinor: 12000,
+      currency: 'AUD',
+      message: 'Quote with a proposed service window.',
+      ...quoteFields,
+    });
+
+  return {
+    serviceRequest: requestResponse.body.serviceRequest,
+    response: quoteResponse,
+  };
+}
+
 function book(quoteId, startsAt, endsAt) {
   return request(app)
     .post('/api/v1/bookings')
@@ -178,6 +209,123 @@ afterAll(async () => {
   }
 });
 
+describe('Quote proposed-window validation', () => {
+  test('accepts a quote inside the provider availability', async () => {
+    const { response } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T13:00:00+11:00',
+      proposedEndAt: '2030-01-14T14:00:00+11:00',
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.quote.proposedStartAt).toBeTruthy();
+    expect(response.body.quote.proposedEndAt).toBeTruthy();
+  });
+
+  test('accepts a quote when the provider has no published availability', async () => {
+    const proposedStartAt = '2030-01-16T10:00:00+11:00';
+    const proposedEndAt = '2030-01-16T12:00:00+11:00';
+
+    const { response } = await submitQuote('providerTwo', {
+      proposedStartAt,
+      proposedEndAt,
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.quote.providerId).toBe(actors.providerTwo.provider.id,);
+    expect(new Date(response.body.quote.proposedStartAt).toISOString()).toBe(new Date(proposedStartAt).toISOString());
+    expect(new Date(response.body.quote.proposedEndAt).toISOString()).toBe(new Date(proposedEndAt).toISOString());
+  });
+
+  test('rejects a quote outside the provider availability', async () => {
+    const { response } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-17T10:00:00+11:00',
+      proposedEndAt: '2030-01-17T12:00:00+11:00',
+    });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('PROVIDER_UNAVAILABLE');
+  });
+
+  test('requires proposed start and end time together', async () => {
+    const { response } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T13:00:00+11:00',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  test('validates the merged time window when one end is updated', async () => {
+    const { response: created } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T13:00:00+11:00',
+      proposedEndAt: '2030-01-14T14:00:00+11:00',
+    });
+
+    expect(created.status).toBe(201);
+
+    const validUpdate = await request(app)
+      .patch(`/api/v1/quotes/${created.body.quote.id}`)
+      .set(authorization(actors.providerOne))
+      .send({
+        proposedEndAt: '2030-01-14T15:00:00+11:00',
+      });
+
+    expect(validUpdate.status).toBe(200);
+
+    const invalidUpdate = await request(app)
+      .patch(`/api/v1/quotes/${created.body.quote.id}`)
+      .set(authorization(actors.providerOne))
+      .send({
+        proposedEndAt: '2030-01-14T17:00:00+11:00',
+      });
+
+    expect(invalidUpdate.status).toBe(409);
+    expect(invalidUpdate.body.error.code).toBe('PROVIDER_UNAVAILABLE');
+  });
+
+  test.each([
+    [
+      'the proposed end equals the start',
+      '2030-01-14T13:00:00+11:00',
+      '2030-01-14T13:00:00+11:00',
+    ],
+    [
+      'the proposed end is earlier than the start',
+      '2030-01-14T14:00:00+11:00',
+      '2030-01-14T13:00:00+11:00',
+    ],
+  ])(
+    'rejects a quote when %s',
+    async (_caseName, proposedStartAt, proposedEndAt) => {
+      const { response } = await submitQuote('providerOne', {
+        proposedStartAt,
+        proposedEndAt,
+      });
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    },
+  );
+
+  test('rejects an updated quote when the merged end is not after the stored start', async () => {
+    const { response: created } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T13:00:00+11:00',
+      proposedEndAt: '2030-01-14T14:00:00+11:00',
+    });
+
+    expect(created.status).toBe(201);
+
+    const updated = await request(app)
+      .patch(`/api/v1/quotes/${created.body.quote.id}`)
+      .set(authorization(actors.providerOne))
+      .send({
+        proposedEndAt: '2030-01-14T12:00:00+11:00',
+      });
+
+    expect(updated.status).toBe(400);
+    expect(updated.body.error.code).toBe('INVALID_TIME_WINDOW');
+  });
+});
+
 describe('Booking availability and conflict validation', () => {
   test('1. a booking inside the published availability succeeds', async () => {
     const quote = await createAcceptedQuote('providerOne');
@@ -186,6 +334,16 @@ describe('Booking availability and conflict validation', () => {
     expect(response.body.booking.status).toBe('pending');
     bookingA = response.body.booking;
     expect(await requestStatus(bookingA.serviceRequestId)).toBe('booked');
+  });
+
+  test('a proposed quote window cannot overlap an active booking', async () => {
+    const { response } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T11:00:00+11:00',
+      proposedEndAt: '2030-01-14T13:00:00+11:00',
+    });
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('BOOKING_CONFLICT');
+    expect(response.body.error.details.conflictingBookingId).toBe(bookingA.id);
   });
 
   test('2. a booking on a day with no availability is rejected', async () => {

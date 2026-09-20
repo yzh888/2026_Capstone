@@ -59,6 +59,7 @@ erDiagram
         uuid user_id FK,UK
         varchar business_name
         text profile_description
+        text profile_image_storage_key
         int experience_years
         varchar verification_status
         numeric rating_average
@@ -130,6 +131,10 @@ erDiagram
         uuid customer_id FK
         uuid category_id FK
         uuid location_id FK
+        uuid provider_id FK
+        uuid service_id FK
+        uuid submission_id
+        char submission_fingerprint
         text raw_query
         text description
         bigint budget_min_minor
@@ -139,6 +144,9 @@ erDiagram
         timestamptz preferred_end_at
         varchar urgency
         varchar status
+        varchar provider_response_status
+        text provider_response_note
+        timestamptz provider_response_updated_at
         timestamptz created_at
         timestamptz updated_at
     }
