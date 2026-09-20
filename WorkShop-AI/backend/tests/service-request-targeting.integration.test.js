@@ -1033,4 +1033,106 @@ describe('provider decline workflow', () => {
       );
     },
   );
+
+  test('target provider can request more information', async () => {
+    const createResponse = await createTargetedRequest();
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest = createResponse.body.serviceRequest;
+
+    const response = await request(app)
+      .post(
+        `/api/v1/service-requests/${serviceRequest.id}/information-requests`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        message:
+          'Please upload a photo of the damaged area.',
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.serviceRequest.status)
+      .toBe('open');
+    expect(
+      response.body.serviceRequest.providerResponseStatus,
+    ).toBe('needs_information');
+
+    expect(response.body.conversation.serviceRequestId)
+      .toBe(serviceRequest.id);
+    expect(response.body.message.body)
+      .toBe(
+        'Please upload a photo of the damaged area.',
+      );
+  });
+
+  test('provider can confirm that information is sufficient', async () => {
+    const createResponse = await createTargetedRequest();
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest = createResponse.body.serviceRequest;
+    const response = await request(app)
+      .patch(
+        `/api/v1/service-requests/${serviceRequest.id}/provider-response`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        status: 'pending',
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.serviceRequest.status)
+      .toBe('open');
+    expect(
+      response.body.serviceRequest
+        .providerResponseStatus,
+    ).toBe('pending');
+    expect(
+      response.body.serviceRequest
+        .providerResponseNote,
+    ).toBeNull();
+    expect(
+      response.body.serviceRequest
+        .providerResponseUpdatedAt,
+    ).toBeNull();
+  });
+
+  test('creating a quote clears needs_information automatically', async () => {
+    const createResponse = await createTargetedRequest();
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest = createResponse.body.serviceRequest;
+
+    const quoteResponse = await request(app)
+      .post(
+        `/api/v1/service-requests/${serviceRequest.id}/quotes`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        amountMinor: 12500,
+        currency: serviceRequest.currency,
+        message: 'I can complete this work.',
+      });
+
+    expect(quoteResponse.status).toBe(201);
+
+    const requestResponse = await request(app)
+      .get(
+        `/api/v1/service-requests/${serviceRequest.id}`,
+      )
+      .set(authorization(actors.recipient))
+
+    expect(requestResponse.status).toBe(200);
+    expect(requestResponse.body.serviceRequest.status)
+      .toBe('quoted');
+    expect(
+      requestResponse.body.serviceRequest
+        .providerResponseStatus,
+    ).toBe('pending');
+    expect(
+      requestResponse.body.serviceRequest
+        .providerResponseUpdatedAt,
+    ).toBeNull();
+  });
+
+
 });

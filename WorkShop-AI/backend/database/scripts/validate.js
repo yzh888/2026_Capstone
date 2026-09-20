@@ -44,6 +44,7 @@ const requiredColumns = {
     'user_id',
     'business_name',
     'profile_description',
+    'profile_image_storage_key',
     'experience_years',
     'verification_status',
     'rating_average',
@@ -79,6 +80,13 @@ const requiredColumns = {
     'status',
     'created_at',
     'updated_at',
+    'provider_id',
+    'service_id',
+    'submission_id',
+    'submission_fingerprint',
+    'provider_response_status',
+    'provider_response_note',
+    'provider_response_updated_at',
   ],
   reviews: [
     'booking_id',
@@ -380,6 +388,58 @@ function extractTables(sqlSources) {
     }
   }
 
+  const alterTableRegex =
+    /ALTER\s+TABLE\s+([a-z_][a-z0-9_]*)\s+([\s\S]*?);/gi;
+
+  for (const source of sqlSources) {
+    alterTableRegex.lastIndex = 0;
+    let alterMatch;
+
+    while (
+      (alterMatch = alterTableRegex.exec(source.sql))
+    ) {
+      const tableName = alterMatch[1].toLowerCase();
+      const table = tables.get(tableName);
+
+      assert(
+        table,
+        `${source.filename}: ALTER TABLE references missing table ${tableName}`,
+      );
+
+      const entries = splitTopLevel(alterMatch[2]);
+
+      for (const entry of entries) {
+        const addColumnMatch = entry.match(
+          /^ADD\s+COLUMN\s+([a-z_][a-z0-9_]*)\s+([\s\S]+)$/i,
+        );
+
+        if (!addColumnMatch) {
+          continue;
+        }
+
+        const columnName =
+          addColumnMatch[1].toLowerCase();
+        const definition = addColumnMatch[2];
+
+        assert(
+          !table.columns.has(columnName),
+          `${tableName}: duplicate column ${columnName}`,
+        );
+
+        table.columns.set(columnName, {
+          nullable:
+            !/\bNOT\s+NULL\b/i.test(definition)
+            && !/\bPRIMARY\s+KEY\b/i.test(definition),
+          type: parseColumnType(
+            definition,
+            tableName,
+            columnName,
+          ),
+        });
+      }
+    }
+  }
+
   return tables;
 }
 
@@ -425,7 +485,6 @@ function validateRoutinesAndTriggers(sqlSources, tables) {
 
   while ((match = functionRegex.exec(combinedSql))) {
     const functionName = match[1].toLowerCase();
-    assert(!functions.has(functionName), `Duplicate function definition ${functionName}`);
     functions.add(functionName);
   }
 

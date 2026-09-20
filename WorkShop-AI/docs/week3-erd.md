@@ -59,6 +59,7 @@ erDiagram
         uuid user_id FK,UK
         varchar business_name
         text profile_description
+        text profile_image_storage_key
         int experience_years
         varchar verification_status
         numeric rating_average
@@ -125,7 +126,7 @@ erDiagram
         timestamptz updated_at
     }
 
-        SERVICE_REQUESTS {
+    SERVICE_REQUESTS {
         uuid id PK
         uuid customer_id FK
         uuid category_id FK
