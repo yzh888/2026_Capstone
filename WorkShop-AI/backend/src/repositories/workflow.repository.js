@@ -433,6 +433,50 @@ async function updateBookingStatus(id, status, client) {
   return mapBooking(result.rows[0]);
 }
 
+async function markProviderNeedsInformation(serviceRequestId, providerId, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE service_requests
+      SET
+        provider_response_status = 'needs_information',
+        provider_response_note = NULL,
+        provider_response_updated_at = NOW()
+      WHERE id = $1
+        AND provider_id = $2
+        AND status = 'open'
+      RETURNING *
+    `,
+    [
+      serviceRequestId,
+      providerId,
+    ],
+  );
+
+  return mapServiceRequest(result.rows[0]);
+}
+
+async function resetProviderResponseToPending(serviceRequestId, providerId, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE service_requests
+      SET
+        provider_response_status = 'pending',
+        provider_response_note = NULL,
+        provider_response_updated_at = NULL
+      WHERE id = $1
+        AND provider_id = $2
+        AND provider_response_status = 'needs_information'
+      RETURNING *
+    `,
+    [
+      serviceRequestId,
+      providerId,
+    ],
+  );
+
+  return mapServiceRequest(result.rows[0]);
+}
+
 async function updateProviderResponse(id, providerId, providerResponse, client) {
   const result = await queryable(client).query(
     `
@@ -475,4 +519,6 @@ module.exports = {
   updateQuote,
   updateServiceRequest,
   updateProviderResponse,
+  markProviderNeedsInformation,
+  resetProviderResponseToPending,
 };

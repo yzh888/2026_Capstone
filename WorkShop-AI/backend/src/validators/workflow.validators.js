@@ -41,16 +41,34 @@ const providerResponseStatuses = [
   'declined',
 ];
 
-const updateProviderResponseBodySchema = z
+const updateProviderResponseBodySchema =
+  z.discriminatedUnion('status', [
+    z
+      .object({
+        status: z.literal('declined'),
+        note: z
+          .string()
+          .trim()
+          .min(1)
+          .max(1000)
+          .nullable()
+          .optional(),
+      })
+      .strict(),
+    z
+      .object({
+        status: z.literal('pending'),
+      })
+      .strict(),
+  ]);
+
+const requestInformationBodySchema = z
   .object({
-    status: z.literal('declined'),
-    note: z
+    message: z
       .string()
       .trim()
       .min(1)
-      .max(1000)
-      .nullable()
-      .optional(),
+      .max(5000),
   })
   .strict();
 
@@ -184,4 +202,5 @@ module.exports = {
   updateQuoteBodySchema,
   updateServiceRequestBodySchema,
   updateProviderResponseBodySchema,
+  requestInformationBodySchema,
 };
