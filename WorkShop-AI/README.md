@@ -103,7 +103,7 @@ docker compose ps
 docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report eight applied migrations with zero pending.
+The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report 12 applied migrations with zero pending.
 
 **`db:migrate` and `db:seed` are both required.** Migrations create the tables; the seed inserts the baseline roles. Running only `db:migrate` leaves the `roles` table empty, and every registration then fails with a 500 and `Required role is not seeded: customer`. This is easy to hit after resetting the database with `docker compose down -v`, which deletes the volume along with the seeded rows.
 
@@ -357,7 +357,7 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Locations | `POST/GET /locations`, `GET/PATCH /locations/:id` | Public reads; authenticated creation; admin update. |
 | Service areas | `POST/GET /providers/:providerId/service-areas`, `PATCH/DELETE /provider-service-areas/:id` | Public list; provider-owner/admin writes. |
 | Availability | `POST/GET /providers/:providerId/availability`, `PATCH/DELETE /availability/:id` | Public list; provider-owner/admin writes. |
-| Service requests | `POST/GET /service-requests`, `GET/PATCH /service-requests/:id` | Authenticated, with customer ownership and provider discovery rules. |
+| Service requests | `POST/GET /service-requests`, `GET/PATCH /service-requests/:id`, `PATCH /service-requests/:id/provider-response` | Authenticated, with customer ownership, addressed-provider access, provider decline, and disclosure rules. |
 | Quotes | `GET /quotes`, `POST/GET /service-requests/:requestId/quotes`, `GET/PATCH /quotes/:id` | Providers list their own quotes; request customers, quoting providers, or admins access request-specific quotes as appropriate. |
 | Bookings | `POST/GET /bookings`, `GET/PATCH /bookings/:id` | Booking participants/admin. |
 | Favorites | `POST/DELETE /favorites/:providerId`, `GET /favorites` | Authenticated customer. |
@@ -413,7 +413,7 @@ From `backend/`:
 npm test
 ```
 
-PostgreSQL integration suites run against uniquely named temporary schemas, apply the real eight migrations and seed SQL, and drop only those schemas after the suite. They do not modify normal development data. File-upload suites also remove only files created during their own run.
+PostgreSQL integration suites run against uniquely named temporary schemas, apply the real 12 migrations and seed SQL, and drop only those schemas after the suite. They do not modify normal development data. File-upload suites also remove only files created during their own run.
 
 Run the focused provider-file suites with:
 
@@ -461,4 +461,4 @@ docker-compose.yml
 
 The implemented schema, constraints, deletion rules, index strategy, migration order, and later pgvector extension path are documented in [docs/week3-database-plan.md](docs/week3-database-plan.md). The matching Mermaid diagram is in [docs/week3-erd.md](docs/week3-erd.md), and the concise table reference is [docs/week3-database-dictionary.md](docs/week3-database-dictionary.md). Final requirement-by-requirement evidence is recorded in [docs/WEEK3_COMPLETION_CHECKLIST.md](docs/WEEK3_COMPLETION_CHECKLIST.md).
 
-Database V1 contains eight ordered migrations. Use `npm run db:status` against the target PostgreSQL instance to confirm that all eight are applied with zero pending before submission.
+Database V1 contains 12 ordered migrations. Use `npm run db:status` against the target PostgreSQL instance to confirm that all eight are applied with zero pending before submission.

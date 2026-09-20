@@ -703,3 +703,334 @@ describe('deletion cannot widen access', () => {
     expect(still.rows[0].provider_id).toBe(actors.recipient.provider.id);
   });
 });
+
+describe('provider decline workflow', () => {
+  test(
+    'targeted provider declines an open request and closes it',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Decline this request.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const response = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          status: 'declined',
+          note: 'Outside my current service capacity.',
+        });
+
+      expect(response.status).toBe(200);
+
+      expect(response.body.serviceRequest).toMatchObject({
+        id: serviceRequestId,
+        status: 'closed',
+        providerResponseStatus: 'declined',
+        providerResponseNote:
+          'Outside my current service capacity.',
+      });
+
+      expect(
+        response.body.serviceRequest,
+      ).not.toHaveProperty('customerId');
+
+      const notification = await db.query(
+        `
+          SELECT type, metadata
+          FROM notifications
+          WHERE user_id = $1
+            AND type = 'request_declined'
+            AND metadata->>'requestId' = $2
+        `,
+        [
+          actors.customer.user.id,
+          serviceRequestId,
+        ],
+      );
+
+      expect(notification.rowCount).toBe(1);
+    },
+  );
+
+  test(
+    'unrelated provider cannot decline the request',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Private provider request.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const response = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.outsider))
+        .send({
+          status: 'declined',
+          note: 'Not my request.',
+        });
+
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe(
+        'SERVICE_REQUEST_NOT_FOUND',
+      );
+    },
+  );
+
+  test(
+    'customer cannot use the provider response endpoint',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Customer role rejection test.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const response = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.customer))
+        .send({
+          status: 'declined',
+        });
+
+      expect(response.status).toBe(403);
+    },
+  );
+
+  test(
+    'quoted request cannot be declined',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Quote before decline.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const quoteResponse = await request(app)
+        .post(
+          `/api/v1/service-requests/${serviceRequestId}/quotes`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          amountMinor: 15000,
+          currency: 'AUD',
+          message: 'Available for this job.',
+        });
+
+      expect(quoteResponse.status).toBe(201);
+
+      const declineResponse = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          status: 'declined',
+        });
+
+      expect(declineResponse.status).toBe(409);
+      expect(declineResponse.body.error.code).toBe(
+        'REQUEST_NOT_DECLINABLE',
+      );
+    },
+  );
+
+  test(
+    'declining twice is idempotent and creates one notification',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Idempotent decline test.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const decline = () =>
+        request(app)
+          .patch(
+            `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+          )
+          .set(authorization(actors.recipient))
+          .send({
+            status: 'declined',
+            note: 'Unavailable.',
+          });
+
+      const firstResponse = await decline();
+      const secondResponse = await decline();
+
+      expect(firstResponse.status).toBe(200);
+      expect(secondResponse.status).toBe(200);
+
+      expect(
+        secondResponse.body.serviceRequest
+          .providerResponseStatus,
+      ).toBe('declined');
+
+      const notificationCount = await db.query(
+        `
+          SELECT COUNT(*)::integer AS count
+          FROM notifications
+          WHERE user_id = $1
+            AND type = 'request_declined'
+            AND metadata->>'requestId' = $2
+        `,
+        [
+          actors.customer.user.id,
+          serviceRequestId,
+        ],
+      );
+
+      expect(
+        notificationCount.rows[0].count,
+      ).toBe(1);
+    },
+  );
+
+  test(
+    'declined request cannot receive a quote',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Cannot quote after decline.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const declineResponse = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          status: 'declined',
+        });
+
+      expect(declineResponse.status).toBe(200);
+
+      const quoteResponse = await request(app)
+        .post(
+          `/api/v1/service-requests/${serviceRequestId}/quotes`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          amountMinor: 15000,
+          currency: 'AUD',
+          message: 'Late quote.',
+        });
+
+      expect(quoteResponse.status).toBe(409);
+      expect(quoteResponse.body.error.code).toBe(
+        'REQUEST_NOT_QUOTABLE',
+      );
+    },
+  );
+
+  test(
+    'provider filters addressed requests by provider response status',
+    async () => {
+      const declinedRequest =
+        await createTargetedRequest('customer', {
+          rawQuery: 'Request that will be declined.',
+        });
+
+      const pendingRequest =
+        await createTargetedRequest('customer', {
+          rawQuery: 'Request that remains pending.',
+        });
+
+      expect(declinedRequest.status).toBe(201);
+      expect(pendingRequest.status).toBe(201);
+
+      const declinedRequestId =
+        declinedRequest.body.serviceRequest.id;
+
+      const pendingRequestId =
+        pendingRequest.body.serviceRequest.id;
+
+      const declineResponse = await request(app)
+        .patch(
+          `/api/v1/service-requests/${declinedRequestId}/provider-response`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          status: 'declined',
+          note: 'Unable to take this request.',
+        });
+
+      expect(declineResponse.status).toBe(200);
+
+      const response = await request(app)
+        .get(
+          '/api/v1/service-requests'
+          + '?providerResponseStatus=declined'
+          + '&page=1&limit=100',
+        )
+        .set(authorization(actors.recipient));
+
+      expect(response.status).toBe(200);
+
+      const returnedIds =
+        response.body.serviceRequests.map(
+          (serviceRequest) => serviceRequest.id,
+        );
+
+      expect(returnedIds).toContain(declinedRequestId);
+      expect(returnedIds).not.toContain(pendingRequestId);
+
+      expect(
+        response.body.serviceRequests.every(
+          (serviceRequest) =>
+            serviceRequest.providerResponseStatus
+            === 'declined',
+        ),
+      ).toBe(true);
+    },
+  );
+
+  test(
+    'rejects an invalid provider response status filter',
+    async () => {
+      const response = await request(app)
+        .get(
+          '/api/v1/service-requests'
+          + '?providerResponseStatus=unknown',
+        )
+        .set(authorization(actors.recipient));
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe(
+        'VALIDATION_ERROR',
+      );
+    },
+  );
+});

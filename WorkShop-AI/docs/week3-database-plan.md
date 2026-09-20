@@ -39,7 +39,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 
 ### Requests, quotes, and fulfilment
 
-12. **service_requests** - preserves the customer's original `raw_query` and stores category/location, description, budget range, currency, preferred time window, urgency, status, and timestamps. Structured fields may later be populated by AI, but Week 3 performs no AI parsing.
+12. **service_requests** - preserves the customer's original `raw_query` and stores the addressed `provider_id`, optional selected `service_id`, submission idempotency fields, category/location, description, budget range, currency, preferred time window, urgency, request lifecycle status, provider-response status/note/timestamp, and creation/update timestamps. A request targets one provider and cannot be retargeted after creation. `provider_response_status` is constrained to `pending`, `needs_information`, or `declined`; a decline closes the request. Structured fields may later be populated by AI, but the current request workflow performs no AI parsing.
 13. **quotes** - provider responses to service requests, optionally tied to a listed service, with amount/currency, message, proposed time, expiry, and lifecycle status.
 14. **bookings** - accepted appointment record tying customer, provider, service, request, accepted quote, and location together with scheduled times, agreed price, currency, and status.
 15. **reviews** - at most one customer review per genuine booking, with overall, service-quality, communication, price-satisfaction, and punctuality scores constrained to integers from 1 through 5, plus written review text.
