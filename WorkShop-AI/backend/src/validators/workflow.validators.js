@@ -34,6 +34,44 @@ const requestFields = {
   urgency: z.enum(['low', 'normal', 'high', 'emergency']).optional(),
   status: z.enum(['draft', 'open']).optional(),
 };
+
+const providerResponseStatuses = [
+  'pending',
+  'needs_information',
+  'declined',
+];
+
+const updateProviderResponseBodySchema =
+  z.discriminatedUnion('status', [
+    z
+      .object({
+        status: z.literal('declined'),
+        note: z
+          .string()
+          .trim()
+          .min(1)
+          .max(1000)
+          .nullable()
+          .optional(),
+      })
+      .strict(),
+    z
+      .object({
+        status: z.literal('pending'),
+      })
+      .strict(),
+  ]);
+
+const requestInformationBodySchema = z
+  .object({
+    message: z
+      .string()
+      .trim()
+      .min(1)
+      .max(5000),
+  })
+  .strict();
+
 function validBudgetRange(value) {
   return value.budgetMinMinor == null
     || value.budgetMaxMinor == null
@@ -43,6 +81,11 @@ function validDateTimeWindow(value, startField, endField) {
   return value[startField] == null
     || value[endField] == null
     || new Date(value[endField]) > new Date(value[startField]);
+}
+function validDateTimePair(value, startField, endField) {
+  const hasStart = value[startField] != null;
+  const hasEnd = value[endField] != null;
+  return hasStart === hasEnd;
 }
 const createServiceRequestBodySchema = z
   .object(requestFields)
@@ -77,6 +120,9 @@ const requestQuoteParamsSchema = idParams('requestId');
 const serviceRequestListQuerySchema = paginatedQuery({
   status: z.enum(requestStatuses).optional(),
   categoryId: uuidSchema.optional(),
+  providerResponseStatus: z
+    .enum(providerResponseStatuses)
+    .optional(),
 });
 
 const quoteFields = {
@@ -91,6 +137,10 @@ const quoteFields = {
 const createQuoteBodySchema = z
   .object(quoteFields)
   .strict()
+  .refine(
+    (value) => validDateTimePair(value, 'proposedStartAt', 'proposedEndAt'),
+    'Proposed start and end time must be provided together.',
+  )
   .refine(
     (value) => validDateTimeWindow(value, 'proposedStartAt', 'proposedEndAt'),
     'Proposed end time must be later than the start time.',
@@ -151,4 +201,6 @@ module.exports = {
   updateBookingBodySchema,
   updateQuoteBodySchema,
   updateServiceRequestBodySchema,
+  updateProviderResponseBodySchema,
+  requestInformationBodySchema,
 };

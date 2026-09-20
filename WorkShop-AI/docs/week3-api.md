@@ -140,8 +140,12 @@ Location coordinates must be supplied as a latitude/longitude pair. Service-area
 | `PATCH` | `/service-requests/:id` | Customer owner | Update safe structured fields or allowed status. `rawQuery` is immutable. |
 | `POST` | `/service-requests/:requestId/quotes` | Provider | Submit one quote per provider/request. |
 | `GET` | `/service-requests/:requestId/quotes` | Request customer, quoting provider, or admin | Customer sees all request quotes; provider sees only their own. |
+| `PATCH` | `/service-requests/:id/provider-response` | Addressed provider | Decline an open request; the request becomes closed and the customer is notified. |
+| `GET` | `/quotes` | Provider | List the authenticated provider's own quotes with request summaries. |
 | `GET` | `/quotes/:id` | Request customer, quote provider, or admin | Quote detail. |
 | `PATCH` | `/quotes/:id` | Request customer, quote provider, or admin | Provider edits/withdraws pending quote; customer accepts/rejects it. |
+
+An addressed provider may decline only an `open` service request. Declining sets `providerResponseStatus` to `declined`, records the optional provider note and response timestamp, changes the request status to `closed`, and creates one `request_declined` notification for the customer. Repeating the decline is idempotent. A declined request cannot receive a quote; selecting another provider requires creating a new service request.
 
 Create a service request:
 
@@ -161,6 +165,8 @@ Create a service request:
 ```
 
 No AI parsing is performed. Customer request transitions are intentionally limited. Pending quotes can be edited by their provider, withdrawn by their provider, or accepted/rejected by the request customer. Accepting a quote rejects other pending quotes for the request.
+
+When a quote includes a proposed time, `proposedStartAt` and `proposedEndAt` must be supplied together. The window must be fully covered by the provider's published availability and must not overlap a pending, confirmed, or in-progress booking. Providers without published availability may still quote, but existing booking conflicts are always checked. Updating either proposed time revalidates the final merged window.
 
 ## Bookings
 
