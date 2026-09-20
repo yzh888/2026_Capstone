@@ -25,6 +25,9 @@ function mapServiceRequest(row) {
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    providerResponseStatus: row.provider_response_status,
+    providerResponseNote: row.provider_response_note,
+    providerResponseUpdatedAt: row.provider_response_updated_at,
   };
 }
 
@@ -167,6 +170,12 @@ async function listServiceRequests(filters, scope, client) {
     values.push(filters.categoryId);
     conditions.push(`category_id = $${values.length}`);
   }
+
+  if (filters.providerResponseStatus) {
+    values.push(filters.providerResponseStatus);
+    conditions.push(`provider_response_status = $${values.length}`,);
+  }
+
   values.push(filters.limit, (filters.page - 1) * filters.limit);
   const result = await queryable(client).query(
     `
@@ -424,6 +433,30 @@ async function updateBookingStatus(id, status, client) {
   return mapBooking(result.rows[0]);
 }
 
+async function updateProviderResponse(id, providerId, providerResponse, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE service_requests
+      SET
+        provider_response_status = $3,
+        provider_response_note = $4,
+        provider_response_updated_at = NOW(),
+        status = 'closed'
+      WHERE id = $1
+        AND provider_id = $2
+      RETURNING *
+    `,
+    [
+      id,
+      providerId,
+      providerResponse.status,
+      providerResponse.note ?? null,
+    ],
+  );
+
+  return mapServiceRequest(result.rows[0]);
+}
+
 module.exports = {
   createBooking,
   createQuote,
@@ -441,4 +474,5 @@ module.exports = {
   updateBookingStatus,
   updateQuote,
   updateServiceRequest,
+  updateProviderResponse,
 };

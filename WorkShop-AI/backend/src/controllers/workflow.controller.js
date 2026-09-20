@@ -114,6 +114,18 @@ async function updateBooking(request, response) {
   response.status(200).json({ booking });
 }
 
+async function updateProviderResponse(request, response) {
+  const serviceRequest = await workflowService.updateProviderResponse(
+      request.validated.params.id,
+      request.auth.userId,
+      request.validated.body,
+    );
+
+  response.status(200).json({
+    serviceRequest,
+  });
+}
+
 module.exports = {
   createBooking,
   createQuote,
@@ -128,4 +140,5 @@ module.exports = {
   updateBooking,
   updateQuote,
   updateServiceRequest,
+  updateProviderResponse,
 };

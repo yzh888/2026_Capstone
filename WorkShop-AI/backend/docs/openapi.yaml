@@ -304,6 +304,25 @@ components:
         preferredEndAt: { type: string, format: date-time, nullable: true }
         urgency: { type: string, enum: [low, normal, high, emergency] }
         status: { type: string, enum: [draft, open, matched, quoted, booked, cancelled, closed] }
+        providerResponseStatus:
+          type: string
+          enum:
+            - pending
+            - needs_information
+            - declined
+          description: >
+            The response state of the provider addressed by this request.
+        providerResponseNote:
+          type: string
+          nullable: true
+          description: >
+            An optional explanation supplied by the provider.
+        providerResponseUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >
+            The time at which the provider response was last updated.
 
     RequestAttachment:
       type: object
@@ -2229,6 +2248,16 @@ paths:
         - name: categoryId
           in: query
           schema: { type: string, format: uuid }
+        - name: providerResponseStatus
+          in: query
+          description: >
+            Filters requests by the response state of the addressed provider.
+          schema:
+            type: string
+            enum:
+              - pending
+              - needs_information
+              - declined
       responses:
         '200':
           description: OK
@@ -2299,6 +2328,85 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
           description: Status transition is not allowed
+
+  /service-requests/{id}/provider-response:
+    patch:
+      tags: [Service Requests]
+      summary: Decline an addressed service request
+      description: >
+        Requires the provider role. Only the provider addressed by the
+        service request may decline it. A successful decline sets the
+        provider response status to declined and closes the service request.
+
+        Repeating a decline is idempotent and does not create another
+        customer notification. A quoted, booked, cancelled or closed request
+        cannot be declined. A provider who is not the addressed provider
+        receives 404 so the request's existence is not disclosed.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - declined
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  nullable: true
+            example:
+              status: declined
+              note: Outside my current service capacity.
+      responses:
+        '200':
+          description: >
+            The provider declined the request. The service request is closed.
+            Repeating an existing decline returns the same successful result.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  serviceRequest:
+                    $ref: '#/components/schemas/ServiceRequest'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            The account does not have the provider role, has no provider
+            profile, or is attempting to respond to its own request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: >
+            SERVICE_REQUEST_NOT_FOUND. Also returned when the request is
+            addressed to a different provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >
+            REQUEST_NOT_DECLINABLE. Only an open request without a quote may
+            be declined.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /service-requests/{requestId}/attachments:
     post:

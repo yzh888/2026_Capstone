@@ -18,6 +18,7 @@ const {
   updateBookingBodySchema,
   updateQuoteBodySchema,
   updateServiceRequestBodySchema,
+  updateProviderResponseBodySchema,
 } = require('../validators/workflow.validators');
 
 const serviceRequestRouter = express.Router();
@@ -43,6 +44,17 @@ serviceRequestRouter.get(
   '/:requestId/quotes',
   validateRequest({ params: requestQuoteParamsSchema, query: quoteListQuerySchema }),
   asyncHandler(workflowController.listQuotes),
+);
+serviceRequestRouter.patch(
+  '/:id/provider-response',
+  requireRole('provider'),
+  validateRequest({
+    params: serviceRequestParamsSchema,
+    body: updateProviderResponseBodySchema,
+  }),
+  asyncHandler(
+    workflowController.updateProviderResponse,
+  ),
 );
 serviceRequestRouter.get(
   '/:id',

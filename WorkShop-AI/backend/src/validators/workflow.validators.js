@@ -34,6 +34,26 @@ const requestFields = {
   urgency: z.enum(['low', 'normal', 'high', 'emergency']).optional(),
   status: z.enum(['draft', 'open']).optional(),
 };
+
+const providerResponseStatuses = [
+  'pending',
+  'needs_information',
+  'declined',
+];
+
+const updateProviderResponseBodySchema = z
+  .object({
+    status: z.literal('declined'),
+    note: z
+      .string()
+      .trim()
+      .min(1)
+      .max(1000)
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
 function validBudgetRange(value) {
   return value.budgetMinMinor == null
     || value.budgetMaxMinor == null
@@ -82,6 +102,9 @@ const requestQuoteParamsSchema = idParams('requestId');
 const serviceRequestListQuerySchema = paginatedQuery({
   status: z.enum(requestStatuses).optional(),
   categoryId: uuidSchema.optional(),
+  providerResponseStatus: z
+    .enum(providerResponseStatuses)
+    .optional(),
 });
 
 const quoteFields = {
@@ -160,4 +183,5 @@ module.exports = {
   updateBookingBodySchema,
   updateQuoteBodySchema,
   updateServiceRequestBodySchema,
+  updateProviderResponseBodySchema,
 };

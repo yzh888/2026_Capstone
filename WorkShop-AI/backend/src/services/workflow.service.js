@@ -580,6 +580,67 @@ async function updateBooking(id, userId, roles, { status }) {
   return updated;
 }
 
+async function updateProviderResponse(serviceRequestId, userId, providerResponse) {
+  return withTransaction(async (client) => {
+    const provider = await getProviderForUser(userId, client);
+
+    if (!provider) {
+      throw new AppError(
+        403,
+        'PROVIDER_PROFILE_REQUIRED',
+        'A provider profile is required.',
+      );
+    }
+
+    const current = await workflowRepository.findServiceRequestById(serviceRequestId, client, true);
+    if (!current || current.providerId !== provider.id) {
+      throw serviceRequestNotFound();
+    }
+
+    if (current.customerId === userId) {
+      throw new AppError(
+        403,
+        'CANNOT_RESPOND_TO_OWN_REQUEST',
+        'You cannot respond to your own service request as a provider.',
+      );
+    }
+
+    if (current.providerResponseStatus === 'declined') {
+      return withoutCustomerId(current);
+    }
+
+    if (current.status !== 'open') {
+      throw new AppError(
+        409,
+        'REQUEST_NOT_DECLINABLE',
+        'Only an open request without a quote may be declined.',
+      );
+    }
+
+    const updated = await workflowRepository.updateProviderResponse(serviceRequestId, provider.id, providerResponse, client);
+    if (!updated) {
+      throw serviceRequestNotFound();
+    }
+
+    await supportRepository.createNotification(
+      current.customerId,
+      {
+        type: 'request_declined',
+        title: 'Service request declined',
+        body:
+          'The selected provider declined your service request.',
+        metadata: {
+          requestId: serviceRequestId,
+          providerId: provider.id,
+        },
+      },
+      client,
+    );
+
+    return withoutCustomerId(updated);
+  });
+}
+
 module.exports = {
   authorizeBooking,
   createBooking,
@@ -595,4 +656,5 @@ module.exports = {
   updateBooking,
   updateQuote,
   updateServiceRequest,
+  updateProviderResponse,
 };
