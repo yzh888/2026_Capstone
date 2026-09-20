@@ -1541,6 +1541,212 @@ paths:
         '404':
           description: Provider or portfolio item not found
 
+  /providers/{providerId}/alternatives:
+    get:
+      tags: [Search]
+      summary: Up to three alternative providers for the same service need
+      description: >
+        Read-only helper for the customer request flow. Given the provider the
+        customer is currently looking at, it returns at most three OTHER
+        providers offering the same service category, so the provider details
+        page can show a few compact alternative cards.
+
+
+        This operation only reads. It never creates or changes a service
+        request, never changes the provider on an existing request, never sends
+        a message or contacts a provider, never creates, updates, accepts or
+        rejects a quote, never creates or changes a booking, and never copies a
+        request's private attachments to anyone. Viewing alternatives is not
+        contacting anyone: to contact one of them the customer still has to
+        create a new service request through POST /service-requests with a new
+        submissionId, and one request still targets exactly one provider. It
+        also records no search interaction, because opening a provider page is
+        not a search. It works before any service request exists and needs no
+        requestId.
+
+
+        No authentication is required. Every field returned is already public
+        through GET /search, so there is nothing caller-specific to gate.
+
+
+        The service need is never guessed. categoryId is used when given;
+        otherwise the category of serviceId; otherwise the category recognised
+        in q by the same rule-based parser GET /search uses. If none of the
+        three yields a category the request fails with 400 CATEGORY_REQUIRED
+        instead of falling back to unrelated providers. serviceId is taken to
+        be the service the customer is looking at on this provider's page, so
+        it must exist, be active, and belong to the providerId in the path;
+        anything else gives the same 404 SERVICE_NOT_FOUND, so the endpoint
+        cannot be used to probe which service ids exist or who owns them.
+        availableOn and availableTime may also be read out of q, and an
+        explicit query parameter always wins over a value read from the text.
+        The free text itself is not used as a keyword filter here: the job of
+        this endpoint is to find providers in the right category, and a
+        title-substring match would drop qualified providers over wording.
+
+
+        If q says "near me" but no lat and lng are supplied, the request fails
+        with 400 LOCATION_REQUIRED, exactly as GET /search does. Answering a
+        request for nearby providers with a rating-based list would look like
+        an answer to a question that was never checked. No coordinates and no
+        "near me" is the ordinary case and still returns the rating-based list.
+
+
+        Ordering. When lat and lng are supplied, only providers with a service
+        area that actually covers that point are returned (distance within that
+        area's own radius), and they are ordered by distance ascending, then by
+        rating descending, then by ratingCount descending, and finally by a
+        stable id. Without coordinates nothing can be said about distance or
+        coverage, so results are ordered by rating descending, then ratingCount
+        descending, then the same stable id; distanceKm and matchedLocation are
+        then null and no claim of nearness is made. ratingCount is always
+        returned so a card can show how many reviews the average is based on.
+        Each rule is a plain column compared in order, never a weighted or
+        combined score, and price is never part of the ordering.
+
+
+        The currently viewed provider is removed and providers are reduced to
+        one row each BEFORE the top three are chosen, so three cards always
+        mean three different providers. Fewer than three, or an empty list, is
+        a normal answer and is never padded. Where a provider has several
+        matching active services in the category the card shows the most
+        recently listed one. Ordering is deterministic: the same query over the
+        same data returns the same order.
+
+
+        priceMinor is the provider's listed price for that service, shown for
+        reference only. It is not a quotation and not a final price; a price is
+        agreed only through the quote workflow. This version has no budget
+        filter and no price-based ordering.
+
+
+        No AI ranking is involved, so the cards still appear when the
+        recommendation service is unavailable.
+      parameters:
+        - $ref: '#/components/parameters/ProviderId'
+        - name: categoryId
+          in: query
+          description: The category the customer needs. Wins over serviceId and q.
+          schema: { type: string, format: uuid }
+        - name: serviceId
+          in: query
+          description: >
+            A service the customer is looking at; its category is used. Must be
+            an active service belonging to the providerId in the path,
+            otherwise 404 SERVICE_NOT_FOUND. Only consulted when categoryId is
+            absent.
+          schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          description: >
+            The customer's own words, e.g. "I need an electrician tomorrow
+            morning". Only consulted for the category when categoryId and
+            serviceId are both absent.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: lat
+          in: query
+          description: Customer latitude. Must be sent together with lng.
+          schema: { type: number, minimum: -90, maximum: 90 }
+        - name: lng
+          in: query
+          description: Customer longitude. Must be sent together with lat.
+          schema: { type: number, minimum: -180, maximum: 180 }
+        - name: radiusKm
+          in: query
+          description: Optional extra distance ceiling. Requires lat and lng.
+          schema: { type: number, exclusiveMinimum: 0, maximum: 10000 }
+        - name: availableOn
+          in: query
+          description: Preferred date, e.g. 2026-01-05.
+          schema: { type: string, example: '2026-01-05' }
+        - name: availableTime
+          in: query
+          description: Preferred time of day. Requires availableOn.
+          schema: { type: string, example: '09:00' }
+      responses:
+        '200':
+          description: >
+            OK. Zero to three alternatives, plus what the list was built from.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alternatives:
+                    type: array
+                    maxItems: 3
+                    description: >
+                      At most three distinct providers, never including the one
+                      in the path. Same public fields as a search result.
+                    items: { $ref: '#/components/schemas/SearchResult' }
+                  criteria:
+                    type: object
+                    description: >
+                      What the list was actually based on, so the frontend can
+                      label the cards truthfully instead of guessing.
+                    properties:
+                      categoryId: { type: string, format: uuid, nullable: true }
+                      categorySlug: { type: string, nullable: true, example: electrician }
+                      sort:
+                        type: string
+                        enum: [distance_asc, rating_desc]
+                        description: >
+                          distance_asc when coordinates were supplied,
+                          rating_desc otherwise.
+                      hasLocation:
+                        type: boolean
+                        description: >
+                          False means no coverage or distance claim can be made
+                          about these providers.
+                      availableOn: { type: string, nullable: true, example: '2026-01-05' }
+                      availableTime: { type: string, nullable: true, example: '09:00' }
+              example:
+                alternatives:
+                  - serviceId: 3c1f6f2e-9b2b-4b8d-9b0a-2f6b9e6a6a11
+                    title: Emergency rewiring callout
+                    description: Same-day rewiring and fault finding.
+                    priceMinor: 12500
+                    currency: AUD
+                    categoryId: 6a2e9c34-0d5b-4a7f-8a2e-1c9f6b2e3a44
+                    categoryName: Electrician
+                    providerId: 8f4a2d10-5e3b-4c9a-9f21-7b6c4d2a9e55
+                    businessName: Alpha Electrical
+                    ratingAverage: 4.9
+                    ratingCount: 50
+                    verificationStatus: verified
+                    distanceKm: 0.15
+                    matchedLocation:
+                      locationId: b71f0f0c-6a2a-4a6e-9f0b-2d4c8b1e7a22
+                      countryCode: AU
+                      city: Sydney
+                      district: null
+                      latitude: -33.87
+                      longitude: 151.21
+                    createdAt: '2026-09-11T09:00:00.000Z'
+                criteria:
+                  categoryId: 6a2e9c34-0d5b-4a7f-8a2e-1c9f6b2e3a44
+                  categorySlug: null
+                  sort: distance_asc
+                  hasLocation: true
+                  availableOn: null
+                  availableTime: null
+        '400':
+          description: >
+            VALIDATION_ERROR for a malformed or unknown query parameter;
+            CATEGORY_REQUIRED when the service need cannot be resolved from
+            categoryId, serviceId or q; LOCATION_REQUIRED when q asks for
+            providers "near me" but lat and lng were not supplied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: >
+            PROVIDER_NOT_FOUND, or SERVICE_NOT_FOUND when serviceId is unknown,
+            not active, or belongs to a different provider.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /providers/{providerId}/credentials:
     get:
       tags: [Credentials]
