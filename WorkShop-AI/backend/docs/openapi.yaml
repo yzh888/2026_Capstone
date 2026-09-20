@@ -2332,7 +2332,7 @@ paths:
   /service-requests/{id}/provider-response:
     patch:
       tags: [Service Requests]
-      summary: Decline an addressed service request
+      summary: Update the addressed provider response
       description: >
         Requires the provider role. Only the provider addressed by the
         service request may decline it. A successful decline sets the
@@ -2350,23 +2350,40 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required:
-                - status
-              properties:
-                status:
-                  type: string
-                  enum:
-                    - declined
-                note:
-                  type: string
-                  minLength: 1
-                  maxLength: 1000
-                  nullable: true
-            example:
-              status: declined
-              note: Outside my current service capacity.
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required:
+                    - status
+                  properties:
+                    status:
+                      type: string
+                      enum:
+                        - declined
+                    note:
+                      type: string
+                      minLength: 1
+                      maxLength: 1000
+                      nullable: true
+                - type: object
+                  additionalProperties: false
+                  required:
+                    - status
+                  properties:
+                    status:
+                      type: string
+                      enum:
+                        - pending
+            examples:
+              decline:
+                summary: Decline the request
+                value:
+                  status: declined
+                  note: Outside my current service capacity.
+              informationSufficient:
+                summary: Confirm that the supplied information is sufficient
+                value:
+                  status: pending
       responses:
         '200':
           description: >
@@ -2403,6 +2420,125 @@ paths:
           description: >
             REQUEST_NOT_DECLINABLE. Only an open request without a quote may
             be declined.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  
+  /service-requests/{id}/information-requests:
+    post:
+      tags: [Service Requests]
+      summary: Request additional information from the customer
+      description: >
+        Requires the provider role. Only the provider addressed by the
+        service request may use this endpoint, and the service request must
+        still be open.
+
+        The endpoint creates or reuses the conversation associated with the
+        service request and provider, stores the provider's question as a
+        message, changes providerResponseStatus to needs_information, and
+        creates a request_information_requested notification for the customer.
+
+        The service request itself remains open. The notification is persisted
+        but is not included in this response. The provider receives the
+        updated service request, conversation and newly created message.
+        customerId is omitted from provider-visible service request and
+        conversation data.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - message
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+                  description: >
+                    The specific question or information request sent by the
+                    provider to the customer.
+            example:
+              message: Please upload a photo showing the damaged area.
+      responses:
+        '201':
+          description: >
+            The information request message was created. The related
+            conversation may have been newly created or reused.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - serviceRequest
+                  - conversation
+                  - message
+                properties:
+                  serviceRequest:
+                    $ref: '#/components/schemas/ServiceRequest'
+                  conversation:
+                    allOf:
+                      - $ref: '#/components/schemas/Conversation'
+                    description: >
+                      The request/provider conversation. customerId is omitted
+                      from this provider-visible response.
+                  message:
+                    $ref: '#/components/schemas/Message'
+              example:
+                serviceRequest:
+                  id: 11111111-1111-1111-1111-111111111111
+                  providerId: 22222222-2222-2222-2222-222222222222
+                  status: open
+                  providerResponseStatus: needs_information
+                  providerResponseNote: null
+                  providerResponseUpdatedAt: '2026-09-21T02:00:00.000Z'
+                conversation:
+                  id: 33333333-3333-3333-3333-333333333333
+                  providerId: 22222222-2222-2222-2222-222222222222
+                  serviceRequestId: 11111111-1111-1111-1111-111111111111
+                  bookingId: null
+                  createdAt: '2026-09-21T02:00:00.000Z'
+                  updatedAt: '2026-09-21T02:00:00.000Z'
+                message:
+                  id: 44444444-4444-4444-4444-444444444444
+                  conversationId: 33333333-3333-3333-3333-333333333333
+                  senderId: 55555555-5555-5555-5555-555555555555
+                  body: Please upload a photo showing the damaged area.
+                  sentAt: '2026-09-21T02:00:00.000Z'
+                  readAt: null
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            The account does not have the provider role, has no provider
+            profile, or is attempting to request information for its own
+            service request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: >
+            SERVICE_REQUEST_NOT_FOUND. Also returned when the service request
+            is addressed to another provider, so its existence is not
+            disclosed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >
+            REQUEST_NOT_INFORMATION_REQUESTABLE. The service request is no
+            longer open and cannot request additional information.
           content:
             application/json:
               schema:
