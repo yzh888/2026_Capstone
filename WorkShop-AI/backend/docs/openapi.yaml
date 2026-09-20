@@ -2718,13 +2718,10 @@ paths:
       tags: [Quotes]
       summary: Accept, reject, withdraw or edit a quote
       description: >
-        The request customer may set accepted or rejected, and nothing else.
-        The quoting provider may withdraw the quote or edit its content while
-        it is still pending. Accepting one quote automatically rejects the
-        other pending quotes on the same request.
-        When a provider or admin changes either proposed time, validation uses
-        the stored and submitted values together and re-checks availability
-        and active-booking conflicts.
+        description: >
+          The request customer may accept or reject a pending quote. The quoting provider may withdraw the quote or edit its content while it is pending.
+          Accepting a quote creates a quote_accepted notification for its provider and automatically rejects the other pending quotes on the same request. Providers whose quotes are automatically rejected receive quote_rejected notifications.
+          Direct customer rejection creates a quote_rejected notification for the quoting provider. Provider withdrawal creates a quote_withdrawn notification for the request customer. Editing quote content does not create a decision notification.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
