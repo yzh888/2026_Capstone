@@ -346,14 +346,21 @@ async function updateQuote(id, changes, client) {
 }
 
 async function rejectOtherPendingQuotes(requestId, acceptedQuoteId, client) {
-  await queryable(client).query(
+  const result = await queryable(client).query(
     `
       UPDATE quotes
       SET status = 'rejected'
-      WHERE service_request_id = $1 AND id <> $2 AND status = 'pending'
+      WHERE service_request_id = $1
+        AND id <> $2
+        AND status = 'pending'
+      RETURNING *
     `,
-    [requestId, acceptedQuoteId],
+    [
+      requestId,
+      acceptedQuoteId,
+    ],
   );
+  return result.rows.map(mapQuote);
 }
 
 async function createBooking(booking, client) {

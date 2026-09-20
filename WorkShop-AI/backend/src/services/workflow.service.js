@@ -443,55 +443,171 @@ async function validateQuoteService(serviceId, providerId) {
 }
 
 async function updateQuote(id, userId, roles, changes) {
-  const access = await getQuoteAccess(id, userId, roles);
+  const access = await getQuoteAccess(id, userId, roles,);
+
   if (access.quote.status !== 'pending') {
-    throw new AppError(409, 'QUOTE_NOT_PENDING', 'Only pending quotes may be changed.');
+    throw new AppError(
+      409,
+      'QUOTE_NOT_PENDING',
+      'Only pending quotes may be changed.',
+    );
   }
+
   const contentFields = Object.keys(changes).filter((field) => field !== 'status');
+
   if (access.isCustomerOwner) {
-    if (contentFields.length || !['accepted', 'rejected'].includes(changes.status)) {
-      throw new AppError(403, 'FORBIDDEN', 'Customers may only accept or reject a quote.');
+    if (contentFields.length || !['accepted', 'rejected'].includes(changes.status,)) {
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'Customers may only accept or reject a quote.',
+      );
     }
   } else if (access.isProviderOwner) {
     if (changes.status && changes.status !== 'withdrawn') {
-      throw new AppError(403, 'FORBIDDEN', 'Providers may only withdraw their own quote.');
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'Providers may only withdraw their own quote.',
+      );
     }
+
     await validateQuoteService(changes.serviceId, access.quote.providerId);
+
     if (changes.currency && changes.currency !== access.request.currency) {
-      throw new AppError(400, 'CURRENCY_MISMATCH', 'Quote currency must match the service request.');
+      throw new AppError(
+        400,
+        'CURRENCY_MISMATCH',
+        'Quote currency must match the service request.',
+      );
     }
   } else if (!roles.includes('admin')) {
-    throw new AppError(403, 'FORBIDDEN', 'You cannot update this quote.');
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'You cannot update this quote.',
+    );
   }
-  const proposedWindowChanged = Object.prototype.hasOwnProperty.call(changes, 'proposedStartAt') || 
-    Object.prototype.hasOwnProperty.call(changes, 'proposedEndAt');
+
+  const proposedWindowChanged =
+    Object.prototype.hasOwnProperty.call(
+      changes,
+      'proposedStartAt',
+    )
+    || Object.prototype.hasOwnProperty.call(
+      changes,
+      'proposedEndAt',
+    );
+
   if (proposedWindowChanged) {
     await validateQuoteWindow(
       access.quote.providerId,
-      { ...access.quote, ...changes },
+      {
+        ...access.quote,
+        ...changes,
+      },
     );
   }
+
   if (changes.status === 'accepted') {
-    if (access.quote.expiresAt && access.quote.expiresAt <= new Date()) {
-      throw new AppError(409, 'QUOTE_EXPIRED', 'Expired quotes cannot be accepted.');
-    }
-    const accepted = await withTransaction(async (client) => {
-      const locked = await workflowRepository.findQuoteById(id, client, true);
-      if (!locked || locked.status !== 'pending') {
-        throw new AppError(409, 'QUOTE_NOT_PENDING', 'Only pending quotes may be accepted.');
-      }
-      const updated = await workflowRepository.updateQuote(id, { status: 'accepted' }, client);
-      await workflowRepository.rejectOtherPendingQuotes(locked.serviceRequestId, id, client);
-      await workflowRepository.setServiceRequestStatus(locked.serviceRequestId, 'matched', client);
-      const provider = await providerRepository.findProviderById(locked.providerId, client);
-      await supportRepository.createNotification(provider.userId, {
-        type: 'quote_accepted',
-        title: 'Quote accepted',
-        body: 'A customer accepted your quote.',
-        metadata: { quoteId: id, requestId: locked.serviceRequestId },
-      }, client);
-      return updated;
-    });
+    const accepted = await withTransaction(
+      async (client) => {
+        const locked =
+          await workflowRepository.findQuoteById(
+            id,
+            client,
+            true,
+          );
+
+        if (!locked || locked.status !== 'pending') {
+          throw new AppError(
+            409,
+            'QUOTE_NOT_PENDING',
+            'Only pending quotes may be accepted.',
+          );
+        }
+
+        if (locked.expiresAt && locked.expiresAt <= new Date()) {
+          throw new AppError(
+            409,
+            'QUOTE_EXPIRED',
+            'Expired quotes cannot be accepted.',
+          );
+        }
+
+        const updated = await workflowRepository.updateQuote(
+            id,
+            {
+              status: 'accepted',
+            },
+            client,
+          );
+
+        const automaticallyRejected = await workflowRepository
+            .rejectOtherPendingQuotes(
+              locked.serviceRequestId,
+              id,
+              client,
+            );
+
+        await workflowRepository
+          .setServiceRequestStatus(
+            locked.serviceRequestId,
+            'matched',
+            client,
+          );
+
+        const acceptedProvider = await providerRepository.findProviderById(
+            locked.providerId,
+            client,
+          );
+
+        await supportRepository.createNotification(
+          acceptedProvider.userId,
+          {
+            type: 'quote_accepted',
+            title: 'Quote accepted',
+            body: 'Your quote was accepted.',
+            metadata: {
+              quoteId: id,
+              requestId:
+                locked.serviceRequestId,
+              status: 'accepted',
+            },
+          },
+          client,
+        );
+
+        for (const rejectedQuote of automaticallyRejected) {
+          const rejectedProvider = await providerRepository.findProviderById(
+              rejectedQuote.providerId,
+              client,
+            );
+          await supportRepository.createNotification(
+              rejectedProvider.userId,
+              {
+                type: 'quote_rejected',
+                title: 'Quote not selected',
+                body:
+                  'Another quote was accepted for this service request.',
+                metadata: {
+                  quoteId: rejectedQuote.id,
+                  requestId:
+                    rejectedQuote.serviceRequestId,
+                  status: 'rejected',
+                  reason:
+                    'another_quote_accepted',
+                  acceptedQuoteId: id,
+                },
+              },
+              client,
+            );
+        }
+
+        return updated;
+      },
+    );
+
     await recordInteraction({
       userId,
       type: 'accept_quote',
@@ -499,9 +615,118 @@ async function updateQuote(id, userId, roles, changes) {
       serviceId: accepted.serviceId,
       requestId: accepted.serviceRequestId,
     });
+
     return accepted;
   }
-  return workflowRepository.updateQuote(id, changes);
+
+  if (changes.status === 'rejected') {
+    return withTransaction(async (client) => {
+      const locked = await workflowRepository.findQuoteById(
+          id,
+          client,
+          true,
+        );
+
+      if (!locked || locked.status !== 'pending') {
+        throw new AppError(
+          409,
+          'QUOTE_NOT_PENDING',
+          'Only pending quotes may be rejected.',
+        );
+      }
+
+      const updated = await workflowRepository.updateQuote(
+          id,
+          changes,
+          client,
+        );
+
+      const provider = await providerRepository.findProviderById(
+          locked.providerId,
+          client,
+        );
+
+      await supportRepository.createNotification(
+        provider.userId,
+        {
+          type: 'quote_rejected',
+          title: 'Quote rejected',
+          body: 'Your quote was rejected.',
+          metadata: {
+            quoteId: locked.id,
+            requestId:
+              locked.serviceRequestId,
+            status: 'rejected',
+            reason: 'customer_rejected',
+          },
+        },
+        client,
+      );
+
+      return updated;
+    });
+  }
+
+  if (changes.status === 'withdrawn') {
+    return withTransaction(async (client) => {
+      const locked =
+        await workflowRepository.findQuoteById(
+          id,
+          client,
+          true,
+        );
+
+      if (!locked || locked.status !== 'pending') {
+        throw new AppError(
+          409,
+          'QUOTE_NOT_PENDING',
+          'Only pending quotes may be withdrawn.',
+        );
+      }
+
+      const serviceRequest = await workflowRepository
+          .findServiceRequestById(
+            locked.serviceRequestId,
+            client,
+          );
+
+      if (!serviceRequest) {
+        throw new AppError(
+          404,
+          'SERVICE_REQUEST_NOT_FOUND',
+          'Service request was not found.',
+        );
+      }
+
+      const updated = await workflowRepository.updateQuote(
+          id,
+          changes,
+          client,
+        );
+
+      await supportRepository.createNotification(
+        serviceRequest.customerId,
+        {
+          type: 'quote_withdrawn',
+          title: 'Quote withdrawn',
+          body:
+            'A provider withdrew a quote for your service request.',
+          metadata: {
+            quoteId: locked.id,
+            requestId:
+              locked.serviceRequestId,
+            providerId: locked.providerId,
+            status: 'withdrawn',
+          },
+        },
+        client,
+      );
+
+      return updated;
+    });
+  }
+
+  return workflowRepository.updateQuote( id, changes);
 }
 
 async function createBooking(userId, bookingInput) {

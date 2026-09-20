@@ -78,6 +78,49 @@ async function createTargetedRequest(actorKey = 'customer', overrides = {}) {
   return response;
 }
 
+async function createQuoteFor(
+  serviceRequestId,
+  actorKey = 'recipient',
+  overrides = {},
+) {
+  const response = await request(app)
+    .post(
+      `/api/v1/service-requests/${serviceRequestId}/quotes`,
+    )
+    .set(authorization(actors[actorKey]))
+    .send({
+      amountMinor: 12500,
+      message: 'Quote decision notification test.',
+      ...overrides,
+    });
+
+  expect(response.status).toBe(201);
+
+  return response.body.quote;
+}
+
+async function findQuoteNotifications(
+  userId,
+  type,
+  quoteId,
+) {
+  return db.query(
+    `
+      SELECT *
+      FROM notifications
+      WHERE user_id = $1
+        AND type = $2
+        AND metadata ->> 'quoteId' = $3
+      ORDER BY created_at DESC
+    `,
+    [
+      userId,
+      type,
+      quoteId,
+    ],
+  );
+}
+
 // A pre-Week-7 row: created directly with provider_id NULL, the way every
 // request looked before targeting existed.
 async function insertLegacyRequest() {
@@ -1065,11 +1108,35 @@ describe('provider decline workflow', () => {
       );
   });
 
-  test('provider can confirm that information is sufficient', async () => {
+  test('provider can confirm that information is sufficient',async () => {
     const createResponse = await createTargetedRequest();
     expect(createResponse.status).toBe(201);
 
     const serviceRequest = createResponse.body.serviceRequest;
+    const informationResponse = await request(app)
+      .post(
+        `/api/v1/service-requests/${serviceRequest.id}/information-requests`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        message:
+          'Please provide the appliance model.',
+      });
+
+    expect(informationResponse.status).toBe(201);
+    expect(
+      informationResponse.body.serviceRequest
+        .status,
+    ).toBe('open');
+    expect(
+      informationResponse.body.serviceRequest
+        .providerResponseStatus,
+    ).toBe('needs_information');
+    expect(
+      informationResponse.body.serviceRequest
+        .providerResponseUpdatedAt,
+    ).not.toBeNull();
+
     const response = await request(app)
       .patch(
         `/api/v1/service-requests/${serviceRequest.id}/provider-response`,
@@ -1080,8 +1147,9 @@ describe('provider decline workflow', () => {
       });
 
     expect(response.status).toBe(200);
-    expect(response.body.serviceRequest.status)
-      .toBe('open');
+    expect(
+      response.body.serviceRequest.status,
+    ).toBe('open');
     expect(
       response.body.serviceRequest
         .providerResponseStatus,
@@ -1094,13 +1162,37 @@ describe('provider decline workflow', () => {
       response.body.serviceRequest
         .providerResponseUpdatedAt,
     ).toBeNull();
-  });
+  },
+);
 
   test('creating a quote clears needs_information automatically', async () => {
     const createResponse = await createTargetedRequest();
     expect(createResponse.status).toBe(201);
-
     const serviceRequest = createResponse.body.serviceRequest;
+
+    const informationResponse = await request(app)
+      .post(
+        `/api/v1/service-requests/${serviceRequest.id}/information-requests`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        message:
+          'Please provide the appliance model.',
+      });
+
+    expect(informationResponse.status).toBe(201);
+    expect(
+      informationResponse.body.serviceRequest
+        .status,
+    ).toBe('open');
+    expect(
+      informationResponse.body.serviceRequest
+        .providerResponseStatus,
+    ).toBe('needs_information');
+    expect(
+      informationResponse.body.serviceRequest
+        .providerResponseUpdatedAt,
+    ).not.toBeNull();
 
     const quoteResponse = await request(app)
       .post(
@@ -1114,25 +1206,301 @@ describe('provider decline workflow', () => {
       });
 
     expect(quoteResponse.status).toBe(201);
+    expect(quoteResponse.body.quote.status)
+      .toBe('pending');
+    expect(
+      quoteResponse.body.quote.serviceRequestId,
+    ).toBe(serviceRequest.id);
 
     const requestResponse = await request(app)
       .get(
         `/api/v1/service-requests/${serviceRequest.id}`,
       )
-      .set(authorization(actors.recipient))
+      .set(authorization(actors.recipient));
 
     expect(requestResponse.status).toBe(200);
-    expect(requestResponse.body.serviceRequest.status)
-      .toBe('quoted');
+    expect(
+      requestResponse.body.serviceRequest.status,
+    ).toBe('quoted');
     expect(
       requestResponse.body.serviceRequest
         .providerResponseStatus,
     ).toBe('pending');
     expect(
       requestResponse.body.serviceRequest
+        .providerResponseNote,
+    ).toBeNull();
+    expect(
+      requestResponse.body.serviceRequest
         .providerResponseUpdatedAt,
     ).toBeNull();
+  },
+);
+});
+
+describe('quote decision notifications', () => {
+  test('accepting a quote notifies its provider', async () => {
+    const createResponse =
+      await createTargetedRequest();
+
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    const decision = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.customer))
+      .send({
+        status: 'accepted',
+      });
+
+    expect(decision.status).toBe(200);
+    expect(decision.body.quote.status)
+      .toBe('accepted');
+
+    const notifications =
+      await findQuoteNotifications(
+        actors.recipient.user.id,
+        'quote_accepted',
+        quote.id,
+      );
+
+    expect(notifications.rowCount).toBe(1);
+    expect(
+      notifications.rows[0].metadata,
+    ).toMatchObject({
+      quoteId: quote.id,
+      requestId: serviceRequest.id,
+      status: 'accepted',
+    });
   });
 
+  test('rejecting a quote notifies its provider', async () => {
+    const createResponse =
+      await createTargetedRequest();
 
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    const decision = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.customer))
+      .send({
+        status: 'rejected',
+      });
+
+    expect(decision.status).toBe(200);
+    expect(decision.body.quote.status)
+      .toBe('rejected');
+
+    const notifications =
+      await findQuoteNotifications(
+        actors.recipient.user.id,
+        'quote_rejected',
+        quote.id,
+      );
+
+    expect(notifications.rowCount).toBe(1);
+    expect(
+      notifications.rows[0].metadata,
+    ).toMatchObject({
+      quoteId: quote.id,
+      requestId: serviceRequest.id,
+      status: 'rejected',
+      reason: 'customer_rejected',
+    });
+  });
+
+  test('withdrawing a quote notifies the customer', async () => {
+    const createResponse =
+      await createTargetedRequest();
+
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    const decision = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.recipient))
+      .send({
+        status: 'withdrawn',
+      });
+
+    expect(decision.status).toBe(200);
+    expect(decision.body.quote.status)
+      .toBe('withdrawn');
+
+    const notifications =
+      await findQuoteNotifications(
+        actors.customer.user.id,
+        'quote_withdrawn',
+        quote.id,
+      );
+
+    expect(notifications.rowCount).toBe(1);
+    expect(
+      notifications.rows[0].metadata,
+    ).toMatchObject({
+      quoteId: quote.id,
+      requestId: serviceRequest.id,
+      providerId: actors.recipient.provider.id,
+      status: 'withdrawn',
+    });
+  });
+
+  test('accepting one legacy quote notifies automatically rejected providers',
+    async () => {
+      const serviceRequestId =
+        await insertLegacyRequest();
+
+      const acceptedQuote = await createQuoteFor(
+        serviceRequestId,
+        'recipient',
+      );
+
+      const rejectedQuote = await createQuoteFor(
+        serviceRequestId,
+        'outsider',
+      );
+
+      const decision = await request(app)
+        .patch(
+          `/api/v1/quotes/${acceptedQuote.id}`,
+        )
+        .set(authorization(actors.customer))
+        .send({
+          status: 'accepted',
+        });
+
+      expect(decision.status).toBe(200);
+
+      const rejectedQuoteResult = await db.query(
+        `
+        SELECT status
+        FROM quotes
+        WHERE id = $1
+      `,
+        [rejectedQuote.id],
+      );
+
+      expect(
+        rejectedQuoteResult.rows[0].status,
+      ).toBe('rejected');
+
+      const notifications =
+        await findQuoteNotifications(
+          actors.outsider.user.id,
+          'quote_rejected',
+          rejectedQuote.id,
+        );
+
+      expect(notifications.rowCount).toBe(1);
+      expect(
+        notifications.rows[0].metadata,
+      ).toMatchObject({
+        quoteId: rejectedQuote.id,
+        requestId: serviceRequestId,
+        status: 'rejected',
+        reason: 'another_quote_accepted',
+        acceptedQuoteId: acceptedQuote.id,
+      });
+    },
+  );
+
+  test('editing quote content does not create a decision notification', async () => {
+    const createResponse =
+      await createTargetedRequest();
+
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    const response = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.recipient))
+      .send({
+        amountMinor: 13500,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.quote.amountMinor)
+      .toBe(13500);
+    expect(response.body.quote.status)
+      .toBe('pending');
+
+    const result = await db.query(
+      `
+      SELECT COUNT(*)::integer AS count
+      FROM notifications
+      WHERE metadata ->> 'quoteId' = $1
+        AND type IN (
+          'quote_accepted',
+          'quote_rejected',
+          'quote_withdrawn'
+        )
+    `,
+      [quote.id],
+    );
+
+    expect(result.rows[0].count).toBe(0);
+  });
+
+  test('a decided quote cannot create another decision notification', async () => {
+    const createResponse =
+      await createTargetedRequest();
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.customer))
+      .send({
+        status: 'rejected',
+      })
+      .expect(200);
+
+    const repeated = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.customer))
+      .send({
+        status: 'rejected',
+      });
+
+    expect(repeated.status).toBe(409);
+
+    const notifications =
+      await findQuoteNotifications(
+        actors.recipient.user.id,
+        'quote_rejected',
+        quote.id,
+      );
+
+    expect(notifications.rowCount).toBe(1);
+  });
 });
