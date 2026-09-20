@@ -30,5 +30,6 @@ Migration order:
 10. `010_service_request_targeting.sql`
 11. `011_service_request_attachments.sql`
 12. `012_service_request_provider_responses.sql`
+13. `013_request_clarification_conversations.sql`
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.
