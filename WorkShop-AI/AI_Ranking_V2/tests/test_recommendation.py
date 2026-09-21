@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from app.recommendation import DEFAULT_WEIGHTS, RankingWeights, recommend
 from app.recommendation.candidate_filter import (
+    ALL_CATEGORIES,
     EARTH_RADIUS_KM,
     filter_candidates,
     haversine_distance_km,
@@ -48,6 +49,21 @@ def make_provider():
 
 def test_category_mismatch_removed(job, make_provider):
     assert filter_candidates(job, [make_provider(category="electrical")]) == []
+
+
+def test_global_semantic_fallback_accepts_multiple_categories(make_provider):
+    fallback_job = JobRequest(
+        category=ALL_CATEGORIES,
+        latitude=0,
+        longitude=0,
+    )
+    plumbing = make_provider(provider_id="P001", category="plumbing")
+    electrical = make_provider(provider_id="P002", category="electrician")
+
+    assert filter_candidates(fallback_job, [plumbing, electrical]) == [
+        plumbing,
+        electrical,
+    ]
 
 
 def test_category_case_and_whitespace_normalized(job, make_provider):
