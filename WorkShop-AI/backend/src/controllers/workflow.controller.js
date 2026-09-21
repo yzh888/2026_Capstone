@@ -1,11 +1,13 @@
 const workflowService = require('../services/workflow.service');
 
 async function createServiceRequest(request, response) {
-  const serviceRequest = await workflowService.createServiceRequest(
+  // 201 for a request this call created, 200 when an idempotency key replayed
+  // an earlier submission.
+  const { serviceRequest, replayed } = await workflowService.createServiceRequest(
     request.auth.userId,
     request.validated.body,
   );
-  response.status(201).json({ serviceRequest });
+  response.status(replayed ? 200 : 201).json({ serviceRequest });
 }
 
 async function listServiceRequests(request, response) {
