@@ -11,6 +11,9 @@ function mapServiceRequest(row) {
     customerId: row.customer_id,
     categoryId: row.category_id,
     locationId: row.location_id,
+    providerId: row.provider_id ?? null,
+    serviceId: row.service_id ?? null,
+    submissionId: row.submission_id ?? null,
     rawQuery: row.raw_query,
     description: row.description,
     budgetMinMinor: row.budget_min_minor === null ? null : Number(row.budget_min_minor),
@@ -70,8 +73,10 @@ async function createServiceRequest(customerId, request, client) {
       INSERT INTO service_requests
         (customer_id, category_id, location_id, raw_query, description,
          budget_min_minor, budget_max_minor, currency, preferred_start_at,
-         preferred_end_at, urgency, status)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         preferred_end_at, urgency, status,
+         provider_id, service_id, submission_id, submission_fingerprint)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+              $13, $14, $15, $16)
       RETURNING *
     `,
     [
@@ -87,6 +92,10 @@ async function createServiceRequest(customerId, request, client) {
       request.preferredEndAt ?? null,
       request.urgency || 'normal',
       request.status || 'open',
+      request.providerId ?? null,
+      request.serviceId ?? null,
+      request.submissionId ?? null,
+      request.submissionFingerprint ?? null,
     ],
   );
   return mapServiceRequest(result.rows[0]);
@@ -100,15 +109,41 @@ async function findServiceRequestById(id, client, lock = false) {
   return mapServiceRequest(result.rows[0]);
 }
 
+// Returns the stored fingerprint next to the request so an idempotent replay
+// is compared against the original submission rather than against current,
+// mutable request fields.
+async function findServiceRequestSubmission(customerId, submissionId, client) {
+  const result = await queryable(client).query(
+    'SELECT * FROM service_requests WHERE customer_id = $1 AND submission_id = $2',
+    [customerId, submissionId],
+  );
+
+  if (result.rowCount === 0) return null;
+  return {
+    serviceRequest: mapServiceRequest(result.rows[0]),
+    submissionFingerprint: result.rows[0].submission_fingerprint,
+  };
+}
+
+// An empty scope is the admin view. Otherwise a caller sees their own requests
+// plus, when they hold a provider profile, requests addressed to them. A NULL
+// provider_id is a pre-targeting row and stays visible to every provider while
+// it is still taking quotes, which is the behaviour those rows were created
+// under. A dual-role account matches both clauses.
 async function listServiceRequests(filters, scope, client) {
   const conditions = [];
   const values = [];
+  const visibility = [];
   if (scope.customerId) {
     values.push(scope.customerId);
-    conditions.push(`customer_id = $${values.length}`);
-  } else if (scope.providerDiscovery) {
-    conditions.push(`status IN ('open', 'matched', 'quoted')`);
+    visibility.push(`customer_id = $${values.length}`);
   }
+  if (scope.providerId) {
+    values.push(scope.providerId);
+    visibility.push(`provider_id = $${values.length}`);
+    visibility.push(`(provider_id IS NULL AND status IN ('open', 'matched', 'quoted'))`);
+  }
+  if (visibility.length) conditions.push(`(${visibility.join(' OR ')})`);
   if (filters.status) {
     values.push(filters.status);
     conditions.push(`status = $${values.length}`);
@@ -339,6 +374,7 @@ module.exports = {
   findBookingById,
   findQuoteById,
   findServiceRequestById,
+  findServiceRequestSubmission,
   listBookings,
   listQuotesForRequest,
   listServiceRequests,
