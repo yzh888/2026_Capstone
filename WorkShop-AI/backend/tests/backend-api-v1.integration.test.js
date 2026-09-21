@@ -443,11 +443,14 @@ describe('Backend API V1 marketplace flow', () => {
         description: 'Repair a recurring circuit fault.',
         categoryId: category.id,
         locationId: location.id,
+        // Week 7: requests are addressed to the provider the customer picked.
+        providerId: actors.providerOne.provider.id,
+        serviceId: service.id,
         budgetMinMinor: 10000,
         budgetMaxMinor: 20000,
         currency: 'AUD',
-        preferredStartAt: '2030-01-10T09:00:00+11:00',
-        preferredEndAt: '2030-01-10T12:00:00+11:00',
+        preferredStartAt: '2030-01-14T09:00:00+11:00',
+        preferredEndAt: '2030-01-14T12:00:00+11:00',
         urgency: 'normal',
       });
     expect(response.status).toBe(201);
@@ -512,8 +515,8 @@ describe('Backend API V1 marketplace flow', () => {
         amountMinor: 15000,
         currency: 'AUD',
         message: 'Includes diagnosis and repair.',
-        proposedStartAt: '2030-01-10T09:00:00+11:00',
-        proposedEndAt: '2030-01-10T11:00:00+11:00',
+        proposedStartAt: '2030-01-14T09:00:00+11:00',
+        proposedEndAt: '2030-01-14T11:00:00+11:00',
         expiresAt: '2030-01-01T00:00:00Z',
       });
     expect(created.status).toBe(201);
@@ -565,8 +568,8 @@ describe('Backend API V1 marketplace flow', () => {
       .send({
         quoteId: quote.id,
         locationId: location.id,
-        startsAt: '2030-01-10T09:00:00+11:00',
-        endsAt: '2030-01-10T11:00:00+11:00',
+        startsAt: '2030-01-14T09:00:00+11:00',
+        endsAt: '2030-01-14T11:00:00+11:00',
       });
     expect(response.status).toBe(201);
     expect(response.body.booking).toMatchObject({

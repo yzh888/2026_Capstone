@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { Category, Location } from '../../types/api';
-import { formatLocationLabel } from '../../utils/location';
+import type { Category, SearchLocation } from '../../types/api';
+import { LocationAutocomplete } from './LocationAutocomplete';
 
 export type SearchFilterUpdates = Record<string, string | null>;
 
@@ -8,12 +8,11 @@ interface SearchFiltersProps {
   params: URLSearchParams;
   categories: Category[];
   categoriesStatus: 'loading' | 'success' | 'error';
-  locations: Location[];
-  locationsStatus: 'loading' | 'success' | 'error';
+  location: SearchLocation | null;
   hasCoordinates: boolean;
-  onLocationChange: (locationId: string) => void;
-  onChange: (updates: SearchFilterUpdates) => void;
-  onClear: () => void;
+  onLocationChange(location: SearchLocation | null): void;
+  onChange(updates: SearchFilterUpdates): void;
+  onClear(): void;
 }
 
 function localIsoDate(offsetDays = 0) {
@@ -43,8 +42,7 @@ export function SearchFiltersSidebar({
   params,
   categories,
   categoriesStatus,
-  locations,
-  locationsStatus,
+  location,
   hasCoordinates,
   onLocationChange,
   onChange,
@@ -106,27 +104,13 @@ export function SearchFiltersSidebar({
     </fieldset>
 
     <fieldset className="search-filter-section search-filter-location">
-      <legend className="search-filter-title">Location</legend>
-      <label className="search-filter-select-label" htmlFor="search-location">Service area</label>
-      <select
-        id="search-location"
-        value={params.get('locationId') ?? ''}
-        disabled={locationsStatus === 'loading' || locationsStatus === 'error' || locations.length === 0}
-        onChange={(event) => onLocationChange(event.target.value)}
-      >
-        <option value="">
-          {locationsStatus === 'loading'
-            ? 'Loading locations...'
-            : locationsStatus === 'error'
-              ? 'Locations unavailable'
-              : locations.length === 0
-                ? 'No locations available'
-                : 'Choose location'}
-        </option>
-        {locations.map((location) => <option value={location.id} key={location.id}>{formatLocationLabel(location)}</option>)}
-      </select>
-      {locationsStatus === 'error' ? <p className="search-filter-note search-filter-note--error">Unable to load locations. Other filters remain available.</p> : null}
-      {locationsStatus === 'success' && locations.length === 0 ? <p className="search-filter-note">No locations available.</p> : null}
+      <legend className="search-filter-title">
+        Location
+      </legend>
+      <label className="search-filter-select-label" htmlFor="results-search-location">
+        Service area
+      </label>
+      <LocationAutocomplete id="results-search-location" ariaLabel="Filter by location" value={location} onChange={onLocationChange}/>
     </fieldset>
 
     <fieldset className="search-filter-section search-filter-distance" disabled={!hasCoordinates}>
@@ -194,13 +178,14 @@ export function SearchFiltersSidebar({
 interface ActiveFiltersProps {
   params: URLSearchParams;
   categories: Category[];
-  locations: Location[];
   hasCoordinates: boolean;
-  onChange: (updates: SearchFilterUpdates) => void;
-  onClear: () => void;
+  onChange(
+    updates: SearchFilterUpdates,
+  ): void;
+  onClear(): void;
 }
 
-export function SearchActiveFilters({ params, categories, locations, hasCoordinates, onChange, onClear }: ActiveFiltersProps) {
+export function SearchActiveFilters({ params, categories, hasCoordinates, onChange, onClear }: ActiveFiltersProps) {
   const filters: Array<{ key: string; label: string; updates: SearchFilterUpdates }> = [];
   const categoryId = params.get('categoryId');
   const minPrice = params.get('minPrice');
@@ -208,9 +193,7 @@ export function SearchActiveFilters({ params, categories, locations, hasCoordina
   const minRating = params.get('minRating');
   const availableOn = params.get('availableOn');
   const availableTime = availableOn ? params.get('availableTime') : null;
-  const locationId = params.get('locationId');
-  const selectedLocation = locations.find((location) => location.id === locationId);
-  const locationLabel = params.get('location') || (selectedLocation ? formatLocationLabel(selectedLocation) : hasCoordinates ? 'Selected location' : '');
+  const locationLabel =params.get('location') || (hasCoordinates ? 'Selected location' : '');
 
   if (categoryId) filters.push({ key: 'category', label: categories.find((category) => category.id === categoryId)?.name ?? 'Selected category', updates: { categoryId: null } });
   if (hasCoordinates && locationLabel) filters.push({

@@ -323,6 +323,17 @@ erDiagram
         timestamptz updated_at
     }
 
+    SERVICE_REQUEST_ATTACHMENTS {
+        uuid id PK
+        uuid service_request_id FK
+        uuid uploaded_by FK
+        text storage_key
+        text original_filename
+        varchar mime_type
+        bigint size_bytes
+        timestamptz created_at
+    }
+
     USERS ||--o{ USER_ROLES : has
     ROLES ||--o{ USER_ROLES : grants
     USERS ||--o{ AUTH_ACCOUNTS : authenticates_with
@@ -340,6 +351,8 @@ erDiagram
     USERS ||--o{ SERVICE_REQUESTS : creates
     CATEGORIES o|--o{ SERVICE_REQUESTS : categorizes
     LOCATIONS ||--o{ SERVICE_REQUESTS : requested_at
+    SERVICE_REQUESTS ||--o{ SERVICE_REQUEST_ATTACHMENTS : carries
+    USERS ||--o{ SERVICE_REQUEST_ATTACHMENTS : uploads
     SERVICE_REQUESTS ||--o{ QUOTES : receives
     PROVIDERS ||--o{ QUOTES : submits
     SERVICES o|--o{ QUOTES : prices

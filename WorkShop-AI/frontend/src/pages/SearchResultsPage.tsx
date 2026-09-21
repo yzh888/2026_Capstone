@@ -7,10 +7,9 @@ import { SearchResultCard } from '../components/search/SearchResultCard';
 import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import { SearchEmptyState, SearchErrorState, SearchResultsSkeleton } from '../components/search/SearchResultsStates';
 import { useLocations } from '../hooks/useLocations';
-import type { Category, SearchResponse, SearchResult, RecommendationResponse } from '../types/api';
-import { formatLocationLabel } from '../utils/location';
-import '../search.css';
 import { recommendationApi } from '../api/recommendations';
+import type { Category, RecommendationResponse, SearchLocation, SearchResponse, SearchResult } from '../types/api';
+import { searchLocationFromParams } from '../utils/searchLocation';
 
 function optionalNumber(params: URLSearchParams, key: string) {
   const value = params.get(key);
@@ -75,7 +74,7 @@ export function SearchResultsPage() {
   const [selectedService, setSelectedService] = useState<SearchResult | null>(null);
   const serviceDetailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
-  const { locations: bookingLocations, selectableLocations: locations, status: locationsStatus } = useLocations();
+  const { locations: bookingLocations, status: locationsStatus } = useLocations();
 
   useEffect(() => {
     setQueryInput(new URLSearchParams(serializedParams).get('q') ?? '');
@@ -137,26 +136,34 @@ export function SearchResultsPage() {
 
     const request = canUseAi
       ? recommendationApi.recommend({
-          text: aiText,
-          categorySlug: selectedCategory?.slug,
+        text: aiText,
+        categorySlug: selectedCategory?.slug,
+        latitude: currentQuery.lat!,
+        longitude: currentQuery.lng!,
+        radiusKm: currentQuery.radiusKm,
 
-          latitude: currentQuery.lat!,
-          longitude: currentQuery.lng!,
+        budgetMinMinor: currentQuery.minPrice,
+        budgetMaxMinor: currentQuery.maxPrice,
+        preferredDate: currentQuery.availableOn,
+        preferredTime: currentQuery.availableTime,
 
-          budgetMinMinor: currentQuery.minPrice,
-          budgetMaxMinor: currentQuery.maxPrice,
+        urgency: 'normal',
+        k: 40,
 
-          preferredDate: currentQuery.availableOn,
-          preferredTime: currentQuery.availableTime,
+        requireAvailability: currentQuery.availableOn !== undefined,
+      })
+      .catch((error: unknown) => {
+        console.warn(
+          'AI recommendation unavailable; falling back to database search.',
+          error,
+        );
 
-          urgency: 'normal',
-          k: 40,
-
-          requireAvailability:
-            currentQuery.availableOn !== undefined,
-        })
+        return searchApi.search(
+          currentQuery,
+        );
+      })
       : searchApi.search(currentQuery);
-
+      
     request
       .then((nextResponse) => {
         if (!active) return;
@@ -218,27 +225,39 @@ export function SearchResultsPage() {
     if (next.toString() !== serializedParams) setSearchParams(next);
   };
 
-  const changeLocation = (locationId: string) => {
-    if (!locationId) {
+  const applySuggestedQuery = (suggestedQuery: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('q', suggestedQuery);
+    next.set('page', '1');
+    next.delete('category');
+    next.delete('categoryId');
+    setQueryInput(suggestedQuery);
+    setSearchParams(next);
+  };
+
+  const changeLocation = (location: SearchLocation | null,) => {
+    if (!location) {
       changeFilters({
         locationId: null,
         location: null,
         lat: null,
         lng: null,
         radiusKm: null,
-        ...(searchParams.get('sort') === 'distance_asc' ? { sort: null } : {}),
+        ...(searchParams.get('sort') ===
+        'distance_asc'
+          ? { sort: null }
+          : {}),
       });
       return;
     }
-
-    const selected = locations.find((location) => location.id === locationId);
-    if (!selected || selected.latitude === null || selected.longitude === null) return;
     changeFilters({
-      locationId: selected.id,
-      location: formatLocationLabel(selected),
-      lat: String(selected.latitude),
-      lng: String(selected.longitude),
-      radiusKm: searchParams.get('radiusKm') || '10',
+      locationId: null,
+      location: location.label,
+      lat: String(location.latitude),
+      lng: String(location.longitude),
+      radiusKm:
+        searchParams.get('radiusKm') ||
+        '10',
     });
   };
 
@@ -263,13 +282,18 @@ export function SearchResultsPage() {
   const lat = optionalNumber(searchParams, 'lat');
   const lng = optionalNumber(searchParams, 'lng');
   const hasCoordinates = lat !== undefined && lng !== undefined;
-  const selectedLocation = locations.find((location) => location.id === searchParams.get('locationId'));
-  const locationLabel = searchParams.get('location') || (selectedLocation ? formatLocationLabel(selectedLocation) : hasCoordinates ? 'Selected location' : '');
+  const selectedSearchLocation = searchLocationFromParams(searchParams);
+  const locationLabel = selectedSearchLocation?.label || (hasCoordinates ? 'Selected location' : '');
   const sort = optionalSort(searchParams, hasCoordinates) ?? 'newest';
   const pagination = response?.pagination;
   const results = response?.results ?? [];
 
   const isAiResults = response !== null && 'recommendationMethod' in response && response.recommendationMethod === 'ai_v2';
+  const aiResponse = isAiResults ? response as RecommendationResponse : null;
+  const showAiClarification = Boolean(
+    status === 'success' &&
+    aiResponse?.needsClarification,
+  );
 
 
   return <><main className="search-results-page">
@@ -298,15 +322,14 @@ export function SearchResultsPage() {
           {status === 'success' && pagination ? <p><strong>{pagination.total}</strong> {pagination.total === 1 ? 'service' : 'services'} found</p> : null}
         </header>
 
-        <SearchActiveFilters params={searchParams} categories={categories} locations={locations} hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} />
+        <SearchActiveFilters params={searchParams} categories={categories}  hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} />
 
         <div className="search-results-layout">
           <SearchFiltersSidebar
             params={searchParams}
             categories={categories}
             categoriesStatus={categoriesStatus}
-            locations={locations}
-            locationsStatus={locationsStatus}
+            location={selectedSearchLocation}
             hasCoordinates={hasCoordinates}
             onLocationChange={changeLocation}
             onChange={changeFilters}
@@ -334,7 +357,26 @@ export function SearchResultsPage() {
 
             {status === 'loading' ? <SearchResultsSkeleton /> : null}
             {status === 'error' ? <SearchErrorState onRetry={() => setRetryCount((count) => count + 1)} /> : null}
-            {status === 'success' && results.length === 0 ? <SearchEmptyState onClear={clearFilters} /> : null}
+            {showAiClarification && aiResponse ? (
+              <section className="search-ai-clarification" aria-live="polite">
+                <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
+                <p className="search-eyebrow">A little more detail would help</p>
+                <h2>{aiResponse.clarificationQuestion}</h2>
+                <p>{aiResponse.message}</p>
+                <div className="search-ai-suggestions" aria-label="Suggested searches">
+                  {aiResponse.suggestedQueries.map((suggestion) => (
+                    <button
+                      type="button"
+                      onClick={() => applySuggestedQuery(suggestion.query)}
+                      key={suggestion.label}
+                    >
+                      {suggestion.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {status === 'success' && results.length === 0 && !showAiClarification ? <SearchEmptyState onClear={clearFilters} /> : null}
             {status === 'success' && results.length > 0 ? <div className="search-results-list">
               {results.map((result) => <SearchResultCard result={result} onViewDetails={openServiceDetails} key={result.serviceId} />)}
             </div> : null}

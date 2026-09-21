@@ -135,6 +135,22 @@ export interface Location {
   latitude: number | null;
   longitude: number | null;
 }
+export interface SearchLocation {
+  placeId?: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+}
+export interface LocationSuggestion
+  extends SearchLocation {
+  placeId: string;
+  mainText: string;
+  secondaryText: string;
+  resultType: string | null;
+}
+export interface LocationSuggestionsResponse {
+  suggestions: LocationSuggestion[];
+}
 export interface ServiceArea {
   id: string;
   providerId: string;
@@ -310,9 +326,19 @@ export interface RecommendationResponse extends SearchResponse {
   requestId: string;
   userId: string | null;
   recommendationMethod: 'ai_v2';
+  needsClarification: boolean;
+  message: string;
+  clarificationQuestion: string | null;
+  suggestedQueries: Array<{
+    label: string;
+    query: string;
+  }>;
+  semanticConfidence?: number;
 
   parsedRequest: {
-    categorySlug: string;
+    categorySlug: string | null;
+    categoryMethod: 'rule_or_explicit' | 'ai_fallback' | 'semantic_global_fallback';
+    semanticInferredCategorySlug?: string | null;
     preferredDate: string | null;
     preferredTime: string | null;
     urgency: string;
