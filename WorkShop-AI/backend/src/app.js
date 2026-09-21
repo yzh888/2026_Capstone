@@ -26,7 +26,9 @@ const {
 } = require('./routes/marketplace.routes');
 const { cleanupFailedUploads } = require('./middleware/upload');
 const { portfolioRouter } = require('./routes/portfolio.routes');
+const { providerAlternativeRouter } = require('./routes/provider-alternative.routes');
 const { providerRouter } = require('./routes/provider.routes');
+const { requestAttachmentRouter } = require('./routes/request-attachment.routes');
 const { searchRouter } = require('./routes/search.routes');
 const {
   bookingSupportRouter,
@@ -100,6 +102,7 @@ app.use('/api/v1/recommendations', recommendationRouter);
 app.use('/api/v1/provider-service-areas', serviceAreaRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/service-requests', serviceRequestRouter);
+app.use('/api/v1/service-requests', requestAttachmentRouter);
 app.use('/api/v1/quotes', quoteRouter);
 app.use('/api/v1/bookings', bookingRouter);
 app.use('/api/v1/bookings', bookingSupportRouter);
@@ -112,6 +115,7 @@ app.use('/api/v1/providers', providerSupportRouter);
 app.use('/api/v1/providers', portfolioRouter);
 app.use('/api/v1/providers', credentialRouter );
 app.use('/api/v1/providers', providerRouter);
+app.use('/api/v1/providers', providerAlternativeRouter);
 
 
 const { UPLOAD_ROOT } = require('./config/storage');

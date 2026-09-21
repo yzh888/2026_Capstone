@@ -13,6 +13,13 @@ const BUCKETS = {
   portfolio:  { visibility: 'public',  dir: 'portfolio',  mime: IMAGE_MIME },
   avatar:     { visibility: 'public',  dir: 'avatar',     mime: IMAGE_MIME },
   credential: { visibility: 'private', dir: 'credential', mime: [...IMAGE_MIME, 'application/pdf'] },
+  // Customer photos and short clips attached to a service request. Private:
+  // the static /uploads mount only ever serves the public tree.
+  'request-attachment': {
+    visibility: 'private',
+    dir: 'request-attachment',
+    mime: [...IMAGE_MIME, 'video/mp4'],
+  },
 };
 
 function bucketDir(name) {

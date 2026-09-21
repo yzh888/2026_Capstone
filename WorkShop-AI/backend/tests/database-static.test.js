@@ -4,11 +4,11 @@ describe('Database V1 repository artifacts', () => {
   test('migrations, ERD, seeds, constraints, indexes, and commands remain consistent', () => {
     expect(validateDatabaseArtifacts()).toEqual({
       businessTableCount: 22,
-      foreignKeyCount: 47,
+      foreignKeyCount: 49,
       functionCount: 7,
-      indexCount: 50,
-      migrationCount: 9,
-      tableCount: 26,
+      indexCount: 55,
+      migrationCount: 11,
+      tableCount: 27,
       triggerCount: 21,
     });
   });

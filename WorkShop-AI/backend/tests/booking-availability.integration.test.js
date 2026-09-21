@@ -105,6 +105,8 @@ async function createAcceptedQuote(providerKey) {
       rawQuery: 'Fix a faulty power point',
       categoryId: category.id,
       locationId: location.id,
+      // Week 7: the request is addressed to the provider that will quote it.
+      providerId: actors[providerKey].provider.id,
       currency: 'AUD',
       urgency: 'normal',
     });

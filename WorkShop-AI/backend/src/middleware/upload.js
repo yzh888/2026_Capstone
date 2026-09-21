@@ -10,6 +10,8 @@ const EXT = {
   'image/png': '.png',
   'image/webp': '.webp',
   'application/pdf': '.pdf',
+  // Without an entry here the stored file would have no extension at all.
+  'video/mp4': '.mp4',
 };
 
 function normalizeError(err) {
