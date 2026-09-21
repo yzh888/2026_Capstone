@@ -14,6 +14,7 @@ const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
 const { credentialRouter } = require('./routes/credential.routes');
 const { recommendationRouter} = require('./routes/recommendation.routes');
+const { locationSuggestionRouter } = require('./routes/location-suggestion.routes');
 
 const {
   availabilityRouter,
@@ -25,7 +26,9 @@ const {
 } = require('./routes/marketplace.routes');
 const { cleanupFailedUploads } = require('./middleware/upload');
 const { portfolioRouter } = require('./routes/portfolio.routes');
+const { providerAlternativeRouter } = require('./routes/provider-alternative.routes');
 const { providerRouter } = require('./routes/provider.routes');
+const { requestAttachmentRouter } = require('./routes/request-attachment.routes');
 const { searchRouter } = require('./routes/search.routes');
 const {
   bookingSupportRouter,
@@ -65,7 +68,11 @@ app.use(
     limit: 100,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    skip: () => serverConfig.nodeEnv === 'test',
+    skip: (request) =>
+      serverConfig.nodeEnv === 'test' ||
+      request.path.startsWith(
+        '/location-suggestions',
+      ),
   }),
 );
 
@@ -75,14 +82,27 @@ app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', userRouter);
 app.use('/api/v1/categories', categoryRouter);
 app.use('/api/v1/services', serviceRouter);
+app.use(
+  '/api/v1/location-suggestions',
+  rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skip: () =>
+      serverConfig.nodeEnv === 'test',
+  }),
+  locationSuggestionRouter,
+);
 app.use('/api/v1/locations', locationRouter);
 app.use('/api/v1/search', searchRouter);
 // AI recommend
-app.use('/api/v1/recommendations', recommendationRouter,);
+app.use('/api/v1/recommendations', recommendationRouter);
 
 app.use('/api/v1/provider-service-areas', serviceAreaRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/service-requests', serviceRequestRouter);
+app.use('/api/v1/service-requests', requestAttachmentRouter);
 app.use('/api/v1/quotes', quoteRouter);
 app.use('/api/v1/bookings', bookingRouter);
 app.use('/api/v1/bookings', bookingSupportRouter);
@@ -95,6 +115,7 @@ app.use('/api/v1/providers', providerSupportRouter);
 app.use('/api/v1/providers', portfolioRouter);
 app.use('/api/v1/providers', credentialRouter );
 app.use('/api/v1/providers', providerRouter);
+app.use('/api/v1/providers', providerAlternativeRouter);
 
 
 const { UPLOAD_ROOT } = require('./config/storage');

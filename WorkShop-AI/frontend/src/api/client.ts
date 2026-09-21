@@ -55,7 +55,10 @@ async function rawRequest<T>(path: string, options: RequestInit = {}, accessToke
         ...options.headers,
       },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error;
+    }
     throw new ApiError('Unable to reach the server. Check your connection and try again.', null, 'NETWORK_ERROR', undefined);
   }
   if (!response.ok) throw await parseError(response);

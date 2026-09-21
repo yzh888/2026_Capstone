@@ -1,3 +1,5 @@
+const dns = require('node:dns');
+dns.setDefaultResultOrder('ipv4first');
 const { app } = require('./app');
 const { closePool } = require('./config/database');
 const { serverConfig } = require('./config/env');

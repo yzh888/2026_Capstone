@@ -1,9 +1,11 @@
+const crypto = require('node:crypto');
 const { withTransaction } = require('../config/database');
 const marketplaceRepository = require('../repositories/marketplace.repository');
 const providerRepository = require('../repositories/provider.repository');
 const supportRepository = require('../repositories/support.repository');
 const workflowRepository = require('../repositories/workflow.repository');
 const { AppError } = require('../utils/app-error');
+const { assertProviderSlot } = require('./booking-availability.service');
 const { paginationMeta } = require('../validators/common.validators');
 const { recordInteraction } = require('./interaction.service');
 
@@ -27,38 +29,144 @@ function withoutCustomerId(request) {
   return safeRequest;
 }
 
+const QUOTABLE_STATUSES = ['open', 'matched', 'quoted'];
+
+function serviceRequestNotFound() {
+  return new AppError(404, 'SERVICE_REQUEST_NOT_FOUND', 'Service request was not found.');
+}
+
+// Who the request is addressed to. A targeted request belongs to its recipient
+// alone; provider_id IS NULL marks a row created before Week 7 targeting, which
+// keeps its original behaviour of being addressed to every provider.
+function providerIsAddressed(serviceRequest, providerId) {
+  if (!providerId) return false;
+  if (!serviceRequest.providerId) return true;
+  return serviceRequest.providerId === providerId;
+}
+
+// Reading is narrower than being addressed: a legacy public request is readable
+// only while it still takes quotes, whereas the named recipient of a targeted
+// request keeps access through booking and closure.
+function providerMayReadRequest(serviceRequest, providerId) {
+  if (!providerIsAddressed(serviceRequest, providerId)) return false;
+  return Boolean(serviceRequest.providerId)
+    || QUOTABLE_STATUSES.includes(serviceRequest.status);
+}
+
+async function validateRequestTarget(request, client) {
+  const provider = await providerRepository.findProviderById(request.providerId, client);
+  if (!provider || ['rejected', 'suspended'].includes(provider.verificationStatus)) {
+    throw new AppError(400, 'INVALID_PROVIDER', 'Targeted provider does not exist or is unavailable.');
+  }
+  if (request.serviceId) {
+    const service = await marketplaceRepository.findServiceById(request.serviceId, client);
+    if (!service || service.providerId !== request.providerId || service.status !== 'active') {
+      throw new AppError(400, 'INVALID_SERVICE', 'Service must be active and owned by the targeted provider.');
+    }
+  }
+}
+
+function normalizeTimestamp(value) {
+  return value ? new Date(value).toISOString() : null;
+}
+
+// Hashed once, from the creation payload with the same defaults the repository
+// applies, so an identical retry hashes identically while a changed payload
+// does not. Timestamps are normalised so two spellings of one instant agree.
+function fingerprintSubmission(request) {
+  const normalized = {
+    budgetMaxMinor: request.budgetMaxMinor ?? null,
+    budgetMinMinor: request.budgetMinMinor ?? null,
+    categoryId: request.categoryId ?? null,
+    currency: request.currency || 'TRY',
+    description: request.description ?? null,
+    locationId: request.locationId,
+    preferredEndAt: normalizeTimestamp(request.preferredEndAt),
+    preferredStartAt: normalizeTimestamp(request.preferredStartAt),
+    providerId: request.providerId,
+    rawQuery: request.rawQuery,
+    serviceId: request.serviceId ?? null,
+    status: request.status || 'open',
+    urgency: request.urgency || 'normal',
+  };
+
+  return crypto.createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+}
+
+async function findSubmissionReplay(customerId, submissionId, fingerprint) {
+  const stored = await workflowRepository.findServiceRequestSubmission(customerId, submissionId);
+  if (!stored) return null;
+  if (stored.submissionFingerprint !== fingerprint) {
+    throw new AppError(
+      409,
+      'SUBMISSION_PAYLOAD_MISMATCH',
+      'This submissionId was already used for a different service request.',
+    );
+  }
+  return { serviceRequest: stored.serviceRequest, replayed: true };
+}
+
 async function createServiceRequest(userId, request) {
+  const submissionFingerprint = request.submissionId ? fingerprintSubmission(request) : null;
+
+  if (request.submissionId) {
+    const replay = await findSubmissionReplay(userId, request.submissionId, submissionFingerprint);
+    if (replay) return replay;
+  }
+
   await validateRequestReferences(request);
-  return workflowRepository.createServiceRequest(userId, request);
+  await validateRequestTarget(request);
+
+  try {
+    const serviceRequest = await workflowRepository.createServiceRequest(userId, {
+      ...request,
+      submissionFingerprint,
+    });
+    return { serviceRequest, replayed: false };
+  } catch (error) {
+    // Two concurrent retries of one submission: the loser reads the winner's row
+    // instead of failing, which is the whole point of the key.
+    if (
+      error?.code === '23505'
+      && error.constraint === 'service_requests_customer_submission_unique'
+    ) {
+      const replay = await findSubmissionReplay(userId, request.submissionId, submissionFingerprint);
+      if (replay) return replay;
+    }
+    throw error;
+  }
 }
 
 async function listServiceRequests(userId, roles, query) {
-  let scope;
-  let hideCustomer = false;
-  if (roles.includes('admin')) {
-    scope = {};
-  } else if (roles.includes('provider')) {
-    scope = { providerDiscovery: true };
-    hideCustomer = true;
-  } else {
-    scope = { customerId: userId };
-  }
+  const isAdmin = roles.includes('admin');
+  const provider = roles.includes('provider') ? await getProviderForUser(userId) : null;
+  const scope = isAdmin ? {} : { customerId: userId, providerId: provider?.id };
   const result = await workflowRepository.listServiceRequests(query, scope);
-  return {
-    serviceRequests: hideCustomer ? result.items.map(withoutCustomerId) : result.items,
-    pagination: paginationMeta(query, result.total),
-  };
+
+  // A dual-role account sees its own requests in full and requests addressed to
+  // it as a provider with the customer identity removed.
+  const serviceRequests = result.items.map((item) => (
+    isAdmin || item.customerId === userId ? item : withoutCustomerId(item)
+  ));
+
+  return { serviceRequests, pagination: paginationMeta(query, result.total) };
 }
 
 async function getServiceRequest(id, userId, roles) {
   const serviceRequest = await workflowRepository.findServiceRequestById(id);
-  if (!serviceRequest) {
-    throw new AppError(404, 'SERVICE_REQUEST_NOT_FOUND', 'Service request was not found.');
-  }
+  if (!serviceRequest) throw serviceRequestNotFound();
   if (serviceRequest.customerId === userId || roles.includes('admin')) return serviceRequest;
-  if (roles.includes('provider') && ['open', 'matched', 'quoted'].includes(serviceRequest.status)) {
-    return withoutCustomerId(serviceRequest);
+
+  const provider = roles.includes('provider') ? await getProviderForUser(userId) : null;
+  if (provider) {
+    if (providerMayReadRequest(serviceRequest, provider.id)) {
+      return withoutCustomerId(serviceRequest);
+    }
+    // 404 rather than 403: confirming to a provider that a request exists but
+    // is addressed to a competitor is itself a disclosure.
+    throw serviceRequestNotFound();
   }
+
   throw new AppError(403, 'FORBIDDEN', 'You cannot access this service request.');
 }
 
@@ -105,8 +213,14 @@ async function createQuote(requestId, userId, quote) {
   const provider = await getProviderForUser(userId);
   if (!provider) throw new AppError(403, 'PROVIDER_PROFILE_REQUIRED', 'A provider profile is required.');
   const request = await workflowRepository.findServiceRequestById(requestId);
-  if (!request) throw new AppError(404, 'SERVICE_REQUEST_NOT_FOUND', 'Service request was not found.');
-  if (!['open', 'matched', 'quoted'].includes(request.status)) {
+  if (!request) throw serviceRequestNotFound();
+  // Quoting is deliberately separate from reading: owning the request, or
+  // holding admin read access, never grants permission to quote on it.
+  if (request.customerId === userId) {
+    throw new AppError(403, 'CANNOT_QUOTE_OWN_REQUEST', 'You cannot quote your own service request.');
+  }
+  if (!providerIsAddressed(request, provider.id)) throw serviceRequestNotFound();
+  if (!QUOTABLE_STATUSES.includes(request.status)) {
     throw new AppError(409, 'REQUEST_NOT_QUOTABLE', 'This service request is not accepting quotes.');
   }
   if (quote.serviceId) {
@@ -176,6 +290,7 @@ async function listQuotes(requestId, userId, roles, query) {
   if (request.customerId !== userId && !roles.includes('admin')) {
     const provider = roles.includes('provider') ? await getProviderForUser(userId) : null;
     if (!provider) throw new AppError(403, 'FORBIDDEN', 'You cannot access these quotes.');
+    if (!providerIsAddressed(request, provider.id)) throw serviceRequestNotFound();
     providerId = provider.id;
   }
   const result = await workflowRepository.listQuotesForRequest(requestId, query, providerId);
@@ -267,6 +382,11 @@ async function createBooking(userId, bookingInput) {
       }
       const location = await marketplaceRepository.findLocationById(bookingInput.locationId, client);
       if (!location) throw new AppError(400, 'INVALID_LOCATION', 'Location does not exist.');
+
+      // The provider must be available for this window and must not already
+      // have an active booking that overlaps it.
+      await assertProviderSlot(quote.providerId, bookingInput.startsAt, bookingInput.endsAt, { client });
+
       const created = await workflowRepository.createBooking({
         ...bookingInput,
         customerId: userId,
@@ -295,8 +415,16 @@ async function createBooking(userId, bookingInput) {
     });
     return booking;
   } catch (error) {
-    if (error?.code === '23505' && ['bookings_request_unique', 'bookings_quote_unique'].includes(error.constraint)) {
-      throw new AppError(409, 'BOOKING_EXISTS', 'This accepted quote already has a booking.');
+    if (
+      error?.code === '23505'
+      && [
+        'bookings_request_unique',
+        'bookings_quote_unique',
+        'bookings_request_active_unique',
+        'bookings_quote_active_unique',
+      ].includes(error.constraint)
+    ) {
+      throw new AppError(409, 'BOOKING_EXISTS', 'This accepted quote already has an active booking.');
     }
     throw error;
   }
@@ -356,7 +484,41 @@ async function updateBooking(id, userId, roles, { status }) {
   if (!allowed) {
     throw new AppError(409, 'INVALID_STATUS_TRANSITION', 'Booking status transition is not allowed.');
   }
-  return workflowRepository.updateBookingStatus(id, status);
+
+  // Another booking may have taken the slot while this one was pending, so
+  // the provider's confirmation re-checks the window against everything else.
+  if (status === 'confirmed') {
+    await assertProviderSlot(booking.providerId, booking.startsAt, booking.endsAt, {
+      excludeBookingId: booking.id,
+    });
+  }
+
+  const updated = await workflowRepository.updateBookingStatus(id, status);
+
+  // A cancelled booking hands the request back to the quote stage so the
+  // customer can book again (migration 009 makes the unique indexes ignore
+  // cancelled bookings).
+  if (status === 'cancelled') {
+    await workflowRepository.setServiceRequestStatus(booking.serviceRequestId, 'quoted');
+  }
+
+  // Notify the other party: a customer's change goes to the provider and a
+  // provider's change goes to the customer. An admin change notifies both.
+  const providerUserId = (await providerRepository.findProviderById(booking.providerId))?.userId;
+  const recipients = new Set();
+  if (!access.isCustomerOwner && booking.customerId) recipients.add(booking.customerId);
+  if (!access.isProviderOwner && providerUserId) recipients.add(providerUserId);
+  const label = status.replace('_', ' ');
+  for (const recipientId of recipients) {
+    await supportRepository.createNotification(recipientId, {
+      type: `booking_${status}`,
+      title: `Booking ${label}`,
+      body: `Booking ${booking.id} is now ${label}.`,
+      metadata: { bookingId: booking.id, status },
+    });
+  }
+
+  return updated;
 }
 
 module.exports = {
