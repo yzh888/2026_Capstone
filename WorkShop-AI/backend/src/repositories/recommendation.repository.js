@@ -194,7 +194,10 @@ async function findRecommendationCandidates(
 
     WHERE
       s.status = 'active'
-      AND c.slug = $3
+      AND (
+        $3::text IS NULL
+        OR c.slug = $3
+      )
       AND p.verification_status
         NOT IN ('rejected', 'suspended')
 

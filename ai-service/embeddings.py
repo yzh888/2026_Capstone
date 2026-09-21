@@ -1,3 +1,5 @@
+from threading import Lock
+
 from sentence_transformers import SentenceTransformer, util
 
 from providers import PROVIDERS
@@ -6,6 +8,7 @@ from providers import PROVIDERS
 MODEL_NAME = "all-MiniLM-L6-v2"
 
 model = SentenceTransformer(MODEL_NAME)
+model_lock = Lock()
 
 
 provider_texts = []
@@ -27,21 +30,24 @@ provider_embeddings = model.encode(
 
 
 def semantic_search(query: str, top_k: int = 3) -> list[dict]:
-    query_embedding = model.encode(
-        query,
-        convert_to_tensor=True
-    )
+    # SentenceTransformer uses PyTorch/Metal on Apple Silicon. Serialising
+    # inference avoids crashes when FastAPI handles simultaneous requests.
+    with model_lock:
+        query_embedding = model.encode(
+            query,
+            convert_to_tensor=True
+        )
 
-    similarity_scores = util.cos_sim(
-        query_embedding,
-        provider_embeddings
-    )[0]
+        similarity_scores = util.cos_sim(
+            query_embedding,
+            provider_embeddings
+        )[0]
 
-    number_of_results = min(top_k, len(PROVIDERS))
+        number_of_results = min(top_k, len(PROVIDERS))
 
-    top_results = similarity_scores.topk(
-        k=number_of_results
-    )
+        top_results = similarity_scores.topk(
+            k=number_of_results
+        )
 
     results = []
 
@@ -62,25 +68,26 @@ def score_candidate_texts(
     if not candidate_texts:
         return []
 
-    query_embedding = model.encode(
-        query,
-        convert_to_tensor=True
-    )
+    with model_lock:
+        query_embedding = model.encode(
+            query,
+            convert_to_tensor=True
+        )
 
-    candidate_embeddings = model.encode(
-        candidate_texts,
-        convert_to_tensor=True
-    )
+        candidate_embeddings = model.encode(
+            candidate_texts,
+            convert_to_tensor=True
+        )
 
-    similarity_scores = util.cos_sim(
-        query_embedding,
-        candidate_embeddings
-    )[0]
+        similarity_scores = util.cos_sim(
+            query_embedding,
+            candidate_embeddings
+        )[0]
 
-    return [
-        round(max(0.0, min(1.0, score.item())), 6)
-        for score in similarity_scores
-    ]
+        return [
+            round(max(0.0, min(1.0, score.item())), 6)
+            for score in similarity_scores
+        ]
 
 
 if __name__ == "__main__":
