@@ -34,7 +34,7 @@ export function ProviderServicesPage() {
     }
   };
   return (
-    <main className="business-page">
+    <main className="business-page" lang="en">
       <div className="business-shell">
         <section className="page-title-row">
           <div>
