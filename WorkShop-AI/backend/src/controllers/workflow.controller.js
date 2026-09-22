@@ -54,6 +54,15 @@ async function listQuotes(request, response) {
   ));
 }
 
+async function listProviderQuotes(request, response) {
+  response.status(200).json(
+    await workflowService.listProviderQuotes(
+      request.auth.userId,
+      request.validated.query,
+    ),
+  );
+}
+
 async function getQuote(request, response) {
   const quote = await workflowService.getQuote(
     request.validated.params.id,
@@ -105,6 +114,28 @@ async function updateBooking(request, response) {
   response.status(200).json({ booking });
 }
 
+async function requestInformation(request, response) {
+  const result = await workflowService.requestInformation(
+    request.validated.params.id,
+    request.auth.userId,
+    request.validated.body.message,
+  );
+
+  response.status(201).json(result);
+}
+
+async function updateProviderResponse(request, response) {
+  const serviceRequest = await workflowService.updateProviderResponse(
+      request.validated.params.id,
+      request.auth.userId,
+      request.validated.body,
+    );
+
+  response.status(200).json({
+    serviceRequest,
+  });
+}
+
 module.exports = {
   createBooking,
   createQuote,
@@ -114,8 +145,11 @@ module.exports = {
   getServiceRequest,
   listBookings,
   listQuotes,
+  listProviderQuotes,
   listServiceRequests,
   updateBooking,
   updateQuote,
   updateServiceRequest,
+  updateProviderResponse,
+  requestInformation,
 };

@@ -78,6 +78,49 @@ async function createTargetedRequest(actorKey = 'customer', overrides = {}) {
   return response;
 }
 
+async function createQuoteFor(
+  serviceRequestId,
+  actorKey = 'recipient',
+  overrides = {},
+) {
+  const response = await request(app)
+    .post(
+      `/api/v1/service-requests/${serviceRequestId}/quotes`,
+    )
+    .set(authorization(actors[actorKey]))
+    .send({
+      amountMinor: 12500,
+      message: 'Quote decision notification test.',
+      ...overrides,
+    });
+
+  expect(response.status).toBe(201);
+
+  return response.body.quote;
+}
+
+async function findQuoteNotifications(
+  userId,
+  type,
+  quoteId,
+) {
+  return db.query(
+    `
+      SELECT *
+      FROM notifications
+      WHERE user_id = $1
+        AND type = $2
+        AND metadata ->> 'quoteId' = $3
+      ORDER BY created_at DESC
+    `,
+    [
+      userId,
+      type,
+      quoteId,
+    ],
+  );
+}
+
 // A pre-Week-7 row: created directly with provider_id NULL, the way every
 // request looked before targeting existed.
 async function insertLegacyRequest() {
@@ -439,6 +482,113 @@ describe('quoting a targeted service request', () => {
 
     expect(response.status).toBe(404);
   });
+
+  test('the provider lists their own quotes with request summaries', async () => {
+    const response = await request(app)
+      .get('/api/v1/quotes?status=pending&page=1&limit=20')
+      .set(authorization(actors.recipient));
+
+    expect(response.status).toBe(200);
+    expect(response.body.quotes.length).toBeGreaterThan(0);
+    expect(response.body.pagination).toMatchObject({
+      page: 1,
+      limit: 20,
+    });
+    const listedQuote = response.body.quotes.find((item) => item.serviceRequestId === targeted.id);
+    expect(listedQuote).toBeDefined();
+    expect(listedQuote.providerId).toBe(
+      actors.recipient.provider.id,
+    );
+    expect(listedQuote.request.id).toBe(targeted.id);
+    expect(listedQuote.request).not.toHaveProperty('customerId');
+  });
+
+  test('a customer cannot use the provider quote listing', async () => {
+    const response = await request(app)
+      .get('/api/v1/quotes')
+      .set(authorization(actors.customer));
+    expect(response.status).toBe(403);
+  });
+
+  test('a provider quote listing excludes quotes owned by another provider', async () => {
+    const createdRequest = await createTargetedRequest('customer', {
+      providerId: actors.outsider.provider.id,
+      serviceId: undefined,
+      rawQuery: 'Request addressed to the outsider provider.',
+    });
+
+    expect(createdRequest.status).toBe(201);
+
+    const createdQuote = await request(app)
+      .post(
+        `/api/v1/service-requests/${createdRequest.body.serviceRequest.id}/quotes`,
+      )
+      .set(authorization(actors.outsider))
+      .send({
+        amountMinor: 13000,
+        currency: 'AUD',
+        message: 'Quote owned by the outsider provider.',
+      });
+
+    expect(createdQuote.status).toBe(201);
+
+    const outsiderQuote = createdQuote.body.quote;
+
+    const response = await request(app)
+      .get('/api/v1/quotes?limit=100')
+      .set(authorization(actors.recipient));
+
+    expect(response.status).toBe(200);
+
+    expect(
+      response.body.quotes.map((item) => item.id),
+    ).not.toContain(outsiderQuote.id);
+  });
+
+  test('a provider filters their quote listing by status', async () => {
+    const createdRequest = await createTargetedRequest('customer', {
+      rawQuery: 'Request used to test accepted quote filtering.',
+    });
+
+    expect(createdRequest.status).toBe(201);
+
+    const createdQuote = await request(app)
+      .post(
+        `/api/v1/service-requests/${createdRequest.body.serviceRequest.id}/quotes`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        serviceId: recipientService.id,
+        amountMinor: 14000,
+        currency: 'AUD',
+        message: 'Quote that will be accepted.',
+      });
+
+    expect(createdQuote.status).toBe(201);
+
+    const accepted = await request(app)
+      .patch(`/api/v1/quotes/${createdQuote.body.quote.id}`)
+      .set(authorization(actors.customer))
+      .send({ status: 'accepted' });
+
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.quote.status).toBe('accepted');
+
+    const response = await request(app)
+      .get('/api/v1/quotes?status=accepted&limit=100')
+      .set(authorization(actors.recipient));
+
+    expect(response.status).toBe(200);
+
+    expect(
+      response.body.quotes.map((item) => item.id),
+    ).toContain(createdQuote.body.quote.id);
+
+    expect(
+      response.body.quotes.every((item) => item.status === 'accepted'),
+    ).toBe(true);
+  });
+  
 });
 
 describe('legacy pre-targeting requests', () => {
@@ -594,5 +744,763 @@ describe('deletion cannot widen access', () => {
       created.body.serviceRequest.id,
     ]);
     expect(still.rows[0].provider_id).toBe(actors.recipient.provider.id);
+  });
+});
+
+describe('provider decline workflow', () => {
+  test(
+    'targeted provider declines an open request and closes it',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Decline this request.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const response = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          status: 'declined',
+          note: 'Outside my current service capacity.',
+        });
+
+      expect(response.status).toBe(200);
+
+      expect(response.body.serviceRequest).toMatchObject({
+        id: serviceRequestId,
+        status: 'closed',
+        providerResponseStatus: 'declined',
+        providerResponseNote:
+          'Outside my current service capacity.',
+      });
+
+      expect(
+        response.body.serviceRequest,
+      ).not.toHaveProperty('customerId');
+
+      const notification = await db.query(
+        `
+          SELECT type, metadata
+          FROM notifications
+          WHERE user_id = $1
+            AND type = 'request_declined'
+            AND metadata->>'requestId' = $2
+        `,
+        [
+          actors.customer.user.id,
+          serviceRequestId,
+        ],
+      );
+
+      expect(notification.rowCount).toBe(1);
+    },
+  );
+
+  test(
+    'unrelated provider cannot decline the request',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Private provider request.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const response = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.outsider))
+        .send({
+          status: 'declined',
+          note: 'Not my request.',
+        });
+
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe(
+        'SERVICE_REQUEST_NOT_FOUND',
+      );
+    },
+  );
+
+  test(
+    'customer cannot use the provider response endpoint',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Customer role rejection test.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const response = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.customer))
+        .send({
+          status: 'declined',
+        });
+
+      expect(response.status).toBe(403);
+    },
+  );
+
+  test(
+    'quoted request cannot be declined',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Quote before decline.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const quoteResponse = await request(app)
+        .post(
+          `/api/v1/service-requests/${serviceRequestId}/quotes`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          amountMinor: 15000,
+          currency: 'AUD',
+          message: 'Available for this job.',
+        });
+
+      expect(quoteResponse.status).toBe(201);
+
+      const declineResponse = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          status: 'declined',
+        });
+
+      expect(declineResponse.status).toBe(409);
+      expect(declineResponse.body.error.code).toBe(
+        'REQUEST_NOT_DECLINABLE',
+      );
+    },
+  );
+
+  test(
+    'declining twice is idempotent and creates one notification',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Idempotent decline test.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const decline = () =>
+        request(app)
+          .patch(
+            `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+          )
+          .set(authorization(actors.recipient))
+          .send({
+            status: 'declined',
+            note: 'Unavailable.',
+          });
+
+      const firstResponse = await decline();
+      const secondResponse = await decline();
+
+      expect(firstResponse.status).toBe(200);
+      expect(secondResponse.status).toBe(200);
+
+      expect(
+        secondResponse.body.serviceRequest
+          .providerResponseStatus,
+      ).toBe('declined');
+
+      const notificationCount = await db.query(
+        `
+          SELECT COUNT(*)::integer AS count
+          FROM notifications
+          WHERE user_id = $1
+            AND type = 'request_declined'
+            AND metadata->>'requestId' = $2
+        `,
+        [
+          actors.customer.user.id,
+          serviceRequestId,
+        ],
+      );
+
+      expect(
+        notificationCount.rows[0].count,
+      ).toBe(1);
+    },
+  );
+
+  test(
+    'declined request cannot receive a quote',
+    async () => {
+      const created = await createTargetedRequest(
+        'customer',
+        {
+          rawQuery: 'Cannot quote after decline.',
+        },
+      );
+
+      const serviceRequestId =
+        created.body.serviceRequest.id;
+
+      const declineResponse = await request(app)
+        .patch(
+          `/api/v1/service-requests/${serviceRequestId}/provider-response`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          status: 'declined',
+        });
+
+      expect(declineResponse.status).toBe(200);
+
+      const quoteResponse = await request(app)
+        .post(
+          `/api/v1/service-requests/${serviceRequestId}/quotes`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          amountMinor: 15000,
+          currency: 'AUD',
+          message: 'Late quote.',
+        });
+
+      expect(quoteResponse.status).toBe(409);
+      expect(quoteResponse.body.error.code).toBe(
+        'REQUEST_NOT_QUOTABLE',
+      );
+    },
+  );
+
+  test(
+    'provider filters addressed requests by provider response status',
+    async () => {
+      const declinedRequest =
+        await createTargetedRequest('customer', {
+          rawQuery: 'Request that will be declined.',
+        });
+
+      const pendingRequest =
+        await createTargetedRequest('customer', {
+          rawQuery: 'Request that remains pending.',
+        });
+
+      expect(declinedRequest.status).toBe(201);
+      expect(pendingRequest.status).toBe(201);
+
+      const declinedRequestId =
+        declinedRequest.body.serviceRequest.id;
+
+      const pendingRequestId =
+        pendingRequest.body.serviceRequest.id;
+
+      const declineResponse = await request(app)
+        .patch(
+          `/api/v1/service-requests/${declinedRequestId}/provider-response`,
+        )
+        .set(authorization(actors.recipient))
+        .send({
+          status: 'declined',
+          note: 'Unable to take this request.',
+        });
+
+      expect(declineResponse.status).toBe(200);
+
+      const response = await request(app)
+        .get(
+          '/api/v1/service-requests'
+          + '?providerResponseStatus=declined'
+          + '&page=1&limit=100',
+        )
+        .set(authorization(actors.recipient));
+
+      expect(response.status).toBe(200);
+
+      const returnedIds =
+        response.body.serviceRequests.map(
+          (serviceRequest) => serviceRequest.id,
+        );
+
+      expect(returnedIds).toContain(declinedRequestId);
+      expect(returnedIds).not.toContain(pendingRequestId);
+
+      expect(
+        response.body.serviceRequests.every(
+          (serviceRequest) =>
+            serviceRequest.providerResponseStatus
+            === 'declined',
+        ),
+      ).toBe(true);
+    },
+  );
+
+  test(
+    'rejects an invalid provider response status filter',
+    async () => {
+      const response = await request(app)
+        .get(
+          '/api/v1/service-requests'
+          + '?providerResponseStatus=unknown',
+        )
+        .set(authorization(actors.recipient));
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe(
+        'VALIDATION_ERROR',
+      );
+    },
+  );
+
+  test('target provider can request more information', async () => {
+    const createResponse = await createTargetedRequest();
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest = createResponse.body.serviceRequest;
+
+    const response = await request(app)
+      .post(
+        `/api/v1/service-requests/${serviceRequest.id}/information-requests`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        message:
+          'Please upload a photo of the damaged area.',
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.serviceRequest.status)
+      .toBe('open');
+    expect(
+      response.body.serviceRequest.providerResponseStatus,
+    ).toBe('needs_information');
+
+    expect(response.body.conversation.serviceRequestId)
+      .toBe(serviceRequest.id);
+    expect(response.body.message.body)
+      .toBe(
+        'Please upload a photo of the damaged area.',
+      );
+  });
+
+  test('provider can confirm that information is sufficient',async () => {
+    const createResponse = await createTargetedRequest();
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest = createResponse.body.serviceRequest;
+    const informationResponse = await request(app)
+      .post(
+        `/api/v1/service-requests/${serviceRequest.id}/information-requests`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        message:
+          'Please provide the appliance model.',
+      });
+
+    expect(informationResponse.status).toBe(201);
+    expect(
+      informationResponse.body.serviceRequest
+        .status,
+    ).toBe('open');
+    expect(
+      informationResponse.body.serviceRequest
+        .providerResponseStatus,
+    ).toBe('needs_information');
+    expect(
+      informationResponse.body.serviceRequest
+        .providerResponseUpdatedAt,
+    ).not.toBeNull();
+
+    const response = await request(app)
+      .patch(
+        `/api/v1/service-requests/${serviceRequest.id}/provider-response`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        status: 'pending',
+      });
+
+    expect(response.status).toBe(200);
+    expect(
+      response.body.serviceRequest.status,
+    ).toBe('open');
+    expect(
+      response.body.serviceRequest
+        .providerResponseStatus,
+    ).toBe('pending');
+    expect(
+      response.body.serviceRequest
+        .providerResponseNote,
+    ).toBeNull();
+    expect(
+      response.body.serviceRequest
+        .providerResponseUpdatedAt,
+    ).toBeNull();
+  },
+);
+
+  test('creating a quote clears needs_information automatically', async () => {
+    const createResponse = await createTargetedRequest();
+    expect(createResponse.status).toBe(201);
+    const serviceRequest = createResponse.body.serviceRequest;
+
+    const informationResponse = await request(app)
+      .post(
+        `/api/v1/service-requests/${serviceRequest.id}/information-requests`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        message:
+          'Please provide the appliance model.',
+      });
+
+    expect(informationResponse.status).toBe(201);
+    expect(
+      informationResponse.body.serviceRequest
+        .status,
+    ).toBe('open');
+    expect(
+      informationResponse.body.serviceRequest
+        .providerResponseStatus,
+    ).toBe('needs_information');
+    expect(
+      informationResponse.body.serviceRequest
+        .providerResponseUpdatedAt,
+    ).not.toBeNull();
+
+    const quoteResponse = await request(app)
+      .post(
+        `/api/v1/service-requests/${serviceRequest.id}/quotes`,
+      )
+      .set(authorization(actors.recipient))
+      .send({
+        amountMinor: 12500,
+        currency: serviceRequest.currency,
+        message: 'I can complete this work.',
+      });
+
+    expect(quoteResponse.status).toBe(201);
+    expect(quoteResponse.body.quote.status)
+      .toBe('pending');
+    expect(
+      quoteResponse.body.quote.serviceRequestId,
+    ).toBe(serviceRequest.id);
+
+    const requestResponse = await request(app)
+      .get(
+        `/api/v1/service-requests/${serviceRequest.id}`,
+      )
+      .set(authorization(actors.recipient));
+
+    expect(requestResponse.status).toBe(200);
+    expect(
+      requestResponse.body.serviceRequest.status,
+    ).toBe('quoted');
+    expect(
+      requestResponse.body.serviceRequest
+        .providerResponseStatus,
+    ).toBe('pending');
+    expect(
+      requestResponse.body.serviceRequest
+        .providerResponseNote,
+    ).toBeNull();
+    expect(
+      requestResponse.body.serviceRequest
+        .providerResponseUpdatedAt,
+    ).toBeNull();
+  },
+);
+});
+
+describe('quote decision notifications', () => {
+  test('accepting a quote notifies its provider', async () => {
+    const createResponse =
+      await createTargetedRequest();
+
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    const decision = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.customer))
+      .send({
+        status: 'accepted',
+      });
+
+    expect(decision.status).toBe(200);
+    expect(decision.body.quote.status)
+      .toBe('accepted');
+
+    const notifications =
+      await findQuoteNotifications(
+        actors.recipient.user.id,
+        'quote_accepted',
+        quote.id,
+      );
+
+    expect(notifications.rowCount).toBe(1);
+    expect(
+      notifications.rows[0].metadata,
+    ).toMatchObject({
+      quoteId: quote.id,
+      requestId: serviceRequest.id,
+      status: 'accepted',
+    });
+  });
+
+  test('rejecting a quote notifies its provider', async () => {
+    const createResponse =
+      await createTargetedRequest();
+
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    const decision = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.customer))
+      .send({
+        status: 'rejected',
+      });
+
+    expect(decision.status).toBe(200);
+    expect(decision.body.quote.status)
+      .toBe('rejected');
+
+    const notifications =
+      await findQuoteNotifications(
+        actors.recipient.user.id,
+        'quote_rejected',
+        quote.id,
+      );
+
+    expect(notifications.rowCount).toBe(1);
+    expect(
+      notifications.rows[0].metadata,
+    ).toMatchObject({
+      quoteId: quote.id,
+      requestId: serviceRequest.id,
+      status: 'rejected',
+      reason: 'customer_rejected',
+    });
+  });
+
+  test('withdrawing a quote notifies the customer', async () => {
+    const createResponse =
+      await createTargetedRequest();
+
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    const decision = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.recipient))
+      .send({
+        status: 'withdrawn',
+      });
+
+    expect(decision.status).toBe(200);
+    expect(decision.body.quote.status)
+      .toBe('withdrawn');
+
+    const notifications =
+      await findQuoteNotifications(
+        actors.customer.user.id,
+        'quote_withdrawn',
+        quote.id,
+      );
+
+    expect(notifications.rowCount).toBe(1);
+    expect(
+      notifications.rows[0].metadata,
+    ).toMatchObject({
+      quoteId: quote.id,
+      requestId: serviceRequest.id,
+      providerId: actors.recipient.provider.id,
+      status: 'withdrawn',
+    });
+  });
+
+  test('accepting one legacy quote notifies automatically rejected providers',
+    async () => {
+      const serviceRequestId =
+        await insertLegacyRequest();
+
+      const acceptedQuote = await createQuoteFor(
+        serviceRequestId,
+        'recipient',
+      );
+
+      const rejectedQuote = await createQuoteFor(
+        serviceRequestId,
+        'outsider',
+      );
+
+      const decision = await request(app)
+        .patch(
+          `/api/v1/quotes/${acceptedQuote.id}`,
+        )
+        .set(authorization(actors.customer))
+        .send({
+          status: 'accepted',
+        });
+
+      expect(decision.status).toBe(200);
+
+      const rejectedQuoteResult = await db.query(
+        `
+        SELECT status
+        FROM quotes
+        WHERE id = $1
+      `,
+        [rejectedQuote.id],
+      );
+
+      expect(
+        rejectedQuoteResult.rows[0].status,
+      ).toBe('rejected');
+
+      const notifications =
+        await findQuoteNotifications(
+          actors.outsider.user.id,
+          'quote_rejected',
+          rejectedQuote.id,
+        );
+
+      expect(notifications.rowCount).toBe(1);
+      expect(
+        notifications.rows[0].metadata,
+      ).toMatchObject({
+        quoteId: rejectedQuote.id,
+        requestId: serviceRequestId,
+        status: 'rejected',
+        reason: 'another_quote_accepted',
+        acceptedQuoteId: acceptedQuote.id,
+      });
+    },
+  );
+
+  test('editing quote content does not create a decision notification', async () => {
+    const createResponse =
+      await createTargetedRequest();
+
+    expect(createResponse.status).toBe(201);
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    const response = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.recipient))
+      .send({
+        amountMinor: 13500,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.quote.amountMinor)
+      .toBe(13500);
+    expect(response.body.quote.status)
+      .toBe('pending');
+
+    const result = await db.query(
+      `
+      SELECT COUNT(*)::integer AS count
+      FROM notifications
+      WHERE metadata ->> 'quoteId' = $1
+        AND type IN (
+          'quote_accepted',
+          'quote_rejected',
+          'quote_withdrawn'
+        )
+    `,
+      [quote.id],
+    );
+
+    expect(result.rows[0].count).toBe(0);
+  });
+
+  test('a decided quote cannot create another decision notification', async () => {
+    const createResponse =
+      await createTargetedRequest();
+
+    const serviceRequest =
+      createResponse.body.serviceRequest;
+
+    const quote = await createQuoteFor(
+      serviceRequest.id,
+    );
+
+    await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.customer))
+      .send({
+        status: 'rejected',
+      })
+      .expect(200);
+
+    const repeated = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.customer))
+      .send({
+        status: 'rejected',
+      });
+
+    expect(repeated.status).toBe(409);
+
+    const notifications =
+      await findQuoteNotifications(
+        actors.recipient.user.id,
+        'quote_rejected',
+        quote.id,
+      );
+
+    expect(notifications.rowCount).toBe(1);
   });
 });
