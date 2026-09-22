@@ -282,6 +282,7 @@ export function LocationAutocomplete({
                       {suggestion.mainText ||
                         suggestion.label}
                     </strong>
+                    {' '}
 
                     {suggestion.secondaryText ? (
                       <span>
