@@ -1,33 +1,89 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Tabs } from 'expo-router';
-import React from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HapticTab } from '@/components/haptic-tab';
-import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { customerTabLayoutStyles as styles } from '@/src/styles';
+import { colors, spacing } from '@/src/theme';
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function CustomerTabLayout() {
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
+      safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
         headerShown: false,
+        sceneStyle: styles.scene,
+        tabBarActiveBackgroundColor: colors.primarySoft,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.muted,
         tabBarButton: HapticTab,
+        tabBarHideOnKeyboard: true,
+        tabBarItemStyle: styles.item,
+        tabBarLabelPosition: 'below-icon',
+        tabBarLabelStyle: styles.label,
+        tabBarStyle: [
+          styles.bar,
+          { bottom: Math.max(insets.bottom, spacing.sm) },
+        ],
       }}>
       <Tabs.Screen
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
+          tabBarAccessibilityLabel: 'Customer home',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons color={color} name="home" size={size} />
+          ),
         }}
       />
       <Tabs.Screen
-        name="explore"
+        name="search"
         options={{
-          title: 'Explore',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
+          title: 'Search',
+          tabBarAccessibilityLabel: 'Search services',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons color={color} name="search" size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="requests"
+        options={{
+          title: 'Requests',
+          tabBarAccessibilityLabel: 'My service requests',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons color={color} name="description" size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="search-results"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="provider-service"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="create-request"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          tabBarAccessibilityLabel: 'Customer profile',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons color={color} name="person" size={size} />
+          ),
         }}
       />
     </Tabs>
