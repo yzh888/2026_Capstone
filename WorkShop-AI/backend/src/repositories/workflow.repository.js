@@ -25,6 +25,9 @@ function mapServiceRequest(row) {
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    providerResponseStatus: row.provider_response_status,
+    providerResponseNote: row.provider_response_note,
+    providerResponseUpdatedAt: row.provider_response_updated_at,
   };
 }
 
@@ -44,6 +47,21 @@ function mapQuote(row) {
     expiresAt: row.expires_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function mapProviderQuote(row) {
+  return {
+    ...mapQuote(row),
+    request: {
+      id: row.service_request_id,
+      rawQuery: row.request_raw_query,
+      description: row.request_description,
+      urgency: row.request_urgency,
+      status: row.request_status,
+      preferredStartAt: row.request_preferred_start_at,
+      preferredEndAt: row.request_preferred_end_at,
+    },
   };
 }
 
@@ -152,6 +170,12 @@ async function listServiceRequests(filters, scope, client) {
     values.push(filters.categoryId);
     conditions.push(`category_id = $${values.length}`);
   }
+
+  if (filters.providerResponseStatus) {
+    values.push(filters.providerResponseStatus);
+    conditions.push(`provider_response_status = $${values.length}`,);
+  }
+
   values.push(filters.limit, (filters.page - 1) * filters.limit);
   const result = await queryable(client).query(
     `
@@ -259,6 +283,48 @@ async function listQuotesForRequest(requestId, filters, providerId, client) {
   };
 }
 
+async function listQuotesForProvider(providerId, filters, client) {
+  const conditions = ['q.provider_id = $1'];
+  const values = [providerId];
+
+  if (filters.status) {
+    values.push(filters.status);
+    conditions.push(`q.status = $${values.length}`);
+  }
+
+  values.push(
+    filters.limit,
+    (filters.page - 1) * filters.limit,
+  );
+
+  const result = await queryable(client).query(
+    `
+      SELECT
+        q.*,
+        sr.raw_query AS request_raw_query,
+        sr.description AS request_description,
+        sr.urgency AS request_urgency,
+        sr.status AS request_status,
+        sr.preferred_start_at AS request_preferred_start_at,
+        sr.preferred_end_at AS request_preferred_end_at,
+        COUNT(*) OVER()::INTEGER AS total_count
+      FROM quotes q
+      JOIN service_requests sr
+        ON sr.id = q.service_request_id
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY q.created_at DESC, q.id DESC
+      LIMIT $${values.length - 1}
+      OFFSET $${values.length}
+    `,
+    values,
+  );
+
+  return {
+    items: result.rows.map(mapProviderQuote),
+    total: result.rows[0]?.total_count || 0,
+  };
+}
+
 async function updateQuote(id, changes, client) {
   const columnMap = {
     serviceId: 'service_id',
@@ -280,13 +346,34 @@ async function updateQuote(id, changes, client) {
 }
 
 async function rejectOtherPendingQuotes(requestId, acceptedQuoteId, client) {
-  await queryable(client).query(
+  const result = await queryable(client).query(
     `
       UPDATE quotes
       SET status = 'rejected'
-      WHERE service_request_id = $1 AND id <> $2 AND status = 'pending'
+      WHERE service_request_id = $1
+        AND id <> $2
+        AND status = 'pending'
+      RETURNING *
     `,
-    [requestId, acceptedQuoteId],
+    [
+      requestId,
+      acceptedQuoteId,
+    ],
+  );
+  return result.rows.map(mapQuote);
+}
+
+// Booking cancellation closes the whole request: every quote that is still
+// live on it (the accepted one, plus any still pending) goes to a terminal
+// status so it can no longer be accepted or booked.
+async function closeOpenQuotesForRequest(requestId, status, client) {
+  await queryable(client).query(
+    `
+      UPDATE quotes
+      SET status = $2
+      WHERE service_request_id = $1 AND status IN ('pending', 'accepted')
+    `,
+    [requestId, status],
   );
 }
 
@@ -367,7 +454,76 @@ async function updateBookingStatus(id, status, client) {
   return mapBooking(result.rows[0]);
 }
 
+async function markProviderNeedsInformation(serviceRequestId, providerId, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE service_requests
+      SET
+        provider_response_status = 'needs_information',
+        provider_response_note = NULL,
+        provider_response_updated_at = NOW()
+      WHERE id = $1
+        AND provider_id = $2
+        AND status = 'open'
+      RETURNING *
+    `,
+    [
+      serviceRequestId,
+      providerId,
+    ],
+  );
+
+  return mapServiceRequest(result.rows[0]);
+}
+
+async function resetProviderResponseToPending(serviceRequestId, providerId, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE service_requests
+      SET
+        provider_response_status = 'pending',
+        provider_response_note = NULL,
+        provider_response_updated_at = NULL
+      WHERE id = $1
+        AND provider_id = $2
+        AND provider_response_status = 'needs_information'
+      RETURNING *
+    `,
+    [
+      serviceRequestId,
+      providerId,
+    ],
+  );
+
+  return mapServiceRequest(result.rows[0]);
+}
+
+async function updateProviderResponse(id, providerId, providerResponse, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE service_requests
+      SET
+        provider_response_status = $3,
+        provider_response_note = $4,
+        provider_response_updated_at = NOW(),
+        status = 'closed'
+      WHERE id = $1
+        AND provider_id = $2
+      RETURNING *
+    `,
+    [
+      id,
+      providerId,
+      providerResponse.status,
+      providerResponse.note ?? null,
+    ],
+  );
+
+  return mapServiceRequest(result.rows[0]);
+}
+
 module.exports = {
+  closeOpenQuotesForRequest,
   createBooking,
   createQuote,
   createServiceRequest,
@@ -376,6 +532,7 @@ module.exports = {
   findServiceRequestById,
   findServiceRequestSubmission,
   listBookings,
+  listQuotesForProvider,
   listQuotesForRequest,
   listServiceRequests,
   rejectOtherPendingQuotes,
@@ -383,4 +540,7 @@ module.exports = {
   updateBookingStatus,
   updateQuote,
   updateServiceRequest,
+  updateProviderResponse,
+  markProviderNeedsInformation,
+  resetProviderResponseToPending,
 };

@@ -7,6 +7,8 @@ process.env.JWT_ACCESS_SECRET = 'booking-test-access-secret-32-characters-minimu
 process.env.JWT_REFRESH_SECRET = 'booking-test-refresh-secret-different-minimum-xx';
 process.env.JWT_ACCESS_EXPIRES_IN = '15m';
 process.env.JWT_REFRESH_EXPIRES_IN = '7d';
+// Pinned so a developer's local .env cannot change what tests 11–13 expect.
+process.env.BOOKING_CANCEL_CUTOFF_HOURS = '24';
 
 const testSchema = `workshop_ai_booking_test_${process.pid}_${Date.now()}`.toLowerCase();
 process.env.DB_SCHEMA = testSchema;
@@ -20,6 +22,10 @@ jest.setTimeout(60_000);
 
 // Week 7 — Booking & Availability.
 //
+// Booking rules (Sep 2026): cancelling a booking closes its service request
+// and expires its open quotes; a confirmed booking cannot be cancelled by
+// either party less than 24 hours before it starts.
+//
 // providerOne publishes availability on Mondays 09:00–16:00 Australia/Sydney.
 // providerTwo publishes nothing. All booking windows below are on Monday
 // 2030-01-14 (or Thursday 2030-01-17 for the "wrong day" case), expressed
@@ -29,8 +35,9 @@ let databaseClient;
 let category;
 let location;
 let bookingA; // Monday 10:00–12:00, later cancelled
-let bookingB; // Monday 12:00–14:00, adjacent to A
+let bookingB; // Monday 12:00–14:00, adjacent to A, confirmed in test 10
 let bookingD; // Monday 09:00–10:00, pending, moved by SQL to collide with B
+let bookingE; // Monday 14:00–16:00, pending, moved by SQL to start in 5 hours
 
 const actors = {};
 
@@ -127,6 +134,37 @@ async function createAcceptedQuote(providerKey) {
   return accepted.body.quote;
 }
 
+async function submitQuote(providerKey, quoteFields = {}) {
+  const requestResponse = await request(app)
+    .post('/api/v1/service-requests')
+    .set(authorization(actors.customer))
+    .send({
+      rawQuery: 'Request for quote time validation',
+      categoryId: category.id,
+      locationId: location.id,
+      providerId: actors[providerKey].provider.id,
+      currency: 'AUD',
+      urgency: 'normal',
+    });
+
+  expect(requestResponse.status).toBe(201);
+
+  const quoteResponse = await request(app)
+    .post(`/api/v1/service-requests/${requestResponse.body.serviceRequest.id}/quotes`)
+    .set(authorization(actors[providerKey]))
+    .send({
+      amountMinor: 12000,
+      currency: 'AUD',
+      message: 'Quote with a proposed service window.',
+      ...quoteFields,
+    });
+
+  return {
+    serviceRequest: requestResponse.body.serviceRequest,
+    response: quoteResponse,
+  };
+}
+
 function book(quoteId, startsAt, endsAt) {
   return request(app)
     .post('/api/v1/bookings')
@@ -137,6 +175,38 @@ function book(quoteId, startsAt, endsAt) {
 async function requestStatus(requestId) {
   return (await databaseClient.query('SELECT status FROM service_requests WHERE id = $1', [requestId]))
     .rows[0].status;
+}
+
+async function quoteStatus(quoteId) {
+  return (await databaseClient.query('SELECT status FROM quotes WHERE id = $1', [quoteId]))
+    .rows[0].status;
+}
+
+async function bookingStatus(bookingId) {
+  return (await databaseClient.query('SELECT status FROM bookings WHERE id = $1', [bookingId]))
+    .rows[0].status;
+}
+
+// The cancellation cutoff is measured from the real clock, while every booking
+// here is created in 2030. Moving the window by SQL puts a booking a chosen
+// distance from "now" without fighting the availability rules on creation.
+async function moveBookingToStartIn(bookingId, interval) {
+  await databaseClient.query(
+    `
+      UPDATE bookings
+      SET starts_at = now() + $2::interval,
+          ends_at = now() + $2::interval + interval '2 hours'
+      WHERE id = $1
+    `,
+    [bookingId, interval],
+  );
+}
+
+function cancel(bookingId, actor) {
+  return request(app)
+    .patch(`/api/v1/bookings/${bookingId}`)
+    .set(authorization(actor))
+    .send({ status: 'cancelled' });
 }
 
 beforeAll(async () => {
@@ -178,6 +248,123 @@ afterAll(async () => {
   }
 });
 
+describe('Quote proposed-window validation', () => {
+  test('accepts a quote inside the provider availability', async () => {
+    const { response } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T13:00:00+11:00',
+      proposedEndAt: '2030-01-14T14:00:00+11:00',
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.quote.proposedStartAt).toBeTruthy();
+    expect(response.body.quote.proposedEndAt).toBeTruthy();
+  });
+
+  test('accepts a quote when the provider has no published availability', async () => {
+    const proposedStartAt = '2030-01-16T10:00:00+11:00';
+    const proposedEndAt = '2030-01-16T12:00:00+11:00';
+
+    const { response } = await submitQuote('providerTwo', {
+      proposedStartAt,
+      proposedEndAt,
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.quote.providerId).toBe(actors.providerTwo.provider.id,);
+    expect(new Date(response.body.quote.proposedStartAt).toISOString()).toBe(new Date(proposedStartAt).toISOString());
+    expect(new Date(response.body.quote.proposedEndAt).toISOString()).toBe(new Date(proposedEndAt).toISOString());
+  });
+
+  test('rejects a quote outside the provider availability', async () => {
+    const { response } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-17T10:00:00+11:00',
+      proposedEndAt: '2030-01-17T12:00:00+11:00',
+    });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('PROVIDER_UNAVAILABLE');
+  });
+
+  test('requires proposed start and end time together', async () => {
+    const { response } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T13:00:00+11:00',
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  test('validates the merged time window when one end is updated', async () => {
+    const { response: created } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T13:00:00+11:00',
+      proposedEndAt: '2030-01-14T14:00:00+11:00',
+    });
+
+    expect(created.status).toBe(201);
+
+    const validUpdate = await request(app)
+      .patch(`/api/v1/quotes/${created.body.quote.id}`)
+      .set(authorization(actors.providerOne))
+      .send({
+        proposedEndAt: '2030-01-14T15:00:00+11:00',
+      });
+
+    expect(validUpdate.status).toBe(200);
+
+    const invalidUpdate = await request(app)
+      .patch(`/api/v1/quotes/${created.body.quote.id}`)
+      .set(authorization(actors.providerOne))
+      .send({
+        proposedEndAt: '2030-01-14T17:00:00+11:00',
+      });
+
+    expect(invalidUpdate.status).toBe(409);
+    expect(invalidUpdate.body.error.code).toBe('PROVIDER_UNAVAILABLE');
+  });
+
+  test.each([
+    [
+      'the proposed end equals the start',
+      '2030-01-14T13:00:00+11:00',
+      '2030-01-14T13:00:00+11:00',
+    ],
+    [
+      'the proposed end is earlier than the start',
+      '2030-01-14T14:00:00+11:00',
+      '2030-01-14T13:00:00+11:00',
+    ],
+  ])(
+    'rejects a quote when %s',
+    async (_caseName, proposedStartAt, proposedEndAt) => {
+      const { response } = await submitQuote('providerOne', {
+        proposedStartAt,
+        proposedEndAt,
+      });
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    },
+  );
+
+  test('rejects an updated quote when the merged end is not after the stored start', async () => {
+    const { response: created } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T13:00:00+11:00',
+      proposedEndAt: '2030-01-14T14:00:00+11:00',
+    });
+
+    expect(created.status).toBe(201);
+
+    const updated = await request(app)
+      .patch(`/api/v1/quotes/${created.body.quote.id}`)
+      .set(authorization(actors.providerOne))
+      .send({
+        proposedEndAt: '2030-01-14T12:00:00+11:00',
+      });
+
+    expect(updated.status).toBe(400);
+    expect(updated.body.error.code).toBe('INVALID_TIME_WINDOW');
+  });
+});
+
 describe('Booking availability and conflict validation', () => {
   test('1. a booking inside the published availability succeeds', async () => {
     const quote = await createAcceptedQuote('providerOne');
@@ -186,6 +373,16 @@ describe('Booking availability and conflict validation', () => {
     expect(response.body.booking.status).toBe('pending');
     bookingA = response.body.booking;
     expect(await requestStatus(bookingA.serviceRequestId)).toBe('booked');
+  });
+
+  test('a proposed quote window cannot overlap an active booking', async () => {
+    const { response } = await submitQuote('providerOne', {
+      proposedStartAt: '2030-01-14T11:00:00+11:00',
+      proposedEndAt: '2030-01-14T13:00:00+11:00',
+    });
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('BOOKING_CONFLICT');
+    expect(response.body.error.details.conflictingBookingId).toBe(bookingA.id);
   });
 
   test('2. a booking on a day with no availability is rejected', async () => {
@@ -223,14 +420,12 @@ describe('Booking availability and conflict validation', () => {
     expect(response.status).toBe(201);
   });
 
-  test('7. cancelling returns the request to quoted and notifies the provider', async () => {
-    const response = await request(app)
-      .patch(`/api/v1/bookings/${bookingA.id}`)
-      .set(authorization(actors.customer))
-      .send({ status: 'cancelled' });
+  test('7. cancelling closes the request and its quote and notifies the provider', async () => {
+    const response = await cancel(bookingA.id, actors.customer);
     expect(response.status).toBe(200);
     expect(response.body.booking.status).toBe('cancelled');
-    expect(await requestStatus(bookingA.serviceRequestId)).toBe('quoted');
+    expect(await requestStatus(bookingA.serviceRequestId)).toBe('closed');
+    expect(await quoteStatus(bookingA.quoteId)).toBe('expired');
 
     const notifications = await databaseClient.query(
       `SELECT type FROM notifications WHERE user_id = $1 AND type = 'booking_cancelled'`,
@@ -239,16 +434,25 @@ describe('Booking availability and conflict validation', () => {
     expect(notifications.rowCount).toBe(1);
   });
 
-  test('8. a cancelled booking frees its slot and its quote can be booked again', async () => {
+  test('8. a cancelled booking frees its slot but its quote cannot be booked again', async () => {
     // The slot A occupied is free for another customer request.
     const quote = await createAcceptedQuote('providerOne');
     const other = await book(quote.id, '2030-01-14T10:00:00+11:00', '2030-01-14T11:00:00+11:00');
     expect(other.status).toBe(201);
 
-    // The same accepted quote can be booked again (migration 009).
+    // Cancellation closed everything, so the old quote is no longer bookable
+    // and the old request accepts no new quotes.
     const rebook = await book(bookingA.quoteId, '2030-01-14T11:00:00+11:00', '2030-01-14T12:00:00+11:00');
-    expect(rebook.status).toBe(201);
-    expect(await requestStatus(bookingA.serviceRequestId)).toBe('booked');
+    expect(rebook.status).toBe(409);
+    expect(rebook.body.error.code).toBe('QUOTE_NOT_ACCEPTED');
+    expect(await requestStatus(bookingA.serviceRequestId)).toBe('closed');
+
+    const requote = await request(app)
+      .post(`/api/v1/service-requests/${bookingA.serviceRequestId}/quotes`)
+      .set(authorization(actors.providerOne))
+      .send({ amountMinor: 9000, currency: 'AUD', message: 'Second attempt.' });
+    expect(requote.status).toBe(409);
+    expect(requote.body.error.code).toBe('REQUEST_NOT_QUOTABLE');
   });
 
   test('9. provider confirmation re-checks conflicts against other active bookings', async () => {
@@ -291,5 +495,46 @@ describe('Booking availability and conflict validation', () => {
       [actors.customer.user.id],
     );
     expect(notifications.rowCount).toBe(1);
+  });
+
+  test('11. a confirmed booking cannot be cancelled by either party inside the 24 hour cutoff', async () => {
+    await moveBookingToStartIn(bookingB.id, '2 hours');
+
+    const byCustomer = await cancel(bookingB.id, actors.customer);
+    expect(byCustomer.status).toBe(409);
+    expect(byCustomer.body.error.code).toBe('CANCELLATION_WINDOW_PASSED');
+    expect(byCustomer.body.error.details.cutoffHours).toBe(24);
+
+    const byProvider = await cancel(bookingB.id, actors.providerOne);
+    expect(byProvider.status).toBe(409);
+    expect(byProvider.body.error.code).toBe('CANCELLATION_WINDOW_PASSED');
+
+    // Nothing was closed by the refused attempts.
+    expect(await bookingStatus(bookingB.id)).toBe('confirmed');
+    expect(await requestStatus(bookingB.serviceRequestId)).toBe('booked');
+    expect(await quoteStatus(bookingB.quoteId)).toBe('accepted');
+  });
+
+  test('12. a pending booking can still be cancelled inside the cutoff', async () => {
+    const quote = await createAcceptedQuote('providerOne');
+    const created = await book(quote.id, '2030-01-14T14:00:00+11:00', '2030-01-14T16:00:00+11:00');
+    expect(created.status).toBe(201);
+    bookingE = created.body.booking;
+    await moveBookingToStartIn(bookingE.id, '5 hours');
+
+    const response = await cancel(bookingE.id, actors.customer);
+    expect(response.status).toBe(200);
+    expect(response.body.booking.status).toBe('cancelled');
+    expect(await requestStatus(bookingE.serviceRequestId)).toBe('closed');
+  });
+
+  test('13. a confirmed booking more than 24 hours away can be cancelled and closes everything', async () => {
+    await moveBookingToStartIn(bookingB.id, '3 days');
+
+    const response = await cancel(bookingB.id, actors.customer);
+    expect(response.status).toBe(200);
+    expect(response.body.booking.status).toBe('cancelled');
+    expect(await requestStatus(bookingB.serviceRequestId)).toBe('closed');
+    expect(await quoteStatus(bookingB.quoteId)).toBe('expired');
   });
 });
