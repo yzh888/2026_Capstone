@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const { withTransaction } = require('../config/database');
+const { serverConfig } = require('../config/env');
 const marketplaceRepository = require('../repositories/marketplace.repository');
 const providerRepository = require('../repositories/provider.repository');
 const supportRepository = require('../repositories/support.repository');
@@ -460,6 +461,31 @@ async function getBooking(id, userId, roles) {
   return booking;
 }
 
+// Cancelling a booking ends the whole job: the booking, its service request
+// and every quote still open on that request all reach a terminal status. The
+// customer starts again with a new request. Both values are existing members
+// of the status CHECK constraints in migration 004.
+const REQUEST_STATUS_AFTER_CANCELLATION = 'closed';
+const QUOTE_STATUS_AFTER_CANCELLATION = 'expired';
+
+// A confirmed booking is a slot the provider has committed to, so neither
+// party may cancel it inside the cutoff before it starts. A pending booking
+// has not been confirmed yet and may be cancelled at any time. Admins bypass
+// the cutoff. The cutoff is BOOKING_CANCEL_CUTOFF_HOURS (default 24).
+function assertCancellationWindow(booking, roles) {
+  if (booking.status !== 'confirmed' || roles.includes('admin')) return;
+  const cutoffHours = serverConfig.bookingCancelCutoffHours ?? 24;
+  const millisecondsUntilStart = new Date(booking.startsAt).getTime() - Date.now();
+  if (millisecondsUntilStart < cutoffHours * 60 * 60 * 1000) {
+    throw new AppError(
+      409,
+      'CANCELLATION_WINDOW_PASSED',
+      `A confirmed booking can only be cancelled at least ${cutoffHours} hours before it starts.`,
+      { cutoffHours, startsAt: new Date(booking.startsAt).toISOString() },
+    );
+  }
+}
+
 async function updateBooking(id, userId, roles, { status }) {
   const booking = await workflowRepository.findBookingById(id);
   if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
@@ -485,6 +511,8 @@ async function updateBooking(id, userId, roles, { status }) {
     throw new AppError(409, 'INVALID_STATUS_TRANSITION', 'Booking status transition is not allowed.');
   }
 
+  if (status === 'cancelled') assertCancellationWindow(booking, roles);
+
   // Another booking may have taken the slot while this one was pending, so
   // the provider's confirmation re-checks the window against everything else.
   if (status === 'confirmed') {
@@ -493,14 +521,23 @@ async function updateBooking(id, userId, roles, { status }) {
     });
   }
 
-  const updated = await workflowRepository.updateBookingStatus(id, status);
-
-  // A cancelled booking hands the request back to the quote stage so the
-  // customer can book again (migration 009 makes the unique indexes ignore
-  // cancelled bookings).
-  if (status === 'cancelled') {
-    await workflowRepository.setServiceRequestStatus(booking.serviceRequestId, 'quoted');
-  }
+  // The booking, its request and its quotes change together or not at all.
+  const updated = await withTransaction(async (client) => {
+    const result = await workflowRepository.updateBookingStatus(id, status, client);
+    if (status === 'cancelled') {
+      await workflowRepository.setServiceRequestStatus(
+        booking.serviceRequestId,
+        REQUEST_STATUS_AFTER_CANCELLATION,
+        client,
+      );
+      await workflowRepository.closeOpenQuotesForRequest(
+        booking.serviceRequestId,
+        QUOTE_STATUS_AFTER_CANCELLATION,
+        client,
+      );
+    }
+    return result;
+  });
 
   // Notify the other party: a customer's change goes to the provider and a
   // provider's change goes to the customer. An admin change notifies both.
