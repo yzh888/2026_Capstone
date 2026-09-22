@@ -363,6 +363,20 @@ async function rejectOtherPendingQuotes(requestId, acceptedQuoteId, client) {
   return result.rows.map(mapQuote);
 }
 
+// Booking cancellation closes the whole request: every quote that is still
+// live on it (the accepted one, plus any still pending) goes to a terminal
+// status so it can no longer be accepted or booked.
+async function closeOpenQuotesForRequest(requestId, status, client) {
+  await queryable(client).query(
+    `
+      UPDATE quotes
+      SET status = $2
+      WHERE service_request_id = $1 AND status IN ('pending', 'accepted')
+    `,
+    [requestId, status],
+  );
+}
+
 async function createBooking(booking, client) {
   const result = await queryable(client).query(
     `
@@ -509,6 +523,7 @@ async function updateProviderResponse(id, providerId, providerResponse, client) 
 }
 
 module.exports = {
+  closeOpenQuotesForRequest,
   createBooking,
   createQuote,
   createServiceRequest,

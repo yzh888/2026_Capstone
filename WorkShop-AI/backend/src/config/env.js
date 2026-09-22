@@ -29,6 +29,10 @@ const serverEnvSchema = z.object({
     .min(100)
     .max(30_000)
     .default(10_000),
+
+  // Booking: a confirmed booking can only be cancelled at least this many
+  // hours before it starts. 0 disables the rule.
+  BOOKING_CANCEL_CUTOFF_HOURS: z.coerce.number().min(0).max(720).default(24),
 });
 
 const databaseEnvSchema = z.object({
@@ -148,6 +152,9 @@ const serverConfig = Object.freeze({
   //AI
   aiServiceUrl: parsedServerEnv.AI_SERVICE_URL.replace(/\/+$/, ''),
   aiServiceTimeoutMs: parsedServerEnv.AI_SERVICE_TIMEOUT_MS,
+
+  // Booking
+  bookingCancelCutoffHours: parsedServerEnv.BOOKING_CANCEL_CUTOFF_HOURS,
 });
 
 function getDatabaseConfig() {
