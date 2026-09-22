@@ -2587,8 +2587,9 @@ paths:
         must also not overlap any pending, confirmed or in_progress booking of
         the same provider (BOOKING_CONFLICT); ranges are half-open, so a
         booking may start exactly when another ends. A quote or request that
-        already has an active (non-cancelled) booking cannot be booked again
-        (BOOKING_EXISTS); after a cancellation it can.
+        already has an active booking cannot be booked again (BOOKING_EXISTS).
+        Cancelling a booking expires its quote, so a cancelled booking cannot
+        be re-created from the same quote (QUOTE_NOT_ACCEPTED).
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -2681,9 +2682,14 @@ paths:
 
         Confirming re-validates the booking window against the provider's
         other active bookings, since another booking may have taken the slot
-        while this one was pending (BOOKING_CONFLICT). Cancelling returns the
-        linked service request to the quoted status so the customer can book
-        again from the same or another accepted quote. Every status change
+        while this one was pending (BOOKING_CONFLICT). Cancelling closes the whole job: the
+        linked service request becomes closed and its pending and accepted
+        quotes become expired, so the customer starts again with a new request.
+        A confirmed booking can only be cancelled by either party at least
+        BOOKING_CANCEL_CUTOFF_HOURS (default 24) hours before it starts;
+        later attempts return 409 CANCELLATION_WINDOW_PASSED with
+        `error.details` `{ cutoffHours, startsAt }`. Pending bookings and
+        admins are not subject to the cutoff. Every status change
         creates a `booking_<status>` notification for the other party.
       security: [{ bearerAuth: [] }]
       parameters:
