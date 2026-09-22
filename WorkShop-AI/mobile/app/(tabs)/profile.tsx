@@ -1,11 +1,8 @@
-import { CustomerTabPlaceholder } from '@/src/components/CustomerTabPlaceholder';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+
+import CustomerProfileScreen from '@/src/screens/CustomerProfileScreen';
 
 export default function ProfileTab() {
-  return (
-    <CustomerTabPlaceholder
-      description="Customer account details and profile tools will be added here."
-      icon="person"
-      title="Profile"
-    />
-  );
+  const tabBarHeight = useBottomTabBarHeight();
+  return <CustomerProfileScreen bottomContentInset={tabBarHeight} />;
 }
