@@ -209,12 +209,12 @@ export function EditProviderProfilePage({ accountMode = false }: { accountMode?:
   };
   if (!provider)
     return (
-      <main className="business-page">
+      <main className="business-page" lang="en">
         <p>{error || "Loading professional profile…"}</p>
       </main>
     );
   return (
-    <main className="business-page">
+    <main className="business-page" lang="en">
       <div className="business-shell">
         <section className="page-title-row">
           <div>

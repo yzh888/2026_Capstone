@@ -107,18 +107,18 @@ export function PublicProviderProfilePage() {
     : "Unavailable today";
   if (error)
     return (
-      <main className="public-profile-page">
+      <main className="public-profile-page" lang="en">
         <p className="error">{error}</p>
       </main>
     );
   if (!provider)
     return (
-      <main className="public-profile-page">
+      <main className="public-profile-page" lang="en">
         <p>Loading provider profile…</p>
       </main>
     );
   return (
-    <main className="public-profile-page">
+    <main className="public-profile-page" lang="en">
       <header className="public-header">
         <Link className="brand" to="/">
           WorkShop AI
