@@ -272,7 +272,7 @@ export function SearchResultsPage() {
   const isAiResults = response !== null && 'recommendationMethod' in response && response.recommendationMethod === 'ai_v2';
 
 
-  return <><main className="search-results-page">
+  return <><main className="search-results-page" lang="en">
     <div className="search-results-shell">
       <div className="search-results-breadcrumb"><Link to={`/search${serializedParams ? `?${serializedParams}` : ''}`}>← Search Home</Link></div>
 

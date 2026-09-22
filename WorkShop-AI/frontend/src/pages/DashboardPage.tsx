@@ -30,7 +30,7 @@ function AccountCard({ status }: { status: string }) {
 }
 
 function CustomerDashboard({ name, status }: { name: string; status: string }) {
-  return <main className="dashboard-page customer-dashboard">
+  return <main className="dashboard-page customer-dashboard" lang="en">
     <div className="dashboard-shell">
       <section className="dashboard-hero">
         <div className="dashboard-hero-copy">
@@ -75,7 +75,7 @@ function CustomerDashboard({ name, status }: { name: string; status: string }) {
 }
 
 function ProviderDashboard({ name, status }: { name: string; status: string }) {
-  return <main className="dashboard-page provider-dashboard">
+  return <main className="dashboard-page provider-dashboard" lang="en">
     <div className="dashboard-shell">
       <section className="dashboard-hero provider-dashboard-hero">
         <div className="dashboard-hero-copy">
@@ -124,5 +124,5 @@ export function DashboardPage({ role }: { role: UserRole }) {
   if (role === 'customer') return <CustomerDashboard name={name} status={status} />;
   if (role === 'provider') return <ProviderDashboard name={name} status={status} />;
 
-  return <main className="page"><section className="hero-card"><p className="eyebrow">Authenticated workspace</p><h1>Admin Dashboard</h1><p>Welcome, {name}.</p><Link className="button-link" to="/profile">View profile</Link></section></main>;
+  return <main className="page" lang="en"><section className="hero-card"><p className="eyebrow">Authenticated workspace</p><h1>Admin Dashboard</h1><p>Welcome, {name}.</p><Link className="button-link" to="/profile">View profile</Link></section></main>;
 }
