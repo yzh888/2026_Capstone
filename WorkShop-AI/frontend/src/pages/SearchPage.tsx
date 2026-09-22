@@ -132,7 +132,7 @@ export function SearchPage() {
     navigate(`/search/results?${new URLSearchParams(nextParams).toString()}`);
   };
 
-  return <main className="search-page">
+  return <main className="search-page" lang="en">
     <div className="search-shell">
       <section className="search-hero" aria-labelledby="search-title">
         <div className="search-hero-copy">
