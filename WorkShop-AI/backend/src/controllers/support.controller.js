@@ -21,11 +21,16 @@ async function deleteFavorite(request, response) {
 }
 
 async function createConversation(request, response) {
-  const conversation = await supportService.createConversation(
+  const result = await supportService.createConversation(
     request.auth.userId,
     request.validated.body,
   );
-  response.status(201).json({ conversation });
+
+  response
+    .status(result.replayed ? 200 : 201)
+    .json({
+      conversation: result.conversation,
+    });
 }
 
 async function listConversations(request, response) {

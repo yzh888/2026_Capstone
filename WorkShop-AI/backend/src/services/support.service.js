@@ -37,26 +37,59 @@ async function providerForUser(userId, roles, client) {
     : null;
 }
 
-async function createConversation(userId, conversation) {
-  const provider = await providerRepository.findProviderById(conversation.providerId);
-  if (!provider) throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
-  if (conversation.serviceRequestId) {
-    const request = await workflowRepository.findServiceRequestById(conversation.serviceRequestId);
-    if (!request || request.customerId !== userId) {
-      throw new AppError(403, 'FORBIDDEN', 'The linked service request is not yours.');
+async function createConversation(userId, conversationInput) {
+  return withTransaction(async (client) => {
+    const provider = await providerRepository.findProviderById(conversationInput.providerId, client);
+
+    if (!provider) {
+      throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
     }
-  }
-  if (conversation.bookingId) {
-    const booking = await workflowRepository.findBookingById(conversation.bookingId);
-    if (
-      !booking
-      || booking.customerId !== userId
-      || booking.providerId !== conversation.providerId
-    ) {
-      throw new AppError(403, 'FORBIDDEN', 'The linked booking does not match these participants.');
+
+    if (conversationInput.serviceRequestId) {
+      const serviceRequest = await workflowRepository.findServiceRequestById( conversationInput.serviceRequestId, client, true);
+
+      if (!serviceRequest || serviceRequest.customerId !== userId) {
+        throw new AppError( 403, 'FORBIDDEN', 'The linked service request is not yours.');
+      }
+
+      if ( serviceRequest.providerId && serviceRequest.providerId !== conversationInput.providerId) {
+        throw new AppError( 400, 'REQUEST_PROVIDER_MISMATCH', 'Conversation provider must match the service request provider.');
+      }
     }
-  }
-  return supportRepository.createConversation(userId, conversation);
+
+    if (conversationInput.bookingId) {
+      const booking = await workflowRepository.findBookingById(conversationInput.bookingId, client,);
+
+      if (!booking || booking.customerId !== userId || booking.providerId !== conversationInput.providerId) {
+        throw new AppError(403, 'FORBIDDEN', 'The linked booking does not match these participants.');
+      }
+    }
+
+    if (conversationInput.serviceRequestId) {
+      const result = await supportRepository.findOrCreateRequestConversation(
+          userId,
+          conversationInput,
+          client,
+        );
+
+      return {
+        conversation: result.conversation,
+        replayed: !result.created,
+      };
+    }
+
+    const conversation =
+      await supportRepository.createConversation(
+        userId,
+        conversationInput,
+        client,
+      );
+
+    return {
+      conversation,
+      replayed: false,
+    };
+  });
 }
 
 async function conversationScope(userId, roles) {
