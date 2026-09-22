@@ -1447,35 +1447,23 @@ export const homeStyles = StyleSheet.create({
         flex: 1,
         backgroundColor: colors.background
     },
-    container: {
-        flex: 1,
-        justifyContent: 'space-between',
-        padding: spacing.lg
+    content: {
+        paddingTop: spacing.md,
+        paddingHorizontal: spacing.md
     },
-    card: {
+    header: {
+        flexDirection: 'row',
         alignItems: 'center',
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.lg,
-        backgroundColor: colors.surface,
-        padding: spacing.xl,
-        shadowColor: '#26312F',
-        shadowOpacity: 0.08,
-        shadowRadius: 18,
-        shadowOffset: {
-            width: 0,
-            height: 8
-        },
-        elevation: 3
+        justifyContent: 'space-between',
+        gap: spacing.md
     },
-    icon: {
-        width: 72,
-        height: 72,
+    headerIcon: {
+        width: 54,
+        height: 54,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: 24,
-        backgroundColor: colors.primarySoft,
-        marginBottom: spacing.lg
+        borderRadius: radius.md,
+        backgroundColor: colors.primarySoft
     },
     eyebrow: {
         color: colors.accent,
@@ -1483,39 +1471,339 @@ export const homeStyles = StyleSheet.create({
         fontWeight: '900',
         letterSpacing: 1.3
     },
-    title: {
+    greeting: {
         color: colors.text,
-        fontSize: 28,
+        fontSize: 30,
+        lineHeight: 36,
         fontWeight: '900',
-        textAlign: 'center',
-        marginTop: spacing.sm
+        marginTop: spacing.xs
     },
-    copy: {
+    subtitle: {
         color: colors.muted,
         fontSize: 15,
-        lineHeight: 23,
+        lineHeight: 21,
+        marginTop: 2
+    },
+    searchShortcut: {
+        minHeight: 58,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        marginTop: spacing.lg,
+        paddingHorizontal: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.md,
+        backgroundColor: colors.surface,
+        shadowColor: '#26312F',
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        shadowOffset: {
+            width: 0,
+            height: 5
+        },
+        elevation: 2
+    },
+    searchShortcutText: {
+        flex: 1,
+        color: colors.text,
+        fontSize: 16,
+        fontWeight: '700'
+    },
+    pressed: {
+        opacity: 0.72
+    },
+    section: {
+        marginTop: spacing.xl
+    },
+    sectionHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: spacing.md
+    },
+    sectionTitle: {
+        color: colors.text,
+        fontSize: 21,
+        lineHeight: 27,
+        fontWeight: '900'
+    },
+    loadingRow: {
+        minHeight: 112,
+        alignItems: 'center',
+        justifyContent: 'center'
+    },
+    sectionMessage: {
+        minHeight: 74,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        padding: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.md,
+        backgroundColor: colors.surface
+    },
+    sectionMessageText: {
+        flex: 1,
+        color: colors.muted,
+        fontSize: 14,
+        lineHeight: 20
+    },
+    retryText: {
+        color: colors.primary,
+        fontSize: 14,
+        fontWeight: '900'
+    },
+    horizontalContent: {
+        gap: spacing.md,
+        paddingRight: spacing.md
+    },
+    categoryCard: {
+        width: 112,
+        minHeight: 112,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: spacing.sm,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.md,
+        backgroundColor: colors.surface
+    },
+    categoryIcon: {
+        width: 48,
+        height: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.md,
+        backgroundColor: colors.primarySoft
+    },
+    categoryName: {
+        minHeight: 36,
+        color: colors.text,
+        fontSize: 14,
+        lineHeight: 18,
+        fontWeight: '800',
         textAlign: 'center',
         marginTop: spacing.sm
     },
-    role: {
-        alignSelf: 'stretch',
-        marginTop: spacing.xl,
-        paddingTop: spacing.md,
-        borderTopWidth: 1,
-        borderTopColor: colors.border
+    providerCard: {
+        width: 244,
+        padding: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.lg,
+        backgroundColor: colors.surface
     },
-    roleLabel: {
+    providerVisual: {
+        height: 112,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: spacing.md,
+        borderRadius: radius.md,
+        backgroundColor: colors.primarySoft
+    },
+    providerInitials: {
+        color: colors.primary,
+        fontSize: 32,
+        fontWeight: '900',
+        letterSpacing: 1
+    },
+    cardTitle: {
+        color: colors.text,
+        fontSize: 17,
+        lineHeight: 22,
+        fontWeight: '900'
+    },
+    cardMeta: {
+        color: colors.muted,
+        fontSize: 13,
+        lineHeight: 18,
+        marginTop: spacing.xs
+    },
+    cardFooter: {
+        minHeight: 26,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+        marginTop: spacing.sm
+    },
+    ratingRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3
+    },
+    ratingText: {
+        color: colors.text,
+        fontSize: 14,
+        fontWeight: '800'
+    },
+    verifiedBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        paddingHorizontal: spacing.xs,
+        paddingVertical: 4,
+        borderRadius: radius.pill,
+        backgroundColor: colors.primarySoft
+    },
+    verifiedText: {
+        color: colors.primary,
+        fontSize: 11,
+        fontWeight: '800'
+    },
+    priceText: {
+        color: colors.primary,
+        fontSize: 14,
+        fontWeight: '900',
+        marginTop: spacing.sm
+    },
+    serviceCard: {
+        width: 232,
+        padding: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.lg,
+        backgroundColor: colors.surface
+    },
+    serviceVisual: {
+        minHeight: 92,
+        alignItems: 'flex-start',
+        justifyContent: 'space-between',
+        marginBottom: spacing.md,
+        padding: spacing.md,
+        borderRadius: radius.md,
+        backgroundColor: colors.accentSoft
+    },
+    serviceCategory: {
         color: colors.muted,
         fontSize: 12,
-        fontWeight: '700',
-        textTransform: 'uppercase',
-        letterSpacing: 0.8
+        fontWeight: '800'
     },
-    roleValue: {
+    serviceFooter: {
+        flexDirection: 'row',
+        alignItems: 'flex-end',
+        justifyContent: 'space-between',
+        marginTop: 'auto'
+    }
+});
+export const customerProfileStyles = StyleSheet.create({
+    safe: {
+        flex: 1,
+        backgroundColor: colors.background
+    },
+    content: {
+        paddingTop: spacing.md,
+        paddingHorizontal: spacing.md
+    },
+    header: {
+        alignItems: 'center',
+        marginTop: spacing.xl
+    },
+    avatar: {
+        width: 92,
+        height: 92,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 46,
+        backgroundColor: colors.primary
+    },
+    avatarText: {
+        color: colors.white,
+        fontSize: 30,
+        fontWeight: '900'
+    },
+    name: {
+        color: colors.text,
+        fontSize: 27,
+        lineHeight: 34,
+        fontWeight: '900',
+        textAlign: 'center',
+        marginTop: spacing.md
+    },
+    email: {
+        color: colors.muted,
+        fontSize: 15,
+        textAlign: 'center',
+        marginTop: spacing.xs
+    },
+    statusBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.xs,
+        marginTop: spacing.sm,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: spacing.xs,
+        borderRadius: radius.pill,
+        backgroundColor: colors.primarySoft
+    },
+    statusDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+        backgroundColor: colors.primary
+    },
+    statusText: {
         color: colors.primary,
-        fontSize: 17,
+        fontSize: 12,
+        fontWeight: '900',
+        textTransform: 'capitalize'
+    },
+    section: {
+        marginTop: spacing.xl
+    },
+    sectionTitle: {
+        color: colors.text,
+        fontSize: 20,
+        lineHeight: 26,
+        fontWeight: '900',
+        marginBottom: spacing.md
+    },
+    detailsCard: {
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.lg,
+        backgroundColor: colors.surface
+    },
+    detailRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md,
+        minHeight: 76,
+        paddingHorizontal: spacing.md,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: colors.border
+    },
+    detailIcon: {
+        width: 40,
+        height: 40,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.sm,
+        backgroundColor: colors.primarySoft
+    },
+    detailCopy: {
+        flex: 1,
+        paddingVertical: spacing.sm
+    },
+    detailLabel: {
+        color: colors.muted,
+        fontSize: 12,
         fontWeight: '800',
+        textTransform: 'uppercase',
+        letterSpacing: 0.6
+    },
+    detailValue: {
+        color: colors.text,
+        fontSize: 15,
+        lineHeight: 21,
+        fontWeight: '700',
         marginTop: 4
+    },
+    logoutSection: {
+        marginTop: spacing.xl
     }
 });
 export const providerServiceDetailStyles = StyleSheet.create({
