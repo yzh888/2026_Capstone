@@ -246,6 +246,21 @@ export interface SearchResponse {
   pagination: Pagination;
 }
 
+export interface AssistantGuidanceResponse {
+  intent: 'greeting' | 'out_of_scope' | 'needs_detail' | 'service_request';
+  message: string | null;
+  suggestedQueries: Array<{
+    label: string;
+    query: string;
+  }>;
+}
+
+export interface SemanticPreviewResponse extends SearchResponse {
+  recommendationMethod: 'semantic_preview';
+  needsClarification: boolean;
+  message: string;
+}
+
 //AI
 export interface RecommendationResponse extends SearchResponse {
   requestId: string;

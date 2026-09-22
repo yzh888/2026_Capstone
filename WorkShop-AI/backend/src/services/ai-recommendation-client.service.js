@@ -166,7 +166,50 @@ async function parseRequestWithAi(text) {
   }
 }
 
+async function scoreCandidateTexts(text, candidateTexts) {
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    serverConfig.aiServiceTimeoutMs,
+  );
+
+  try {
+    const response = await fetch(
+      `${serverConfig.aiServiceUrl}/score-candidates`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ text, candidate_texts: candidateTexts }),
+        signal: controller.signal,
+      },
+    );
+    if (!response.ok) {
+      throw new AppError(502, 'AI_REQUEST_FAILED', 'Semantic scoring is unavailable.');
+    }
+    const result = await response.json();
+    if (!Array.isArray(result?.scores) ||
+        result.scores.length !== candidateTexts.length ||
+        result.scores.some((score) => !Number.isFinite(score))) {
+      throw new AppError(502, 'AI_INVALID_RESPONSE', 'Semantic scoring returned invalid scores.');
+    }
+    return result.scores;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError(
+      error.name === 'AbortError' ? 504 : 502,
+      error.name === 'AbortError' ? 'AI_TIMEOUT' : 'AI_UNAVAILABLE',
+      'Semantic scoring is unavailable.',
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 module.exports = {
   parseRequestWithAi,
   requestAiRecommendations,
+  scoreCandidateTexts,
 };

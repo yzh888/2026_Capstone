@@ -8,7 +8,7 @@ import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import { SearchEmptyState, SearchErrorState, SearchResultsSkeleton } from '../components/search/SearchResultsStates';
 import { useLocations } from '../hooks/useLocations';
 import { recommendationApi } from '../api/recommendations';
-import type { Category, RecommendationResponse, SearchLocation, SearchResponse, SearchResult } from '../types/api';
+import type { AssistantGuidanceResponse, Category, RecommendationResponse, SearchLocation, SearchResponse, SearchResult, SemanticPreviewResponse } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
 
 function optionalNumber(params: URLSearchParams, key: string) {
@@ -65,7 +65,7 @@ export function SearchResultsPage() {
   const [queryInput, setQueryInput] = useState(() => searchParams.get('q') ?? '');
   const [queryError, setQueryError] = useState('');
 
-  const [response, setResponse] = useState<SearchResponse | RecommendationResponse | null>(null);
+  const [response, setResponse] = useState<SearchResponse | RecommendationResponse | SemanticPreviewResponse | AssistantGuidanceResponse | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesStatus, setCategoriesStatus] = useState<'loading' | 'success' | 'error'>('loading');
@@ -134,7 +134,15 @@ export function SearchResultsPage() {
         selectedCategory !== undefined
       );
 
-    const request = canUseAi
+    const canUsePreview = Boolean(currentQuery.q) &&
+      !hasCoordinates &&
+      !hasUnsupportedAiFilters &&
+      currentQuery.categoryId === undefined &&
+      currentQuery.minPrice === undefined &&
+      currentQuery.maxPrice === undefined &&
+      currentQuery.availableOn === undefined;
+
+    const serviceRequest = (): Promise<SearchResponse | RecommendationResponse | SemanticPreviewResponse> => canUseAi
       ? recommendationApi.recommend({
         text: aiText,
         categorySlug: selectedCategory?.slug,
@@ -162,7 +170,25 @@ export function SearchResultsPage() {
           currentQuery,
         );
       })
-      : searchApi.search(currentQuery);
+      : canUsePreview
+        ? recommendationApi.preview(currentQuery.q!)
+          .catch((error: unknown) => {
+            console.warn('Semantic preview unavailable; falling back to database search.', error);
+            return searchApi.search(currentQuery);
+          })
+        : searchApi.search(currentQuery);
+
+    const request = currentQuery.q
+      ? recommendationApi.guide(currentQuery.q)
+        .catch(() => ({
+          intent: 'service_request' as const,
+          message: null,
+          suggestedQueries: [],
+        }))
+        .then<SearchResponse | RecommendationResponse | SemanticPreviewResponse | AssistantGuidanceResponse>((guidance) => guidance.intent === 'service_request'
+          ? serviceRequest()
+          : guidance)
+      : serviceRequest();
       
     request
       .then((nextResponse) => {
@@ -285,10 +311,14 @@ export function SearchResultsPage() {
   const selectedSearchLocation = searchLocationFromParams(searchParams);
   const locationLabel = selectedSearchLocation?.label || (hasCoordinates ? 'Selected location' : '');
   const sort = optionalSort(searchParams, hasCoordinates) ?? 'newest';
-  const pagination = response?.pagination;
-  const results = response?.results ?? [];
+  const isGuidance = response !== null && 'intent' in response;
+  const guidanceResponse = isGuidance ? response as AssistantGuidanceResponse : null;
+  const pagination = response !== null && 'pagination' in response ? response.pagination : null;
+  const results = response !== null && 'results' in response ? response.results : [];
 
   const isAiResults = response !== null && 'recommendationMethod' in response && response.recommendationMethod === 'ai_v2';
+  const isSemanticPreview = response !== null && 'recommendationMethod' in response && response.recommendationMethod === 'semantic_preview';
+  const previewResponse = isSemanticPreview ? response as SemanticPreviewResponse : null;
   const aiResponse = isAiResults ? response as RecommendationResponse : null;
   const showAiClarification = Boolean(
     status === 'success' &&
@@ -317,15 +347,15 @@ export function SearchResultsPage() {
         <header className="search-results-summary">
           <div>
             <p className="search-eyebrow">Local service discovery</p>
-            <h1>{query ? <>Results for “{query}”</> : 'Available services'}</h1>
+            <h1>{guidanceResponse ? 'How can we help?' : query ? <>Results for “{query}”</> : 'Available services'}</h1>
           </div>
           {status === 'success' && pagination ? <p><strong>{pagination.total}</strong> {pagination.total === 1 ? 'service' : 'services'} found</p> : null}
         </header>
 
-        <SearchActiveFilters params={searchParams} categories={categories}  hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} />
+        {!guidanceResponse ? <SearchActiveFilters params={searchParams} categories={categories}  hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} /> : null}
 
-        <div className="search-results-layout">
-          <SearchFiltersSidebar
+        <div className={`search-results-layout${guidanceResponse ? ' search-results-layout-guidance' : ''}`}>
+          {!guidanceResponse ? <SearchFiltersSidebar
             params={searchParams}
             categories={categories}
             categoriesStatus={categoriesStatus}
@@ -334,15 +364,16 @@ export function SearchResultsPage() {
             onLocationChange={changeLocation}
             onChange={changeFilters}
             onClear={clearFilters}
-          />
+          /> : null}
 
           <section className="search-results-content" aria-label="Search results">
-            <div className="search-results-controls">
+            {!guidanceResponse ? <div className="search-results-controls">
               {isAiResults ? (
                 <span className="search-ai-status">
                   ⭐ Results ranked by AI-recommendation
                 </span>
               ) : null}
+              {isSemanticPreview ? <span className="search-ai-status">Semantic matches · not filtered by location</span> : null}
 
               <label className="search-sort" htmlFor="search-sort-select"><span>Sort by</span>
                 <select id="search-sort-select" value={sort} onChange={(event) => changeFilters({ sort: event.target.value === 'newest' ? null : event.target.value })}>
@@ -353,10 +384,28 @@ export function SearchResultsPage() {
                   <option value="distance_asc" disabled={!hasCoordinates}>Distance</option>
                 </select>
               </label>
-            </div>
+            </div> : null}
 
             {status === 'loading' ? <SearchResultsSkeleton /> : null}
             {status === 'error' ? <SearchErrorState onRetry={() => setRetryCount((count) => count + 1)} /> : null}
+            {status === 'success' && guidanceResponse ? (
+              <section className="search-ai-clarification" aria-live="polite">
+                <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
+                <p className="search-eyebrow">Service search assistant</p>
+                <h2>{guidanceResponse.message}</h2>
+                <div className="search-ai-suggestions" aria-label="Suggested searches">
+                  {guidanceResponse.suggestedQueries.map((suggestion) => (
+                    <button
+                      type="button"
+                      onClick={() => applySuggestedQuery(suggestion.query)}
+                      key={suggestion.label}
+                    >
+                      {suggestion.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
             {showAiClarification && aiResponse ? (
               <section className="search-ai-clarification" aria-live="polite">
                 <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
@@ -376,7 +425,10 @@ export function SearchResultsPage() {
                 </div>
               </section>
             ) : null}
-            {status === 'success' && results.length === 0 && !showAiClarification ? <SearchEmptyState onClear={clearFilters} /> : null}
+            {status === 'success' && previewResponse ? (
+              <p role="status">{previewResponse.message}</p>
+            ) : null}
+            {status === 'success' && results.length === 0 && !showAiClarification && !guidanceResponse && !previewResponse ? <SearchEmptyState onClear={clearFilters} /> : null}
             {status === 'success' && results.length > 0 ? <div className="search-results-list">
               {results.map((result) => <SearchResultCard result={result} onViewDetails={openServiceDetails} key={result.serviceId} />)}
             </div> : null}

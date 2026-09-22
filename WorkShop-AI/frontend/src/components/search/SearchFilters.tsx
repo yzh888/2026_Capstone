@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Category, SearchLocation } from '../../types/api';
-import { LocationAutocomplete } from './LocationAutocomplete';
+import { LocationSelect } from './LocationSelect';
 
 export type SearchFilterUpdates = Record<string, string | null>;
 
@@ -110,7 +110,7 @@ export function SearchFiltersSidebar({
       <label className="search-filter-select-label" htmlFor="results-search-location">
         Service area
       </label>
-      <LocationAutocomplete id="results-search-location" ariaLabel="Filter by location" value={location} onChange={onLocationChange}/>
+      <LocationSelect id="results-search-location" value={location} onChange={onLocationChange}/>
     </fieldset>
 
     <fieldset className="search-filter-section search-filter-distance" disabled={!hasCoordinates}>
