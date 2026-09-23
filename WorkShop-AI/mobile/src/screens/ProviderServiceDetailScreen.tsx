@@ -15,6 +15,7 @@ import { SafeAreaView, useSafeAreaInsets, } from 'react-native-safe-area-context
 
 import { ApiError } from '@/src/api/client';
 import { loadProviderDetail, resolvePublicMediaUrl } from '@/src/api/marketplace';
+import { CreateServiceRequestSheet } from '@/src/components/requests/CreateServiceRequestSheet';
 import { colors, spacing } from '@/src/theme';
 import type { ProviderDetailData, Service } from '@/src/types/marketplace';
 
@@ -124,6 +125,7 @@ export default function ProviderServiceDetailScreen() {
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
   const [retryCount, setRetryCount] = useState(0);
+  const [requestSheetVisible, setRequestSheetVisible] = useState(false);
 
   useEffect(() => {
     if (!providerId) {
@@ -387,10 +389,7 @@ export default function ProviderServiceDetailScreen() {
           disabled={!selectedService}
           onPress={() => {
             if (!selectedService) return;
-            router.push({
-              pathname: '/create-request',
-              params: { providerId: provider.id, serviceId: selectedService.id },
-            });
+            setRequestSheetVisible(true);
           }}
           style={({ pressed }) => [
             styles.ctaButton,
@@ -401,6 +400,24 @@ export default function ProviderServiceDetailScreen() {
           <MaterialIcons color={colors.white} name="arrow-forward" size={20} />
         </Pressable>
       </View>
+
+      {selectedService ? (
+        <CreateServiceRequestSheet
+          categoryName={categoryById.get(selectedService.categoryId) ?? 'Service'}
+          serviceAreas={data.serviceAreas}
+          onClose={() => setRequestSheetVisible(false)}
+          onCreated={(request) => {
+            setRequestSheetVisible(false);
+            router.push({
+              pathname: '/request-detail',
+              params: { created: '1', requestId: request.id },
+            });
+          }}
+          provider={provider}
+          service={selectedService}
+          visible={requestSheetVisible}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

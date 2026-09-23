@@ -71,7 +71,7 @@ export default function CustomerTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="create-request"
+        name="request-detail"
         options={{
           href: null,
         }}

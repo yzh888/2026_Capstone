@@ -1,11 +1,8 @@
-import { CustomerTabPlaceholder } from '@/src/components/CustomerTabPlaceholder';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+
+import CustomerRequestsScreen from '@/src/screens/CustomerRequestsScreen';
 
 export default function RequestsTab() {
-  return (
-    <CustomerTabPlaceholder
-      description="Your service request journey will be available here."
-      icon="description"
-      title="Requests"
-    />
-  );
+  const tabBarHeight = useBottomTabBarHeight();
+  return <CustomerRequestsScreen bottomContentInset={tabBarHeight} />;
 }
