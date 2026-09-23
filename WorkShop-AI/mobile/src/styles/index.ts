@@ -105,8 +105,8 @@ export const helloWaveStyles = StyleSheet.create({
         animationName: {
             '50%': {
                 transform: [{
-                        rotate: '25deg'
-                    }]
+                    rotate: '25deg'
+                }]
             }
         },
         animationIterationCount: 4,
@@ -160,8 +160,8 @@ const authScreenLocalStyles = StyleSheet.create({
         top: -30,
         backgroundColor: '#A8BBAA',
         transform: [{
-                rotate: '45deg'
-            }]
+            rotate: '45deg'
+        }]
     },
     door: {
         position: 'absolute',
@@ -1834,8 +1834,8 @@ export const providerServiceDetailStyles = StyleSheet.create({
         left: 58,
         backgroundColor: colors.surface,
         transform: [{
-                rotate: '28deg'
-            }]
+            rotate: '28deg'
+        }]
     },
     backButton: {
         position: 'absolute',
@@ -2337,52 +2337,587 @@ export const providerServiceDetailStyles = StyleSheet.create({
         paddingTop: spacing.sm
     }
 });
-export const createRequestStyles = StyleSheet.create({
+export const createRequestSheetStyles = StyleSheet.create({
+    overlay: {
+        flex: 1,
+        justifyContent: 'flex-end',
+        backgroundColor: 'rgba(22, 30, 28, 0.42)'
+    },
+    backdrop: {
+        ...StyleSheet.absoluteFillObject
+    },
+    keyboardView: {
+        flex: 1,
+        justifyContent: 'flex-end'
+    },
+    sheet: {
+        maxHeight: '94%',
+        overflow: 'hidden',
+        borderTopLeftRadius: radius.sheet,
+        borderTopRightRadius: radius.sheet,
+        backgroundColor: colors.background
+    },
+    handle: {
+        width: 44,
+        height: 5,
+        alignSelf: 'center',
+        borderRadius: radius.pill,
+        backgroundColor: colors.border,
+        marginTop: spacing.sm
+    },
+    header: {
+        minHeight: 76,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        paddingHorizontal: spacing.md,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+        backgroundColor: colors.surface
+    },
+    headerAction: {
+        width: 42,
+        height: 42,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.pill,
+        backgroundColor: colors.background
+    },
+    headerCopy: {
+        flex: 1,
+        alignItems: 'center'
+    },
+    eyebrow: {
+        color: colors.accent,
+        fontSize: 10,
+        fontWeight: '900',
+        letterSpacing: 1
+    },
+    title: {
+        color: colors.text,
+        fontSize: 19,
+        fontWeight: '900',
+        marginTop: 2
+    },
+    resetButton: {
+        minWidth: 50,
+        alignItems: 'center',
+        paddingVertical: spacing.sm
+    },
+    resetText: {
+        color: colors.primary,
+        fontSize: 13,
+        fontWeight: '900'
+    },
+    content: {
+        padding: spacing.md,
+        paddingBottom: spacing.xl
+    },
+    summaryCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        padding: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.lg,
+        backgroundColor: colors.surface
+    },
+    summaryIcon: {
+        width: 48,
+        height: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.md,
+        backgroundColor: colors.primarySoft
+    },
+    summaryCopy: {
+        flex: 1
+    },
+    summaryCategory: {
+        color: colors.accent,
+        fontSize: 10,
+        fontWeight: '900',
+        textTransform: 'uppercase',
+        letterSpacing: 0.8
+    },
+    summaryService: {
+        color: colors.text,
+        fontSize: 15,
+        lineHeight: 20,
+        fontWeight: '900',
+        marginTop: 2
+    },
+    summaryProvider: {
+        color: colors.muted,
+        fontSize: 12,
+        marginTop: 3
+    },
+    summaryPriceBox: {
+        alignItems: 'flex-end'
+    },
+    summaryPriceLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        fontWeight: '700'
+    },
+    summaryPrice: {
+        color: colors.primary,
+        fontSize: 14,
+        fontWeight: '900',
+        marginTop: 3
+    },
+    section: {
+        marginTop: spacing.lg
+    },
+    sectionTitle: {
+        color: colors.text,
+        fontSize: 17,
+        lineHeight: 22,
+        fontWeight: '900',
+        marginBottom: spacing.sm
+    },
+    sectionHint: {
+        color: colors.muted,
+        fontSize: 12,
+        marginTop: -spacing.xs,
+        marginBottom: spacing.sm
+    },
+    fieldLabel: {
+        color: colors.text,
+        fontSize: 13,
+        fontWeight: '800',
+        marginBottom: spacing.xs
+    },
+    input: {
+        minHeight: 50,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.md,
+        backgroundColor: colors.surface,
+        color: colors.text,
+        fontSize: 15,
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm
+    },
+    inputError: {
+        borderColor: colors.error
+    },
+    multilineInput: {
+        minHeight: 116
+    },
+    fieldError: {
+        color: colors.error,
+        fontSize: 12,
+        lineHeight: 17,
+        marginTop: spacing.xs
+    },
+    characterCount: {
+        color: colors.muted,
+        fontSize: 11,
+        textAlign: 'right',
+        marginTop: spacing.xs
+    },
+    twoColumns: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: spacing.sm,
+        marginTop: spacing.sm
+    },
+    column: {
+        flex: 1
+    },
+    chipWrap: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: spacing.sm
+    },
+    choiceChip: {
+        minHeight: 42,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.xs,
+        maxWidth: '100%',
+        paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.pill,
+        backgroundColor: colors.surface
+    },
+    choiceChipSelected: {
+        borderColor: colors.primary,
+        backgroundColor: colors.primary
+    },
+    choiceChipText: {
+        color: colors.text,
+        fontSize: 13,
+        fontWeight: '800'
+    },
+    choiceChipTextSelected: {
+        color: colors.white
+    },
+    inlineState: {
+        minHeight: 58,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        padding: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.md,
+        backgroundColor: colors.surface
+    },
+    inlineStateText: {
+        flex: 1,
+        color: colors.muted,
+        fontSize: 13
+    },
+    inlineRetry: {
+        color: colors.primary,
+        fontSize: 13,
+        fontWeight: '900'
+    },
+    footer: {
+        paddingTop: spacing.md,
+        paddingHorizontal: spacing.md,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+        backgroundColor: colors.surface
+    },
+    submitButton: {
+        minHeight: 54,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing.sm,
+        borderRadius: radius.md,
+        backgroundColor: colors.primary
+    },
+    submitButtonDisabled: {
+        opacity: 0.5
+    },
+    submitButtonPressed: {
+        backgroundColor: colors.primaryPressed
+    },
+    submitButtonText: {
+        color: colors.white,
+        fontSize: 16,
+        fontWeight: '900'
+    },
+        locationOptions: {
+        gap: spacing.xs,
+        marginTop: spacing.xs,
+    },
+});
+export const customerRequestsStyles = StyleSheet.create({
+    safe: {
+        flex: 1,
+        backgroundColor: colors.background
+    },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.md,
+        paddingTop: spacing.md,
+        paddingHorizontal: spacing.md
+    },
+    eyebrow: {
+        color: colors.accent,
+        fontSize: 11,
+        fontWeight: '900',
+        letterSpacing: 1.1
+    },
+    title: {
+        color: colors.text,
+        fontSize: 30,
+        lineHeight: 37,
+        fontWeight: '900',
+        marginTop: 2
+    },
+    subtitle: {
+        color: colors.muted,
+        fontSize: 13,
+        lineHeight: 19,
+        marginTop: spacing.xs
+    },
+    findButton: {
+        width: 48,
+        height: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.pill,
+        backgroundColor: colors.primarySoft
+    },
+    filterScroll: {
+        flexGrow: 0,
+        marginTop: spacing.lg,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border
+    },
+    filterContent: {
+        gap: spacing.sm,
+        paddingHorizontal: spacing.md,
+        paddingBottom: spacing.md
+    },
+    filterChip: {
+        minHeight: 39,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.pill,
+        backgroundColor: colors.surface
+    },
+    filterChipSelected: {
+        borderColor: colors.primary,
+        backgroundColor: colors.primary
+    },
+    filterChipText: {
+        color: colors.text,
+        fontSize: 13,
+        fontWeight: '800'
+    },
+    filterChipTextSelected: {
+        color: colors.white
+    },
+    listContent: {
+        flexGrow: 1,
+        gap: spacing.md,
+        padding: spacing.md
+    },
+    card: {
+        padding: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.lg,
+        backgroundColor: colors.surface,
+        shadowColor: '#26312F',
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        shadowOffset: {
+            width: 0,
+            height: 5
+        },
+        elevation: 2
+    },
+    cardPressed: {
+        opacity: 0.74
+    },
+    cardTopRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: spacing.sm
+    },
+    cardHeading: {
+        flex: 1
+    },
+    cardCategory: {
+        color: colors.accent,
+        fontSize: 11,
+        fontWeight: '900',
+        textTransform: 'uppercase',
+        letterSpacing: 0.8
+    },
+    cardTitle: {
+        color: colors.text,
+        fontSize: 18,
+        lineHeight: 24,
+        fontWeight: '900',
+        marginTop: spacing.xs
+    },
+    statusBadge: {
+        paddingHorizontal: spacing.sm,
+        paddingVertical: spacing.xs,
+        borderRadius: radius.pill
+    },
+    statusOpen: {
+        backgroundColor: colors.primarySoft
+    },
+    statusMatched: {
+        backgroundColor: '#E5ECF4'
+    },
+    statusQuoted: {
+        backgroundColor: colors.accentSoft
+    },
+    statusBooked: {
+        backgroundColor: '#E2EEE8'
+    },
+    statusDraft: {
+        backgroundColor: '#ECEBE7'
+    },
+    statusClosed: {
+        backgroundColor: colors.errorSoft
+    },
+    statusText: {
+        color: colors.text,
+        fontSize: 11,
+        fontWeight: '900',
+        textTransform: 'capitalize'
+    },
+    cardFacts: {
+        gap: spacing.sm,
+        marginTop: spacing.md,
+        paddingTop: spacing.md,
+        borderTopWidth: 1,
+        borderTopColor: colors.border
+    },
+    factRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: spacing.sm
+    },
+    factCopy: {
+        flex: 1
+    },
+    factLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        fontWeight: '800',
+        textTransform: 'uppercase',
+        letterSpacing: 0.5
+    },
+    factValue: {
+        color: colors.text,
+        fontSize: 13,
+        lineHeight: 18,
+        fontWeight: '700',
+        marginTop: 2
+    },
+    cardFooter: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+        marginTop: spacing.md,
+        paddingTop: spacing.md,
+        borderTopWidth: 1,
+        borderTopColor: colors.border
+    },
+    createdText: {
+        color: colors.muted,
+        fontSize: 11
+    },
+    viewAction: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.xs
+    },
+    viewActionText: {
+        color: colors.primary,
+        fontSize: 12,
+        fontWeight: '900'
+    },
+    centerState: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: spacing.xl
+    },
+    emptyState: {
+        flex: 1,
+        minHeight: 360,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: spacing.xl
+    },
+    emptyIcon: {
+        width: 72,
+        height: 72,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.lg,
+        backgroundColor: colors.primarySoft
+    },
+    stateTitle: {
+        color: colors.text,
+        fontSize: 20,
+        fontWeight: '900',
+        textAlign: 'center',
+        marginTop: spacing.md
+    },
+    stateCopy: {
+        color: colors.muted,
+        fontSize: 14,
+        lineHeight: 21,
+        textAlign: 'center',
+        marginTop: spacing.sm
+    },
+    retryButton: {
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.sm,
+        borderRadius: radius.md,
+        backgroundColor: colors.primary,
+        marginTop: spacing.lg
+    },
+    retryButtonText: {
+        color: colors.white,
+        fontSize: 14,
+        fontWeight: '900'
+    },
+    emptyButton: {
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
+        borderRadius: radius.md,
+        backgroundColor: colors.primary,
+        marginTop: spacing.lg
+    },
+    emptyButtonText: {
+        color: colors.white,
+        fontSize: 14,
+        fontWeight: '900'
+    },
+    footerLoader: {
+        marginVertical: spacing.lg
+    }
+});
+export const requestDetailPlaceholderStyles = StyleSheet.create({
     safe: {
         flex: 1,
         backgroundColor: colors.background
     },
     container: {
         flex: 1,
-        padding: spacing.lg
+        padding: spacing.md
+    },
+    backButton: {
+        width: 46,
+        height: 46,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.pill,
+        backgroundColor: colors.surface
+    },
+    content: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: spacing.md
+    },
+    icon: {
+        width: 82,
+        height: 82,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.lg,
+        backgroundColor: colors.primarySoft
     },
     eyebrow: {
         color: colors.accent,
         fontSize: 11,
         fontWeight: '900',
         letterSpacing: 1.1,
-        marginTop: spacing.xl
+        marginTop: spacing.lg
     },
     title: {
         color: colors.text,
-        fontSize: 32,
-        lineHeight: 38,
+        fontSize: 27,
+        lineHeight: 34,
         fontWeight: '900',
-        letterSpacing: -0.8,
+        textAlign: 'center',
         marginTop: spacing.xs
-    },
-    card: {
-        alignItems: 'center',
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.lg,
-        backgroundColor: colors.surface,
-        padding: spacing.xl,
-        marginTop: spacing.xl
-    },
-    icon: {
-        width: 68,
-        height: 68,
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: radius.lg,
-        backgroundColor: colors.primarySoft
-    },
-    cardTitle: {
-        color: colors.text,
-        fontSize: 21,
-        fontWeight: '900',
-        marginTop: spacing.lg
     },
     copy: {
         color: colors.muted,
@@ -2390,5 +2925,53 @@ export const createRequestStyles = StyleSheet.create({
         lineHeight: 22,
         textAlign: 'center',
         marginTop: spacing.sm
-    }
+    },
+    idCard: {
+        alignSelf: 'stretch',
+        padding: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.md,
+        backgroundColor: colors.surface,
+        marginTop: spacing.lg
+    },
+    idLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        fontWeight: '800',
+        textTransform: 'uppercase',
+        letterSpacing: 0.6
+    },
+    idValue: {
+        color: colors.text,
+        fontSize: 13,
+        lineHeight: 19,
+        fontWeight: '700',
+        marginTop: spacing.xs
+    },
+    errorText: {
+        color: colors.error,
+        fontSize: 13,
+        fontWeight: '700',
+        marginTop: spacing.lg
+    },
+    primaryButton: {
+        minHeight: 54,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing.sm,
+        borderRadius: radius.md,
+        backgroundColor: colors.primary
+    },
+    primaryButtonText: {
+        color: colors.white,
+        fontSize: 15,
+        fontWeight: '900'
+    },
+    locationOptions: {
+        gap: spacing.xs,
+        marginTop: spacing.xs,
+    },
+
 });

@@ -10,6 +10,7 @@ import type {
   ServiceArea,
 } from '@/src/types/marketplace';
 import type { Category, Pagination } from '@/src/types/search';
+import type { Location } from '@/src/types/serviceRequests';
 
 const publicGet = <T>(path: string, signal?: AbortSignal) =>
   apiClient.get<T>(path, { authenticated: false, signal });
@@ -50,6 +51,11 @@ export const marketplaceApi = {
   reviews: (providerId: string, signal?: AbortSignal) =>
     publicGet<{ reviews: Review[]; pagination: Pagination }>(
       `/providers/${providerId}/reviews?limit=10`,
+      signal,
+    ),
+  locations: (signal?: AbortSignal) =>
+    publicGet<{ locations: Location[]; pagination: Pagination }>(
+      '/locations?limit=100',
       signal,
     ),
 };
