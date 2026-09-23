@@ -11,7 +11,7 @@ const categories = [
 ];
 
 export function LandingPage() {
-  return <main className="landing-page" lang="en">
+  return <main className="landing-page">
     <header className="public-header">
       <Link className="public-brand" to="/" ><AuthLogo /></Link>
       <nav className="public-links">

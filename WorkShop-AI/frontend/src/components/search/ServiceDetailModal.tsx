@@ -167,7 +167,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
   };
 
   return createPortal(
-    <div className="service-detail-overlay" lang="en" onClick={closeFromOverlay}>
+    <div className="service-detail-overlay" onClick={closeFromOverlay}>
       <div
         className={`service-detail-modal service-detail-modal--${step}`}
         ref={modalRef}

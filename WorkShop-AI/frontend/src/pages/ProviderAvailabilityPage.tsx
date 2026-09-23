@@ -248,7 +248,7 @@ export function ProviderAvailabilityPage() {
     }
   };
   return (
-    <main className="business-page" lang="en">
+    <main className="business-page">
       <div className="business-shell">
         <section className="page-title-row">
           <div>

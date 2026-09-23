@@ -1,42 +1,40 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
 import { dashboardPath } from '../auth/role';
 import { messageForError } from '../utils/errors';
 import { AuthLayout, AuthLogo, GoogleLoginButton } from '../components/AuthLayout';
 
 export function LoginPage() {
-  const { t } = useTranslation();
   const auth = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   if (!auth.isLoading && auth.user) return <Navigate to={dashboardPath(auth.user)} replace />;
   const submit = async (event: FormEvent) => {
-    event.preventDefault(); setError(null); setBusy(true);
+    event.preventDefault(); setError(''); setBusy(true);
     try {
       const user = await auth.login({ email, password });
       const requested = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
       navigate(requested || dashboardPath(user), { replace: true });
-    } catch (caught) { setError(caught); }
+    } catch (caught) { setError(messageForError(caught)); }
     finally { setBusy(false); }
   };
-  return <AuthLayout panelTitle={t('login.panelTitle')} panelCopy={t('login.panelCopy')}>
+  return <AuthLayout panelTitle="Good work starts with the right connection." panelCopy="Find trusted local help and keep every service in one calm, easy-to-manage place.">
     <AuthLogo />
-    <header className="auth-heading"><h1>{t('login.title')}</h1><p>{t('login.subtitle')}</p></header>
+    <header className="auth-heading"><h1>Welcome back</h1><p>Sign in to find and manage trusted local services.</p></header>
     <form onSubmit={submit}>
-      <label>{t('login.email')}<input type="email" autoComplete="email" placeholder={t('login.emailPlaceholder')} value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-      <label>{t('login.password')}<input type="password" autoComplete="current-password" placeholder={t('login.passwordPlaceholder')} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-      <label className="remember-option"><input type="checkbox" /> <span>{t('login.rememberMe')}</span></label>
-      {error != null && <p className="error" role="alert">{messageForError(error)}</p>}
-      <button className="primary" type="submit" disabled={busy}>{busy ? t('login.submitting') : t('login.submit')}</button>
+      <label>Email address<input type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+      <label>Password<input type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+      <label className="remember-option"><input type="checkbox" /> <span>Remember me</span></label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Log in'}</button>
     </form>
-    <div className="auth-divider"><span>{t('or')}</span></div>
+    <div className="auth-divider"><span>or</span></div>
     <GoogleLoginButton />
-    <p className="auth-switch">{t('login.noAccount')} <Link to="/register">{t('login.registerLink')}</Link></p>
+    <p className="auth-switch">Don’t have an account yet? <Link to="/register">Register now</Link></p>
   </AuthLayout>;
 }
