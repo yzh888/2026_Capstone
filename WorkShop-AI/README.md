@@ -361,7 +361,7 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Quotes | `GET /quotes`, `POST/GET /service-requests/:requestId/quotes`, `GET/PATCH /quotes/:id` | Providers list their own quotes; request customers, quoting providers, or admins access request-specific quotes as appropriate. |
 | Bookings | `POST/GET /bookings`, `GET/PATCH /bookings/:id` | Booking participants/admin. |
 | Favorites | `POST/DELETE /favorites/:providerId`, `GET /favorites` | Authenticated customer. |
-| Messages | `POST/GET /conversations`, `GET/POST /conversations/:id/messages` | Conversation participants/admin. Saved messages are also pushed live over Socket.IO (see [Live chat delivery](#live-chat-delivery)). |
+| Messages | `POST/GET /conversations`, `GET/POST /conversations/:id/messages` | Conversation participants/admin. `GET /conversations` accepts `sort=recent` (default) or `sort=created` (stable order for reading every page; see [docs/week3-api.md](docs/week3-api.md)). Saved messages are also pushed live over Socket.IO (see [Live chat delivery](#live-chat-delivery)). |
 | Reviews | `POST /bookings/:bookingId/reviews`, `GET /providers/:providerId/reviews` | Booking customer writes; public reads. |
 | Payments | `POST /bookings/:bookingId/payments`, `GET /payments` | Booking participants/admin; mock lifecycle only. |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Authenticated owner only. |

@@ -194,9 +194,11 @@ Provider transitions are `pending → confirmed → in_progress → completed`, 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `POST` | `/conversations` | Customer | Start a provider conversation, optionally linked to an owned request/booking. |
-| `GET` | `/conversations` | Authenticated participant | Paginated current-user conversations. |
+| `GET` | `/conversations` | Authenticated participant | Paginated current-user conversations; optional `sort=recent` (default) or `sort=created`. |
 | `GET` | `/conversations/:id/messages` | Participant or admin | Paginated REST message history. |
 | `POST` | `/conversations/:id/messages` | Participant | Send a message. |
+
+`GET /conversations` accepts an optional `sort` parameter. `sort=recent` (the default) orders by `updated_at DESC, id DESC`, so a conversation moves towards the top whenever a message is saved; reading page after page in this order can skip a conversation that moved between two requests. `sort=created` orders by `created_at ASC, id ASC`; `created_at` never changes, so a client that reads every page in sequence does not skip conversations that already existed when it started. Creation order is not transaction commit order and successive pages are not one database snapshot: a conversation committed while pages are being read may be missed until the next pass, and an item on a page boundary can appear twice, so clients merge pages by id. Example recovery read: `GET /conversations?sort=created&limit=100&page=1`, then `page=2` and so on while `page < pagination.totalPages`. Ordering is the only difference; visibility rules and the response shape are unchanged.
 
 Messages are created and read through REST. After a message is committed, the API also pushes it live over Socket.IO on the same HTTP server: clients connect with `auth: { token: <accessToken> }`, subscribe with `conversation:subscribe { conversationId }` (same read access as message history), and receive `message:new { conversationId, message }` and `conversation:created { conversation }`. Every connection also receives messages addressed to its user in a personal room, without a subscription. This is live delivery only: history and anything missed while disconnected are read through `GET /conversations/:id/messages`; reconnect recovery and send-retry protection are later work. There are no typing indicators or online presence.
 
