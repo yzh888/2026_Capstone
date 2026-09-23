@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit and has since been extended for the Week 8 customer-reference table (`014`) and notification deduplication column (`015`). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -184,6 +184,22 @@ erDiagram
         timestamptz updated_at
     }
 
+    CUSTOMER_REFERENCE_REQUESTS {
+        uuid id PK
+        uuid service_request_id FK
+        uuid provider_id FK
+        uuid requester_customer_id FK
+        uuid reference_customer_id FK
+        uuid reference_booking_id FK
+        text request_message
+        text response_text
+        varchar status
+        timestamptz decision_at
+        timestamptz answered_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     REVIEWS {
         uuid id PK
         uuid booking_id FK,UK
@@ -239,6 +255,7 @@ erDiagram
         varchar title
         text body
         jsonb metadata
+        varchar dedupe_key
         timestamptz read_at
         timestamptz created_at
     }
@@ -370,6 +387,11 @@ erDiagram
     SERVICES o|--o{ BOOKINGS : schedules
     SERVICE_REQUESTS ||--o{ BOOKINGS : results_in
     LOCATIONS ||--o{ BOOKINGS : occurs_at
+    SERVICE_REQUESTS ||--o{ CUSTOMER_REFERENCE_REQUESTS : requests_references
+    PROVIDERS ||--o{ CUSTOMER_REFERENCE_REQUESTS : is_referenced
+    USERS ||--o{ CUSTOMER_REFERENCE_REQUESTS : requests_reference
+    USERS ||--o{ CUSTOMER_REFERENCE_REQUESTS : provides_reference
+    BOOKINGS ||--o{ CUSTOMER_REFERENCE_REQUESTS : verifies_previous_customer
     BOOKINGS ||--o| REVIEWS : receives
     USERS ||--o{ REVIEWS : writes
     PROVIDERS ||--o{ REVIEWS : is_reviewed
@@ -411,6 +433,7 @@ erDiagram
 - `PROVIDERS` to `LOCATIONS` is many-to-many through `PROVIDER_SERVICE_AREAS`.
 - Customer `USERS` to `PROVIDERS` is many-to-many through `FAVORITES`.
 - A booking can have zero or one review, and the booking foreign key is unique in `REVIEWS`.
+- A reference request links a prospective customer's service request to a previous customer's completed booking with the same provider. The previous customer may accept, decline, or provide one response.
 - Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.
 - `SCHEMA_MIGRATIONS` is a technical table used only by the migration runner and has no business relationships.
 
