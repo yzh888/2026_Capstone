@@ -65,7 +65,7 @@ export function ProviderServiceFormPage() {
     }
   };
   return (
-    <main className="business-page" lang="en">
+    <main className="business-page">
       <div className="narrow-shell">
         <Link className="back-link" to="/provider/services">
           ← Back to services

@@ -41,11 +41,6 @@ describe('ServiceDetailModal', () => {
     expect(screen.getByRole('link', { name: 'View profile' })).toHaveAttribute('href', '/providers/provider-1');
   });
 
-  it('marks its English content as English even though it renders outside the page', () => {
-    render(<MemoryRouter><ServiceDetailModal service={service} locations={[]} locationsStatus="success" onClose={vi.fn()} /></MemoryRouter>);
-    expect(screen.getByRole('dialog').closest('[lang]')).toHaveAttribute('lang', 'en');
-  });
-
   it('creates a conversation and sends the first message', async () => {
     vi.mocked(supportApi.createConversation).mockResolvedValue({
       conversation: {

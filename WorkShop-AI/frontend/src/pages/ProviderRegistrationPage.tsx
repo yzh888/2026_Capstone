@@ -1,26 +1,24 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { providerApi } from '../api/provider';
 import { useAuth } from '../auth/AuthContext';
 import { messageForError } from '../utils/errors';
 import { AuthLayout, AuthLogo } from '../components/AuthLayout';
 
 export function ProviderRegistrationPage() {
-  const { t } = useTranslation();
   const auth = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ businessName: '', profileDescription: '', experienceYears: '0' });
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   if (auth.user?.roles.includes('provider')) return <Navigate to="/provider" replace />;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setError(null);
+    setError('');
     if (form.businessName.trim().length < 2) {
-      setError('BUSINESS_NAME_TOO_SHORT');
+      setError('Business name must contain at least 2 characters.');
       return;
     }
     setBusy(true);
@@ -33,23 +31,23 @@ export function ProviderRegistrationPage() {
       await auth.refresh();
       navigate('/provider', { replace: true });
     } catch (caught) {
-      setError(caught);
+      setError(messageForError(caught));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-  <AuthLayout panelTitle={t('providerRegistration.panelTitle')} panelCopy={t('providerRegistration.panelCopy')}>
+  <AuthLayout panelTitle="Build your local service presence." panelCopy="Create your provider profile and start connecting with customers who need your skills.">
     <AuthLogo />
     <header className="auth-heading">
-      <p className="eyebrow">{t('providerRegistration.eyebrow')}</p>
-      <h1>{t('providerRegistration.title')}</h1>
-      <p>{t('providerRegistration.subtitle')}</p>
+      <p className="eyebrow">Provider setup</p>
+      <h1>Tell us about your services</h1>
+      <p>Complete your provider profile to enter the provider dashboard.</p>
     </header>
 
     <form onSubmit={submit}>
-      <label>{t('providerRegistration.businessName')}
+      <label> Business name
         <input minLength={2} maxLength={160} value={form.businessName}  onChange={(event) =>
             setForm({
               ...form,
@@ -59,8 +57,8 @@ export function ProviderRegistrationPage() {
       </label>
 
       <label>
-        {t('providerRegistration.description')}
-        <span className="hint">{t('providerRegistration.optional')}</span>
+        Profile description
+        <span className="hint">Optional</span>
         <textarea
           maxLength={2000}
           rows={4}
@@ -75,8 +73,8 @@ export function ProviderRegistrationPage() {
       </label>
 
       <label>
-        {t('providerRegistration.experience')}
-        <span className="hint">{t('providerRegistration.experienceHint')}</span>
+        Years of experience
+        <span className="hint">0–100</span>
         <input type="number" min={0} max={100} step={1} value={form.experienceYears}
           onChange={(event) =>
             setForm({
@@ -87,14 +85,14 @@ export function ProviderRegistrationPage() {
           required  />
       </label>
 
-      {error != null && (
+      {error && (
         <p className="error" role="alert">
-          {messageForError(error)}
+          {error}
         </p>
       )}
 
       <button className="primary" type="submit" disabled={busy}>
-        {busy ? t('providerRegistration.submitting') : t('providerRegistration.submit')}
+        {busy ? 'Creating provider profile…' : 'Complete provider registration'}
       </button>
     </form>
   </AuthLayout>

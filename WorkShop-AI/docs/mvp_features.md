@@ -89,7 +89,6 @@ A complete financial and business-intelligence dashboard is not required for the
 ## 11. Non-functional Requirements
 
 - Responsive web interface and dedicated Android/iOS application.
-- Web interface available in Turkish (default) and English; the choice is remembered in the browser.
 - Shared backend and database for web and mobile.
 - Input validation and consistent API errors.
 - Role-based authorization and ownership checks.

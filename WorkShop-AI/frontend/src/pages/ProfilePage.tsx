@@ -62,15 +62,15 @@ function CustomerAccountPage() {
     setIsEditing(true);
   };
 
-  if (loading) return <main className="profile-page" lang="en"><div className="profile-loading"><span className="spinner" /><p aria-live="polite">Loading your profile…</p></div></main>;
-  if (error && !auth.user) return <main className="profile-page" lang="en"><p className="error" role="alert">{error}</p></main>;
+  if (loading) return <main className="profile-page"><div className="profile-loading"><span className="spinner" /><p aria-live="polite">Loading your profile…</p></div></main>;
+  if (error && !auth.user) return <main className="profile-page"><p className="error" role="alert">{error}</p></main>;
 
   const user = auth.user!;
   const isProvider = user.roles.includes('provider');
   const joined = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(user.createdAt));
   const accountLabel = user.accountStatus.replace(/_/g, ' ');
 
-  return <main className={`profile-page ${isProvider ? 'provider-profile' : 'customer-profile'}`} lang="en">
+  return <main className={`profile-page ${isProvider ? 'provider-profile' : 'customer-profile'}`}>
     <div className="profile-shell">
       <section className="profile-hero">
         <div className="unwired-profile-value profile-avatar-state"><Initials name={user.displayName} /><small>Photo not connected</small></div>
