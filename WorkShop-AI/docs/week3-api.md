@@ -198,7 +198,7 @@ Provider transitions are `pending → confirmed → in_progress → completed`, 
 | `GET` | `/conversations/:id/messages` | Participant or admin | Paginated REST message history. |
 | `POST` | `/conversations/:id/messages` | Participant | Send a message. |
 
-This is REST-only. There are no WebSockets, typing indicators, or real-time delivery services.
+Messages are created and read through REST. After a message is committed, the API also pushes it live over Socket.IO on the same HTTP server: clients connect with `auth: { token: <accessToken> }`, subscribe with `conversation:subscribe { conversationId }` (same read access as message history), and receive `message:new { conversationId, message }` and `conversation:created { conversation }`. Every connection also receives messages addressed to its user in a personal room, without a subscription. This is live delivery only: history and anything missed while disconnected are read through `GET /conversations/:id/messages`; reconnect recovery and send-retry protection are later work. There are no typing indicators or online presence.
 
 ## Reviews
 

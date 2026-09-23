@@ -3187,7 +3187,7 @@ paths:
     get:
       tags: [Conversations]
       summary: Message history
-      description: REST persistence only. There are no WebSockets or real-time delivery in Week 3.
+      description: Paginated message history. Messages are persisted through REST; after a message is committed it is also pushed live over Socket.IO to connected participants (see docs/week3-api.md). Clients still use this endpoint for history and for anything missed while disconnected.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'

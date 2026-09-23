@@ -2,7 +2,7 @@
 
 WorkShop AI is a university project for a local-service marketplace that connects customers with service providers. Week 3 now includes the Node.js/Express Backend API V1, Database V1, password authentication, JWT sessions, customer/provider accounts, marketplace catalog and request flows, provider avatar and credential-document management, and REST foundations for support modules.
 
-AI functionality, OAuth flows, real payment gateways, WebSocket messaging, and notification delivery providers are intentionally deferred. The payment API in this milestone stores internal mock-lifecycle records only and never processes money.
+AI functionality, OAuth flows, real payment gateways, and notification delivery providers are intentionally deferred. Saved chat messages are also pushed live over Socket.IO (see [Live chat delivery](#live-chat-delivery)); reconnect recovery and send-retry protection are later work. The payment API in this milestone stores internal mock-lifecycle records only and never processes money.
 
 ## Prerequisites
 
@@ -361,7 +361,7 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Quotes | `GET /quotes`, `POST/GET /service-requests/:requestId/quotes`, `GET/PATCH /quotes/:id` | Providers list their own quotes; request customers, quoting providers, or admins access request-specific quotes as appropriate. |
 | Bookings | `POST/GET /bookings`, `GET/PATCH /bookings/:id` | Booking participants/admin. |
 | Favorites | `POST/DELETE /favorites/:providerId`, `GET /favorites` | Authenticated customer. |
-| Messages | `POST/GET /conversations`, `GET/POST /conversations/:id/messages` | Conversation participants/admin. REST only. |
+| Messages | `POST/GET /conversations`, `GET/POST /conversations/:id/messages` | Conversation participants/admin. Saved messages are also pushed live over Socket.IO (see [Live chat delivery](#live-chat-delivery)). |
 | Reviews | `POST /bookings/:bookingId/reviews`, `GET /providers/:providerId/reviews` | Booking customer writes; public reads. |
 | Payments | `POST /bookings/:bookingId/payments`, `GET /payments` | Booking participants/admin; mock lifecycle only. |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Authenticated owner only. |
@@ -392,6 +392,15 @@ Invoke-RestMethod -Method Post `
 
 Google OAuth is implemented for Web and Android development builds.
 Apple Sign-In remains pending. Android Google Sign-In has been tested. iOS Google Sign-In configuration and testing remain pending.
+
+## Live chat delivery
+
+After a message is committed, the API also pushes it over Socket.IO on the same HTTP server (default path `/socket.io/`). This is live delivery only: message history, and anything missed while disconnected, is still read through `GET /conversations/:id/messages`. Reconnect recovery and send-retry protection are later work, so clients keep their existing polling as a fallback until a tested recovery path exists.
+
+- Connect with the access token in the handshake: `io(apiOrigin, { auth: { token: accessToken } })`. Identity comes only from the verified token. An invalid or expired token is refused with `INVALID_ACCESS_TOKEN`, and a connected socket is disconnected when its token expires, so the client reconnects with a refreshed token.
+- Every connection joins the personal room of its user, so messages addressed to that user arrive without a subscription.
+- `conversation:subscribe { conversationId }` is acknowledged with `{ ok: true, conversationId }` or `{ ok: false, error: { code } }`. It requires the same read access as message history (participants and administrators). `conversation:unsubscribe` leaves only the conversation room. Conversation ids may be sent in any letter case; acknowledgements and events always carry the lowercase form. If a newer subscribe or unsubscribe for the same conversation arrives while authorization is still pending, the older request is acknowledged with `SUBSCRIPTION_SUPERSEDED` and does not change the subscription. Sending stays on `POST /conversations/:id/messages` with its participant-only rule.
+- Server events: `message:new { conversationId, message }` for chat messages and for provider information requests, and `conversation:created { conversation }` when an information request starts a new conversation. A `message:new` whose `conversationId` the client does not know means the client should refresh its conversation list.
 
 ## Backend conventions
 
