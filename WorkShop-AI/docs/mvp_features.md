@@ -52,6 +52,9 @@ Customers can compare quotations, accept one offer, reject alternatives and proc
 - Automatically update provider rating summaries.
 - Display provider verification status.
 - Keep sensitive verification documents separate from public provider information.
+- Allow a prospective customer to request a text-only reference from a previous customer who completed a booking with the selected provider. The previous customer may accept or decline and may answer after accepting. API responses omit the previous customer's user and booking IDs.
+
+**Week 8 alignment:** The customer-reference V1 uses persistent requests and in-application notifications. Its API contract is documented in [week3-api.md](week3-api.md#week-8-extension-customer-references); polling and notification presentation are handled by the shared notification feature.
 
 ### MVP Provider Verification Workflow
 
