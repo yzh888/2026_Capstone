@@ -41,6 +41,8 @@ const {
 const { userRouter } = require('./routes/user.routes');
 const { bookingRouter, quoteRouter, serviceRequestRouter } = require('./routes/workflow.routes');
 
+const { referenceRequestRouter, serviceRequestReferenceRouter } = require('./routes/reference-request.routes');
+
 const app = express();
 
 app.disable('x-powered-by');
@@ -103,7 +105,9 @@ app.use('/api/v1/provider-service-areas', serviceAreaRouter);
 app.use('/api/v1/availability', availabilityRouter);
 app.use('/api/v1/service-requests', serviceRequestRouter);
 app.use('/api/v1/service-requests', requestAttachmentRouter);
+app.use('/api/v1/service-requests', serviceRequestReferenceRouter);
 app.use('/api/v1/quotes', quoteRouter);
+app.use('/api/v1/reference-requests', referenceRequestRouter);
 app.use('/api/v1/bookings', bookingRouter);
 app.use('/api/v1/bookings', bookingSupportRouter);
 app.use('/api/v1/favorites', favoriteRouter);
