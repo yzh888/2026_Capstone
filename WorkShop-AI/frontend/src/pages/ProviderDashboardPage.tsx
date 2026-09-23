@@ -27,7 +27,7 @@ export function ProviderDashboardPage() {
   }, []);
   if (error)
     return (
-      <main className="business-page" lang="en">
+      <main className="business-page">
         <p className="error" role="alert">
           {error}
         </p>
@@ -35,7 +35,7 @@ export function ProviderDashboardPage() {
     );
   if (!provider)
     return (
-      <main className="business-page" lang="en">
+      <main className="business-page">
         <p>Loading provider workspace…</p>
       </main>
     );
@@ -52,7 +52,7 @@ export function ProviderDashboardPage() {
   );
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   return (
-    <main className="business-page" lang="en">
+    <main className="business-page">
       <div className="business-shell">
         <section className="business-hero">
           <div>
