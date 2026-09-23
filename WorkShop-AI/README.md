@@ -425,6 +425,17 @@ These two suites contain 17 tests covering avatar and credential success, author
 
 Latest complete backend verification for this change: 9 test suites passed, 98 tests passed, and 0 tests failed.
 
+## Web interface language (Turkish / English)
+
+The web frontend shows English by default. The language selector on the login and registration pages, and in the header after login, switches between English and Turkish; the choice is saved in the browser (`localStorage` key `workshop-ai.language`) and restored on refresh and later visits.
+
+- Configuration: `frontend/src/i18n.ts` (i18next + react-i18next).
+- Translations: `frontend/src/locales/tr.json` and `frontend/src/locales/en.json`. Both files must contain the same keys; `frontend/src/i18n.test.ts` checks this.
+- In a component: `const { t } = useTranslation();` then `t('login.title')`. Keys are type-checked against `en.json`, so a misspelled key fails `npm run build`.
+- Backend error codes (for example `INVALID_CREDENTIALS`) are translated by `frontend/src/utils/errors.ts` from the `errors` section of the translation files; a code without a translation falls back to the backend message.
+
+Currently localised: login, registration, provider registration, Google callback, header navigation and the loading screen. Other pages are still English only.
+
 ## Current structure
 
 ```text
