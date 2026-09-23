@@ -3170,6 +3170,15 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
+        - name: sort
+          in: query
+          description: >
+            `recent` (default) orders by updated_at DESC, id DESC, so a conversation
+            moves towards the top whenever a message is saved. `created` orders by
+            created_at ASC, id ASC, a stable order for reading every page in sequence
+            (for example `?sort=created&limit=100&page=1`). Creation order is not
+            transaction commit order and successive pages are not one database snapshot.
+          schema: { type: string, enum: [recent, created], default: recent }
       responses:
         '200':
           description: OK
