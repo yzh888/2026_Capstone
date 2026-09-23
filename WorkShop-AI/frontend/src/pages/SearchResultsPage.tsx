@@ -296,7 +296,7 @@ export function SearchResultsPage() {
   );
 
 
-  return <><main className="search-results-page">
+  return <><main className="search-results-page" lang="en">
     <div className="search-results-shell">
       <div className="search-results-breadcrumb"><Link to={`/search${serializedParams ? `?${serializedParams}` : ''}`}>← Search Home</Link></div>
 

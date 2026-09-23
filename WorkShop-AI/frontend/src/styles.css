@@ -55,12 +55,27 @@ select {
   background: var(--auth-bg);
 }
 .auth-form-side {
+  position: relative;
   display: grid;
   place-items: center;
   padding: 52px clamp(28px, 6vw, 100px);
 }
 .auth-card {
   width: min(100%, 460px);
+}
+.auth-language {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+}
+.language-switcher {
+  padding: 6px 8px;
+  border: 1px solid var(--auth-border);
+  border-radius: 8px;
+  background: var(--auth-surface);
+  color: var(--auth-text);
+  font-size: 0.9rem;
+  cursor: pointer;
 }
 .page,
 .center-card {
@@ -2458,7 +2473,8 @@ button:disabled {
     gap: 12px;
   }
   .app-header nav a,
-  .link-button {
+  .link-button,
+  .language-switcher {
     font-size: 0.8rem;
   }
   .page,
