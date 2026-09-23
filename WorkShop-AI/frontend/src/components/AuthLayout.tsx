@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import { LanguageSwitcher } from './LanguageSwitcher';
 
 type AuthLayoutProps = {
   children: ReactNode;
@@ -21,7 +19,6 @@ const API_BASE_URL = (
 ).replace(/\/$/, '');
 
 export function GoogleLoginButton() {
-  const { t } = useTranslation();
   const startGoogleLogin = () => {
     window.location.assign(`${API_BASE_URL}/auth/google`);
   };
@@ -56,16 +53,14 @@ export function GoogleLoginButton() {
         />
       </svg>
 
-      {t('continueWithGoogle')}
+      Continue with Google
     </button>
   );
 }
 
 export function AuthLayout({ children, panelTitle, panelCopy }: AuthLayoutProps) {
-  const { t } = useTranslation();
   return <main className="auth-page">
     <section className="auth-form-side">
-      <div className="auth-language"><LanguageSwitcher /></div>
       <div className="auth-card">{children}</div>
     </section>
     <aside className="auth-brand-panel">
@@ -75,10 +70,10 @@ export function AuthLayout({ children, panelTitle, panelCopy }: AuthLayoutProps)
         <span className="pattern-dot dot-one" /><span className="pattern-dot dot-two" />
       </div>
       <div className="brand-panel-copy">
-        <span className="brand-panel-kicker">{t('authLayout.kicker')}</span>
+        <span className="brand-panel-kicker">Local services, made simpler</span>
         <h2>{panelTitle}</h2>
         <p>{panelCopy}</p>
-        <div className="trust-line"><span aria-hidden="true">✓</span> {t('authLayout.trustLine')}</div>
+        <div className="trust-line"><span aria-hidden="true">✓</span> Built around clear, trusted connections</div>
       </div>
     </aside>
   </main>;
