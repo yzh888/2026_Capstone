@@ -25,9 +25,11 @@ const NOTIFICATION_TYPES = Object.freeze({
     // reviews / payments
     REVIEW_REMINDER: 'review_reminder',
     PAYMENT_SUCCEEDED: 'payment_succeeded',
-    // references (owned by the reference-request feature)
-    REFERENCE_REQUESTED: 'reference_requested',
-    REFERENCE_RESPONDED: 'reference_responded',
+    // customer references
+    REFERENCE_REQUEST_RECEIVED: 'reference_request_received',
+    REFERENCE_REQUEST_ACCEPTED: 'reference_request_accepted',
+    REFERENCE_REQUEST_DECLINED: 'reference_request_declined',
+    REFERENCE_RESPONSE_RECEIVED: 'reference_response_received',
 });
 
 function formatWhen(value) {
@@ -111,13 +113,21 @@ const TEMPLATES = {
         title: 'Payment successful',
         body: `Payment of ${formatMoney(p.amountMinor, p.currency)} was received.`,
     }),
-    reference_requested: (p) => ({
-        title: 'Reference request',
-        body: `${p.customerName || 'A customer'} asked you for a reference.`,
+    reference_request_received: () => ({
+        title: 'Customer reference requested',
+        body: 'Another customer would like to hear about your experience.',
     }),
-    reference_responded: (p) => ({
+    reference_request_accepted: () => ({
+        title: 'Reference request accepted',
+        body: 'A previous customer accepted your reference request.',
+    }),
+    reference_request_declined: () => ({
+        title: 'Reference request declined',
+        body: 'A previous customer declined your reference request.',
+    }),
+    reference_response_received: () => ({
         title: 'Reference response received',
-        body: `${p.referrerName || 'A previous customer'} responded to your reference request.`,
+        body: 'A previous customer responded to your reference request.',
     }),
 };
 
