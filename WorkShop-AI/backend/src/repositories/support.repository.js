@@ -84,6 +84,7 @@ function mapNotification(row) {
     title: row.title,
     body: row.body,
     metadata: row.metadata,
+    dedupeKey: row.dedupe_key,
     readAt: row.read_at,
     createdAt: row.created_at,
   };
@@ -322,6 +323,30 @@ async function createMockPayment(booking, payerId, client) {
   return mapPayment(result.rows[0]);
 }
 
+async function markMockPaymentSucceeded(paymentId, payerId, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE payments p
+      SET status = 'succeeded', paid_at = NOW()
+      FROM bookings b
+      JOIN providers pr ON pr.id = b.provider_id
+      WHERE p.id = $1
+        AND p.payer_id = $2
+        AND p.booking_id = b.id
+        AND p.status IN ('pending', 'authorized')
+      RETURNING p.*, b.customer_id AS booking_customer_id, pr.user_id AS provider_user_id
+    `,
+    [paymentId, payerId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    payment: mapPayment(row),
+    customerUserId: row.booking_customer_id,
+    providerUserId: row.provider_user_id,
+  };
+}
+
 async function listPayments(filters, scope, client) {
   const values = [];
   const conditions = [];
@@ -362,8 +387,9 @@ async function listPayments(filters, scope, client) {
 async function createNotification(userId, notification, client) {
   const result = await queryable(client).query(
     `
-      INSERT INTO notifications (user_id, type, title, body, metadata)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO notifications (user_id, type, title, body, metadata, dedupe_key)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
       RETURNING *
     `,
     [
@@ -372,8 +398,11 @@ async function createNotification(userId, notification, client) {
       notification.title,
       notification.body,
       notification.metadata || null,
+      notification.dedupeKey || null,
     ],
   );
+  // Duplicate (same user + dedupe_key) -> nothing inserted.
+  if (!result.rows[0]) return null;
   return mapNotification(result.rows[0]);
 }
 
@@ -438,6 +467,7 @@ module.exports = {
   createInteraction,
   createMessage,
   createMockPayment,
+  markMockPaymentSucceeded,
   createNotification,
   createReview,
   deleteFavorite,
