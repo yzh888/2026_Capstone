@@ -146,6 +146,62 @@ async function createConversation(customerId, conversation, client) {
   return mapConversation(result.rows[0]);
 }
 
+async function findOrCreateRequestConversation(
+  customerId,
+  conversation,
+  client,
+) {
+  const database = queryable(client);
+
+  const inserted = await database.query(
+    `
+      INSERT INTO conversations (
+        customer_id,
+        provider_id,
+        service_request_id,
+        booking_id
+      )
+      VALUES ($1, $2, $3, $4)
+      ON CONFLICT (service_request_id, provider_id)
+        WHERE service_request_id IS NOT NULL
+      DO NOTHING
+      RETURNING *
+    `,
+    [
+      customerId,
+      conversation.providerId,
+      conversation.serviceRequestId,
+      conversation.bookingId ?? null,
+    ],
+  );
+
+  if (inserted.rowCount > 0) {
+    return {
+      conversation: mapConversation(inserted.rows[0]),
+      created: true,
+    };
+  }
+
+  const existing = await database.query(
+    `
+      SELECT *
+      FROM conversations
+      WHERE service_request_id = $1
+        AND provider_id = $2
+      LIMIT 1
+    `,
+    [
+      conversation.serviceRequestId,
+      conversation.providerId,
+    ],
+  );
+
+  return {
+    conversation: mapConversation(existing.rows[0]),
+    created: false,
+  };
+}
+
 async function findConversationById(id, client) {
   const result = await queryable(client).query('SELECT * FROM conversations WHERE id = $1', [id]);
   return mapConversation(result.rows[0]);
@@ -377,6 +433,7 @@ async function createInteraction(interaction, client) {
 
 module.exports = {
   createConversation,
+  findOrCreateRequestConversation,
   createFavorite,
   createInteraction,
   createMessage,

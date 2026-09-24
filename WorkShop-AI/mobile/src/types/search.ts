@@ -1,0 +1,123 @@
+export interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface Category {
+  id: string;
+  parentId: string | null;
+  name: string;
+  slug: string;
+  isActive: boolean;
+}
+
+export interface SearchLocation {
+  placeId?: string;
+  label: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface LocationSuggestion extends SearchLocation {
+  placeId: string;
+  mainText: string;
+  secondaryText: string;
+  resultType: string | null;
+}
+
+export type SearchSort =
+  | 'newest'
+  | 'price_asc'
+  | 'price_desc'
+  | 'rating_desc'
+  | 'distance_asc';
+
+export type SearchSource = 'ai' | 'database';
+
+export interface SearchQuery {
+  q?: string;
+  categoryId?: string;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  minPrice?: number;
+  maxPrice?: number;
+  minRating?: number;
+  availableOn?: string;
+  availableTime?: string;
+  verificationStatus?: 'verified';
+  sort?: SearchSort;
+  page?: number;
+  limit?: number;
+}
+
+export interface SearchResult {
+  serviceId: string;
+  title: string;
+  description: string;
+  priceMinor: number;
+  currency: string;
+  categoryId: string;
+  categoryName: string;
+  providerId: string;
+  businessName: string;
+  ratingAverage: number;
+  ratingCount: number;
+  verificationStatus: string;
+  distanceKm: number | null;
+  createdAt: string;
+  skills?: string[];
+  categorySlug?: string;
+  rank?: number;
+  finalScore?: number;
+  rankingReasons?: string[];
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+  pagination: Pagination;
+}
+
+export interface RecommendationResponse extends SearchResponse {
+  requestId: string;
+  userId: string | null;
+  recommendationMethod: 'ai_v2';
+  needsClarification: boolean;
+  message: string;
+  clarificationQuestion: string | null;
+  suggestedQueries: { label: string; query: string }[];
+  semanticConfidence?: number;
+  parsedRequest: {
+    categorySlug: string | null;
+    categoryMethod:
+      | 'rule_or_explicit'
+      | 'ai_fallback'
+      | 'semantic_global_fallback';
+    semanticInferredCategorySlug?: string | null;
+    preferredDate: string | null;
+    preferredTime: string | null;
+    urgency: string;
+    budgetMinMinor: number | null;
+    budgetMaxMinor: number | null;
+  };
+}
+
+export type SearchRouteParams = {
+  q?: string;
+  categoryId?: string;
+  location?: string;
+  lat?: string;
+  lng?: string;
+  radiusKm?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  minRating?: string;
+  availableOn?: string;
+  availableTime?: string;
+  verificationStatus?: string;
+  sort?: string;
+  page?: string;
+  limit?: string;
+};
