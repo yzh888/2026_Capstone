@@ -30,7 +30,6 @@ The MVP should remain quotation-first until category-specific pricing and bookin
 - Voice or video calls.
 - Automated appointment reminders.
 - Message translation between Turkish and other languages.
-- Customer reference-request workflow.
 
 ## 6. Commercial and Growth Features
 

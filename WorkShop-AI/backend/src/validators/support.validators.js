@@ -42,6 +42,7 @@ const paymentListQuerySchema = paginatedQuery({
 });
 
 const notificationParamsSchema = idParams();
+const paymentParamsSchema = idParams('paymentId');
 const notificationListQuerySchema = paginatedQuery({
   unread: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
 });
@@ -61,6 +62,7 @@ module.exports = {
   notificationListQuerySchema,
   notificationParamsSchema,
   paymentListQuerySchema,
+  paymentParamsSchema,
   providerReviewParamsSchema,
   reviewListQuerySchema,
 };

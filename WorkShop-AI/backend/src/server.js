@@ -4,9 +4,11 @@ const { app } = require('./app');
 const { closePool } = require('./config/database');
 const { serverConfig } = require('./config/env');
 const { attachRealtime, closeRealtime } = require('./realtime/realtime.server');
+const { startNotificationJobs, stopNotificationJobs } = require('./jobs/notification-reminders');
 
 const server = app.listen(serverConfig.port, () => {
   console.log(`WorkShop AI API listening on port ${serverConfig.port}`);
+  startNotificationJobs();
 });
 attachRealtime(server);
 
@@ -16,6 +18,7 @@ async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`${signal} received; shutting down.`);
+  stopNotificationJobs();
 
   try {
     // Closing the realtime server disconnects its clients and closes the HTTP
@@ -31,4 +34,3 @@ async function shutdown(signal) {
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
-
