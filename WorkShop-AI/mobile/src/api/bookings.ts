@@ -26,9 +26,13 @@ export const bookingsApi = {
     }),
   async all(signal?: AbortSignal) {
     const bookings = new Map<string, Booking>();
-
     for (let page = 1; ; page += 1) {
-      signal?.throwIfAborted();
+      if (signal?.aborted) {
+        const abortError = new Error('The operation was aborted.');
+        abortError.name = 'AbortError';
+        throw abortError;
+      }
+
       const response = await bookingsApi.list({ page, limit: 100, signal });
       response.bookings.forEach((booking) => bookings.set(booking.id, booking));
       if (page >= response.pagination.totalPages) return [...bookings.values()];
