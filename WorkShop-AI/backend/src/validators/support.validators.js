@@ -12,7 +12,9 @@ const createConversationBodySchema = z
   })
   .strict();
 const conversationParamsSchema = idParams();
-const conversationListQuerySchema = paginatedQuery();
+const conversationListQuerySchema = paginatedQuery({
+  sort: z.enum(['recent', 'created']).default('recent'),
+});
 const messageListQuerySchema = paginatedQuery();
 const createMessageBodySchema = z
   .object({ body: z.string().trim().min(1).max(5000) })
@@ -40,6 +42,7 @@ const paymentListQuerySchema = paginatedQuery({
 });
 
 const notificationParamsSchema = idParams();
+const paymentParamsSchema = idParams('paymentId');
 const notificationListQuerySchema = paginatedQuery({
   unread: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
 });
@@ -59,6 +62,7 @@ module.exports = {
   notificationListQuerySchema,
   notificationParamsSchema,
   paymentListQuerySchema,
+  paymentParamsSchema,
   providerReviewParamsSchema,
   reviewListQuerySchema,
 };

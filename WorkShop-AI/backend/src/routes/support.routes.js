@@ -12,6 +12,7 @@ const {
   createConversationBodySchema,
   createMessageBodySchema,
   createMockPaymentBodySchema,
+  paymentParamsSchema,
   createReviewBodySchema,
   favoriteListQuerySchema,
   favoriteParamsSchema,
@@ -94,6 +95,12 @@ paymentRouter.get(
   authenticate,
   validateRequest({ query: paymentListQuerySchema }),
   asyncHandler(supportController.listPayments),
+);
+paymentRouter.post(
+  '/:paymentId/confirm',
+  authenticate,
+  validateRequest({ params: paymentParamsSchema }),
+  asyncHandler(supportController.confirmMockPayment),
 );
 
 const notificationRouter = express.Router();

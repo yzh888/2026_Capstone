@@ -9,6 +9,7 @@ const { AppError } = require('../utils/app-error');
 const { assertProviderSlot } = require('./booking-availability.service');
 const { paginationMeta } = require('../validators/common.validators');
 const { recordInteraction } = require('./interaction.service');
+const { publishConversationCreated, publishMessageCreated } = require('../realtime/publisher');
 
 async function getProviderForUser(userId, client) {
   return providerRepository.findProviderByUserId(userId, client);
@@ -924,7 +925,7 @@ async function updateBooking(id, userId, roles, { status }) {
 }
 
 async function requestInformation(serviceRequestId, userId, messageBody) {
-  return withTransaction(async (client) => {
+  const result = await withTransaction(async (client) => {
     const provider = await getProviderForUser(userId, client);
 
     if (!provider) {
@@ -1011,12 +1012,37 @@ async function requestInformation(serviceRequestId, userId, messageBody) {
     );
 
     return {
-      serviceRequest: withoutCustomerId(updated),
-      conversation:
-        withoutConversationCustomerId(conversation),
-      message,
+      response: {
+        serviceRequest: withoutCustomerId(updated),
+        conversation: withoutConversationCustomerId(conversation),
+        message,
+      },
+      delivery: {
+        conversation,
+        conversationCreated: conversationResult.created,
+        message,
+        recipientUserId: current.customerId,
+      },
     };
   });
+
+  // Live delivery starts only after the transaction has committed. The customer
+  // may never have opened this conversation, so both events go to the
+  // customer's personal room as well.
+  const { delivery } = result;
+  if (delivery.conversationCreated) {
+    publishConversationCreated({
+      conversation: delivery.conversation,
+      recipientUserId: delivery.recipientUserId,
+    });
+  }
+  publishMessageCreated({
+    conversationId: delivery.conversation.id,
+    message: delivery.message,
+    recipientUserId: delivery.recipientUserId,
+  });
+
+  return result.response;
 }
 
 async function updateProviderResponse(serviceRequestId, userId, providerResponse) {

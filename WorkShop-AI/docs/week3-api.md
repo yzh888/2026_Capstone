@@ -194,11 +194,13 @@ Provider transitions are `pending → confirmed → in_progress → completed`, 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `POST` | `/conversations` | Customer | Start a provider conversation, optionally linked to an owned request/booking. |
-| `GET` | `/conversations` | Authenticated participant | Paginated current-user conversations. |
+| `GET` | `/conversations` | Authenticated participant | Paginated current-user conversations; optional `sort=recent` (default) or `sort=created`. |
 | `GET` | `/conversations/:id/messages` | Participant or admin | Paginated REST message history. |
 | `POST` | `/conversations/:id/messages` | Participant | Send a message. |
 
-This is REST-only. There are no WebSockets, typing indicators, or real-time delivery services.
+`GET /conversations` accepts an optional `sort` parameter. `sort=recent` (the default) orders by `updated_at DESC, id DESC`, so a conversation moves towards the top whenever a message is saved; reading page after page in this order can skip a conversation that moved between two requests. `sort=created` orders by `created_at ASC, id ASC`; `created_at` never changes, so a client that reads every page in sequence does not skip conversations that already existed when it started. Creation order is not transaction commit order and successive pages are not one database snapshot: a conversation committed while pages are being read may be missed until the next pass, and an item on a page boundary can appear twice, so clients merge pages by id. Example recovery read: `GET /conversations?sort=created&limit=100&page=1`, then `page=2` and so on while `page < pagination.totalPages`. Ordering is the only difference; visibility rules and the response shape are unchanged.
+
+Messages are created and read through REST. After a message is committed, the API also pushes it live over Socket.IO on the same HTTP server: clients connect with `auth: { token: <accessToken> }`, subscribe with `conversation:subscribe { conversationId }` (same read access as message history), and receive `message:new { conversationId, message }` and `conversation:created { conversation }`. Every connection also receives messages addressed to its user in a personal room, without a subscription. This is live delivery only: history and anything missed while disconnected are read through `GET /conversations/:id/messages`; reconnect recovery and send-retry protection are later work. There are no typing indicators or online presence.
 
 ## Reviews
 
@@ -226,6 +228,24 @@ Every payment response includes `mode: "mock_lifecycle_only"`. No money is proce
 | `PATCH` | `/notifications/:id/read` | Authenticated owner | Idempotently mark an owned notification read. |
 
 Quote, booking, and message flows create in-database notifications. Push, email, and SMS delivery are not included.
+
+## Week 8 extension: customer references
+
+These endpoints extend the Week 3 API under `/api/v1`. All require a bearer token. The `:requestId` and `:id` path values must be UUIDs.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/service-requests/:requestId/reference-requests` | Owning customer | Request a previous-customer reference; body `{ "message": "..." }` is optional (nullable, 1–2000 characters when supplied). Returns `{ "referenceRequest": ... }` with `201`. |
+| `GET` | `/reference-requests?scope=sent\|received&status=pending\|accepted\|declined\|answered&page=1&limit=20` | Customer | List only the caller's sent or received requests. `scope` is required; `status` is optional; pagination defaults to page 1 and limit 20 (maximum 100). Returns `referenceRequests` and `pagination`. |
+| `GET` | `/reference-requests/:id` | Requester, previous customer, or admin | Return one permitted request as `{ "referenceRequest": ... }`; others receive `404`. |
+| `PATCH` | `/reference-requests/:id/decision` | Selected previous customer | Body `{ "decision": "accepted" }` or `{ "decision": "declined" }`; only a `pending` request may change. Returns the updated request with `200`. |
+| `POST` | `/reference-requests/:id/response` | Selected previous customer | Body `{ "responseText": "..." }` (1–5000 characters); only an `accepted` request may be answered once. Returns the updated request with `200`. |
+
+The server selects the previous customer; the caller never supplies a previous-customer or booking ID. Eligibility requires an active previous customer with a completed booking for the same provider, different from the requester and not already selected for this service request. The service request must belong to the caller, target a provider, and be `open` or `quoted`. At most three reference requests may be created for one service request. If no eligible previous customer exists, creation returns `409`.
+
+The status paths are `pending → accepted → answered` and `pending → declined`. Responses expose `id`, `providerId`, `requestMessage`, `responseText`, `status`, `decisionAt`, `answeredAt`, `createdAt`, and `updatedAt`; `serviceRequestId` is exposed only to the requester or admin. The previous customer's identity and booking are never in the response. A provider cannot read a reference merely because it concerns their business.
+
+Each successful transition writes a notification in the same database transaction, using one of `reference_request_received`, `reference_request_accepted`, `reference_request_declined`, or `reference_response_received`. Each reference notification's metadata is `{ "referenceRequestId": "uuid", "providerId": "uuid" }`, with no customer identity or booking ID. The notification deduplication key is `<type>:<referenceRequestId>`. The existing `GET /notifications` and `PATCH /notifications/:id/read` endpoints support polling and read state; this feature does not add WebSocket delivery.
 
 ## Internal interaction logging
 
