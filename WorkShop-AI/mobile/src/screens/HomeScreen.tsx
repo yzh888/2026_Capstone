@@ -282,9 +282,6 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
                       </View>
                     ) : null}
                   </View>
-                  <Text style={styles.priceText}>
-                    From {formatPrice(provider.priceMinor, provider.currency)}
-                  </Text>
                 </Pressable>
               ))}
             </ScrollView>

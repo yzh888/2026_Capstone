@@ -25,11 +25,11 @@ function RootNavigator() {
         <Stack.Protected guard={!isAuthenticated}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
-        <Stack.Protected guard={isAuthenticated && isProvider}>
-          <Stack.Screen name="home" />
-        </Stack.Protected>
         <Stack.Protected guard={isAuthenticated && !isProvider}>
           <Stack.Screen name="(tabs)" />
+        </Stack.Protected>
+        <Stack.Protected guard={isAuthenticated && isProvider}>
+          <Stack.Screen name="(provider)" />
         </Stack.Protected>
         <Stack.Protected guard={false}>
           <Stack.Screen name="modal" />

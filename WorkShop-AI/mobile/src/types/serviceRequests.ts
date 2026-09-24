@@ -56,6 +56,34 @@ export interface ServiceRequestsResponse {
   pagination: Pagination;
 }
 
+export type QuoteStatus =
+  | 'pending'
+  | 'accepted'
+  | 'rejected'
+  | 'withdrawn'
+  | 'expired';
+
+export interface Quote {
+  id: string;
+  serviceRequestId: string;
+  providerId: string;
+  serviceId: string | null;
+  amountMinor: number;
+  currency: string;
+  message: string | null;
+  proposedStartAt: string | null;
+  proposedEndAt: string | null;
+  status: QuoteStatus;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuotesResponse {
+  quotes: Quote[];
+  pagination: Pagination;
+}
+
 export interface Location {
   id: string;
   countryCode: string;
