@@ -4,7 +4,7 @@ import { NewBookingPage } from './pages/NewBookingPage';
 import { BookingDetailPage } from './pages/BookingDetailPage';
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "./auth/AuthContext";
-import { dashboardPath } from "./auth/role";
+import { dashboardPath, effectiveWorkspace } from "./auth/role";
 import { Layout } from "./components/Layout";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -27,7 +27,7 @@ import { CustomerRequestDetailPage } from "./pages/CustomerRequestDetailPage";
 import { ProviderRequestsPage } from "./pages/ProviderRequestsPage";
 import { ProviderRequestDetailPage } from "./pages/ProviderRequestDetailPage";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
-import { RoleGuard } from "./routes/RoleGuard";
+import { RoleGuard, WorkspaceGuard } from "./routes/RoleGuard";
 
 import { MessagesPage } from "./pages/MessagesPage";
 
@@ -42,8 +42,7 @@ function LegacyRedirect({ target }: { target?: string }) {
   const location = useLocation();
   const { conversationId } = useParams();
   const query = new URLSearchParams(location.search);
-  const role = query.get('view') === 'customer' || location.pathname === '/messages/new'
-    ? 'customer' : user?.roles.includes('provider') ? 'provider' : 'customer';
+  const role = effectiveWorkspace(user) === 'provider' ? 'provider' : 'customer';
   query.delete('view');
   const destination = target || (location.pathname === '/profile' ? `/${role}/account`
     : `/${role}/messages${conversationId ? `/${conversationId}` : location.pathname.endsWith('/new') ? '/new' : ''}`);
@@ -69,9 +68,10 @@ export default function App() {
         <Route path="/messages/:conversationId" element={<LegacyRedirect />} />
         <Route path="/forbidden" element={<ForbiddenPage />} />
         <Route element={<RoleGuard allowed={["customer"]} />}>
+          <Route element={<WorkspaceGuard workspace="customer" />}>
           <Route element={<Layout workspace="customer" />}>
-            <Route path="/customer" element={<DashboardPage role="customer" />} />
-            <Route path="/customer/dashboard" element={<Navigate to="/customer" replace />} />
+            <Route path="/customer" element={<Navigate to="/customer/search" replace />} />
+            <Route path="/customer/dashboard" element={<Navigate to="/customer/search" replace />} />
             <Route path="/customer/account" element={<ProfilePage workspace="customer" />} />
             <Route path="/customer/search" element={<SearchPage />} />
             <Route path="/customer/search/results" element={<SearchResultsPage />} />
@@ -86,9 +86,10 @@ export default function App() {
             <Route path="/customer/requests" element={<CustomerRequestsPage />} />
             <Route path="/customer/requests/:id" element={<CustomerRequestDetailPage />} />
           </Route>
+          </Route>
         </Route>
         <Route element={<RoleGuard allowed={["provider"]} />}>
-          <Route element={<Layout workspace="provider" />}>
+          <Route element={<WorkspaceGuard workspace="provider" />}><Route element={<Layout workspace="provider" />}>
             <Route path="/provider" element={<ProviderDashboardPage />} />
             <Route path="/provider/dashboard" element={<Navigate to="/provider" replace />} />
             <Route path="/provider/account" element={<ProfilePage workspace="provider" />} />
@@ -98,12 +99,13 @@ export default function App() {
             <Route path="/provider/bookings/*" element={<main className="page"><h1>Booking page not found</h1></main>} />
             <Route path="/provider/messages" element={<MessagesPage />} />
             <Route path="/provider/messages/:conversationId" element={<MessagesPage />} />
-            <Route path="/provider/services" element={<ProviderServicesPage />} />
+            <Route path="/provider/services" element={<Navigate to="/provider/account#services" replace />} />
             <Route path="/provider/services/new" element={<ProviderServiceFormPage />} />
             <Route path="/provider/services/:id/edit" element={<ProviderServiceFormPage />} />
-            <Route path="/provider/availability" element={<ProviderAvailabilityPage />} />
+            <Route path="/provider/availability" element={<Navigate to="/provider/account#availability" replace />} />
             <Route path="/provider/requests" element={<ProviderRequestsPage />} />
             <Route path="/provider/requests/:id" element={<ProviderRequestDetailPage />} />
+          </Route>
           </Route>
         </Route>
         <Route element={<RoleGuard allowed={["admin"]} />}>

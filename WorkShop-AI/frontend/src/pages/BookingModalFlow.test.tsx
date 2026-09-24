@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CustomerRequestDetailPage } from './CustomerRequestDetailPage';
 import { NewBookingPage } from './NewBookingPage';
@@ -8,13 +8,15 @@ import { serviceRequestsApi } from '../api/serviceRequests';
 import { bookingsApi } from '../api/bookings';
 import { Modal } from '../components/Modal';
 import { ApiError } from '../api/client';
-import type { Quote, ServiceRequest, ProviderProfile, Location, Booking } from '../types/api';
+import { supportApi } from '../api/support';
+import type { Quote, ServiceRequest, ProviderProfile, Location, Booking, Conversation } from '../types/api';
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 'c' } }) }));
 vi.mock('../components/messages/RequestConversations', () => ({ RequestConversations: () => null }));
 vi.mock('../api/categories', () => ({ categoriesApi: { list: async () => ({ categories: [] }) } }));
 vi.mock('../api/locations', () => ({ locationsApi: { list: async () => ({ locations: [] }) } }));
 vi.mock('../api/provider', () => ({ providerApi: { getPublic: async () => ({ provider: { id: 'p', businessName: 'Real Provider' } }) } }));
 vi.mock('../api/serviceRequests', () => ({ serviceRequestsApi: { get: vi.fn(), listQuotes: vi.fn(), acceptQuote: vi.fn(), rejectQuote: vi.fn() } }));
+vi.mock('../api/support', () => ({ supportApi: { listAll: vi.fn(), createConversation: vi.fn() } }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { quote: vi.fn(), request: vi.fn(), provider: vi.fn(), locations: vi.fn(), all: vi.fn(), create: vi.fn() } }));
 const request = { id: 'r', customerId: 'c', rawQuery: 'Electrical work', status: 'quoted', locationId: 'l', preferredStartAt: '2035-01-10T00:00:00Z', preferredEndAt: '2035-01-10T01:00:00Z' } as ServiceRequest;
 const pending = { id: 'q', serviceRequestId: 'r', providerId: 'p', amountMinor: 18000, currency: 'AUD', status: 'pending', expiresAt: null } as Quote;
@@ -28,12 +30,46 @@ beforeEach(() => {
   vi.mocked(bookingsApi.provider).mockResolvedValue({ provider: { id: 'p', businessName: 'Real Provider' } as ProviderProfile });
   vi.mocked(bookingsApi.locations).mockResolvedValue([{ id: 'l', city: 'Sydney', district: 'Burwood' } as Location]);
   vi.mocked(bookingsApi.all).mockResolvedValue([]);
+  vi.mocked(supportApi.listAll).mockResolvedValue([]);
+  vi.mocked(supportApi.createConversation).mockResolvedValue({ conversation: { id: 'conversation-new' } as never });
 });
 afterEach(cleanup);
 function Navigation() { const navigate = useNavigate(); return <button onClick={() => navigate(-1)}>Browser back</button>; }
+function MessageDestination() { return <p>Message destination: {useLocation().pathname}</p>; }
 function mount(path = '/customer/requests/r', state?: unknown) {
-  return render(<MemoryRouter initialEntries={[{ pathname: path.split('?')[0], search: path.includes('?') ? `?${path.split('?')[1]}` : '', state }]}><Navigation /><Routes><Route path="/customer/requests/r" element={<CustomerRequestDetailPage />} /><Route path="/customer/bookings/new" element={<NewBookingPage />} /><Route path="/customer/bookings/:id" element={<p>Saved booking details</p>} /><Route path="/customer/requests" element={<p>My requests fallback</p>} /></Routes></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[{ pathname: path.split('?')[0], search: path.includes('?') ? `?${path.split('?')[1]}` : '', state }]}><Navigation /><Routes><Route path="/customer/requests/r" element={<CustomerRequestDetailPage />} /><Route path="/customer/bookings/new" element={<NewBookingPage />} /><Route path="/customer/bookings/:id" element={<p>Saved booking details</p>} /><Route path="/customer/messages/:id" element={<MessageDestination />} /><Route path="/customer/requests" element={<p>My requests fallback</p>} /></Routes></MemoryRouter>);
 }
+it('does not load conversations until the customer clicks Message', async () => {
+  mount();
+  await screen.findByRole('button', { name: 'Message' });
+  expect(supportApi.listAll).not.toHaveBeenCalled();
+});
+it('reuses an existing request conversation from a quote card', async () => {
+  vi.mocked(supportApi.listAll).mockResolvedValue([{ id: 'existing', customerId: 'c', providerId: 'p', serviceRequestId: 'r', bookingId: null } as never]);
+  mount();
+  await userEvent.click(await screen.findByRole('button', { name: 'Message' }));
+  expect(await screen.findByText('Message destination: /customer/messages/existing')).toBeInTheDocument();
+  expect(supportApi.createConversation).not.toHaveBeenCalled();
+});
+it('creates a missing request conversation once, then opens it', async () => {
+  let resolve!: (value: { conversation: Conversation }) => void;
+  vi.mocked(supportApi.createConversation).mockReturnValue(new Promise((done) => { resolve = done; }));
+  mount();
+  const message = await screen.findByRole('button', { name: 'Message' });
+  await userEvent.dblClick(message);
+  await waitFor(() => expect(supportApi.listAll).toHaveBeenCalledTimes(1));
+  expect(supportApi.createConversation).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Opening…' })).toBeDisabled();
+  await act(async () => resolve({ conversation: { id: 'created' } as Conversation }));
+  expect(await screen.findByText('Message destination: /customer/messages/created')).toBeInTheDocument();
+});
+it('keeps the quote page open and offers a retry when opening messages fails', async () => {
+  vi.mocked(supportApi.listAll).mockRejectedValue(new ApiError('Network unavailable', null, 'NETWORK_ERROR', undefined));
+  mount();
+  await userEvent.click(await screen.findByRole('button', { name: 'Message' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Network unavailable');
+  expect(screen.getByRole('button', { name: 'Try messaging again' })).toBeEnabled();
+});
 it('waits for successful acceptance, replaces the decision with booking modal, and skips redundant request reload', async () => {
   let resolve!: (value: { quote: Quote }) => void;
   vi.mocked(serviceRequestsApi.acceptQuote).mockReturnValue(new Promise(r => { resolve = r; }));
