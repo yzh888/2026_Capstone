@@ -28,7 +28,7 @@ const formatDate = (dateKey: string) =>
     year: "numeric",
   }).format(new Date(`${dateKey}T12:00:00`));
 
-export function ProviderAvailabilityPage() {
+export function ProviderAvailabilityPage({ embedded = false }: { embedded?: boolean }) {
   const [provider, setProvider] = useState<ProviderProfile | null>(null),
     [rows, setRows] = useState<Row[]>(
       days.map(() => ({ enabled: false, start: "09:00", end: "17:00" })),
@@ -248,7 +248,7 @@ export function ProviderAvailabilityPage() {
     }
   };
   return (
-    <main className="business-page">
+    <section id={embedded ? 'availability' : undefined} className={embedded ? 'provider-account-section' : 'business-page'}>
       <div className="business-shell">
         <section className="page-title-row">
           <div>
@@ -525,6 +525,6 @@ export function ProviderAvailabilityPage() {
           )}
         </section>
       </div>
-    </main>
+    </section>
   );
 }

@@ -1,12 +1,13 @@
+import { registerStyles as styles } from '@/src/styles';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { AuthInput } from '@/src/components/AuthInput';
 import { AuthScreen } from '@/src/components/AuthScreen';
 import { PrimaryButton } from '@/src/components/Buttons';
 import { useAuth } from '@/src/context/AuthContext';
-import { colors, spacing } from '@/src/theme';
+import { colors } from '@/src/theme';
 import type { RegistrationRole } from '@/src/types/auth';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -43,6 +44,3 @@ export default function RegisterScreen() {
     <Pressable accessibilityRole="link" onPress={() => router.replace('/(auth)/login' as Href)}><Text style={styles.login}>Already have an account? <Text style={styles.loginStrong}>Log in</Text></Text></Pressable>
   </AuthScreen>;
 }
-const styles = StyleSheet.create({
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.md }, eyebrow: { color: colors.accent, fontSize: 12, fontWeight: '900', letterSpacing: 1.4 }, title: { color: colors.text, fontSize: 32, fontWeight: '900', letterSpacing: -1, marginTop: 4 }, copy: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: spacing.xs }, form: { gap: spacing.md, marginTop: spacing.lg }, error: { color: colors.error, backgroundColor: colors.errorSoft, borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 19 }, login: { color: colors.muted, textAlign: 'center', marginTop: spacing.lg }, loginStrong: { color: colors.primary, fontWeight: '800' },
-});

@@ -98,7 +98,7 @@ export function SearchPage() {
       next.set('categoryId', backendCategory.id);
     }
 
-    navigate(`/search/results?${next.toString()}`);
+    navigate(`/customer/search/results?${next.toString()}`);
 
 
   };
@@ -129,7 +129,7 @@ export function SearchPage() {
     }
 
     setError('');
-    navigate(`/search/results?${new URLSearchParams(nextParams).toString()}`);
+    navigate(`/customer/search/results?${new URLSearchParams(nextParams).toString()}`);
   };
 
   return <main className="search-page">
@@ -195,7 +195,7 @@ export function SearchPage() {
           </div>
 
           <div className="search-results-breadcrumb">
-            <Link to="/search/results?page=1">
+            <Link to="/customer/search/results?page=1">
               View all services →
             </Link>
           </div>
