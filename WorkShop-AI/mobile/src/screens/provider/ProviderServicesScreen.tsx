@@ -20,10 +20,7 @@ export default function ProviderServicesScreen() {
         <View style={styles.emptyIcon}>
           <MaterialIcons color={colors.primary} name="design-services" size={31} />
         </View>
-        <Text style={styles.emptyTitle}>Service management is coming next</Text>
-        <Text style={styles.emptyCopy}>
-          Your published and draft services will be managed from this screen.
-        </Text>
+        <Text style={styles.emptyTitle}>Service management</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ disabled: true }}

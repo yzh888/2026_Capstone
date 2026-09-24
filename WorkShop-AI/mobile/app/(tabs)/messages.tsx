@@ -15,8 +15,7 @@ export default function MessagesPlaceholder() {
           <View style={styles.icon}>
             <MaterialIcons color={colors.primary} name="chat-bubble-outline" size={34} />
           </View>
-          <Text style={styles.cardTitle}>Messaging is coming next</Text>
-          <Text style={styles.copy}>Messaging will be available here.</Text>
+          <Text style={styles.cardTitle}>Messaging</Text>
         </View>
       </View>
     </SafeAreaView>
