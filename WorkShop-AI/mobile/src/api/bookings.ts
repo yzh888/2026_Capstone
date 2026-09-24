@@ -36,11 +36,16 @@ export const bookingsApi = {
   },
   create: (payload: CreateBookingPayload) =>
     apiClient.post<{ booking: Booking }>('/bookings', { body: payload }),
-  cancel: (bookingId: string) =>
+  updateStatus: (
+    bookingId: string,
+    status: Exclude<BookingStatus, 'pending'>,
+  ) =>
     apiClient.patch<{ booking: Booking }>(
       `/bookings/${encodeURIComponent(bookingId)}`,
-      { body: { status: 'cancelled' } },
+      { body: { status } },
     ),
+  cancel: (bookingId: string) =>
+    bookingsApi.updateStatus(bookingId, 'cancelled'),
 };
 
 export function findActiveBooking(
