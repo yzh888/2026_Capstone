@@ -79,6 +79,16 @@ export interface Quote {
   updatedAt: string;
 }
 
+export interface CreateQuotePayload {
+  serviceId?: string | null;
+  amountMinor: number;
+  currency?: string;
+  message?: string | null;
+  proposedStartAt?: string | null;
+  proposedEndAt?: string | null;
+  expiresAt?: string | null;
+}
+
 export interface QuotesResponse {
   quotes: Quote[];
   pagination: Pagination;

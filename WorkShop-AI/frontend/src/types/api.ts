@@ -244,6 +244,8 @@ export interface ServiceRequest {
   customerId?: string;
   categoryId: string | null;
   locationId: string;
+  providerId?: string | null;
+  serviceId?: string | null;
   rawQuery: string;
   description: string | null;
   budgetMinMinor: number | null;

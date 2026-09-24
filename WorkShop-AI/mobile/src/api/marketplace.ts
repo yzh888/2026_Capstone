@@ -16,6 +16,8 @@ const publicGet = <T>(path: string, signal?: AbortSignal) =>
   apiClient.get<T>(path, { authenticated: false, signal });
 
 export const marketplaceApi = {
+  currentProvider: (signal?: AbortSignal) =>
+    apiClient.get<{ provider: ProviderProfile }>('/providers/me', { signal }),
   provider: (providerId: string, signal?: AbortSignal) =>
     publicGet<{ provider: ProviderProfile }>(`/providers/${providerId}`, signal),
   services: (providerId: string, signal?: AbortSignal) =>

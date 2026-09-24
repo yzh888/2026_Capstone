@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -28,6 +28,7 @@ import type {
 
 interface CustomerRequestsScreenProps {
   bottomContentInset?: number;
+  header?: ReactNode;
 }
 
 const PAGE_SIZE = 10;
@@ -98,24 +99,30 @@ function statusTone(status: ServiceRequestStatus) {
   return styles.statusOpen;
 }
 
-function RequestCard({
+export function RequestCard({
+  actionLabel = 'View request',
   categoryName,
   location,
+  onPress,
   request,
 }: {
+  actionLabel?: string;
   categoryName: string;
   location?: Location;
+  onPress?: () => void;
   request: ServiceRequest;
 }) {
   return (
     <Pressable
       accessibilityLabel={`View request ${request.rawQuery}`}
       accessibilityRole="button"
-      onPress={() =>
-        router.push({
-          pathname: '/request-detail',
-          params: { requestId: request.id },
-        })
+      onPress={
+        onPress ??
+        (() =>
+          router.push({
+            pathname: '/request-detail',
+            params: { requestId: request.id },
+          }))
       }
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.cardTopRow}>
@@ -170,7 +177,7 @@ function RequestCard({
           Created {new Date(request.createdAt).toLocaleDateString('en-AU')}
         </Text>
         <View style={styles.viewAction}>
-          <Text style={styles.viewActionText}>View request</Text>
+          <Text style={styles.viewActionText}>{actionLabel}</Text>
           <MaterialIcons color={colors.primary} name="arrow-forward" size={18} />
         </View>
       </View>
@@ -180,6 +187,7 @@ function RequestCard({
 
 export default function CustomerRequestsScreen({
   bottomContentInset = 0,
+  header,
 }: CustomerRequestsScreenProps) {
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
@@ -283,20 +291,22 @@ export default function CustomerRequestsScreen({
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.eyebrow}>QUOTE JOURNEY</Text>
-          <Text style={styles.title}>My requests</Text>
-          <Text style={styles.subtitle}>Track the service requests you have submitted.</Text>
+      {header ?? (
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.eyebrow}>QUOTE JOURNEY</Text>
+            <Text style={styles.title}>My requests</Text>
+            <Text style={styles.subtitle}>Track the service requests you have submitted.</Text>
+          </View>
+          <Pressable
+            accessibilityLabel="Find a service"
+            accessibilityRole="button"
+            onPress={() => router.push('/search')}
+            style={styles.findButton}>
+            <MaterialIcons color={colors.primary} name="add" size={22} />
+          </Pressable>
         </View>
-        <Pressable
-          accessibilityLabel="Find a service"
-          accessibilityRole="button"
-          onPress={() => router.push('/search')}
-          style={styles.findButton}>
-          <MaterialIcons color={colors.primary} name="add" size={22} />
-        </Pressable>
-      </View>
+      )}
 
       <ScrollView
         contentContainerStyle={styles.filterContent}
