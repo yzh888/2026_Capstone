@@ -359,3 +359,21 @@ export interface LocationsResponse {
 export interface ApiErrorBody {
   error?: { code?: string; message?: string; details?: ApiErrorDetail[] };
 }
+
+export type BookingStatus = 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
+export interface Booking {
+  id: string;
+  customerId: string;
+  providerId: string;
+  serviceId: string | null;
+  serviceRequestId: string;
+  quoteId: string;
+  locationId: string;
+  startsAt: string;
+  endsAt: string;
+  agreedPriceMinor: number;
+  currency: string;
+  status: BookingStatus;
+  createdAt: string;
+  updatedAt: string;
+}
