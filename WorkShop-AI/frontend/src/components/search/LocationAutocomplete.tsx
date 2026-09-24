@@ -268,6 +268,7 @@ export function LocationAutocomplete({
                 >
                   <button
                     type="button"
+                    aria-label={`${suggestion.mainText || suggestion.label} ${suggestion.secondaryText || ''}`.trim()}
                     tabIndex={-1}
                     onMouseDown={(event) =>
                       event.preventDefault()

@@ -1,12 +1,8 @@
-import { View } from 'react-native';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 
-export default function HomeScreen() {
-  return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: '#000000',
-      }}
-    />
-  );
+import HomeScreen from '@/src/screens/HomeScreen';
+
+export default function CustomerHomeRoute() {
+  const tabBarHeight = useBottomTabBarHeight();
+  return <HomeScreen bottomContentInset={tabBarHeight} />;
 }
