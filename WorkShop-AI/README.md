@@ -395,7 +395,7 @@ Apple Sign-In remains pending. Android Google Sign-In has been tested. iOS Googl
 
 ## Live chat delivery
 
-After a message is committed, the API also pushes it over Socket.IO on the same HTTP server (default path `/socket.io/`). This is live delivery only: message history, and anything missed while disconnected, is still read through `GET /conversations/:id/messages`. Reconnect recovery and send-retry protection are later work, so clients keep their existing polling as a fallback until a tested recovery path exists.
+After a message is committed, the API also pushes it over Socket.IO on the same HTTP server (default path `/socket.io/`). This is live delivery only: message history, and anything missed while disconnected, is still read through `GET /conversations/:id/messages`. The `chat-client/` package combines both for a client application: it subscribes over the socket and verifies the history it holds against the totals of the REST endpoints (see [chat-client/README.md](chat-client/README.md)). Send-retry protection is later work.
 
 - Connect with the access token in the handshake: `io(apiOrigin, { auth: { token: accessToken } })`. Identity comes only from the verified token. An invalid or expired token is refused with `INVALID_ACCESS_TOKEN`, and a connected socket is disconnected when its token expires, so the client reconnects with a refreshed token.
 - Every connection joins the personal room of its user, so messages addressed to that user arrive without a subscription.
@@ -455,6 +455,10 @@ backend/
     server.js
   tests/
   .env.example
+  package.json
+chat-client/
+  src/
+  README.md
   package.json
 docs/
   WEEK3_COMPLETION_CHECKLIST.md

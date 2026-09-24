@@ -1,0 +1,16 @@
+{
+  "name": "workshop-ai-chat-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Framework-independent chat synchronisation client for the WorkShop AI API: Socket.IO live delivery plus count-verified history recovery over the REST endpoints",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false
+}
