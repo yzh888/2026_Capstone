@@ -17,3 +17,8 @@ it('does not fetch after cancellation', async () => {
   await expect(bookingsApi.all(controller.signal)).rejects.toThrow();
   expect(cachedApiRead).not.toHaveBeenCalled();
 });
+it('keeps linked request summaries in the shared cache for five minutes', async () => {
+  vi.mocked(cachedApiRead).mockResolvedValue({ serviceRequest: { id: 'r' } });
+  await bookingsApi.request('r');
+  expect(cachedApiRead).toHaveBeenCalledWith('/service-requests/r', undefined, false, 300_000);
+});

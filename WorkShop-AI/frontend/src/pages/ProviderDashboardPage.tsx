@@ -113,12 +113,12 @@ export function ProviderDashboardPage() {
                 <strong>Add service</strong>
                 <span>Create a priced listing</span>
               </Link>
-              <Link to="/provider/services">
+              <Link to="/provider/account#services">
                 <b>↗</b>
                 <strong>Manage services</strong>
                 <span>Edit active listings</span>
               </Link>
-              <Link to="/provider/availability">
+              <Link to="/provider/account#availability">
                 <b>◷</b>
                 <strong>Manage availability</strong>
                 <span>Set working hours</span>
@@ -136,7 +136,7 @@ export function ProviderDashboardPage() {
                 <p className="business-kicker">Upcoming availability</p>
                 <h2>Your working week</h2>
               </div>
-              <Link to="/provider/availability">Manage</Link>
+              <Link to="/provider/account#availability">Manage</Link>
             </div>
             {availability.filter((item) => !item.validFrom).length ? (
               <ul className="clean-list">

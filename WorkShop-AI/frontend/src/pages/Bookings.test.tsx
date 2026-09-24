@@ -99,16 +99,33 @@ it('recalculates role-specific totals and paginates only the customers bookings'
 it('uses the full collection to show nearest upcoming bookings in time order', async () => {
   vi.mocked(bookingsApi.all).mockResolvedValue([{ ...booking, id: 'later', startsAt: '2035-03-01T00:00:00Z', endsAt: '2035-03-01T01:00:00Z' }, { ...booking, id: 'nearer' }]);
   render(<MemoryRouter><UpcomingBookings role="customer" /></MemoryRouter>);
-  await screen.findByText(/Service booking · nearer/);
+  await screen.findAllByText('Real Provider');
   expect(screen.getAllByRole('link', { name: 'View booking' }).map(l => l.getAttribute('href'))).toEqual(['/customer/bookings/nearer', '/customer/bookings/later']);
 });
 it('never carries the previous account list into a failed refresh for another account', async () => {
   vi.mocked(bookingsApi.all).mockResolvedValue([booking]);
   const view = render(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
-  await screen.findByText(/Service booking · b1/);
+  await screen.findByText('Real Provider');
   auth('other'); vi.mocked(bookingsApi.all).mockRejectedValue(new Error('offline'));
   view.rerender(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
-  await screen.findByRole('alert'); expect(screen.queryByText(/Service booking · b1/)).not.toBeInTheDocument();
+  await screen.findByRole('alert'); expect(screen.queryByText('Real Provider')).not.toBeInTheDocument();
+});
+it('keeps a booking visible when its historical request is no longer available', async () => {
+  auth('provider-user');
+  vi.mocked(bookingsApi.all).mockResolvedValue([booking]);
+  vi.mocked(bookingsApi.request).mockRejectedValue(new ApiError('gone', 404, 'REQUEST_NOT_FOUND', undefined));
+  render(<MemoryRouter><BookingsPage role="provider" /></MemoryRouter>);
+  expect(await screen.findByText('Customer')).toBeInTheDocument();
+  expect(screen.getByText('Service booking')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+it('does not automatically refresh bookings when the browser regains focus', async () => {
+  vi.mocked(bookingsApi.all).mockResolvedValue([booking]);
+  render(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
+  await screen.findByText('Real Provider');
+  document.dispatchEvent(new Event('visibilitychange'));
+  await act(async () => {});
+  expect(bookingsApi.all).toHaveBeenCalledTimes(1);
 });
 it('provider can read and confirm booking without reading the booked request', async () => {
   auth('provider-user'); vi.mocked(bookingsApi.update).mockResolvedValue({ booking: { ...booking, status: 'confirmed' } }); mountDetail('provider');
@@ -165,14 +182,14 @@ it.each(['confirmed', 'in_progress', 'completed', 'cancelled'] as const)('provid
 });
 it('keeps history on a failed list refresh and distinguishes it from no bookings', async () => {
   vi.mocked(bookingsApi.all).mockResolvedValue([booking]); render(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
-  await screen.findByText(/Service booking · b1/); vi.mocked(bookingsApi.all).mockRejectedValue(new Error('offline'));
+  await screen.findByText('Real Provider'); vi.mocked(bookingsApi.all).mockRejectedValue(new Error('offline'));
   await userEvent.click(screen.getByRole('button', { name: 'Refresh bookings' })); await screen.findByRole('alert');
-  expect(screen.getByText(/Service booking · b1/)).toBeInTheDocument(); expect(screen.queryByText('No bookings yet')).not.toBeInTheDocument();
+  expect(screen.getByText('Real Provider')).toBeInTheDocument(); expect(screen.queryByText('No bookings yet')).not.toBeInTheDocument();
 });
 it('finds only the provider side of a mixed dual-role list', async () => {
   auth('provider-user'); vi.mocked(bookingsApi.all).mockResolvedValue([booking, { ...booking, id: 'as-customer', customerId: 'provider-user', providerId: 'another-provider' }]);
   render(<MemoryRouter><BookingsPage role="provider" /></MemoryRouter>); await screen.findByText('Page 1 of 1 · 1 bookings');
-  expect(screen.queryByText(/Service booking · as-cust/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'View booking' })?.getAttribute('href')).not.toBe('/provider/bookings/as-customer');
 });
 it('does not create if request closes between initial load and submit', async () => {
   mountNew(); await screen.findByRole('button', { name: 'Submit Booking' });

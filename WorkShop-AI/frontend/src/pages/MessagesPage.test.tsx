@@ -4,13 +4,15 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { supportApi } from '../api/support';
 import { providerApi } from '../api/provider';
+import { bookingsApi } from '../api/bookings';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../api/client';
 import { Layout } from '../components/Layout';
 import { MessagesPage, mergeMessages } from './MessagesPage';
-import type { Conversation, Message, ProviderProfile } from '../types/api';
+import type { Conversation, Message, ProviderProfile, ServiceRequest } from '../types/api';
 vi.mock('../api/support', () => ({ supportApi: { list: vi.fn(), listAll: vi.fn(), get: vi.fn(), messages: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn() } }));
 vi.mock('../api/provider', () => ({ providerApi: { getPublic: vi.fn(), getCurrent: vi.fn() } }));
+vi.mock('../api/bookings', () => ({ bookingsApi: { provider: vi.fn(), request: vi.fn() } }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 const c: Conversation = { id: 'c1', customerId: 'customer', providerId: 'p1', serviceRequestId: null, bookingId: null, createdAt: '2026-09-16T00:00:00Z', updatedAt: '2026-09-16T00:00:00Z' };
 const m: Message = { id: 'm1', conversationId: 'c1', senderId: 'customer', body: 'Original enquiry', sentAt: '2026-09-16T00:00:00Z', readAt: null };
@@ -25,6 +27,8 @@ beforeEach(() => {
   vi.mocked(providerApi.getCurrent).mockResolvedValue({ provider: { id: 'my-provider' } as ProviderProfile });
   vi.mocked(supportApi.get).mockResolvedValue({ conversation: c });
   vi.mocked(providerApi.getPublic).mockResolvedValue({ provider: { businessName: 'Alex Services' } as ProviderProfile });
+  vi.mocked(bookingsApi.provider).mockResolvedValue({ provider: { businessName: 'Alex Services' } as ProviderProfile });
+  vi.mocked(bookingsApi.request).mockResolvedValue({ serviceRequest: { rawQuery: 'General enquiry' } as ServiceRequest });
   vi.mocked(supportApi.messages).mockResolvedValue({ messages: [m], oldestPage: 1, lastPage: 1 });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -35,13 +39,13 @@ describe('Messages workspace', () => {
     expect(screen.getByRole('heading', { name: 'Alex Services' })).toBeInTheDocument();
     expect(screen.queryByText(/read receipt|unread/i)).not.toBeInTheDocument();
   });
-  it('does not create an empty or duplicate conversation from the new page', async () => {
+  it('keeps the legacy new-conversation route by opening a reusable conversation', async () => {
     mount('/customer/messages/new?providerId=p1');
     await screen.findByRole('heading', { name: 'Alex Services' });
     expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
-    expect(screen.getByText(/awaiting backend support/)).toBeInTheDocument();
+    expect(screen.queryByText(/awaiting backend support/)).not.toBeInTheDocument();
     expect(supportApi.createConversation).not.toHaveBeenCalled();
-    expect(screen.getByRole('link', { name: 'Open conversation · c1' })).toHaveAttribute('href', '/customer/messages/c1');
+    expect(screen.getByText('Conversation ref · c1').closest('a')).toHaveAttribute('href', '/customer/messages/c1');
   });
   it('keeps text after uncertain delivery and never automatically retries', async () => {
     const user = userEvent.setup(); mount(); await screen.findByText('Original enquiry');
@@ -80,7 +84,7 @@ describe('Messages workspace', () => {
     vi.mocked(supportApi.get).mockImplementation(async (id) => ({ conversation: { ...c, id } }));
     const user = userEvent.setup(); mount();
     await waitFor(() => expect(supportApi.messages).toHaveBeenCalled());
-    await user.click(screen.getByText('Conversation c2').closest('a')!);
+    await user.click(screen.getByText('Conversation ref · c2').closest('a')!);
     await screen.findByText('Second conversation');
     await act(async () => resolve({ messages: [m], oldestPage: 1, lastPage: 1 }));
     expect(screen.queryByText('Original enquiry')).not.toBeInTheDocument();
@@ -129,20 +133,20 @@ describe('Messages workspace', () => {
     const unrelated = { ...incoming, id: 'unrelated', providerId: 'someone-else' };
     vi.mocked(supportApi.listAll).mockResolvedValue([c, incoming, unrelated]);
     mount('/provider/messages');
-    await screen.findByText('Conversation incoming');
-    expect(screen.queryByText('Conversation c1')).not.toBeInTheDocument();
-    expect(screen.queryByText('Conversation unrelated')).not.toBeInTheDocument();
+    await screen.findByText('Conversation ref · incoming');
+    expect(screen.queryByText('Conversation ref · c1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Conversation ref · unrelated')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^My enquiries$/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /^Messages$/ })).toHaveAttribute('href', '/provider/messages');
+    expect(screen.getByRole('link', { name: /^Messages$/ })).toHaveAttribute('href', '/customer/messages');
   });
   it('shows an incoming-message empty state rather than customer-side conversations', async () => {
     mount('/provider/messages');
     await screen.findByText(/No customer messages yet/);
-    expect(screen.queryByText('Conversation c1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Conversation ref · c1')).not.toBeInTheDocument();
   });
   it('shows only personal enquiries for a customer-only account without fetching a provider profile', async () => {
     vi.mocked(useAuth).mockReturnValue({ user: { id: 'customer', roles: ['customer'] } } as ReturnType<typeof useAuth>);
-    mount('/customer/messages'); await screen.findByText('Conversation c1');
+    mount('/customer/messages'); await screen.findByText('Conversation ref · c1');
     expect(providerApi.getCurrent).not.toHaveBeenCalled();
     expect(screen.queryByRole('link', { name: 'Customer messages' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Messages$/ })).toHaveAttribute('href', '/customer/messages');
@@ -161,9 +165,9 @@ describe('Messages workspace', () => {
     vi.mocked(supportApi.listAll).mockResolvedValue([incoming, c]);
     vi.mocked(supportApi.get).mockResolvedValue({ conversation: incoming });
     mount('/provider/messages/incoming'); await screen.findByText('Original enquiry');
-    expect(screen.getByRole('heading', { name: 'Customer · client-1' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Customer' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '← Customer messages' })).toHaveAttribute('href', '/provider/messages');
-    expect(screen.queryByText('Conversation c1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Conversation ref · c1')).not.toBeInTheDocument();
   });
   it('deduplicates messages by ID and keeps chronological ordering', () => {
     const later = { ...m, id: 'm2', sentAt: '2026-09-17T00:00:00Z' };

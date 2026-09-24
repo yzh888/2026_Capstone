@@ -16,19 +16,26 @@ it('defaults a dual-role login to the provider workspace without customer naviga
   mount('/'); expect(screen.getByText('Provider home')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Search' })).not.toBeInTheDocument();
 });
-it('keeps a direct customer account link in the customer workspace for a dual-role account', () => {
-  mount('/customer/account'); expect(screen.getByText('customer account')).toBeInTheDocument();
+it('redirects a dual-role customer account path to the provider account', () => {
+  mount('/customer/account'); expect(screen.getByText('provider account')).toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Services' })).not.toBeInTheDocument();
 });
-it('preserves search parameters when redirecting a legacy search result link', () => {
+it('sends a dual-role legacy search link to the provider dashboard', () => {
   mount('/search/results?q=plumbing&page=2');
-  expect(screen.getByText('Search URL: /customer/search/results?q=plumbing&page=2')).toBeInTheDocument();
+  expect(screen.getByText('Provider home')).toBeInTheDocument();
 });
-it('maps old customer-context message links to the customer workspace', () => {
+it('maps old customer-context message links to the provider workspace for a dual-role account', () => {
   mount('/messages/conversation-1?view=customer');
-  expect(screen.getByText('Messages URL: /customer/messages/conversation-1')).toBeInTheDocument();
+  expect(screen.getByText('Messages URL: /provider/messages/conversation-1')).toBeInTheDocument();
 });
-it('keeps new enquiry links in the customer workspace even when a provider role exists', () => {
+it('maps new enquiry links to the provider workspace for a dual-role account', () => {
   mount('/messages/new?providerId=provider-1&serviceRequestId=request-1');
-  expect(screen.getByText('Messages URL: /customer/messages/new?providerId=provider-1&serviceRequestId=request-1')).toBeInTheDocument();
+  expect(screen.getByText('Messages URL: /provider/messages/new?providerId=provider-1&serviceRequestId=request-1')).toBeInTheDocument();
+});
+it('keeps old services and availability links reachable through provider account sections', () => {
+  mount('/provider/services');
+  expect(screen.getByText('provider account')).toBeInTheDocument();
+  cleanup();
+  mount('/provider/availability');
+  expect(screen.getByText('provider account')).toBeInTheDocument();
 });

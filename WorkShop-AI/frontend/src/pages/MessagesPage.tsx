@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { supportApi } from '../api/support';
 import { providerApi } from '../api/provider';
 import { serviceRequestsApi } from '../api/serviceRequests';
+import { bookingsApi } from '../api/bookings';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { Conversation, Message } from '../types/api';
@@ -16,7 +17,8 @@ export function mergeMessages(current: Message[], incoming: Message[]) {
 interface ConversationView extends Conversation { providerName?: string; requestSummary?: string; canViewRequest?: boolean }
 const time = (value: string) => new Date(value).toLocaleString();
 function partner(c: ConversationView, userId: string) {
-  return c.customerId === userId ? c.providerName || `Service provider · ${c.providerId.slice(0, 8)}` : `Customer · ${c.customerId.slice(0, 8)}`;
+  // The conversation contract does not include customer displayName and there is no authorised user lookup.
+  return c.customerId === userId ? c.providerName || 'Service provider' : 'Customer';
 }
 function identity(c: Conversation, userId: string) {
   return c.customerId === userId ? 'You are the customer · Service provider' : 'You are the service provider · Customer';
@@ -25,6 +27,11 @@ function identity(c: Conversation, userId: string) {
 // One request cycle at a time; abort on hide/unmount, resume immediately on return.
 function useVisibleRefresh(load: (signal: AbortSignal) => Promise<void>, revision: number, intervalMs = 60000) {
   useEffect(() => {
+    if (intervalMs <= 0) {
+      const controller = new AbortController();
+      void load(controller.signal);
+      return () => controller.abort();
+    }
     let controller: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
@@ -59,7 +66,7 @@ export function MessagesPage() {
 function MessagesWorkspace({ userId, canStart, workspace, conversationId, providerId, requestId, isNew }: {
   userId: string; canStart: boolean; workspace: 'customer' | 'provider'; conversationId?: string; providerId?: string; requestId?: string; isNew: boolean;
 }) {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [conversations, setConversations] = useState<ConversationView[]>([]);
   const [pages, setPages] = useState(1);
   const [ownProviderId, setOwnProviderId] = useState<string>();
   const [loaded, setLoaded] = useState(false);
@@ -74,7 +81,20 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       const items = await supportApi.listAll(signal, true);
       if (signal.aborted) return;
       setOwnProviderId(currentProvider?.provider.id);
-      setConversations(items); setLoaded(true); setError('');
+      const scoped = items.filter((c) => workspace === 'provider'
+        ? c.providerId === currentProvider?.provider.id && c.customerId !== userId
+        : c.customerId === userId);
+      const providerIds = workspace === 'customer' ? [...new Set(scoped.map((c) => c.providerId))] : [];
+      const requestIds = [...new Set(scoped.flatMap((c) => c.serviceRequestId ? [c.serviceRequestId] : []))];
+      const [providers, requests] = await Promise.all([
+        Promise.allSettled(providerIds.map((id) => bookingsApi.provider(id, signal))),
+        Promise.allSettled(requestIds.map((id) => bookingsApi.request(id, signal))),
+      ]);
+      if (signal.aborted) return;
+      const providerNames = new Map(providerIds.flatMap((id, index) => providers[index].status === 'fulfilled' ? [[id, providers[index].value.provider.businessName] as const] : []));
+      const requestSummaries = new Map(requestIds.flatMap((id, index) => requests[index].status === 'fulfilled' ? [[id, requests[index].value.serviceRequest.rawQuery] as const] : []));
+      setConversations(items.map((conversation) => ({ ...conversation, providerName: providerNames.get(conversation.providerId), requestSummary: conversation.serviceRequestId ? requestSummaries.get(conversation.serviceRequestId) : undefined })));
+      setLoaded(true); setError('');
     } catch (caught) { if (!signal.aborted) setError(messageForError(caught)); }
   }, [workspace]);
   useVisibleRefresh(refresh, revision, 180000);
@@ -92,8 +112,8 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       {loaded && !error && !scoped.length && <p>{view === 'provider' ? 'No customer messages yet. Conversations will appear here when customers contact your business.' : 'No enquiries yet. Contact a provider from a service page.'}</p>}
       <nav>{visible.map((c) => <Link key={c.id} className={`conversation-link ${c.id === conversationId ? 'selected' : ''}`} to={`/${workspace}/messages/${c.id}`} aria-current={c.id === conversationId ? 'page' : undefined}>
         <strong>{partner(c, userId)}</strong><small>{identity(c, userId)}</small>
-        <span>{c.serviceRequestId ? 'Request conversation' : c.bookingId ? 'Booking conversation' : 'General enquiry'}</span>
-        <small>Conversation {c.id.slice(0, 8)}</small>
+        <span title={c.requestSummary}>{c.requestSummary || (c.serviceRequestId ? 'Request conversation' : c.bookingId ? 'Booking conversation' : 'General enquiry')}</span>
+        <small title={c.id}>Conversation ref · {c.id.slice(0, 8)}</small>
         <time dateTime={c.updatedAt}>Updated {time(c.updatedAt)}</time>
       </Link>)}</nav>
       {hasMore && <button onClick={() => setPages((n) => n + 1)}>Load more conversations</button>}
@@ -107,11 +127,10 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
 function ConversationPanel({ workspace, userId, canStart, conversationId, providerId, requestId, onSent }: {
   workspace: 'customer' | 'provider'; userId: string; canStart: boolean; conversationId?: string; providerId?: string; requestId?: string; onSent: () => void;
 }) {
+  const navigate = useNavigate();
   const [conversation, setConversation] = useState<ConversationView | null>(null);
   const { user } = useAuth();
   const [otherWorkspace, setOtherWorkspace] = useState<'customer' | 'provider' | null>(null);
-  const [name, setName] = useState('');
-  const [existing, setExisting] = useState<Conversation[]>([]);
   const [requestSummary, setRequestSummary] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const messagesRef = useRef<Message[]>([]);
@@ -151,19 +170,13 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
       if (!conversationId) {
         if (!canStart || !providerId) throw new Error('Choose a provider from a service page to start a conversation.');
         if (!initialized.current) {
+          initialized.current = true;
           const available = await supportApi.listAll(signal, true);
           if (signal.aborted) return;
-          setExisting(available.filter((c) => c.customerId === userId && c.providerId === providerId && c.serviceRequestId === (requestId ?? null) && c.bookingId === null));
-          const provider = await providerApi.getPublic(providerId);
-          if (signal.aborted) return;
-          setName(provider.provider.businessName);
-          if (requestId) {
-            const response = await serviceRequestsApi.get(requestId);
-            if (signal.aborted) return;
-            if (response.serviceRequest.customerId !== userId) throw new Error('This request does not belong to you.');
-            setRequestSummary(response.serviceRequest.rawQuery);
-          }
-          initialized.current = true;
+          const reusable = available.find((item) => item.customerId === userId && item.providerId === providerId && item.serviceRequestId === (requestId ?? null) && item.bookingId == null);
+          const { conversation: opened } = reusable ? { conversation: reusable } : await supportApi.createConversation(providerId, requestId, signal);
+          if (!signal.aborted) navigate(`/customer/messages/${opened.id}`, { replace: true });
+          return;
         }
       } else if (!initialized.current) {
         const info = await supportApi.get(conversationId, signal);
@@ -203,9 +216,14 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
         merge(result.messages);
       }
       if (!signal.aborted) { setReady(true); setError(''); }
-    } catch (caught) { if (!signal.aborted) setError(messageForError(caught)); }
-  }, [conversationId, providerId, requestId, canStart, userId, workspace, merge]);
-  useVisibleRefresh(refresh, revision);
+    } catch (caught) {
+      if (!signal.aborted) {
+        if (!conversationId) initialized.current = false;
+        setError(messageForError(caught));
+      }
+    }
+  }, [conversationId, providerId, requestId, canStart, userId, workspace, merge, navigate]);
+  useVisibleRefresh(refresh, revision, conversationId ? 60000 : 0);
 
   const earlier = async () => {
     if (historyLock.current || !createdId.current || !messagesRef.current.length) return;
@@ -246,7 +264,7 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
     <p><Link to={`/${workspace}/messages`}>Back to messages</Link></p>
   </div></section>;
   return <section className="conversation-panel" aria-label="Conversation">
-    <header><Link className="messages-back" to={`/${workspace}/messages`}>← {customerSide ? 'My enquiries' : 'Customer messages'}</Link><h2>{conversation ? partner(conversation, userId) : name || 'New conversation'}</h2>
+    <header><Link className="messages-back" to={`/${workspace}/messages`}>← {customerSide ? 'My enquiries' : 'Customer messages'}</Link><h2>{conversation ? partner(conversation, userId) : 'Opening conversation'}</h2>
       <p>{conversation ? identity(conversation, userId) : 'You are the customer · Service provider'}</p>
       <small>{linkedRequest ? 'Request conversation' : 'General enquiry'}</small>
       {linkedRequest && canView && <div className="message-request"><strong>{conversation?.requestSummary || requestSummary}</strong><Link to={`/${customerSide ? 'customer' : 'provider'}/requests/${linkedRequest}`}>View request</Link></div>}
@@ -256,10 +274,8 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
       {!ready && !error && <p role="status">Loading conversation…</p>}
       {hasEarlier && <button disabled={historyBusy} onClick={() => void earlier()}>{historyBusy ? 'Loading…' : 'Load earlier messages'}</button>}
       {ready && !messages.length && <p>No messages yet.</p>}
-      <ol>{messages.map((m) => <li className={m.senderId === userId ? 'message-own' : 'message-other'} key={m.id}><span>{m.senderId === userId ? 'You' : conversation ? partner(conversation, userId) : name}</span><p>{m.body}</p><time dateTime={m.sentAt}>{time(m.sentAt)}</time></li>)}</ol>
+      <ol>{messages.map((m) => <li className={m.senderId === userId ? 'message-own' : 'message-other'} key={m.id}><span>{m.senderId === userId ? 'You' : conversation ? partner(conversation, userId) : 'Service provider'}</span><p>{m.body}</p><time dateTime={m.sentAt}>{time(m.sentAt)}</time></li>)}</ol>
     </div>
-    {!conversationId && existing.length > 0 && <div className="message-notice"><strong>Existing conversations for this provider and context</strong><ul>{existing.map((c) => <li key={c.id}><Link to={`/customer/messages/${c.id}`}>Open conversation · {c.id.slice(0, 8)}</Link></li>)}</ul></div>}
-    {!conversationId && <div className="message-notice" role="status"><strong>Starting a new conversation is awaiting backend support.</strong><p>The current API cannot reliably find or reuse a conversation. You can open an existing conversation from Messages and continue replying there.</p><Link to="/customer/messages">View existing conversations</Link></div>}
     <form className="message-compose" onSubmit={send}>
       {sendError && <p role="alert">{sendError}</p>}
       <label htmlFor="message-body">Your message</label><textarea id="message-body" rows={3} maxLength={5000} value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy || !ready || !conversationId} />

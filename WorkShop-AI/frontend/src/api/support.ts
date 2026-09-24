@@ -46,9 +46,9 @@ export const supportApi = {
     }
     return { messages, oldestPage, lastPage: page };
   },
-  createConversation(providerId: string, serviceRequestId?: string) {
+  createConversation(providerId: string, serviceRequestId?: string, signal?: AbortSignal) {
     return apiRequest<{ conversation: Conversation }>('/conversations', {
-      method: 'POST', body: JSON.stringify({ providerId, ...(serviceRequestId ? { serviceRequestId } : {}) }),
+      method: 'POST', signal, body: JSON.stringify({ providerId, ...(serviceRequestId ? { serviceRequestId } : {}) }),
     });
   },
   sendMessage(conversationId: string, body: string) {

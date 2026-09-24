@@ -20,7 +20,9 @@ export const bookingsApi = {
   update: (id: string, status: Exclude<BookingStatus, 'pending'>) =>
     apiRequest<{ booking: Booking }>(`/bookings/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   quote: (id: string, signal?: AbortSignal, force = false) => cachedApiRead<{ quote: Quote }>(`/quotes/${encodeURIComponent(id)}`, signal, force),
-  request: (id: string, signal?: AbortSignal, force = false) => cachedApiRead<{ serviceRequest: ServiceRequest }>(`/service-requests/${encodeURIComponent(id)}`, signal, force),
+  // Request summaries are immutable enough for a longer shared cache. This keeps
+  // booking cards from re-reading the same linked request when users switch tabs.
+  request: (id: string, signal?: AbortSignal, force = false) => cachedApiRead<{ serviceRequest: ServiceRequest }>(`/service-requests/${encodeURIComponent(id)}`, signal, force, 300_000),
   provider: (id: string, signal?: AbortSignal, force = false) => cachedApiRead<{ provider: ProviderProfile }>(`/providers/${encodeURIComponent(id)}`, signal, force, 60_000, false),
   ownProvider: (signal?: AbortSignal) => cachedApiRead<{ provider: ProviderProfile }>('/providers/me', signal),
   async locations(signal?: AbortSignal) {
