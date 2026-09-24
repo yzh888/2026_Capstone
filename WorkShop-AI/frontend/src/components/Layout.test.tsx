@@ -19,11 +19,20 @@ it('shows customer navigation for a customer-only account', () => {
   vi.mocked(useAuth).mockReturnValue({ user: { id: 'customer', roles: ['customer'] } } as ReturnType<typeof useAuth>);
   mount('/customer');
   expect(screen.getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/customer/search');
-  expect(screen.getByRole('link', { name: 'My Requests' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'My Activity' })).toHaveAttribute('href', '/customer/requests');
+  expect(screen.queryByRole('link', { name: 'My Requests' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Bookings' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'Services' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /^Requests$/ })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/customer/account');
 });
+it.each(['/customer/requests', '/customer/requests/request-1', '/customer/bookings', '/customer/bookings/booking-1'])(
+  'keeps My Activity active on %s',
+  (path) => {
+    mount(path);
+    expect(screen.getByRole('link', { name: 'My Activity' })).toHaveClass('active');
+  },
+);
 it('shows provider navigation only for a dual-role account', () => {
   mount('/provider');
   expect(screen.queryByRole('link', { name: 'Services' })).not.toBeInTheDocument();
