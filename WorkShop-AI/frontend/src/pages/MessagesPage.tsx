@@ -20,9 +20,9 @@ function partner(c: ConversationView, userId: string) {
   // The conversation contract does not include customer displayName and there is no authorised user lookup.
   return c.customerId === userId ? c.providerName || 'Service provider' : 'Customer';
 }
-function identity(c: Conversation, userId: string) {
-  return c.customerId === userId ? 'You are the customer · Service provider' : 'You are the service provider · Customer';
-}
+// function identity(c: Conversation, userId: string) {
+//   return c.customerId === userId ? 'You are the customer · Service provider' : 'You are the service provider · Customer';
+// }
 
 // One request cycle at a time; abort on hide/unmount, resume immediately on return.
 function useVisibleRefresh(load: (signal: AbortSignal) => Promise<void>, revision: number, intervalMs = 60000) {
@@ -111,7 +111,7 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       {error && <div role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>Retry conversations</button></div>}
       {loaded && !error && !scoped.length && <p>{view === 'provider' ? 'No customer messages yet. Conversations will appear here when customers contact your business.' : 'No enquiries yet. Contact a provider from a service page.'}</p>}
       <nav>{visible.map((c) => <Link key={c.id} className={`conversation-link ${c.id === conversationId ? 'selected' : ''}`} to={`/${workspace}/messages/${c.id}`} aria-current={c.id === conversationId ? 'page' : undefined}>
-        <strong>{partner(c, userId)}</strong><small>{identity(c, userId)}</small>
+        <strong>{partner(c, userId)}</strong>
         <span title={c.requestSummary}>{c.requestSummary || (c.serviceRequestId ? 'Request conversation' : c.bookingId ? 'Booking conversation' : 'General enquiry')}</span>
         <small title={c.id}>Conversation ref · {c.id.slice(0, 8)}</small>
         <time dateTime={c.updatedAt}>Updated {time(c.updatedAt)}</time>
@@ -265,7 +265,6 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
   </div></section>;
   return <section className="conversation-panel" aria-label="Conversation">
     <header><Link className="messages-back" to={`/${workspace}/messages`}>← {customerSide ? 'My enquiries' : 'Customer messages'}</Link><h2>{conversation ? partner(conversation, userId) : 'Opening conversation'}</h2>
-      <p>{conversation ? identity(conversation, userId) : 'You are the customer · Service provider'}</p>
       <small>{linkedRequest ? 'Request conversation' : 'General enquiry'}</small>
       {linkedRequest && canView && <div className="message-request"><strong>{conversation?.requestSummary || requestSummary}</strong><Link to={`/${customerSide ? 'customer' : 'provider'}/requests/${linkedRequest}`}>View request</Link></div>}
     </header>
@@ -279,7 +278,9 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
     <form className="message-compose" onSubmit={send}>
       {sendError && <p role="alert">{sendError}</p>}
       <label htmlFor="message-body">Your message</label><textarea id="message-body" rows={3} maxLength={5000} value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy || !ready || !conversationId} />
-      <div><small>{draft.length} / 5,000</small><button type="button" onClick={() => setRevision((n) => n + 1)}>Refresh messages</button><button type="submit" disabled={!conversationId || !ready || busy || !draft.trim()}>{busy ? 'Sending…' : 'Send message'}</button></div>
+      <div><small>{draft.length} / 5,000</small>
+      {/* <button type="button" onClick={() => setRevision((n) => n + 1)}>Refresh messages</button> */}
+      <button type="submit" disabled={!conversationId || !ready || busy || !draft.trim()}>{busy ? 'Sending…' : 'Send message'}</button></div>
     </form>
   </section>;
 }
