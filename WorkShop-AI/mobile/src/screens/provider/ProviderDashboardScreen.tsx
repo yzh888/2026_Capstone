@@ -89,13 +89,17 @@ export default function ProviderDashboardScreen() {
         <View style={styles.actionGrid}>
           <QuickAction icon="add-business" label="Add Service" />
           <QuickAction
-            href="/(provider)/services/index"
+            href="/(provider)/services"
             icon="design-services"
             label="Manage Services"
           />
-          <QuickAction icon="event-available" label="Set Availability" />
           <QuickAction
-            href="/(provider)/requests/index"
+            href={{ pathname: '/(provider)/jobs', params: { tab: 'bookings' } }}
+            icon="event-note"
+            label="View Bookings"
+          />
+          <QuickAction
+            href={{ pathname: '/(provider)/jobs', params: { tab: 'requests' } }}
             icon="inbox"
             label="View Requests"
           />
