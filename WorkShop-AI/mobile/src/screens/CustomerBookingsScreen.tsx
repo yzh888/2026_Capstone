@@ -39,7 +39,7 @@ interface CustomerBookingsScreenProps {
 }
 
 const PAGE_SIZE = 10;
-const STATUS_FILTERS: { label: string; value?: BookingStatus }[] = [
+export const BOOKING_STATUS_FILTERS: { label: string; value?: BookingStatus }[] = [
   { label: 'All statuses' },
   { label: 'Awaiting provider confirmation', value: 'pending' },
   { label: 'Confirmed', value: 'confirmed' },
@@ -115,35 +115,41 @@ function ServiceImage({ imageUrl, label }: { imageUrl?: string; label: string })
   );
 }
 
-function BookingCard({
+export function BookingCard({
   booking,
+  counterpartyName,
   imageUrl,
-  provider,
+  onPress,
   request,
+  showImage = true,
 }: {
   booking: Booking;
+  counterpartyName?: string;
   imageUrl?: string;
-  provider?: ProviderProfile;
+  onPress?: () => void;
   request?: ServiceRequest;
+  showImage?: boolean;
 }) {
   const summary = request?.rawQuery || 'Service booking';
   return (
     <Pressable
       accessibilityLabel={`View booking ${summary}`}
       accessibilityRole="button"
-      onPress={() =>
-        router.push({
-          pathname: '/booking-detail',
-          params: { bookingId: booking.id },
-        })
+      onPress={
+        onPress ??
+        (() =>
+          router.push({
+            pathname: '/booking-detail',
+            params: { bookingId: booking.id },
+          }))
       }
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
-      <ServiceImage imageUrl={imageUrl} label={summary} />
+      {showImage ? <ServiceImage imageUrl={imageUrl} label={summary} /> : null}
       <View style={styles.cardBody}>
         <View style={styles.cardTopRow}>
           <View style={styles.cardHeading}>
             <Text numberOfLines={1} style={styles.providerName}>
-              {provider?.businessName || 'Service provider'}
+              {counterpartyName || 'Service provider'}
             </Text>
             <Text numberOfLines={2} style={styles.summary}>
               {summary}
@@ -373,7 +379,7 @@ export default function CustomerBookingsScreen({
         horizontal
         showsHorizontalScrollIndicator={false}
         style={styles.filterScroll}>
-        {STATUS_FILTERS.map((filter) => {
+        {BOOKING_STATUS_FILTERS.map((filter) => {
           const selected = statusFilter === filter.value;
           return (
             <Pressable
@@ -461,8 +467,8 @@ export default function CustomerBookingsScreen({
           renderItem={({ item }) => (
             <BookingCard
               booking={item}
+              counterpartyName={providers.get(item.providerId)?.businessName}
               imageUrl={item.serviceId ? serviceImages.get(item.serviceId) : undefined}
-              provider={providers.get(item.providerId)}
               request={requests.get(item.serviceRequestId)}
             />
           )}

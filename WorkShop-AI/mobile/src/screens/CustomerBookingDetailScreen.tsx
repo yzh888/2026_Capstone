@@ -16,10 +16,14 @@ import { bookingsApi } from '@/src/api/bookings';
 import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
+import {
+  BookingInformationSection,
+  BookingSummaryCard,
+} from '@/src/components/bookings/BookingDetailsSections';
 import { useAuth } from '@/src/context/AuthContext';
 import { customerBookingDetailStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
-import type { Booking, BookingStatus } from '@/src/types/bookings';
+import type { Booking } from '@/src/types/bookings';
 import type { ProviderProfile } from '@/src/types/marketplace';
 import type { Location, Quote, ServiceRequest } from '@/src/types/serviceRequests';
 
@@ -27,46 +31,8 @@ interface CustomerBookingDetailScreenProps {
   bottomContentInset?: number;
 }
 
-const STATUS_LABELS: Record<BookingStatus, string> = {
-  pending: 'Awaiting provider confirmation',
-  confirmed: 'Confirmed',
-  in_progress: 'In progress',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-};
-
 function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
-}
-
-function formatMoney(amountMinor: number, currency: string) {
-  try {
-    const formatter = new Intl.NumberFormat('en-AU', {
-      style: 'currency',
-      currency,
-    });
-    const fractionDigits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
-    return formatter.format(amountMinor / 10 ** fractionDigits);
-  } catch {
-    return `${currency} ${(amountMinor / 100).toFixed(2)}`;
-  }
-}
-
-function formatDateTime(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Unavailable';
-  return date.toLocaleString('en-AU', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
-function formatLocation(location: Location | null) {
-  if (!location) return 'Location unavailable';
-  return [location.address, location.district, location.city].filter(Boolean).join(', ');
 }
 
 function bookingError(error: unknown) {
@@ -83,36 +49,6 @@ function bookingError(error: unknown) {
     if (error.status === 429) return 'Too many requests. Please wait before trying again.';
   }
   return 'Unable to complete this request. Check your connection and try again.';
-}
-
-function statusTone(status: BookingStatus) {
-  if (status === 'confirmed') return styles.statusConfirmed;
-  if (status === 'in_progress') return styles.statusInProgress;
-  if (status === 'completed') return styles.statusCompleted;
-  if (status === 'cancelled') return styles.statusCancelled;
-  return styles.statusPending;
-}
-
-function InfoRow({
-  icon,
-  label,
-  value,
-}: {
-  icon: keyof typeof MaterialIcons.glyphMap;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.infoRow}>
-      <View style={styles.infoIcon}>
-        <MaterialIcons color={colors.primary} name={icon} size={19} />
-      </View>
-      <View style={styles.infoCopy}>
-        <Text style={styles.infoLabel}>{label}</Text>
-        <Text style={styles.infoValue}>{value}</Text>
-      </View>
-    </View>
-  );
 }
 
 export default function CustomerBookingDetailScreen({
@@ -345,18 +281,11 @@ export default function CustomerBookingDetailScreen({
         ) : null}
         {refreshError ? <Text style={styles.errorBanner}>{refreshError}</Text> : null}
 
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryTopRow}>
-            <Text style={styles.eyebrow}>SERVICE BOOKING</Text>
-            <View style={[styles.statusBadge, statusTone(booking.status)]}>
-              <Text style={styles.statusText}>{STATUS_LABELS[booking.status]}</Text>
-            </View>
-          </View>
-          <Text style={styles.bookingTitle}>{request?.rawQuery || 'Service booking'}</Text>
-          <Text style={styles.providerName}>
-            {provider?.businessName || 'Service provider'}
-          </Text>
-        </View>
+        <BookingSummaryCard
+          booking={booking}
+          counterpartyName={provider?.businessName || 'Service provider'}
+          title={request?.rawQuery || 'Service booking'}
+        />
 
         {booking.status === 'pending' ? (
           <View style={styles.pendingBanner}>
@@ -367,57 +296,24 @@ export default function CustomerBookingDetailScreen({
           </View>
         ) : null}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Booking information</Text>
-          <View style={styles.card}>
-            <InfoRow
-              icon="payments"
-              label="Agreed amount"
-              value={`${formatMoney(booking.agreedPriceMinor, booking.currency)} (${booking.currency})`}
-            />
-            <InfoRow icon="event" label="Start" value={formatDateTime(booking.startsAt)} />
-            <InfoRow icon="event-available" label="End" value={formatDateTime(booking.endsAt)} />
-            <InfoRow
-              icon="location-on"
-              label="Location"
-              value={formatLocation(location)}
-            />
-            <InfoRow
-              icon="description"
-              label="Request ref"
-              value={`#${booking.serviceRequestId.slice(0, 8).toUpperCase()}`}
-            />
-            <InfoRow
-              icon="confirmation-number"
-              label="Booking ref"
-              value={`#${booking.id.slice(0, 8).toUpperCase()}`}
-            />
-            {quote ? (
-              <View style={styles.quoteNote}>
-                <Text style={styles.infoLabel}>Quote description</Text>
-                <Text style={styles.quoteText}>
-                  {quote.message || 'No additional description.'}
-                </Text>
-              </View>
-            ) : null}
-            {request ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() =>
-                  router.push({
-                    pathname: '/request-detail',
-                    params: { requestId: booking.serviceRequestId },
-                  })
-                }
-                style={({ pressed }) => [
-                  styles.secondaryButton,
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={styles.secondaryButtonText}>View Request</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
+        <BookingInformationSection booking={booking} location={location} quote={quote}>
+          {request ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                router.push({
+                  pathname: '/request-detail',
+                  params: { requestId: booking.serviceRequestId },
+                })
+              }
+              style={({ pressed }) => [
+                styles.secondaryButton,
+                pressed && styles.pressed,
+              ]}>
+              <Text style={styles.secondaryButtonText}>View Request</Text>
+            </Pressable>
+          ) : null}
+        </BookingInformationSection>
 
         {extraError ? (
           <View style={styles.extraErrorCard}>

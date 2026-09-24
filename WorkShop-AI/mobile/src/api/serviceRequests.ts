@@ -1,5 +1,6 @@
 import { apiClient } from '@/src/api/client';
 import type {
+  CreateQuotePayload,
   CreateServiceRequestPayload,
   Quote,
   QuotesResponse,
@@ -54,6 +55,11 @@ export const serviceRequestsApi = {
       `/service-requests/${encodeURIComponent(requestId)}/quotes`,
       { query: { page, limit }, signal },
     ),
+  createQuote: (requestId: string, body: CreateQuotePayload) =>
+    apiClient.post<{ quote: Quote }>(
+      `/service-requests/${encodeURIComponent(requestId)}/quotes`,
+      { body },
+    ),
   getQuote: (quoteId: string, signal?: AbortSignal) =>
     apiClient.get<{ quote: Quote }>(`/quotes/${encodeURIComponent(quoteId)}`, {
       signal,
@@ -62,5 +68,10 @@ export const serviceRequestsApi = {
     apiClient.patch<{ quote: Quote }>(
       `/quotes/${encodeURIComponent(quoteId)}`,
       { body: { status } },
+    ),
+  withdrawQuote: (quoteId: string) =>
+    apiClient.patch<{ quote: Quote }>(
+      `/quotes/${encodeURIComponent(quoteId)}`,
+      { body: { status: 'withdrawn' } },
     ),
 };

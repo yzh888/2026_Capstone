@@ -99,24 +99,30 @@ function statusTone(status: ServiceRequestStatus) {
   return styles.statusOpen;
 }
 
-function RequestCard({
+export function RequestCard({
+  actionLabel = 'View request',
   categoryName,
   location,
+  onPress,
   request,
 }: {
+  actionLabel?: string;
   categoryName: string;
   location?: Location;
+  onPress?: () => void;
   request: ServiceRequest;
 }) {
   return (
     <Pressable
       accessibilityLabel={`View request ${request.rawQuery}`}
       accessibilityRole="button"
-      onPress={() =>
-        router.push({
-          pathname: '/request-detail',
-          params: { requestId: request.id },
-        })
+      onPress={
+        onPress ??
+        (() =>
+          router.push({
+            pathname: '/request-detail',
+            params: { requestId: request.id },
+          }))
       }
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.cardTopRow}>
@@ -171,7 +177,7 @@ function RequestCard({
           Created {new Date(request.createdAt).toLocaleDateString('en-AU')}
         </Text>
         <View style={styles.viewAction}>
-          <Text style={styles.viewActionText}>View request</Text>
+          <Text style={styles.viewActionText}>{actionLabel}</Text>
           <MaterialIcons color={colors.primary} name="arrow-forward" size={18} />
         </View>
       </View>

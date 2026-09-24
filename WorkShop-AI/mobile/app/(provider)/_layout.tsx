@@ -39,12 +39,22 @@ export default function ProviderTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="requests"
+        name="messages"
         options={{
-          title: 'Requests',
-          tabBarAccessibilityLabel: 'Provider requests',
+          title: 'Messages',
+          tabBarAccessibilityLabel: 'Provider messages',
           tabBarIcon: ({ color, size }) => (
-            <MaterialIcons color={color} name="inbox" size={size} />
+            <MaterialIcons color={color} name="chat-bubble-outline" size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="jobs"
+        options={{
+          title: 'My Jobs',
+          tabBarAccessibilityLabel: 'Provider requests and bookings',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons color={color} name="assignment" size={size} />
           ),
         }}
       />
@@ -57,6 +67,14 @@ export default function ProviderTabLayout() {
             <MaterialIcons color={color} name="handyman" size={size} />
           ),
         }}
+      />
+      <Tabs.Screen
+        name="requests"
+        options={{ href: null }}
+      />
+      <Tabs.Screen
+        name="bookings"
+        options={{ href: null }}
       />
       <Tabs.Screen
         name="profile"
