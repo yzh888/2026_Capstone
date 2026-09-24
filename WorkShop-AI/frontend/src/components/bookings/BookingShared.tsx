@@ -6,6 +6,8 @@ import { supportApi } from '../../api/support';
 import type { Booking, Conversation, ProviderProfile, ServiceRequest } from '../../types/api';
 import { bookingConversations, bookingError, bookingLabels, bookingTime, inputTimezone, ownsBooking, type BookingRole } from '../../utils/booking';
 import { formatMinorCurrency } from '../../utils/currency';
+import { ServiceThumbnail } from '../ServiceThumbnail';
+import { useServiceImages } from '../../hooks/useServiceImages';
 
 // Each load uses the full authorized collection (briefly cached); errors never masquerade
 // as empty data. A failed page rejects the entire refresh.
@@ -42,9 +44,10 @@ export function BookingFailure({ message, retry }: { message?: string; retry: ()
 export function BookingFacts({ booking: b }: { booking: Booking }) {
   return <dl className="booking-facts"><div><dt>Status</dt><dd><span className={`status-chip ${b.status}`}>{bookingLabels[b.status]}</span></dd></div><div><dt>Agreed amount</dt><dd>{formatMinorCurrency(b.agreedPriceMinor, b.currency)} ({b.currency})</dd></div><div><dt>Start · {inputTimezone}</dt><dd>{bookingTime(b.startsAt)}</dd></div><div><dt>End · {inputTimezone}</dt><dd>{bookingTime(b.endsAt)}</dd></div><div className="booking-reference"><dt>Request ref</dt><dd title={b.serviceRequestId}>Request ref · {b.serviceRequestId.slice(0, 8)}</dd></div><div className="booking-reference"><dt>Booking ref</dt><dd title={b.id}>Booking ref · {b.id.slice(0, 8)}</dd></div></dl>;
 }
-export type BookingMetadata = { providers: Map<string, ProviderProfile>; requests: Map<string, ServiceRequest>; loading: boolean };
+export type BookingMetadata = { providers: Map<string, ProviderProfile>; requests: Map<string, ServiceRequest>; serviceImages: Map<string, string>; loading: boolean };
 export function useBookingMetadata(bookings: Booking[] | undefined, role: BookingRole): BookingMetadata {
-  const [state, setState] = useState<BookingMetadata>({ providers: new Map(), requests: new Map(), loading: Boolean(bookings) });
+  const serviceImages = useServiceImages(bookings || []);
+  const [state, setState] = useState<Omit<BookingMetadata, 'serviceImages'>>({ providers: new Map(), requests: new Map(), loading: Boolean(bookings) });
   const key = bookings?.map((item) => item.id).join(',') || '';
   useEffect(() => {
     if (!bookings?.length) { setState({ providers: new Map(), requests: new Map(), loading: false }); return; }
@@ -65,14 +68,17 @@ export function useBookingMetadata(bookings: Booking[] | undefined, role: Bookin
     }).catch(() => { if (!controller.signal.aborted) setState({ providers: new Map(), requests: new Map(), loading: false }); });
     return () => controller.abort();
   }, [key, role]);
-  return state;
+  return { ...state, serviceImages };
 }
 export function BookingCard({ booking: b, role, metadata }: { booking: Booking; role: BookingRole; metadata?: BookingMetadata }) {
   const provider = metadata?.providers.get(b.providerId);
   const request = metadata?.requests.get(b.serviceRequestId);
   const name = role === 'customer' ? provider?.businessName || 'Service provider' : 'Customer';
   const summary = request?.rawQuery || 'Service booking';
-  return <article className="booking-card"><div className="booking-card-heading"><div><h2 title={name}><Link to={`/${role}/bookings/${b.id}`}>{name}</Link></h2><p className="booking-summary" title={summary}>{summary}</p></div><span className={`status-chip ${b.status}`}>{bookingLabels[b.status]}</span></div><dl className="booking-card-facts"><div><dt>When</dt><dd>{bookingTime(b.startsAt)}</dd></div><div><dt>Amount</dt><dd>{formatMinorCurrency(b.agreedPriceMinor, b.currency)}</dd></div></dl><div className="booking-card-footer"><span className="booking-reference" title={b.id}>Booking ref · {b.id.slice(0, 8)}</span><Link className="booking-card-link" to={`/${role}/bookings/${b.id}`}>View booking</Link></div></article>;
+  const content = <div className="service-card-content"><div className="booking-card-heading"><div><h2 title={name}><Link to={`/${role}/bookings/${b.id}`}>{name}</Link></h2><p className="booking-summary" title={summary}>{summary}</p></div><span className={`status-chip ${b.status}`}>{bookingLabels[b.status]}</span></div><dl className="booking-card-facts"><div><dt>When</dt><dd>{bookingTime(b.startsAt)}</dd></div><div><dt>Amount</dt><dd>{formatMinorCurrency(b.agreedPriceMinor, b.currency)}</dd></div></dl><div className="booking-card-footer"><span className="booking-reference" title={b.id}>Booking ref · {b.id.slice(0, 8)}</span><Link className="booking-card-link" to={`/${role}/bookings/${b.id}`}>View booking</Link></div></div>;
+  return <article className="booking-card">{role === 'customer'
+    ? <div className="service-card-layout"><ServiceThumbnail imageUrl={b.serviceId ? metadata?.serviceImages.get(b.serviceId) : undefined} label={summary} />{content}</div>
+    : content}</article>;
 }
 export function UpcomingBookings({ role }: { role: BookingRole }) {
   const { items, loading, error, refresh } = useBookings(role);

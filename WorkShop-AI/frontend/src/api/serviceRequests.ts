@@ -5,6 +5,7 @@ import type {
   QuotesResponse,
   Quote,
   ServiceRequest,
+  ServiceRequestStatus,
   ServiceRequestsResponse,
   UpdateQuotePayload,
 } from '../types/api';
@@ -17,8 +18,9 @@ export const serviceRequestsApi = {
     });
   },
 
-  list(page = 1, limit = 20) {
+  list(page = 1, limit = 20, status?: ServiceRequestStatus) {
     const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (status) query.set('status', status);
     return apiRequest<ServiceRequestsResponse>(`/service-requests?${query}`);
   },
 
