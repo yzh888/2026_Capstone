@@ -12,7 +12,9 @@ const createConversationBodySchema = z
   })
   .strict();
 const conversationParamsSchema = idParams();
-const conversationListQuerySchema = paginatedQuery();
+const conversationListQuerySchema = paginatedQuery({
+  sort: z.enum(['recent', 'created']).default('recent'),
+});
 const messageListQuerySchema = paginatedQuery();
 const createMessageBodySchema = z
   .object({ body: z.string().trim().min(1).max(5000) })

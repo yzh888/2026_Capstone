@@ -208,7 +208,19 @@ async function findConversationById(id, client) {
   return mapConversation(result.rows[0]);
 }
 
-async function listConversations(scope, { page, limit }, client) {
+// The ORDER BY text is taken from this map, never from request input.
+// "created" is a stable order for clients that read every page in sequence:
+// updated_at changes whenever a message is saved, created_at does not.
+const conversationOrderings = {
+  recent: 'updated_at DESC, id DESC',
+  created: 'created_at ASC, id ASC',
+};
+
+async function listConversations(scope, { page, limit, sort = 'recent' }, client) {
+  const orderBy = conversationOrderings[sort];
+  if (!orderBy) {
+    throw new Error(`Unsupported conversation sort: ${sort}`);
+  }
   const participantConditions = [];
   const values = [];
   if (scope.customerId) {
@@ -225,7 +237,7 @@ async function listConversations(scope, { page, limit }, client) {
       SELECT *, COUNT(*) OVER()::INTEGER AS total_count
       FROM conversations
       WHERE ${participantConditions.join(' OR ')}
-      ORDER BY updated_at DESC, id DESC
+      ORDER BY ${orderBy}
       LIMIT $${values.length - 1} OFFSET $${values.length}
     `,
     values,
