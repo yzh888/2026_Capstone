@@ -39,6 +39,16 @@ export default function CustomerTabLayout() {
         }}
       />
       <Tabs.Screen
+        name="activity"
+        options={{
+          title: 'My Activity',
+          tabBarAccessibilityLabel: 'My requests and bookings',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons color={color} name="assignment" size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="search"
         options={{
           title: 'Search',
@@ -49,15 +59,27 @@ export default function CustomerTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="requests"
+        name="messages"
         options={{
-          title: 'Requests',
-          tabBarAccessibilityLabel: 'My service requests',
+          title: 'Messages',
+          tabBarAccessibilityLabel: 'Customer messages',
           tabBarIcon: ({ color, size }) => (
-            <MaterialIcons color={color} name="description" size={size} />
+            <MaterialIcons color={color} name="chat-bubble-outline" size={size} />
           ),
         }}
       />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          tabBarAccessibilityLabel: 'Customer profile',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons color={color} name="person" size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen name="requests" options={{ href: null }} />
+      <Tabs.Screen name="bookings" options={{ href: null }} />
       <Tabs.Screen
         name="search-results"
         options={{
@@ -77,13 +99,9 @@ export default function CustomerTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="profile"
+        name="booking-detail"
         options={{
-          title: 'Profile',
-          tabBarAccessibilityLabel: 'Customer profile',
-          tabBarIcon: ({ color, size }) => (
-            <MaterialIcons color={color} name="person" size={size} />
-          ),
+          href: null,
         }}
       />
     </Tabs>
