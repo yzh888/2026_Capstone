@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authApi } from '../api/auth';
-import { configureTokenStore, refreshSession } from '../api/client';
+import { clearApiCache, configureTokenStore, refreshSession } from '../api/client';
 import { clearTokens, readTokens, writeSession } from './storage';
 import type { AuthSession, LoginRequest, RegisterRequest, User } from '../types/api';
 
@@ -25,9 +25,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [tokens, setTokens] = useState(() => readTokens());
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const sessionRevision = useRef(0);
+  const currentUser = useRef<User | null>(null);
 
-  const clear = useCallback(() => { clearTokens(); setTokens(null); setUser(null); }, []);
-  const applySession = useCallback((session: AuthSession) => { writeSession(session); setTokens(session.tokens); setUser(session.user); }, []);
+  const clear = useCallback(() => { sessionRevision.current++; currentUser.current = null; clearApiCache(); clearTokens(); setTokens(null); setUser(null); }, []);
+  const applySession = useCallback((session: AuthSession) => { writeSession(session); currentUser.current = session.user; setTokens(session.tokens); setUser(session.user); }, []);
 
   useEffect(() => {
     configureTokenStore({
@@ -39,7 +41,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applySession, clear]);
 
   const loadCurrentUser = useCallback(async () => {
+    const revision = sessionRevision.current;
     const response = await authApi.me();
+    if (revision !== sessionRevision.current) throw new Error('The signed-in account changed.');
+    currentUser.current = response.user;
     setUser(response.user);
     const latest = readTokens();
     if (latest) setTokens(latest);
@@ -48,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    const revision = sessionRevision.current;
 
     (async () => {
 
@@ -57,9 +63,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) {setIsLoading(false); }
         return;
       }
-      
+
       if (!readTokens()) { if (active) setIsLoading(false); return; }
-      try { await loadCurrentUser(); } catch { if (active) clear(); }
+      try { await loadCurrentUser(); } catch { if (active && revision === sessionRevision.current) clear(); }
       finally { if (active) setIsLoading(false); }
     })();
 
@@ -68,39 +74,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (payload: LoginRequest) => {
-      const session = await authApi.login(payload); 
-      applySession(session); 
-      return session.user; 
-    }, [applySession]
+      clear();
+      const revision = sessionRevision.current;
+      const session = await authApi.login(payload);
+      if (revision !== sessionRevision.current) throw new Error('The sign-in attempt was superseded.');
+      applySession(session);
+      return session.user;
+    }, [applySession, clear]
   );
 
   const register = useCallback(
-    async (payload: RegisterRequest) => { 
-      const session = await authApi.register(payload); 
-      applySession(session); 
-      return session.user; 
-    }, 
-    [applySession]
+    async (payload: RegisterRequest) => {
+      clear();
+      const revision = sessionRevision.current;
+      const session = await authApi.register(payload);
+      if (revision !== sessionRevision.current) throw new Error('The sign-in attempt was superseded.');
+      applySession(session);
+      return session.user;
+    },
+    [applySession, clear]
   );
 
-  const refresh = useCallback(async () => { 
-    const session = await refreshSession(); 
-    applySession(session); return session.user; 
-  }, 
-  [applySession]
-  );
+  const refresh = useCallback(async () => {
+    const session = await refreshSession();
+    return session.user;
+  }, []);
 
   const logout = useCallback(async () => {
     const refreshToken = readTokens()?.refreshToken;
-    try { if (refreshToken) await authApi.logout(refreshToken); } finally { clear(); }
-  }, 
+    clear();
+    if (refreshToken) await authApi.logout(refreshToken);
+  },
   [clear]
   );
 
+  const updateUser = useCallback((nextUser: User) => {
+    // A delayed profile response must not replace a newly signed-in account.
+    if (currentUser.current?.id !== nextUser.id) return;
+    currentUser.current = nextUser; setUser(nextUser);
+  }, []);
+
   const value = useMemo<AuthContextValue>(() => ({
     user, accessToken: tokens?.accessToken ?? null, isAuthenticated: Boolean(user && tokens?.accessToken), isLoading,
-    login, register, logout, refresh, loadCurrentUser, updateUser: setUser,
-  }), [user, tokens, isLoading, login, register, logout, refresh, loadCurrentUser]);
+    login, register, logout, refresh, loadCurrentUser, updateUser,
+  }), [user, tokens, isLoading, login, register, logout, refresh, loadCurrentUser, updateUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

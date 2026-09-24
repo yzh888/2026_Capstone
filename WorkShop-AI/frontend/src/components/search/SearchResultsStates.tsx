@@ -17,7 +17,7 @@ export function SearchEmptyState({ onClear }: { onClear: () => void }) {
     <p>Try removing one or more filters.</p>
     <div className="search-results-state-actions">
       <button type="button" onClick={onClear}>Clear filters</button>
-      <Link to="/search">Back to Search Home</Link>
+      <Link to="/customer/search">Back to Search Home</Link>
     </div>
   </section>;
 }
