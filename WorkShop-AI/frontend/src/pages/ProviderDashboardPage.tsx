@@ -1,3 +1,4 @@
+import { UpcomingBookings } from '../components/bookings/BookingShared';
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { providerApi } from "../api/provider";
@@ -63,7 +64,7 @@ export function ProviderDashboardPage() {
               customers.
             </p>
           </div>
-          <Link className="primary-action" to="/profile">
+          <Link className="primary-action" to="/provider/account">
             Manage account &amp; profile
           </Link>
         </section>
@@ -97,6 +98,7 @@ export function ProviderDashboardPage() {
             <small>{provider.ratingCount} reviews</small>
           </article>
         </section>
+        <section className="business-card"><h2>Upcoming bookings</h2><UpcomingBookings role="provider" /></section>
         <div className="business-grid">
           <section className="business-card wide-card">
             <div className="card-heading">
@@ -111,12 +113,12 @@ export function ProviderDashboardPage() {
                 <strong>Add service</strong>
                 <span>Create a priced listing</span>
               </Link>
-              <Link to="/provider/services">
+              <Link to="/provider/account#services">
                 <b>↗</b>
                 <strong>Manage services</strong>
                 <span>Edit active listings</span>
               </Link>
-              <Link to="/provider/availability">
+              <Link to="/provider/account#availability">
                 <b>◷</b>
                 <strong>Manage availability</strong>
                 <span>Set working hours</span>
@@ -134,7 +136,7 @@ export function ProviderDashboardPage() {
                 <p className="business-kicker">Upcoming availability</p>
                 <h2>Your working week</h2>
               </div>
-              <Link to="/provider/availability">Manage</Link>
+              <Link to="/provider/account#availability">Manage</Link>
             </div>
             {availability.filter((item) => !item.validFrom).length ? (
               <ul className="clean-list">
