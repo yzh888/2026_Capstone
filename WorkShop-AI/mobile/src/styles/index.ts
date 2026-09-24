@@ -2873,14 +2873,19 @@ export const customerRequestsStyles = StyleSheet.create({
         marginVertical: spacing.lg
     }
 });
-export const requestDetailPlaceholderStyles = StyleSheet.create({
+export const customerRequestDetailStyles = StyleSheet.create({
     safe: {
         flex: 1,
         backgroundColor: colors.background
     },
-    container: {
-        flex: 1,
-        padding: spacing.md
+    header: {
+        minHeight: 68,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: spacing.md,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+        backgroundColor: colors.surface
     },
     backButton: {
         width: 46,
@@ -2890,88 +2895,355 @@ export const requestDetailPlaceholderStyles = StyleSheet.create({
         borderRadius: radius.pill,
         backgroundColor: colors.surface
     },
-    content: {
+    headerCopy: {
         flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: spacing.md
+        alignItems: 'center'
     },
-    icon: {
-        width: 82,
-        height: 82,
-        alignItems: 'center',
-        justifyContent: 'center',
+    headerTitle: {
+        color: colors.text,
+        fontSize: 18,
+        fontWeight: '900'
+    },
+    reference: {
+        color: colors.muted,
+        fontSize: 10,
+        fontWeight: '700',
+        marginTop: 2
+    },
+    headerSpacer: {
+        width: 46
+    },
+    errorHeader: {
+        padding: spacing.md
+    },
+    content: {
+        padding: spacing.md
+    },
+    successBanner: {
+        padding: spacing.md,
+        borderRadius: radius.md,
+        color: colors.primary,
+        backgroundColor: colors.primarySoft,
+        fontSize: 13,
+        lineHeight: 19,
+        fontWeight: '700',
+        marginBottom: spacing.md
+    },
+    errorBanner: {
+        padding: spacing.md,
+        borderRadius: radius.md,
+        color: colors.error,
+        backgroundColor: colors.errorSoft,
+        fontSize: 13,
+        lineHeight: 19,
+        fontWeight: '700',
+        marginBottom: spacing.md
+    },
+    summaryCard: {
+        padding: spacing.lg,
         borderRadius: radius.lg,
         backgroundColor: colors.primarySoft
+    },
+    summaryTopRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm
     },
     eyebrow: {
         color: colors.accent,
         fontSize: 11,
         fontWeight: '900',
-        letterSpacing: 1.1,
-        marginTop: spacing.lg
+        letterSpacing: 1
     },
-    title: {
+    requestTitle: {
         color: colors.text,
-        fontSize: 27,
-        lineHeight: 34,
+        fontSize: 25,
+        lineHeight: 32,
         fontWeight: '900',
-        textAlign: 'center',
-        marginTop: spacing.xs
+        marginTop: spacing.md
     },
-    copy: {
+    submittedAt: {
         color: colors.muted,
-        fontSize: 14,
-        lineHeight: 22,
-        textAlign: 'center',
+        fontSize: 12,
         marginTop: spacing.sm
     },
-    idCard: {
-        alignSelf: 'stretch',
+    section: {
+        marginTop: spacing.lg
+    },
+    sectionTitle: {
+        color: colors.text,
+        fontSize: 19,
+        lineHeight: 25,
+        fontWeight: '900'
+    },
+    sectionHint: {
+        color: colors.muted,
+        fontSize: 12,
+        marginTop: 2
+    },
+    sectionHeadingRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.md,
+        marginBottom: spacing.sm
+    },
+    card: {
         padding: spacing.md,
         borderWidth: 1,
         borderColor: colors.border,
-        borderRadius: radius.md,
+        borderRadius: radius.lg,
         backgroundColor: colors.surface,
-        marginTop: spacing.lg
+        gap: spacing.md,
+        marginTop: spacing.sm
     },
-    idLabel: {
+    descriptionLabel: {
         color: colors.muted,
         fontSize: 10,
         fontWeight: '800',
         textTransform: 'uppercase',
         letterSpacing: 0.6
     },
-    idValue: {
+    description: {
+        color: colors.text,
+        fontSize: 15,
+        lineHeight: 23
+    },
+    divider: {
+        height: 1,
+        backgroundColor: colors.border
+    },
+    infoRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: spacing.sm
+    },
+    infoIcon: {
+        width: 34,
+        height: 34,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.sm,
+        backgroundColor: colors.primarySoft
+    },
+    infoCopy: {
+        flex: 1
+    },
+    infoLabel: {
+        color: colors.muted,
+        fontSize: 10,
+        fontWeight: '800',
+        textTransform: 'uppercase',
+        letterSpacing: 0.5
+    },
+    infoValue: {
         color: colors.text,
         fontSize: 13,
-        lineHeight: 19,
+        lineHeight: 20,
         fontWeight: '700',
+        marginTop: 2
+    },
+    cardTitle: {
+        color: colors.text,
+        fontSize: 16,
+        lineHeight: 22,
+        fontWeight: '900'
+    },
+    cardCopy: {
+        color: colors.muted,
+        fontSize: 13,
+        lineHeight: 20
+    },
+    inlineMeta: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.md,
+        paddingTop: spacing.md,
+        borderTopWidth: 1,
+        borderTopColor: colors.border
+    },
+    price: {
+        color: colors.primary,
+        fontSize: 15,
+        fontWeight: '900'
+    },
+    providerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md
+    },
+    providerAvatar: {
+        width: 52,
+        height: 52,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: radius.md,
+        backgroundColor: colors.primary
+    },
+    providerInitial: {
+        color: colors.white,
+        fontSize: 20,
+        fontWeight: '900'
+    },
+    providerCopy: {
+        flex: 1
+    },
+    verifiedRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.xs,
         marginTop: spacing.xs
     },
-    errorText: {
-        color: colors.error,
-        fontSize: 13,
-        fontWeight: '700',
-        marginTop: spacing.lg
+    verifiedText: {
+        color: colors.primary,
+        fontSize: 12,
+        fontWeight: '800'
     },
-    primaryButton: {
-        minHeight: 54,
+    quoteCount: {
+        minWidth: 34,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: spacing.xs,
+        borderRadius: radius.pill,
+        color: colors.primary,
+        backgroundColor: colors.primarySoft,
+        fontSize: 13,
+        fontWeight: '900',
+        textAlign: 'center'
+    },
+    quoteList: {
+        gap: spacing.md
+    },
+    quoteCard: {
+        padding: spacing.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.lg,
+        backgroundColor: colors.surface,
+        gap: spacing.md
+    },
+    acceptedQuote: {
+        borderColor: colors.primary,
+        backgroundColor: colors.primarySoft
+    },
+    quoteHeader: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        justifyContent: 'space-between',
+        gap: spacing.md
+    },
+    quoteProviderCopy: {
+        flex: 1
+    },
+    acceptedLabel: {
+        color: colors.primary,
+        fontSize: 10,
+        fontWeight: '900',
+        letterSpacing: 0.7,
+        marginTop: spacing.xs
+    },
+    quoteStatus: {
+        paddingHorizontal: spacing.sm,
+        paddingVertical: spacing.xs,
+        borderRadius: radius.pill,
+        backgroundColor: colors.accentSoft
+    },
+    quoteStatusAccepted: {
+        backgroundColor: colors.primary
+    },
+    quoteStatusText: {
+        color: colors.text,
+        fontSize: 10,
+        fontWeight: '900',
+        textTransform: 'capitalize'
+    },
+    quoteStatusTextAccepted: {
+        color: colors.white
+    },
+    quotePrice: {
+        color: colors.primary,
+        fontSize: 26,
+        lineHeight: 32,
+        fontWeight: '900'
+    },
+    quoteMessage: {
+        color: colors.text,
+        fontSize: 14,
+        lineHeight: 21
+    },
+    emptyCard: {
+        alignItems: 'center',
+        padding: spacing.xl,
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: radius.lg,
+        backgroundColor: colors.surface
+    },
+    emptyTitle: {
+        color: colors.text,
+        fontSize: 16,
+        fontWeight: '900',
+        textAlign: 'center',
+        marginTop: spacing.sm
+    },
+    emptyText: {
+        color: colors.muted,
+        fontSize: 13,
+        lineHeight: 20,
+        textAlign: 'center',
+        marginTop: spacing.xs
+    },
+    closeButton: {
+        minHeight: 52,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         gap: spacing.sm,
+        borderWidth: 1,
+        borderColor: colors.error,
         borderRadius: radius.md,
-        backgroundColor: colors.primary
+        backgroundColor: colors.surface,
+        marginTop: spacing.sm
     },
-    primaryButtonText: {
-        color: colors.white,
-        fontSize: 15,
+    closeButtonText: {
+        color: colors.error,
+        fontSize: 14,
         fontWeight: '900'
     },
-    locationOptions: {
-        gap: spacing.xs,
-        marginTop: spacing.xs,
+    buttonPressed: {
+        opacity: 0.6
     },
-
+    stateContainer: {
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: spacing.xl
+    },
+    stateTitle: {
+        color: colors.text,
+        fontSize: 20,
+        fontWeight: '900',
+        textAlign: 'center',
+        marginTop: spacing.md
+    },
+    stateCopy: {
+        color: colors.muted,
+        fontSize: 14,
+        lineHeight: 21,
+        textAlign: 'center',
+        marginTop: spacing.sm
+    },
+    retryButton: {
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.sm,
+        borderRadius: radius.md,
+        backgroundColor: colors.primary,
+        marginTop: spacing.lg
+    },
+    retryButtonText: {
+        color: colors.white,
+        fontSize: 14,
+        fontWeight: '900'
+    }
 });

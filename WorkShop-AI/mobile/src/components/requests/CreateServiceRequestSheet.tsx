@@ -550,8 +550,9 @@ export function CreateServiceRequestSheet({
                 {pickerField ? (
                   <>
                     <DateTimePicker
-                      display="default"
+                      display={pickerField === 'date' ? 'calendar' : 'spinner'}
                       is24Hour
+                      minuteInterval={pickerField === 'date' ? undefined : 5}
                       minimumDate={
                         pickerField === 'date' ? new Date() : undefined
                       }

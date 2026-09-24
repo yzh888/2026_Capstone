@@ -1,6 +1,7 @@
 import { apiClient } from '@/src/api/client';
 import type {
   CreateServiceRequestPayload,
+  QuotesResponse,
   ServiceRequest,
   ServiceRequestsResponse,
   ServiceRequestStatus,
@@ -10,6 +11,12 @@ interface ListServiceRequestsOptions {
   page?: number;
   limit?: number;
   status?: ServiceRequestStatus;
+  signal?: AbortSignal;
+}
+
+interface ListQuotesOptions {
+  page?: number;
+  limit?: number;
   signal?: AbortSignal;
 }
 
@@ -32,5 +39,18 @@ export const serviceRequestsApi = {
     apiClient.get<{ serviceRequest: ServiceRequest }>(
       `/service-requests/${encodeURIComponent(requestId)}`,
       { signal },
+    ),
+  update: (requestId: string, body: { status: 'closed' }) =>
+    apiClient.patch<{ serviceRequest: ServiceRequest }>(
+      `/service-requests/${encodeURIComponent(requestId)}`,
+      { body },
+    ),
+  listQuotes: (
+    requestId: string,
+    { page = 1, limit = 100, signal }: ListQuotesOptions = {},
+  ) =>
+    apiClient.get<QuotesResponse>(
+      `/service-requests/${encodeURIComponent(requestId)}/quotes`,
+      { query: { page, limit }, signal },
     ),
 };
