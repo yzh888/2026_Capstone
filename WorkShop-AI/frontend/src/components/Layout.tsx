@@ -12,6 +12,8 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
   const home = `/${activeRole}`;
   const isMyActivity = location.pathname.startsWith('/customer/requests')
     || location.pathname.startsWith('/customer/bookings');
+  const isProviderJobs = location.pathname.startsWith('/provider/requests')
+    || location.pathname.startsWith('/provider/bookings');
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -101,7 +103,10 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
                 : "Admin workspace"}
             </span>
 
-            <nav onClick={() => setMenuOpen(false)}>
+            <nav
+              aria-label={activeRole === "provider" ? "Provider navigation" : "Admin navigation"}
+              onClick={() => setMenuOpen(false)}
+            >
               {activeRole === "provider" && (
                 <NavLink to="/provider" end>
                   Dashboard
@@ -109,15 +114,20 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               )}
 
               {activeRole === "provider" && (
-                <NavLink to="/provider/requests">Requests</NavLink>
+                <NavLink to="/provider/messages">Messages</NavLink>
               )}
 
-              {activeRole !== "admin" && (
-                <NavLink to={`${home}/bookings`}>Bookings</NavLink>
-              )}
-
-              {activeRole !== "admin" && (
-                <NavLink to={`${home}/messages`}>Messages</NavLink>
+              {activeRole === "provider" && (
+                <div className={`workspace-nav-group ${isProviderJobs ? "is-active" : ""}`}>
+                  <div className="workspace-nav-group-label">
+                    <span aria-hidden="true" className="workspace-nav-group-chevron">▾</span>
+                    <span>My Jobs</span>
+                  </div>
+                  <div className="workspace-nav-group-links">
+                    <NavLink to="/provider/requests">Requests</NavLink>
+                    <NavLink to="/provider/bookings">Bookings</NavLink>
+                  </div>
+                </div>
               )}
             </nav>
 

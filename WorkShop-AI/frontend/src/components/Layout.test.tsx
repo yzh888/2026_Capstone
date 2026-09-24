@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -39,8 +39,23 @@ it('shows provider navigation only for a dual-role account', () => {
   expect(screen.queryByRole('link', { name: 'Search' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'My Requests' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Messages' })).toHaveAttribute('href', '/provider/messages');
+  expect(screen.getByText('My Jobs')).toBeInTheDocument();
+  const providerNavigation = screen.getByRole('navigation', { name: 'Provider navigation' });
+  expect(within(providerNavigation).getAllByRole('link').map((link) => link.textContent)).toEqual([
+    'Dashboard',
+    'Messages',
+    'Requests',
+    'Bookings',
+  ]);
   expect(screen.queryByRole('link', { name: /Switch to Customer|Switch to Provider/ })).not.toBeInTheDocument();
 });
+it.each(['/provider/requests', '/provider/requests/request-1', '/provider/bookings', '/provider/bookings/booking-1'])(
+  'marks My Jobs active on %s',
+  (path) => {
+    mount(path);
+    expect(screen.getByText('My Jobs').closest('.workspace-nav-group')).toHaveClass('is-active');
+  },
+);
 it('denies direct provider routes to a customer-only account', () => {
   vi.mocked(useAuth).mockReturnValue({ user: { id: 'customer', roles: ['customer'] } } as ReturnType<typeof useAuth>);
   mount('/provider/messages'); expect(screen.getByText('Access denied')).toBeInTheDocument();
