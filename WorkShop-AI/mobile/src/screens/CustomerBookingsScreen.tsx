@@ -212,7 +212,12 @@ export default function CustomerBookingsScreen({
       const customerBookings: Booking[] = [];
 
       do {
-        signal?.throwIfAborted();
+        if (signal?.aborted) {
+          const abortError = new Error('The operation was aborted.');
+          abortError.name = 'AbortError';
+          throw abortError;
+        }
+
         const response = await bookingsApi.list({
           page,
           limit: PAGE_SIZE,
