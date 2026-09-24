@@ -84,6 +84,14 @@ async function createMockPayment(request, response) {
   response.status(201).json({ payment, mode: 'mock_lifecycle_only' });
 }
 
+async function confirmMockPayment(request, response) {
+  const payment = await supportService.confirmMockPayment(
+    request.validated.params.paymentId,
+    request.auth.userId,
+  );
+  response.json({ payment, mode: 'mock_lifecycle_only' });
+}
+
 async function listPayments(request, response) {
   const result = await supportService.listPayments(
     request.auth.userId,
@@ -113,6 +121,7 @@ module.exports = {
   createFavorite,
   createMessage,
   createMockPayment,
+  confirmMockPayment,
   createReview,
   deleteFavorite,
   listConversations,

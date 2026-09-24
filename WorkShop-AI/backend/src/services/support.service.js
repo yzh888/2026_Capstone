@@ -6,6 +6,7 @@ const { AppError } = require('../utils/app-error');
 const { paginationMeta } = require('../validators/common.validators');
 const { recordInteraction } = require('./interaction.service');
 const { publishMessageCreated } = require('../realtime/publisher');
+const { notifyUsers, NOTIFICATION_TYPES } = require('./notification.service');
 
 async function createFavorite(userId, providerId) {
   const provider = await providerRepository.findProviderById(providerId);
@@ -47,14 +48,14 @@ async function createConversation(userId, conversationInput) {
     }
 
     if (conversationInput.serviceRequestId) {
-      const serviceRequest = await workflowRepository.findServiceRequestById( conversationInput.serviceRequestId, client, true);
+      const serviceRequest = await workflowRepository.findServiceRequestById(conversationInput.serviceRequestId, client, true);
 
       if (!serviceRequest || serviceRequest.customerId !== userId) {
-        throw new AppError( 403, 'FORBIDDEN', 'The linked service request is not yours.');
+        throw new AppError(403, 'FORBIDDEN', 'The linked service request is not yours.');
       }
 
-      if ( serviceRequest.providerId && serviceRequest.providerId !== conversationInput.providerId) {
-        throw new AppError( 400, 'REQUEST_PROVIDER_MISMATCH', 'Conversation provider must match the service request provider.');
+      if (serviceRequest.providerId && serviceRequest.providerId !== conversationInput.providerId) {
+        throw new AppError(400, 'REQUEST_PROVIDER_MISMATCH', 'Conversation provider must match the service request provider.');
       }
     }
 
@@ -68,10 +69,10 @@ async function createConversation(userId, conversationInput) {
 
     if (conversationInput.serviceRequestId) {
       const result = await supportRepository.findOrCreateRequestConversation(
-          userId,
-          conversationInput,
-          client,
-        );
+        userId,
+        conversationInput,
+        client,
+      );
 
       return {
         conversation: result.conversation,
@@ -199,6 +200,25 @@ async function createMockPayment(bookingId, userId) {
   return supportRepository.createMockPayment(booking, userId);
 }
 
+/**
+ * Mock payment confirmation: flips a pending/authorized payment to 'succeeded'
+ * and notifies both the customer and the provider (payment_succeeded).
+ */
+async function confirmMockPayment(paymentId, userId) {
+  const result = await supportRepository.markMockPaymentSucceeded(paymentId, userId);
+  if (!result) {
+    throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Payment not found, not yours, or already settled.');
+  }
+  const { payment, customerUserId, providerUserId } = result;
+  await notifyUsers([customerUserId, providerUserId], NOTIFICATION_TYPES.PAYMENT_SUCCEEDED, {
+    amountMinor: payment.amountMinor,
+    currency: payment.currency,
+    metadata: { paymentId: payment.id, bookingId: payment.bookingId },
+    dedupeKey: `payment_succeeded:${payment.id}`,
+  });
+  return payment;
+}
+
 async function listPayments(userId, roles, query) {
   const provider = await providerForUser(userId, roles);
   const result = await supportRepository.listPayments(query, {
@@ -224,6 +244,7 @@ async function markNotificationRead(id, userId) {
 
 module.exports = {
   authorizeConversation,
+  confirmMockPayment,
   createConversation,
   createFavorite,
   createMessage,
