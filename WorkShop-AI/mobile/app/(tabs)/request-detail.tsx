@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,128 +13,94 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { bookingsApi, findActiveBooking } from '@/src/api/bookings';
 import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
 import {
-  customerRequestDetailStyles as styles,
-  customerRequestsStyles as requestListStyles,
-} from '@/src/styles';
+  formatDateTime,
+  formatLocation,
+  formatMoney,
+  formatSchedule,
+  RequestInfoRow,
+  RequestOverviewSection,
+  RequestScheduleLocationSection,
+  RequestSummaryCard,
+} from '@/src/components/requests/RequestDetailsSections';
+import { useAuth } from '@/src/context/AuthContext';
+import {
+  hasPendingBookingAttempt,
+  setPendingBookingAttempt,
+} from '@/src/storage/bookingAttemptStorage';
+import { customerRequestDetailStyles as styles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
+import type { Booking } from '@/src/types/bookings';
 import type { ProviderProfile, Service } from '@/src/types/marketplace';
 import type { Category } from '@/src/types/search';
 import type {
   Location,
   Quote,
   ServiceRequest,
-  ServiceRequestStatus,
 } from '@/src/types/serviceRequests';
+
+type CustomerQuoteAction = 'accepted' | 'rejected';
 
 function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function formatMoney(amountMinor: number, currency: string) {
-  try {
-    const formatter = new Intl.NumberFormat('en-AU', {
-      style: 'currency',
-      currency,
-    });
-    const fractionDigits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
-    return formatter.format(amountMinor / 10 ** fractionDigits);
-  } catch {
-    return `${currency} ${(amountMinor / 100).toFixed(2)}`;
+function bookingTimes(quote: Quote, request: ServiceRequest) {
+  const useProposedTime = Boolean(quote.proposedStartAt && quote.proposedEndAt);
+  const startValue = useProposedTime
+    ? quote.proposedStartAt
+    : request.preferredStartAt;
+  const endValue = useProposedTime ? quote.proposedEndAt : request.preferredEndAt;
+
+  if (!startValue || !endValue) {
+    throw new Error(
+      'A complete start and end time is required before this quote can be booked.',
+    );
   }
-}
 
-function formatBudget(request: ServiceRequest) {
-  const minimum = request.budgetMinMinor;
-  const maximum = request.budgetMaxMinor;
-
-  if (minimum == null && maximum == null) return 'Not specified';
-  if (minimum != null && maximum != null) {
-    return `${formatMoney(minimum, request.currency)} – ${formatMoney(maximum, request.currency)}`;
+  const startsAt = new Date(startValue);
+  const endsAt = new Date(endValue);
+  if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+    throw new Error('The booking schedule is invalid.');
   }
-  if (minimum != null) return `From ${formatMoney(minimum, request.currency)}`;
-  return `Up to ${formatMoney(maximum!, request.currency)}`;
+  if (startsAt.getTime() <= Date.now()) {
+    throw new Error('The booking start time must be in the future.');
+  }
+  if (endsAt <= startsAt) {
+    throw new Error('The booking end time must be later than the start time.');
+  }
+
+  return { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() };
 }
 
-function formatDateTime(value: string | null) {
-  if (!value) return 'Not specified';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Unavailable';
-  return date.toLocaleString('en-AU', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+function bookingError(error: unknown) {
+  if (error instanceof ApiError) {
+    const messages: Record<string, string> = {
+      QUOTE_NOT_ACCEPTED: 'This quote is no longer accepted.',
+      BOOKING_EXISTS: 'A booking already exists for this request or quote.',
+      PROVIDER_UNAVAILABLE: 'The provider is unavailable at this time.',
+      BOOKING_CONFLICT: 'This time is no longer available.',
+      INVALID_LOCATION: 'The service location is no longer valid.',
+      FORBIDDEN: 'You do not have permission to create this booking.',
+    };
+    return messages[error.code] ?? error.message;
+  }
+  return error instanceof Error
+    ? error.message
+    : 'Unable to create the booking. Check your connection and try again.';
 }
 
-function formatSchedule(startValue: string | null, endValue: string | null) {
-  if (!startValue) return 'Flexible';
-  const start = new Date(startValue);
-  if (Number.isNaN(start.getTime())) return 'Unavailable';
-
-  const date = start.toLocaleDateString('en-AU', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-  const startTime = start.toLocaleTimeString('en-AU', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  if (!endValue) return `${date}, ${startTime}`;
-
-  const end = new Date(endValue);
-  if (Number.isNaN(end.getTime())) return `${date}, ${startTime}`;
-  const endTime = end.toLocaleTimeString('en-AU', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  return `${date}, ${startTime}–${endTime}`;
-}
-
-function formatLocation(location: Location | null) {
-  if (!location) return 'Location unavailable';
-  return [location.address, location.district, location.city].filter(Boolean).join(', ');
-}
-
-function statusTone(status: ServiceRequestStatus) {
-  if (status === 'booked') return requestListStyles.statusBooked;
-  if (status === 'cancelled' || status === 'closed') return requestListStyles.statusClosed;
-  if (status === 'quoted') return requestListStyles.statusQuoted;
-  if (status === 'matched') return requestListStyles.statusMatched;
-  if (status === 'draft') return requestListStyles.statusDraft;
-  return requestListStyles.statusOpen;
-}
-
-function InfoRow({
-  icon,
-  label,
-  value,
-}: {
-  icon: keyof typeof MaterialIcons.glyphMap;
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.infoRow}>
-      <View style={styles.infoIcon}>
-        <MaterialIcons color={colors.primary} name={icon} size={19} />
-      </View>
-      <View style={styles.infoCopy}>
-        <Text style={styles.infoLabel}>{label}</Text>
-        <Text style={styles.infoValue}>{value}</Text>
-      </View>
-    </View>
-  );
+function isUncertainBookingResult(error: unknown) {
+  return !(error instanceof ApiError) || error.status === null || error.status >= 500;
 }
 
 export default function RequestDetailRoute() {
   const tabBarHeight = useBottomTabBarHeight();
+  const { user } = useAuth();
   const params = useLocalSearchParams<{
     created?: string | string[];
     requestId?: string | string[];
@@ -157,6 +123,19 @@ export default function RequestDetailRoute() {
   );
   const [refreshing, setRefreshing] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [quoteAction, setQuoteAction] = useState<{
+    quoteId: string;
+    status: CustomerQuoteAction;
+  } | null>(null);
+  const quoteActionLock = useRef(false);
+  const [existingBooking, setExistingBooking] = useState<Booking | null>(null);
+  const [bookingCheckStatus, setBookingCheckStatus] =
+    useState<'idle' | 'checking' | 'ready' | 'error'>('idle');
+  const [bookingBusy, setBookingBusy] =
+    useState<'creating' | 'reconciling' | null>(null);
+  const [bookingErrorMessage, setBookingErrorMessage] = useState('');
+  const [unresolvedBookingAttempt, setUnresolvedBookingAttempt] = useState(false);
+  const bookingActionLock = useRef(false);
 
   const load = useCallback(
     async (signal?: AbortSignal, showLoading = true) => {
@@ -257,9 +236,294 @@ export default function RequestDetailRoute() {
   const canClose = request
     ? ['open', 'matched', 'quoted'].includes(request.status)
     : false;
+  const acceptedQuote = quotes.find((quote) => quote.status === 'accepted');
+  const acceptedQuoteExists = Boolean(acceptedQuote);
+  const requestAllowsQuoteDecision = request
+    ? !['closed', 'cancelled', 'booked'].includes(request.status)
+    : false;
   const targetProvider = request?.providerId
     ? providers.get(request.providerId)
     : undefined;
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    if (!acceptedQuote || !request || !user) {
+      setExistingBooking(null);
+      setBookingCheckStatus('idle');
+      setBookingErrorMessage('');
+      setUnresolvedBookingAttempt(false);
+      return () => controller.abort();
+    }
+
+    setBookingCheckStatus('checking');
+    setBookingErrorMessage('');
+    void Promise.all([
+      bookingsApi.all(controller.signal),
+      hasPendingBookingAttempt(user.id, acceptedQuote.id),
+    ])
+      .then(async ([bookings, pending]) => {
+        if (controller.signal.aborted) return;
+        const existing = findActiveBooking(
+          bookings,
+          user.id,
+          request.id,
+          acceptedQuote.id,
+        );
+        setExistingBooking(existing ?? null);
+        setUnresolvedBookingAttempt(pending && !existing);
+        if (existing && pending) {
+          await setPendingBookingAttempt(user.id, acceptedQuote.id, false);
+        }
+        if (!controller.signal.aborted) setBookingCheckStatus('ready');
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setBookingCheckStatus('error');
+        setBookingErrorMessage(bookingError(error));
+      });
+
+    return () => controller.abort();
+  }, [acceptedQuote, request, user]);
+
+  const reconcileBooking = useCallback(async () => {
+    if (!acceptedQuote || !request || !user || bookingActionLock.current) return;
+
+    bookingActionLock.current = true;
+    setBookingBusy('reconciling');
+    setBookingErrorMessage('');
+    try {
+      const bookings = await bookingsApi.all();
+      const existing = findActiveBooking(
+        bookings,
+        user.id,
+        request.id,
+        acceptedQuote.id,
+      );
+      if (existing) {
+        await setPendingBookingAttempt(user.id, acceptedQuote.id, false);
+        setExistingBooking(existing);
+        setUnresolvedBookingAttempt(false);
+        setBookingCheckStatus('ready');
+        setSuccessMessage('Booking created successfully.');
+      } else {
+        await setPendingBookingAttempt(user.id, acceptedQuote.id, false);
+        setUnresolvedBookingAttempt(false);
+        setBookingCheckStatus('ready');
+        setBookingErrorMessage(
+          'No existing booking was found. Review the quote before trying again.',
+        );
+      }
+    } catch (error) {
+      setBookingCheckStatus('error');
+      setBookingErrorMessage(bookingError(error));
+    } finally {
+      bookingActionLock.current = false;
+      setBookingBusy(null);
+    }
+  }, [acceptedQuote, request, user]);
+
+  const createBooking = useCallback(async () => {
+    if (
+      !acceptedQuote ||
+      !request ||
+      !user ||
+      existingBooking ||
+      unresolvedBookingAttempt ||
+      bookingActionLock.current
+    ) {
+      return;
+    }
+
+    bookingActionLock.current = true;
+    setBookingBusy('creating');
+    setBookingErrorMessage('');
+    setSuccessMessage('');
+    let sent = false;
+
+    try {
+      const [quoteResponse, requestResponse, bookings] = await Promise.all([
+        serviceRequestsApi.getQuote(acceptedQuote.id),
+        serviceRequestsApi.get(request.id),
+        bookingsApi.all(),
+      ]);
+      const latestQuote = quoteResponse.quote;
+      const latestRequest = requestResponse.serviceRequest;
+      const existing = findActiveBooking(
+        bookings,
+        user.id,
+        latestRequest.id,
+        latestQuote.id,
+      );
+
+      if (existing) {
+        await setPendingBookingAttempt(user.id, latestQuote.id, false);
+        setExistingBooking(existing);
+        setBookingCheckStatus('ready');
+        setSuccessMessage('A booking already exists for this accepted quote.');
+        return;
+      }
+
+      if (
+        latestQuote.serviceRequestId !== latestRequest.id ||
+        latestRequest.customerId !== user.id ||
+        latestQuote.status !== 'accepted' ||
+        ['closed', 'cancelled'].includes(latestRequest.status)
+      ) {
+        setBookingErrorMessage('This request is no longer eligible for booking.');
+        await load(undefined, false);
+        return;
+      }
+
+      const times = bookingTimes(latestQuote, latestRequest);
+      await setPendingBookingAttempt(user.id, latestQuote.id, true);
+      setUnresolvedBookingAttempt(true);
+      sent = true;
+      const result = await bookingsApi.create({
+        quoteId: latestQuote.id,
+        locationId: latestRequest.locationId,
+        ...times,
+      });
+
+      await setPendingBookingAttempt(user.id, latestQuote.id, false);
+      setUnresolvedBookingAttempt(false);
+      setExistingBooking(result.booking);
+      setBookingCheckStatus('ready');
+      await load(undefined, false);
+      setSuccessMessage('Booking created successfully.');
+    } catch (error) {
+      const shouldReconcile =
+        sent &&
+        (isUncertainBookingResult(error) ||
+          (error instanceof ApiError && error.code === 'BOOKING_EXISTS'));
+
+      if (shouldReconcile) {
+        setBookingBusy('reconciling');
+        try {
+          const bookings = await bookingsApi.all();
+          const existing = findActiveBooking(
+            bookings,
+            user.id,
+            request.id,
+            acceptedQuote.id,
+          );
+          if (existing) {
+            await setPendingBookingAttempt(user.id, acceptedQuote.id, false);
+            setUnresolvedBookingAttempt(false);
+            setExistingBooking(existing);
+            setBookingCheckStatus('ready');
+            await load(undefined, false);
+            setSuccessMessage('Booking created successfully.');
+          } else {
+            setBookingErrorMessage(
+              'The submission result is uncertain. Check booking status before trying again.',
+            );
+          }
+        } catch {
+          setBookingErrorMessage(
+            'The submission result is uncertain. Check booking status before trying again.',
+          );
+        }
+      } else {
+        if (sent) {
+          await setPendingBookingAttempt(user.id, acceptedQuote.id, false);
+          setUnresolvedBookingAttempt(false);
+        }
+        setBookingErrorMessage(bookingError(error));
+      }
+    } finally {
+      bookingActionLock.current = false;
+      setBookingBusy(null);
+    }
+  }, [
+    acceptedQuote,
+    existingBooking,
+    load,
+    request,
+    unresolvedBookingAttempt,
+    user,
+  ]);
+
+  const confirmBooking = (quote: Quote) => {
+    if (!request || bookingActionLock.current) return;
+
+    try {
+      const times = bookingTimes(quote, request);
+      Alert.alert(
+        'Create this booking?',
+        `${formatMoney(quote.amountMinor, quote.currency)}\n${formatSchedule(times.startsAt, times.endsAt)}\n${formatLocation(location)}`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Create Booking', onPress: () => void createBooking() },
+        ],
+      );
+    } catch (error) {
+      setBookingErrorMessage(bookingError(error));
+    }
+  };
+
+  const decideQuote = useCallback(
+    async (quote: Quote, status: CustomerQuoteAction) => {
+      if (quoteActionLock.current) return;
+
+      quoteActionLock.current = true;
+
+      setQuoteAction({ quoteId: quote.id, status });
+      setErrorMessage('');
+      setSuccessMessage('');
+
+      try {
+        await serviceRequestsApi.updateQuote(quote.id, status);
+        const refreshed = await load(undefined, false);
+        if (refreshed) {
+          setSuccessMessage(
+            status === 'accepted'
+              ? 'Quote accepted successfully.'
+              : 'Quote rejected successfully.',
+          );
+        } else {
+          setErrorMessage(
+            `The quote was ${status}, but the latest request data could not be loaded. Pull down to refresh.`,
+          );
+        }
+      } catch (error) {
+        const actionError =
+          error instanceof ApiError
+            ? error.message
+            : `Unable to ${status === 'accepted' ? 'accept' : 'reject'} this quote.`;
+
+        if (error instanceof ApiError && [403, 404, 409].includes(error.status ?? 0)) {
+          await load(undefined, false);
+        }
+        setErrorMessage(actionError);
+      } finally {
+        quoteActionLock.current = false;
+        setQuoteAction(null);
+      }
+    },
+    [load],
+  );
+
+  const confirmQuoteDecision = (quote: Quote, status: CustomerQuoteAction) => {
+    if (quoteAction) return;
+    const accepting = status === 'accepted';
+    const providerName = providers.get(quote.providerId)?.businessName ?? 'this provider';
+
+    Alert.alert(
+      accepting ? 'Accept this quote?' : 'Reject this quote?',
+      accepting
+        ? `Accept ${providerName}'s quote for ${formatMoney(quote.amountMinor, quote.currency)}? This will match the request with this provider.`
+        : `Reject ${providerName}'s quote? This will not close the service request.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: accepting ? 'Accept Quote' : 'Reject Quote',
+          style: accepting ? 'default' : 'destructive',
+          onPress: () => void decideQuote(quote, status),
+        },
+      ],
+    );
+  };
 
   const closeRequest = useCallback(async () => {
     if (!request || closing) return;
@@ -373,40 +637,9 @@ export default function RequestDetailRoute() {
         ) : null}
         {errorMessage ? <Text style={styles.errorBanner}>{errorMessage}</Text> : null}
 
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryTopRow}>
-            <Text style={styles.eyebrow}>{category?.name ?? 'SERVICE REQUEST'}</Text>
-            <View style={[requestListStyles.statusBadge, statusTone(request.status)]}>
-              <Text style={requestListStyles.statusText}>{request.status}</Text>
-            </View>
-          </View>
-          <Text style={styles.requestTitle}>{request.rawQuery}</Text>
-          <Text style={styles.submittedAt}>
-            Submitted {formatDateTime(request.createdAt)}
-          </Text>
-        </View>
+        <RequestSummaryCard categoryName={category?.name} request={request} />
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Request overview</Text>
-          <View style={styles.card}>
-            <Text style={styles.descriptionLabel}>Description</Text>
-            <Text style={styles.description}>
-              {request.description || 'No additional details were provided.'}
-            </Text>
-            <View style={styles.divider} />
-            <InfoRow
-              icon="category"
-              label="Category"
-              value={category?.name ?? 'Not specified'}
-            />
-            <InfoRow
-              icon="priority-high"
-              label="Urgency"
-              value={request.urgency.charAt(0).toUpperCase() + request.urgency.slice(1)}
-            />
-            <InfoRow icon="payments" label="Budget" value={formatBudget(request)} />
-          </View>
-        </View>
+        <RequestOverviewSection categoryName={category?.name} request={request} />
 
         {service ? (
           <View style={styles.section}>
@@ -424,21 +657,7 @@ export default function RequestDetailRoute() {
           </View>
         ) : null}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Schedule & location</Text>
-          <View style={styles.card}>
-            <InfoRow
-              icon="event"
-              label="Preferred time"
-              value={formatSchedule(request.preferredStartAt, request.preferredEndAt)}
-            />
-            <InfoRow
-              icon="location-on"
-              label="Service location"
-              value={formatLocation(location)}
-            />
-          </View>
-        </View>
+        <RequestScheduleLocationSection location={location} request={request} />
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Provider</Text>
@@ -491,6 +710,16 @@ export default function RequestDetailRoute() {
                   quote.expiresAt && new Date(quote.expiresAt).getTime() <= Date.now(),
                 );
                 const accepted = quote.status === 'accepted';
+                const canDecide =
+                  quote.status === 'pending' &&
+                  !expired &&
+                  !acceptedQuoteExists &&
+                  requestAllowsQuoteDecision;
+                const actionBusy = quoteAction?.quoteId === quote.id;
+                const canCreateBooking =
+                  accepted &&
+                  request.customerId === user?.id &&
+                  !['closed', 'cancelled'].includes(request.status);
 
                 return (
                   <View
@@ -526,12 +755,12 @@ export default function RequestDetailRoute() {
                       {quote.message || 'No description provided.'}
                     </Text>
                     <View style={styles.divider} />
-                    <InfoRow
+                    <RequestInfoRow
                       icon="schedule"
                       label="Proposed time"
                       value={formatSchedule(quote.proposedStartAt, quote.proposedEndAt)}
                     />
-                    <InfoRow
+                    <RequestInfoRow
                       icon="hourglass-bottom"
                       label="Valid until"
                       value={
@@ -540,6 +769,130 @@ export default function RequestDetailRoute() {
                           : formatDateTime(quote.expiresAt)
                       }
                     />
+                    {accepted ? (
+                      <View style={styles.bookingPanel}>
+                        {existingBooking ? (
+                          <View style={styles.bookingResultRow}>
+                            <MaterialIcons
+                              color={colors.primary}
+                              name="check-circle"
+                              size={20}
+                            />
+                            <View style={styles.bookingResultCopy}>
+                              <Text style={styles.bookingResultTitle}>Booking created</Text>
+                              <Text style={styles.bookingResultText}>
+                                Reference #{existingBooking.id.slice(0, 8).toUpperCase()}
+                              </Text>
+                            </View>
+                          </View>
+                        ) : bookingCheckStatus === 'checking' ? (
+                          <View style={styles.bookingResultRow}>
+                            <ActivityIndicator color={colors.primary} size="small" />
+                            <Text style={styles.bookingResultText}>
+                              Checking booking status…
+                            </Text>
+                          </View>
+                        ) : (
+                          <View style={styles.bookingResultCopy}>
+                            <Text style={styles.bookingResultTitle}>Ready to book</Text>
+                            <Text style={styles.bookingResultText}>
+                              Confirm the accepted schedule and create your booking.
+                            </Text>
+                          </View>
+                        )}
+                        {bookingErrorMessage ? (
+                          <Text style={styles.bookingErrorText}>{bookingErrorMessage}</Text>
+                        ) : null}
+                        {!existingBooking &&
+                        bookingCheckStatus === 'ready' &&
+                        !canCreateBooking ? (
+                          <Text style={styles.bookingErrorText}>
+                            This request is no longer eligible for booking.
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+                    <View style={styles.quoteActions}>
+                      <Pressable
+                        accessibilityLabel={`View provider ${provider?.businessName ?? ''}`.trim()}
+                        accessibilityRole="button"
+                        onPress={() =>
+                          router.push({
+                            pathname: '/provider-service',
+                            params: {
+                              providerId: quote.providerId,
+                              ...(quote.serviceId ? { serviceId: quote.serviceId } : {}),
+                            },
+                          })
+                        }
+                        style={({ pressed }) => [
+                          styles.viewProviderButton,
+                          pressed && styles.buttonPressed,
+                        ]}>
+                        <Text style={styles.viewProviderButtonText}>View Provider</Text>
+                      </Pressable>
+                      {canDecide ? (
+                        <>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={Boolean(quoteAction)}
+                            onPress={() => confirmQuoteDecision(quote, 'rejected')}
+                            style={({ pressed }) => [
+                              styles.rejectQuoteButton,
+                              (pressed || quoteAction) && styles.buttonPressed,
+                            ]}>
+                            {actionBusy && quoteAction.status === 'rejected' ? (
+                              <ActivityIndicator color={colors.error} size="small" />
+                            ) : (
+                              <Text style={styles.rejectQuoteButtonText}>Reject Quote</Text>
+                            )}
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={Boolean(quoteAction)}
+                            onPress={() => confirmQuoteDecision(quote, 'accepted')}
+                            style={({ pressed }) => [
+                              styles.acceptQuoteButton,
+                              (pressed || quoteAction) && styles.buttonPressed,
+                            ]}>
+                            {actionBusy && quoteAction.status === 'accepted' ? (
+                              <ActivityIndicator color={colors.white} size="small" />
+                            ) : (
+                              <Text style={styles.acceptQuoteButtonText}>Accept Quote</Text>
+                            )}
+                          </Pressable>
+                        </>
+                      ) : null}
+                      {accepted &&
+                      !existingBooking &&
+                      canCreateBooking &&
+                      ['ready', 'error'].includes(bookingCheckStatus) ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={Boolean(bookingBusy)}
+                          onPress={() =>
+                            unresolvedBookingAttempt || bookingCheckStatus === 'error'
+                              ? void reconcileBooking()
+                              : confirmBooking(quote)
+                          }
+                          style={({ pressed }) => [
+                            styles.createBookingButton,
+                            (pressed || bookingBusy) && styles.buttonPressed,
+                          ]}>
+                          {bookingBusy ? (
+                            <ActivityIndicator color={colors.white} size="small" />
+                          ) : (
+                            <Text style={styles.createBookingButtonText}>
+                              {unresolvedBookingAttempt
+                                ? 'Check Booking Status'
+                                : bookingCheckStatus === 'error'
+                                  ? 'Retry Booking Check'
+                                  : 'Continue to Booking'}
+                            </Text>
+                          )}
+                        </Pressable>
+                      ) : null}
+                    </View>
                   </View>
                 );
               })}

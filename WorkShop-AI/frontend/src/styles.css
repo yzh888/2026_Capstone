@@ -2587,9 +2587,221 @@ button:disabled {
   .app-header nav a { white-space: nowrap; }
 }
 
+/* Customer-only top navbar.
+   Provider and admin continue using the existing workspace sidebar. */
+.workspace-layout--customer .workspace-content {
+  margin-left: 0;
+}
+
+.customer-navbar {
+  position: sticky;
+  z-index: 50;
+  top: 16px;
+  width: calc(100% - 48px);
+  margin: 16px auto 0;
+  border: 1px solid #d8ded9;
+  border-radius: 18px;
+  background: #fffefa;
+  box-shadow: 0 10px 30px rgba(38, 49, 47, 0.07);
+}
+
+.customer-navbar-inner {
+  width: 100%;
+  min-height: 74px;
+  padding: 0 14px;
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+}
+
+.customer-navbar-identity {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+}
+
+.customer-navbar-identity .brand {
+  color: #26312f !important;
+  font-size: 1.15rem;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+.customer-navbar-links {
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.customer-navbar-links a {
+  padding: 0 13px;
+  display: inline-flex;
+  align-items: center;
+  border-bottom: 3px solid transparent;
+  color: #3f4946;
+  font-size: 0.9rem;
+  font-weight: 750;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.customer-navbar-links a:hover {
+  background: #f4f6f2;
+  color: #356c63;
+}
+
+.customer-navbar-links a.active {
+  border-bottom-color: #356c63;
+  color: #356c63;
+}
+
+.customer-navbar-actions {
+  align-self: center;
+  margin-left: auto;
+  display: flex;
+  align-items: stretch;
+  min-height: 46px;
+  overflow: hidden;
+  border: 1px solid #dfe5e1;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgba(38, 49, 47, 0.04);
+}
+
+.customer-navbar-actions a,
+.customer-navbar-signout {
+  padding: 0 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: #53615d;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 750;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.customer-navbar-actions a {
+  border-right: 1px solid #e5e9e5;
+}
+
+.customer-navbar-actions a:hover,
+.customer-navbar-signout:hover:not(:disabled) {
+  background: #edf3ee;
+  color: #285b54;
+}
+
+.customer-navbar-actions a.active {
+  background: #e5f0e7;
+  color: #285b54;
+}
+
+.customer-navbar-signout {
+  cursor: pointer;
+}
+
+.customer-navbar-signout:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.customer-navbar-links a:focus-visible,
+.customer-navbar-actions a:focus-visible,
+.customer-navbar-signout:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 3px solid rgba(53, 108, 99, 0.28);
+  outline-offset: -3px;
+}
+
+/* Two-row navbar on tablets and smaller screens. */
+@media (max-width: 900px) {
+  .workspace-layout--customer .workspace-content {
+    padding-top: 0;
+  }
+
+  .customer-navbar {
+    top: 10px;
+    width: calc(100% - 20px);
+    margin-top: 10px;
+    border-radius: 14px;
+  }
+
+  .customer-navbar-inner {
+    padding: 10px 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+
+  .customer-navbar-identity {
+    min-height: 44px;
+    padding: 0 6px;
+  }
+
+  .customer-navbar-actions {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 42px;
+  }
+
+  .customer-navbar-links {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    overflow-x: auto;
+    border-top: 1px solid #e5e9e5;
+    scrollbar-width: thin;
+  }
+
+  .customer-navbar-links a {
+    min-height: 46px;
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 520px) {
+  .customer-navbar-inner {
+    gap: 6px 8px;
+  }
+
+  .customer-navbar-identity .brand {
+    font-size: 1rem;
+  }
+
+  .customer-navbar-actions a,
+  .customer-navbar-signout {
+    padding: 0 10px;
+    font-size: 0.76rem;
+  }
+
+  .customer-navbar-links a {
+    padding: 0 10px;
+    font-size: 0.8rem;
+  }
+}
+
+
 /* Week 8 workspace shell: persistent navigation on large screens, an accessible drawer on small ones. */
 .workspace-layout{min-height:100vh;background:#f6f4ee}.workspace-sidebar{position:fixed;z-index:40;inset:0 auto 0 0;width:250px;padding:28px 16px 18px;display:flex;flex-direction:column;gap:18px;background:#fffefa;border-right:1px solid #d8ded9;box-shadow:8px 0 30px rgba(38,49,47,.035)}.workspace-sidebar .brand{padding:8px 12px}.workspace-sidebar nav{display:grid;gap:5px}.workspace-sidebar nav a,.workspace-sidebar-footer>a{display:flex;align-items:center;min-height:42px;padding:10px 12px;border:1px solid transparent;border-radius:10px;color:#53615d;font-size:.92rem;font-weight:700;text-decoration:none}.workspace-sidebar nav a.active,.workspace-sidebar-footer>a.active{border-color:#c8ddd1;background:#e5f0e7;color:#285b54;box-shadow:inset 3px 0 #356c63}.workspace-sidebar nav a:focus-visible,.workspace-sidebar-footer>a:focus-visible,.workspace-menu-toggle:focus-visible{outline:3px solid rgba(53,108,99,.28);outline-offset:2px}.workspace-sidebar-footer{margin-top:auto;display:grid;gap:6px;padding-top:16px;border-top:1px solid #e4e9e5}.workspace-sidebar-footer .link-button{justify-self:start;padding:10px 12px;color:#59635f}.workspace-content{min-width:0;margin-left:250px}.workspace-content .global-notice{margin:18px 24px 0}.workspace-menu-toggle{display:none}.workspace-label{width:max-content;max-width:100%;margin:0 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace-nav-group{margin-top:10px;padding-top:14px;border-top:1px solid #e4e9e5}.workspace-nav-group-label{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 12px;color:#74817d;font-size:.82rem;font-weight:800}.workspace-nav-group-chevron{color:#7f928c;font-size:.72rem;transition:color .15s ease}.workspace-nav-group.is-active .workspace-nav-group-label,.workspace-nav-group.is-active .workspace-nav-group-chevron{color:#285b54}.workspace-nav-group-links{display:grid;gap:5px}
 .provider-account-page{min-height:100vh;background:#f6f4ee;padding:44px 24px 72px}.provider-account-header{display:flex;align-items:center;justify-content:space-between;gap:28px;width:min(1180px,100%);margin:0 auto 20px}.provider-account-header h1{margin:5px 0 10px;letter-spacing:-.04em}.provider-account-header p:last-child{margin:0;color:#5e6d68}.provider-account-header .secondary-action{flex:0 0 auto}.provider-account-tabs{display:flex;gap:6px;width:min(1180px,100%);margin:0 auto 18px;padding:5px;border:1px solid #d8ded9;border-radius:12px;background:#fffefa}.provider-account-tabs button{padding:9px 14px;border:0;border-radius:8px;background:transparent;color:#66736e;font-weight:750}.provider-account-tabs button[aria-selected=true]{background:#e5f0e7;color:#285b54;box-shadow:inset 0 0 0 1px #c8ddd1}.provider-account-section .business-shell{width:min(1180px,100%)}.customer-quote-actions{flex-wrap:wrap;justify-content:flex-start}.accepted-quote-next{min-height:auto}.accepted-quote-next>strong{display:block}
 @media(max-width:800px){.workspace-content{margin-left:0;padding-top:58px}.workspace-menu-toggle{position:fixed;z-index:60;top:10px;left:12px;display:inline-flex;min-height:38px;align-items:center;border:1px solid #bdcbc5;border-radius:9px;background:#fffefa;color:#285b54;font-weight:800}.workspace-sidebar{width:min(300px,88vw);transform:translateX(-105%);transition:transform .2s ease;box-shadow:10px 0 36px rgba(38,49,47,.16)}.workspace-sidebar.is-open{transform:translateX(0)}.workspace-sidebar.is-open::after{content:"";position:fixed;z-index:-1;inset:0 0 0 min(300px,88vw);width:100vw;background:rgba(25,37,34,.32)}.workspace-content .global-notice{margin:8px 14px 0}.business-page,.request-page,.profile-page,.messages-page{min-height:calc(100vh - 58px)}}
 @media(max-width:640px){.provider-account-page{padding:24px 14px 50px}.provider-account-header{align-items:flex-start;flex-direction:column;gap:14px}.provider-account-header .secondary-action{width:100%}.provider-account-tabs{overflow:auto}.provider-account-tabs button{white-space:nowrap}.customer-quote-actions>*{flex:1 1 auto}}
 @media(max-width:480px){.workspace-sidebar{padding-top:66px}.workspace-sidebar nav a,.workspace-sidebar-footer>a{font-size:1rem}.workspace-content{overflow-x:hidden}}
+
+/* Customer activity is one navigation area; requests and bookings remain separate routes. */
+.customer-activity-header{margin-bottom:18px}.customer-activity-tabs{display:flex;width:max-content;max-width:100%;gap:6px;margin:0 0 24px;padding:5px;border:1px solid #d8ded9;border-radius:12px;background:#fffefa}.customer-activity-tabs a{min-width:112px;padding:9px 16px;border-radius:8px;color:#66736e;font-size:.88rem;font-weight:750;text-align:center;text-decoration:none}.customer-activity-tabs a:hover{background:#f0f4f0;color:#285b54}.customer-activity-tabs a.active{background:#e5f0e7;color:#285b54;box-shadow:inset 0 0 0 1px #c8ddd1}.customer-activity-tabs a:focus-visible{outline:3px solid rgba(53,108,99,.28);outline-offset:2px}
+@media(max-width:560px){.customer-activity-tabs{width:100%}.customer-activity-tabs a{flex:1;min-width:0;padding-inline:10px}}
+
+/* Customer request and booking cards reserve space for a service-linked portfolio image. */
+.service-card-layout{display:grid;grid-template-columns:136px minmax(0,1fr);gap:20px;align-items:stretch}.service-card-content{min-width:0}.service-thumbnail{width:136px;min-height:124px;margin:0;overflow:hidden;border:1px solid #d4dfd8;border-radius:14px;background:#dfe9e1}.service-thumbnail img,.service-thumbnail>span{display:block;width:100%;height:100%;min-height:124px}.service-thumbnail img{object-fit:cover}.service-thumbnail>span{background:#dfe9e1}
+@media(max-width:640px){.service-card-layout{grid-template-columns:1fr;gap:16px}.service-thumbnail{width:100%;height:160px;min-height:160px}.service-thumbnail img,.service-thumbnail>span{min-height:160px}}
