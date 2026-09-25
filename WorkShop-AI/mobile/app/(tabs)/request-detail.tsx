@@ -42,6 +42,9 @@ import type {
   Quote,
   ServiceRequest,
 } from '@/src/types/serviceRequests';
+import { deviceTimezone } from '@/src/utils/timezone';
+
+const DEVICE_TIMEZONE = deviceTimezone();
 
 type CustomerQuoteAction = 'accepted' | 'rejected';
 
@@ -757,12 +760,12 @@ export default function RequestDetailRoute() {
                     <View style={styles.divider} />
                     <RequestInfoRow
                       icon="schedule"
-                      label="Proposed time"
+                      label={`Proposed time · ${DEVICE_TIMEZONE}`}
                       value={formatSchedule(quote.proposedStartAt, quote.proposedEndAt)}
                     />
                     <RequestInfoRow
                       icon="hourglass-bottom"
-                      label="Valid until"
+                      label={`Valid until · ${DEVICE_TIMEZONE}`}
                       value={
                         expired && quote.status === 'pending'
                           ? `${formatDateTime(quote.expiresAt)} · Past expiry`

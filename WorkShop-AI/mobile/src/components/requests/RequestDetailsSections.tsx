@@ -11,6 +11,9 @@ import type {
   ServiceRequest,
   ServiceRequestStatus,
 } from '@/src/types/serviceRequests';
+import { deviceTimezone } from '@/src/utils/timezone';
+
+const DEVICE_TIMEZONE = deviceTimezone();
 
 export function formatMoney(amountMinor: number, currency: string) {
   try {
@@ -179,7 +182,7 @@ export function RequestScheduleLocationSection({
       <View style={styles.card}>
         <RequestInfoRow
           icon="event"
-          label="Preferred time"
+          label={`Preferred time · ${DEVICE_TIMEZONE}`}
           value={formatSchedule(request.preferredStartAt, request.preferredEndAt)}
         />
         <RequestInfoRow

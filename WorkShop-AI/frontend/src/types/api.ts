@@ -172,7 +172,7 @@ export interface AvailabilityPayload {
   dayOfWeek: number;
   startTime: string;
   endTime: string;
-  timezone?: string;
+  timezone: string;
   validFrom?: string | null;
   validUntil?: string | null;
   isAvailable?: boolean;

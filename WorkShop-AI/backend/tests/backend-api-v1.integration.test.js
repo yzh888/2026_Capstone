@@ -367,6 +367,12 @@ describe('Backend API V1 marketplace flow', () => {
   });
 
   test('11. provider creates and publicly lists availability', async () => {
+    const missingTimezone = await request(app)
+      .post(`/api/v1/providers/${actors.providerOne.provider.id}/availability`)
+      .set(authorization(actors.providerOne))
+      .send({ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' });
+    expect(missingTimezone.status).toBe(400);
+
     const invalidTimezone = await request(app)
       .post(`/api/v1/providers/${actors.providerOne.provider.id}/availability`)
       .set(authorization(actors.providerOne))

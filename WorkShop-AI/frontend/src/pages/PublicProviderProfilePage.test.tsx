@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
+import { providerApi } from '../api/provider';
 import { PublicProviderProfilePage } from './PublicProviderProfilePage';
 
 vi.mock('../api/provider', () => ({ providerApi: {
@@ -14,6 +15,11 @@ vi.mock('../api/provider', () => ({ providerApi: {
   listPortfolio: vi.fn(async () => ({ items: [] })),
   listReviews: vi.fn(async () => ({ reviews: [] })),
 } }));
+
+vi.mock('../utils/timezone', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/timezone')>();
+  return { ...actual, deviceTimezone: () => 'Europe/Istanbul' };
+});
 
 afterEach(cleanup);
 
@@ -29,4 +35,25 @@ it('opens the selected provider in customer Messages without creating a conversa
   </Routes></MemoryRouter>);
   await userEvent.click(await screen.findByRole('button', { name: 'Message' }));
   expect(screen.getByText('/customer/messages/new?providerId=provider-42')).toBeInTheDocument();
+});
+
+it('shows dated availability in provider and device time zones', async () => {
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Australia/Sydney', weekday: 'short',
+  }).format(new Date());
+  const dayOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(weekday);
+  vi.mocked(providerApi.listAvailability).mockResolvedValueOnce({
+    availability: [{
+      id: 'availability-1', providerId: 'provider-42', dayOfWeek,
+      startTime: '09:00:00', endTime: '17:00:00', timezone: 'Australia/Sydney',
+      validFrom: null, validUntil: null, isAvailable: true,
+    }],
+    pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+  });
+  render(<MemoryRouter initialEntries={['/providers/provider-42']}><Routes>
+    <Route path="/providers/:id" element={<PublicProviderProfilePage />} />
+  </Routes></MemoryRouter>);
+
+  expect(await screen.findByText('Provider time · Australia/Sydney')).toBeInTheDocument();
+  expect(screen.getByText(/Your time .*Europe\/Istanbul/)).toBeInTheDocument();
 });
