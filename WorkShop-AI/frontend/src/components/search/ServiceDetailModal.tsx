@@ -280,7 +280,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
                 <div><dt>Urgency</dt><dd className="capitalize">{draft.urgency}</dd></div>
               </dl>
             </section>
-            <p className="booking-review-disclosure">This request will be available to eligible providers. It is not sent exclusively to the provider shown above.</p>
+            <p className="booking-review-disclosure">This request will be sent to the provider shown above.</p>
             {submitError ? <p className="booking-request-error booking-submit-error" role="alert">{submitError}</p> : null}
           </div>
           <footer className="booking-request-actions">
