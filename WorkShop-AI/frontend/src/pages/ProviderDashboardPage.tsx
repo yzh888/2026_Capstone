@@ -5,6 +5,7 @@ import { providerApi } from "../api/provider";
 import { useAuth } from "../auth/AuthContext";
 import type { Availability, ProviderProfile, Service } from "../types/api";
 import { messageForError } from "../utils/errors";
+import { availabilityTimezone } from "../utils/timezone";
 
 export function ProviderDashboardPage() {
   const { user } = useAuth();
@@ -51,6 +52,7 @@ export function ProviderDashboardPage() {
   const completion = Math.round(
     (profileItems.filter(Boolean).length / profileItems.length) * 100,
   );
+  const scheduleTimezone = availabilityTimezone(availability);
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   return (
     <main className="business-page">
@@ -135,6 +137,7 @@ export function ProviderDashboardPage() {
               <div>
                 <p className="business-kicker">Upcoming availability</p>
                 <h2>Your working week</h2>
+                <p>Times shown in {scheduleTimezone}</p>
               </div>
               <Link to="/provider/account#availability">Manage</Link>
             </div>

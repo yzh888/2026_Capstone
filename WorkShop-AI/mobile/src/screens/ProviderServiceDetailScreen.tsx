@@ -18,6 +18,7 @@ import { loadProviderDetail, resolvePublicMediaUrl } from '@/src/api/marketplace
 import { CreateServiceRequestSheet } from '@/src/components/requests/CreateServiceRequestSheet';
 import { colors, spacing } from '@/src/theme';
 import type { ProviderDetailData, Service } from '@/src/types/marketplace';
+import { availabilityTimezone } from '@/src/utils/timezone';
 
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -167,6 +168,7 @@ export default function ProviderServiceDetailScreen() {
     return `${label} · ${area.radiusKm} km radius`;
   }) ?? [];
   const availableWindows = data?.availability.filter((item) => item.isAvailable) ?? [];
+  const scheduleTimezone = availabilityTimezone(data?.availability ?? []);
 
   const selectService = (serviceId: string) => {
     setSelectedServiceId(serviceId);
@@ -344,7 +346,7 @@ export default function ProviderServiceDetailScreen() {
                   <Text style={styles.inlineInfoText}>
                     {availableWindows.slice(0, 3).map((window) => (
                       `${dayNames[window.dayOfWeek]} ${displayTime(window.startTime)}–${displayTime(window.endTime)}`
-                    )).join('  •  ')}
+                    )).join('  •  ')} · {scheduleTimezone}
                   </Text>
                 </View>
               ) : null}

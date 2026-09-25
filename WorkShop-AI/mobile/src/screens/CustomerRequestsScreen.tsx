@@ -25,6 +25,7 @@ import type {
   ServiceRequest,
   ServiceRequestStatus,
 } from '@/src/types/serviceRequests';
+import { deviceTimezone } from '@/src/utils/timezone';
 
 interface CustomerRequestsScreenProps {
   bottomContentInset?: number;
@@ -32,6 +33,7 @@ interface CustomerRequestsScreenProps {
 }
 
 const PAGE_SIZE = 10;
+const DEVICE_TIMEZONE = deviceTimezone();
 const STATUS_FILTERS: { label: string; value?: ServiceRequestStatus }[] = [
   { label: 'All' },
   { label: 'Draft', value: 'draft' },
@@ -150,7 +152,7 @@ export function RequestCard({
         <View style={styles.factRow}>
           <MaterialIcons color={colors.muted} name="schedule" size={18} />
           <View style={styles.factCopy}>
-            <Text style={styles.factLabel}>Preferred time</Text>
+            <Text style={styles.factLabel}>Preferred time · {DEVICE_TIMEZONE}</Text>
             <Text style={styles.factValue}>{formatSchedule(request)}</Text>
           </View>
         </View>
