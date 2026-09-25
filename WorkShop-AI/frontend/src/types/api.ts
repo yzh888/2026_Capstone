@@ -264,6 +264,8 @@ export interface CreateServiceRequestPayload {
   description?: string | null;
   categoryId?: string | null;
   locationId: string;
+  providerId: string;
+  serviceId?: string;
   budgetMinMinor?: number | null;
   budgetMaxMinor?: number | null;
   currency?: string;
