@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { RecommendationResponse } from '../types/api';
+import type { AssistantGuidanceResponse, RecommendationResponse, SemanticPreviewResponse } from '../types/api';
 
 export interface RecommendationQuery {
   text: string;
@@ -22,6 +22,26 @@ export interface RecommendationQuery {
 }
 
 export const recommendationApi = {
+  preview(text: string, signal?: AbortSignal) {
+    return apiRequest<SemanticPreviewResponse>(
+      '/recommendations/preview',
+      { method: 'POST', body: JSON.stringify({ text }), signal },
+      false,
+    );
+  },
+
+  guide(text: string, signal?: AbortSignal) {
+    return apiRequest<AssistantGuidanceResponse>(
+      '/recommendations/guide',
+      {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+        signal,
+      },
+      false,
+    );
+  },
+
   recommend(
     query: RecommendationQuery,
     signal?: AbortSignal,

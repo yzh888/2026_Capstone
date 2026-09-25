@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
-import { authApi, createProvider, restoreSession } from '@/src/api/client';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
+import { authApi, configureApiTokenStore, createProvider, restoreSession } from '@/src/api/client';
 import { clearTokens, readTokens, writeTokens } from '@/src/storage/authStorage';
 import type { AuthSession, LoginRequest, RegisterRequest, RegistrationRole, User } from '@/src/types/auth';
 
@@ -22,18 +22,35 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<AuthSession | null>(null);
+  const sessionRef = useRef<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
-  const applySession = useCallback(async (next: AuthSession) => { await writeTokens(next.tokens); setSession(next); }, []);
+  const applySession = useCallback(async (next: AuthSession) => {
+    sessionRef.current = next;
+    await writeTokens(next.tokens);
+    setSession(next);
+  }, []);
+  const clearSession = useCallback(async () => {
+    sessionRef.current = null;
+    await clearTokens();
+    setSession(null);
+  }, []);
+  useEffect(() => {
+    configureApiTokenStore({
+      getTokens: () => sessionRef.current?.tokens ?? null,
+      setSession: applySession,
+      clear: clearSession,
+    });
+  }, [applySession, clearSession]);
   useEffect(() => {
     let active = true;
     (async () => {
       const stored = await readTokens();
       if (!stored) return;
       try { const restored = await restoreSession(stored); if (active) await applySession(restored); }
-      catch { await clearTokens(); }
+      catch { await clearSession(); }
     })().finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [applySession]);
+  }, [applySession, clearSession]);
   const login = useCallback(async (payload: LoginRequest) => applySession(await authApi.login(payload)), [applySession]);
 
   const loginWithGoogle = useCallback(
@@ -53,8 +70,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const logout = useCallback(async () => {
     const refreshToken = session?.tokens.refreshToken;
     try { if (refreshToken) await authApi.logout(refreshToken); }
-    finally { await clearTokens(); setSession(null); }
-  }, [session]);
+    finally { await clearSession(); }
+  }, [clearSession, session]);
   const value = useMemo<AuthContextValue>(
     () => ({
       user: session?.user ?? null,
