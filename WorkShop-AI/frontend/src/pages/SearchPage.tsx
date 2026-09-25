@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import '../search.css';
 import { categoriesApi } from '../api/categories';
-import { LocationSelect } from '../components/search/LocationSelect';
+import { LocationAutocomplete } from '../components/search/LocationAutocomplete';
 import type { Category, SearchLocation } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
 
@@ -169,9 +169,9 @@ export function SearchPage() {
             <div className="search-location-field">
               <span>
                 <LocationIcon />
-                Location (optional)
+                Location
               </span>
-              <LocationSelect id="home-search-location" value={selectedLocation} onChange={setSelectedLocation} />
+              <LocationAutocomplete id="home-search-location" ariaLabel="Search location" value={selectedLocation} onChange={setSelectedLocation} />
             </div>
             <label className="search-location-field">
               <span>Search radius</span>

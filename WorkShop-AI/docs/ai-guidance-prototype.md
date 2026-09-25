@@ -23,8 +23,8 @@ endpoint still owns provider retrieval and ranking.
 
 ## Optional location and semantic preview
 
-The customer search form now offers an optional dropdown of suburbs from the
-database. With a selected location, the existing `/recommendations` endpoint
+The customer search form keeps its optional location autocomplete field.
+With a selected location, the existing `/recommendations` endpoint
 applies service-area and distance filtering plus the V2 multi-factor ranking.
 Without a selected location, the frontend calls
 `POST /api/v1/recommendations/preview` with `{ "text": "...", "k": 10 }`.
