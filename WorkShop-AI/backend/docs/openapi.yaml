@@ -256,7 +256,7 @@ components:
         dayOfWeek: { type: integer, minimum: 0, maximum: 6, description: 0 is Sunday. }
         startTime: { type: string, example: '09:00' }
         endTime: { type: string, example: '17:00' }
-        timezone: { type: string, example: Europe/Istanbul }
+        timezone: { type: string, example: Australia/Sydney }
         validFrom: { type: string, format: date, nullable: true }
         validUntil: { type: string, format: date, nullable: true }
         isAvailable: { type: boolean }
@@ -356,6 +356,55 @@ components:
         proposedEndAt: { type: string, format: date-time, nullable: true }
         status: { type: string, enum: [pending, accepted, rejected, withdrawn, expired] }
         expiresAt: { type: string, format: date-time, nullable: true }
+
+    ReferenceRequest:
+      type: object
+      required:
+        - id
+        - providerId
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        serviceRequestId:
+          type: string
+          format: uuid
+          description: >
+            Returned only when the caller is permitted to see the originating
+            service request.
+        providerId:
+          type: string
+          format: uuid
+        requestMessage:
+          type: string
+          nullable: true
+        responseText:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - pending
+            - accepted
+            - declined
+            - answered
+        decisionAt:
+          type: string
+          format: date-time
+          nullable: true
+        answeredAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
 
     ProviderQuoteListItem:
       allOf:
@@ -2066,12 +2115,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [dayOfWeek, startTime, endTime]
+              required: [dayOfWeek, startTime, endTime, timezone]
               properties:
                 dayOfWeek: { type: integer, minimum: 0, maximum: 6, example: 1 }
                 startTime: { type: string, example: '09:00' }
                 endTime: { type: string, example: '17:00' }
-                timezone: { type: string, example: Europe/Istanbul }
+                timezone: { type: string, example: Australia/Sydney }
                 validFrom: { type: string, format: date, nullable: true }
                 validUntil: { type: string, format: date, nullable: true }
                 isAvailable: { type: boolean }
@@ -2802,6 +2851,284 @@ paths:
                   pagination: { $ref: '#/components/schemas/Pagination' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /service-requests/{requestId}/reference-requests:
+    post:
+      tags:
+        - Reference Requests
+      summary: Request a reference from a previous customer
+      description: >
+        Creates a reference request for the service request's selected provider.
+        The server chooses an eligible previous customer; the caller does not
+        provide a previous-customer or booking ID.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          description: Service request UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                message:
+                  type: string
+                  nullable: true
+                  minLength: 1
+                  maxLength: 2000
+                  example: Could you share your experience with this provider?
+      responses:
+        '201':
+          description: Reference request created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - referenceRequest
+                properties:
+                  referenceRequest:
+                    $ref: '#/components/schemas/ReferenceRequest'
+        '400':
+          description: Invalid request ID or request body
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: Caller is not the owning customer
+        '404':
+          description: Service request or selected provider not found
+        '409':
+          description: >
+            No eligible previous customer exists, the request is in an
+            invalid state, or the maximum number of reference requests
+            has been reached
+  /reference-requests:
+    get:
+      tags:
+        - Reference Requests
+      summary: List reference requests
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: scope
+          in: query
+          required: true
+          description: >
+            Use sent for requests created by the current customer, or
+            received for requests assigned to the current customer.
+          schema:
+            type: string
+            enum:
+              - sent
+              - received
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - pending
+              - accepted
+              - declined
+              - answered
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Reference requests returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - referenceRequests
+                  - pagination
+                properties:
+                  referenceRequests:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReferenceRequest'
+                  pagination:
+                    type: object
+                    required:
+                      - page
+                      - limit
+                      - total
+                      - totalPages
+                    properties:
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+                      total:
+                        type: integer
+                      totalPages:
+                        type: integer
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Missing or invalid access token
+        '403':
+          description: Customer role required
+
+  /reference-requests/{id}:
+    get:
+      tags:
+        - Reference Requests
+      summary: Get a reference request
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Reference request returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - referenceRequest
+                properties:
+                  referenceRequest:
+                    $ref: '#/components/schemas/ReferenceRequest'
+        '400':
+          description: Invalid reference request ID
+        '401':
+          description: Missing or invalid access token
+        '404':
+          description: Reference request not found or not visible to the caller
+
+  /reference-requests/{id}/decision:
+    patch:
+      tags:
+        - Reference Requests
+      summary: Accept or decline a reference request
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - decision
+              properties:
+                decision:
+                  type: string
+                  enum:
+                    - accepted
+                    - declined
+              example:
+                decision: accepted
+      responses:
+        '200':
+          description: Decision recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - referenceRequest
+                properties:
+                  referenceRequest:
+                    $ref: '#/components/schemas/ReferenceRequest'
+        '400':
+          description: Invalid ID or request body
+        '401':
+          description: Missing or invalid access token
+        '404':
+          description: Reference request not found or not assigned to the caller
+        '409':
+          description: Reference request is no longer pending
+
+  /reference-requests/{id}/response:
+    post:
+      tags:
+        - Reference Requests
+      summary: Answer an accepted reference request
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - responseText
+              properties:
+                responseText:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+              example:
+                responseText: >
+                  The provider arrived on time and completed the work
+                  successfully.
+      responses:
+        '200':
+          description: Reference response submitted
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - referenceRequest
+                properties:
+                  referenceRequest:
+                    $ref: '#/components/schemas/ReferenceRequest'
+        '400':
+          description: Invalid ID or response text
+        '401':
+          description: Missing or invalid access token
+        '404':
+          description: Reference request not found or not assigned to the caller
+        '409':
+          description: Reference request has not been accepted or was already answered
+
   /quotes:
     get:
       tags: [Quotes]
@@ -3287,6 +3614,46 @@ paths:
                   pagination: { $ref: '#/components/schemas/Pagination' }
                   mode: { type: string, example: mock_lifecycle_only }
 
+  /payments/{paymentId}/confirm:
+    post:
+      tags:
+        - Payments
+      summary: Confirm a mock payment
+      description: >
+        Marks an owned pending or authorized mock payment as succeeded.
+        This does not contact a real payment gateway.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Mock payment confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - payment
+                  - mode
+                properties:
+                  payment:
+                    type: object
+                    additionalProperties: true
+                  mode:
+                    type: string
+                    enum:
+                      - mock_lifecycle_only
+        '401':
+          description: Missing or invalid access token
+        '404':
+          description: Payment not found, not owned by the caller, or already settled
+
   /notifications:
     get:
       tags: [Notifications]
@@ -3327,6 +3694,85 @@ paths:
         '200':
           description: Notification marked read
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /recommendations:
+    post:
+      tags:
+        - Recommendations
+      summary: Recommend providers for a service request
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - text
+                - latitude
+                - longitude
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                categorySlug:
+                  type: string
+                  enum:
+                    - plumbing
+                    - electrician
+                    - cleaning
+                    - locksmith
+                    - air-conditioner-maintenance
+                    - home-appliance-repair
+                latitude:
+                  type: number
+                  minimum: -90
+                  maximum: 90
+                longitude:
+                  type: number
+                  minimum: -180
+                  maximum: 180
+                radiusKm:
+                  type: number
+                  exclusiveMinimum: 0
+                budgetMinMinor:
+                  type: integer
+                  minimum: 0
+                  nullable: true
+                budgetMaxMinor:
+                  type: integer
+                  minimum: 0
+                  nullable: true
+                preferredDate:
+                  type: string
+                  format: date
+                  nullable: true
+                preferredTime:
+                  type: string
+                  example: "09:00-12:00"
+                  nullable: true
+                urgency:
+                  type: string
+                  enum: [low, normal, high]
+                  default: normal
+                k:
+                  type: integer
+                  minimum: 1
+                  maximum: 40
+                  default: 40
+                requireAvailability:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: Recommendation result
+        '400':
+          description: Invalid request
+        '502':
+          description: AI recommendation service unavailable or invalid
 
   /search:
     get:

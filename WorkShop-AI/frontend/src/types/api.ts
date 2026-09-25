@@ -172,7 +172,7 @@ export interface AvailabilityPayload {
   dayOfWeek: number;
   startTime: string;
   endTime: string;
-  timezone?: string;
+  timezone: string;
   validFrom?: string | null;
   validUntil?: string | null;
   isAvailable?: boolean;
@@ -236,6 +236,85 @@ export interface Message {
   readAt: string | null;
 }
 
+export type ServiceRequestUrgency = "low" | "normal" | "high" | "emergency";
+export type ServiceRequestStatus = "draft" | "open" | "matched" | "quoted" | "booked" | "cancelled" | "closed";
+
+export interface ServiceRequest {
+  id: string;
+  customerId?: string;
+  categoryId: string | null;
+  locationId: string;
+  providerId?: string | null;
+  serviceId?: string | null;
+  rawQuery: string;
+  description: string | null;
+  budgetMinMinor: number | null;
+  budgetMaxMinor: number | null;
+  currency: string;
+  preferredStartAt: string | null;
+  preferredEndAt: string | null;
+  urgency: ServiceRequestUrgency;
+  status: ServiceRequestStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateServiceRequestPayload {
+  rawQuery: string;
+  description?: string | null;
+  categoryId?: string | null;
+  locationId: string;
+  providerId: string;
+  serviceId?: string;
+  budgetMinMinor?: number | null;
+  budgetMaxMinor?: number | null;
+  currency?: string;
+  preferredStartAt?: string | null;
+  preferredEndAt?: string | null;
+  urgency?: ServiceRequestUrgency;
+  status?: "draft" | "open";
+}
+
+export interface Quote {
+  id: string;
+  serviceRequestId: string;
+  providerId: string;
+  serviceId: string | null;
+  amountMinor: number;
+  currency: string;
+  message: string | null;
+  proposedStartAt: string | null;
+  proposedEndAt: string | null;
+  status: "pending" | "accepted" | "rejected" | "withdrawn" | "expired";
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateQuotePayload {
+  serviceId?: string | null;
+  amountMinor: number;
+  currency?: string;
+  message?: string | null;
+  proposedStartAt?: string | null;
+  proposedEndAt?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface UpdateQuotePayload extends Partial<CreateQuotePayload> {
+  status?: "accepted" | "rejected" | "withdrawn";
+}
+
+export interface ServiceRequestsResponse {
+  serviceRequests: ServiceRequest[];
+  pagination: Pagination;
+}
+
+export interface QuotesResponse {
+  quotes: Quote[];
+  pagination: Pagination;
+}
+
 export interface ApiErrorDetail {
   field?: string;
   message: string;
@@ -244,6 +323,21 @@ export interface ApiErrorDetail {
 export interface SearchResponse {
   results: SearchResult[];
   pagination: Pagination;
+}
+
+export interface AssistantGuidanceResponse {
+  intent: 'greeting' | 'out_of_scope' | 'needs_detail' | 'service_request';
+  message: string | null;
+  suggestedQueries: Array<{
+    label: string;
+    query: string;
+  }>;
+}
+
+export interface SemanticPreviewResponse extends SearchResponse {
+  recommendationMethod: 'semantic_preview';
+  needsClarification: boolean;
+  message: string;
 }
 
 //AI
@@ -283,4 +377,22 @@ export interface LocationsResponse {
 }
 export interface ApiErrorBody {
   error?: { code?: string; message?: string; details?: ApiErrorDetail[] };
+}
+
+export type BookingStatus = 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
+export interface Booking {
+  id: string;
+  customerId: string;
+  providerId: string;
+  serviceId: string | null;
+  serviceRequestId: string;
+  quoteId: string;
+  locationId: string;
+  startsAt: string;
+  endsAt: string;
+  agreedPriceMinor: number;
+  currency: string;
+  status: BookingStatus;
+  createdAt: string;
+  updatedAt: string;
 }

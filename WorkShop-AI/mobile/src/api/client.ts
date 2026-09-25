@@ -1,35 +1,280 @@
-import type { AuthSession, AuthTokens, LoginRequest, RegisterRequest, User } from '@/src/types/auth';
+import type {
+  AuthSession,
+  AuthTokens,
+  LoginRequest,
+  RegisterRequest,
+  User,
+} from '@/src/types/auth';
 
-export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:3001/api/v1').replace(/\/$/, '');
-interface ApiErrorBody { error?: { code?: string; message?: string; details?: { field?: string; message: string }[] } }
-export class ApiError extends Error {
-  constructor(message: string, public status: number | null, public code: string) { super(message); this.name = 'ApiError'; }
+export const API_BASE_URL = (
+  process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:3001/api/v1'
+).replace(/\/$/, '');
+
+interface ApiErrorBody {
+  error?: {
+    code?: string;
+    message?: string;
+    details?: { field?: string; message: string }[];
+  };
 }
-async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number | null,
+    public readonly code: string,
+    public readonly details?: ApiErrorBody['error'],
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+type QueryPrimitive = string | number | boolean | null | undefined;
+export type QueryParams = Record<
+  string,
+  QueryPrimitive | readonly QueryPrimitive[]
+>;
+
+interface ApiClientOptions {
+  authenticated?: boolean;
+  headers?: HeadersInit;
+  query?: QueryParams;
+  signal?: AbortSignal;
+}
+
+interface ApiClientMutationOptions extends ApiClientOptions {
+  body?: unknown;
+}
+
+interface ApiTokenStore {
+  getTokens(): AuthTokens | null;
+  setSession(session: AuthSession): Promise<void>;
+  clear(): Promise<void>;
+}
+
+let tokenStore: ApiTokenStore | null = null;
+let refreshPromise: Promise<AuthSession> | null = null;
+
+export function configureApiTokenStore(store: ApiTokenStore) {
+  tokenStore = store;
+}
+
+function appendQuery(path: string, query?: QueryParams) {
+  if (!query) return path;
+
+  const params = new URLSearchParams();
+  for (const [key, rawValue] of Object.entries(query)) {
+    const values = Array.isArray(rawValue) ? rawValue : [rawValue];
+    for (const value of values) {
+      if (value !== undefined && value !== null) {
+        params.append(key, String(value));
+      }
+    }
+  }
+
+  const queryString = params.toString();
+  if (!queryString) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}${queryString}`;
+}
+
+async function parseError(response: Response) {
+  let body: ApiErrorBody | undefined;
+  try {
+    body = (await response.json()) as ApiErrorBody;
+  } catch {
+    // Non-JSON error responses use the status fallback below.
+  }
+
+  const fallback: Record<number, string> = {
+    400: 'Please check the submitted information.',
+    401: 'Your session is invalid or has expired.',
+    403: 'You do not have permission to perform this action.',
+    404: 'The requested resource was not found.',
+    429: 'Too many requests. Please wait a moment and try again.',
+    500: 'The server encountered an error. Please try again.',
+  };
+  const details = body?.error?.details
+    ?.map((detail) => detail.message)
+    .join(' ');
+
+  return new ApiError(
+    details ||
+      body?.error?.message ||
+      fallback[response.status] ||
+      `Request failed (${response.status}).`,
+    response.status,
+    body?.error?.code || 'HTTP_ERROR',
+    body?.error,
+  );
+}
+
+async function rawRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  accessToken?: string | null,
+): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options.headers } });
-  } catch { throw new ApiError('Unable to reach the server. Check your connection and API address.', null, 'NETWORK_ERROR'); }
-  if (!response.ok) {
-    let body: ApiErrorBody | undefined;
-    try { body = await response.json() as ApiErrorBody; } catch { /* Non-JSON response. */ }
-    const details = body?.error?.details?.map((detail) => detail.message).join(' ');
-    throw new ApiError(details || body?.error?.message || `Request failed (${response.status}).`, response.status, body?.error?.code || 'HTTP_ERROR');
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        Accept: 'application/json',
+        ...(options.body && !(options.body instanceof FormData)
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...options.headers,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error;
+    throw new ApiError(
+      'Unable to reach the server. Check your connection and API address.',
+      null,
+      'NETWORK_ERROR',
+    );
   }
-  return response.status === 204 ? undefined as T : response.json() as Promise<T>;
+
+  if (!response.ok) throw await parseError(response);
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
 }
-export const authApi = {
-  login: (payload: LoginRequest) => request<AuthSession>('/auth/login', { method: 'POST', body: JSON.stringify(payload) }),
-  googleMobile: (idToken: string) =>request<AuthSession>('/auth/google/mobile', {method: 'POST', body: JSON.stringify({ idToken }) }),
-  register: (payload: RegisterRequest) => request<AuthSession>('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
-  refresh: (refreshToken: string) => request<AuthSession>('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) }),
-  me: (accessToken: string) => request<{ user: User }>('/auth/me', {}, accessToken),
-  logout: (refreshToken: string) => request<{ message: string }>('/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken }) }),
+
+async function rotateTokens() {
+  const refreshToken = tokenStore?.getTokens()?.refreshToken;
+  if (!refreshToken) {
+    throw new ApiError(
+      'No refresh token is available.',
+      401,
+      'NO_REFRESH_TOKEN',
+    );
+  }
+
+  const session = await rawRequest<AuthSession>('/auth/refresh', {
+    method: 'POST',
+    body: JSON.stringify({ refreshToken }),
+  });
+  await tokenStore?.setSession(session);
+  return session;
+}
+
+async function requestWithRefresh<T>(
+  path: string,
+  options: RequestInit,
+  authenticated: boolean,
+) {
+  const accessToken = authenticated
+    ? tokenStore?.getTokens()?.accessToken
+    : null;
+
+  try {
+    return await rawRequest<T>(path, options, accessToken);
+  } catch (error) {
+    if (
+      !authenticated ||
+      !(error instanceof ApiError) ||
+      error.status !== 401 ||
+      path === '/auth/refresh'
+    ) {
+      throw error;
+    }
+
+    try {
+      refreshPromise ??= rotateTokens().finally(() => {
+        refreshPromise = null;
+      });
+      const session = await refreshPromise;
+      return await rawRequest<T>(
+        path,
+        options,
+        session.tokens.accessToken,
+      );
+    } catch (refreshError) {
+      await tokenStore?.clear();
+      throw refreshError;
+    }
+  }
+}
+
+function toRequestBody(body: unknown) {
+  if (body === undefined) return undefined;
+  return body instanceof FormData ? body : JSON.stringify(body);
+}
+
+async function apiRequest<T>(
+  path: string,
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  options: ApiClientMutationOptions = {},
+) {
+  const { authenticated = true, body, headers, query, signal } = options;
+  return requestWithRefresh<T>(
+    appendQuery(path, query),
+    {
+      method,
+      body: toRequestBody(body),
+      headers,
+      signal,
+    },
+    authenticated,
+  );
+}
+
+export const apiClient = {
+  get: <T>(path: string, options: ApiClientOptions = {}) =>
+    apiRequest<T>(path, 'GET', options),
+  post: <T>(path: string, options: ApiClientMutationOptions = {}) =>
+    apiRequest<T>(path, 'POST', options),
+  patch: <T>(path: string, options: ApiClientMutationOptions = {}) =>
+    apiRequest<T>(path, 'PATCH', options),
+  delete: <T>(path: string, options: ApiClientMutationOptions = {}) =>
+    apiRequest<T>(path, 'DELETE', options),
 };
+
+export const authApi = {
+  login: (payload: LoginRequest) =>
+    apiClient.post<AuthSession>('/auth/login', {
+      authenticated: false,
+      body: payload,
+    }),
+  googleMobile: (idToken: string) =>
+    apiClient.post<AuthSession>('/auth/google/mobile', {
+      authenticated: false,
+      body: { idToken },
+    }),
+  register: (payload: RegisterRequest) =>
+    apiClient.post<AuthSession>('/auth/register', {
+      authenticated: false,
+      body: payload,
+    }),
+  refresh: (refreshToken: string) =>
+    apiClient.post<AuthSession>('/auth/refresh', {
+      authenticated: false,
+      body: { refreshToken },
+    }),
+  me: (accessToken: string) =>
+    rawRequest<{ user: User }>('/auth/me', {}, accessToken),
+  logout: (refreshToken: string) =>
+    apiClient.post<{ message: string }>('/auth/logout', {
+      authenticated: false,
+      body: { refreshToken },
+    }),
+};
+
 export function createProvider(accessToken: string, businessName: string) {
-  return request('/providers', { method: 'POST', body: JSON.stringify({ businessName }) }, accessToken);
+  return rawRequest(
+    '/providers',
+    { method: 'POST', body: JSON.stringify({ businessName }) },
+    accessToken,
+  );
 }
+
 export async function restoreSession(tokens: AuthTokens): Promise<AuthSession> {
-  try { const { user } = await authApi.me(tokens.accessToken); return { user, tokens }; }
-  catch (error) { if (!(error instanceof ApiError) || error.status !== 401) throw error; return authApi.refresh(tokens.refreshToken); }
+  try {
+    const { user } = await authApi.me(tokens.accessToken);
+    return { user, tokens };
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    return authApi.refresh(tokens.refreshToken);
+  }
 }

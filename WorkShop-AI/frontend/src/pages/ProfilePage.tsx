@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { userApi } from '../api/user';
 import { useAuth } from '../auth/AuthContext';
 import { messageForError } from '../utils/errors';
 import { EditProviderProfilePage } from './EditProviderProfilePage';
+import { ProviderServicesPage } from './ProviderServicesPage';
+import { ProviderAvailabilityPage } from './ProviderAvailabilityPage';
+import type { ProviderProfile } from '../types/api';
+import { BookingCard, BookingFailure, useBookingMetadata, useBookings } from '../components/bookings/BookingShared';
 
 function ProfileSection({ title, className = '', children }: { title: string; className?: string; children: ReactNode }) {
   return <section className={`profile-card ${className}`}><h2>{title}</h2>{children}</section>;
@@ -15,6 +20,24 @@ function Initials({ name }: { name: string }) {
 
 function EmptyState({ children }: { children: ReactNode }) {
   return <p className="profile-empty">{children}</p>;
+}
+
+function CustomerBookingActivity() {
+  const { items, loading, error, refresh } = useBookings('customer');
+  const activity = items?.slice().sort((a, b) => {
+    const activeA = !['completed', 'cancelled'].includes(a.status) && new Date(a.startsAt).getTime() >= Date.now();
+    const activeB = !['completed', 'cancelled'].includes(b.status) && new Date(b.startsAt).getTime() >= Date.now();
+    if (activeA !== activeB) return activeA ? -1 : 1;
+    return b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
+  }).slice(0, 3);
+  const metadata = useBookingMetadata(activity, 'customer');
+  return <ProfileSection title="Booking activity" className="customer-activity">
+    <BookingFailure message={error} retry={refresh} />
+    {!items && loading && <p role="status">Loading booking activity…</p>}
+    {items && !error && activity?.length === 0 && <EmptyState>No bookings yet. Bookings will appear here after you accept a quote.</EmptyState>}
+    {activity?.map((booking) => <BookingCard key={booking.id} booking={booking} role="customer" metadata={metadata} />)}
+    {items && !error && <Link className="secondary-action" to="/customer/bookings">View all bookings</Link>}
+  </ProfileSection>;
 }
 
 function CustomerAccountPage() {
@@ -66,46 +89,23 @@ function CustomerAccountPage() {
   if (error && !auth.user) return <main className="profile-page"><p className="error" role="alert">{error}</p></main>;
 
   const user = auth.user!;
-  const isProvider = user.roles.includes('provider');
   const joined = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(user.createdAt));
   const accountLabel = user.accountStatus.replace(/_/g, ' ');
 
-  return <main className={`profile-page ${isProvider ? 'provider-profile' : 'customer-profile'}`}>
+  return <main className="profile-page customer-profile">
     <div className="profile-shell">
       <section className="profile-hero">
-        <div className="unwired-profile-value profile-avatar-state"><Initials name={user.displayName} /><small>Photo not connected</small></div>
+        <div className="profile-avatar-state"><Initials name={user.displayName} /><small>Default avatar</small></div>
         <div className="profile-identity">
-          <p className="profile-kicker">{isProvider ? 'Provider profile' : 'Customer account'}</p>
+          <p className="profile-kicker">Customer account</p>
           <h1>{user.displayName}</h1>
-          <div className="profile-status-line"><span className="status-badge">{accountLabel}</span><span>{isProvider ? 'Service provider' : 'Customer'}</span></div>
+          <div className="profile-status-line"><span className="status-badge">{accountLabel}</span><span>Customer</span></div>
           <p className="profile-meta"><span>{user.email}</span><span>Member since {joined}</span></p>
         </div>
         <div className="profile-actions"><button className="primary" type="button" onClick={startEditing}>Edit profile</button></div>
       </section>
 
-      {isProvider ? <div className="profile-grid provider-grid">
-        <ProfileSection title="About" className="provider-about">
-          <p className="unwired-profile-value">Your public provider introduction has not been added to this account view yet.</p>
-          <h3>Services &amp; pricing</h3>
-          <EmptyState>No service and pricing details are available here yet.</EmptyState>
-        </ProfileSection>
-        <ProfileSection title="Availability" className="provider-availability">
-          <EmptyState>Availability has not been added.</EmptyState>
-          <div className="detail-row"><span>Next available</span><strong className="unwired-profile-value">TBC</strong></div>
-        </ProfileSection>
-        <ProfileSection title="Verification" className="provider-verification">
-          <div className="detail-row"><span>Account status</span><strong>{accountLabel}</strong></div>
-          <EmptyState>No licence or qualification details are available.</EmptyState>
-        </ProfileSection>
-        <ProfileSection title="Portfolio" className="provider-portfolio">
-          <div className="portfolio-grid" >
-            {[1, 2, 3, 4].map((item) => <div className="portfolio-placeholder unwired-profile-value" key={item}><span aria-hidden="true">＋</span><small>Project image</small></div>)}
-          </div>
-        </ProfileSection>
-        <ProfileSection title="Customer reviews" className="provider-reviews">
-          <EmptyState>No customer reviews are available yet.</EmptyState>
-        </ProfileSection>
-      </div> : <div className="profile-grid customer-grid">
+      <div className="profile-grid customer-grid">
         <ProfileSection title="Personal information" className="customer-details">
           <dl className="profile-details">
             <div><dt>Name</dt><dd>{user.displayName}</dd></div>
@@ -118,10 +118,8 @@ function CustomerAccountPage() {
           <div className="overview-item"><span className="overview-icon" aria-hidden="true">✓</span><div><strong>Account active</strong><p>Your profile is ready to use.</p></div></div>
           <div className="overview-item"><span className="overview-icon muted-icon" aria-hidden="true">○</span><div><strong>Contact details</strong><p>{user.phone ? 'Phone number added.' : 'Add a phone number to complete your contact details.'}</p></div></div>
         </ProfileSection>
-        <ProfileSection title="Booking activity" className="customer-activity">
-          <EmptyState>Booking activity will appear here when available.</EmptyState>
-        </ProfileSection>
-      </div>}
+        <CustomerBookingActivity />
+      </div>
 
       {isEditing && <div className="profile-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setIsEditing(false); }}>
         <div className="profile-modal" role="dialog" aria-modal="true">
@@ -142,10 +140,42 @@ function CustomerAccountPage() {
   </main>;
 }
 
-export function ProfilePage() {
-  const auth = useAuth();
-  if (auth.user?.roles.includes('provider')) {
-    return <EditProviderProfilePage accountMode />;
+export function ProfilePage({ workspace = 'customer' }: { workspace?: 'customer' | 'provider' }) {
+  if (workspace === 'provider') {
+    return <ProviderAccountPage />;
   }
   return <CustomerAccountPage />;
+}
+
+function ProviderAccountPage() {
+  const sectionFromHash = () => window.location.hash === '#availability' ? 'availability' : window.location.hash === '#services' ? 'services' : 'profile';
+  const [section, setSection] = useState(sectionFromHash);
+  const [provider, setProvider] = useState<ProviderProfile | null>(null);
+  useEffect(() => {
+    const sync = () => setSection(sectionFromHash());
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  const select = (next: 'profile' | 'services' | 'availability') => {
+    window.history.replaceState(null, '', `/provider/account#${next}`);
+    setSection(next);
+  };
+  return <main className="provider-account-page">
+    <header className="provider-account-header">
+      <div>
+        <p className="business-kicker">Provider workspace</p>
+        <h1>Account &amp; professional profile</h1>
+        <p>Manage your account details and the information customers use to choose your service.</p>
+      </div>
+      {provider && <Link className="secondary-action" to={`/providers/${provider.id}`}>Preview public profile</Link>}
+    </header>
+    <div className="provider-account-tabs" role="tablist" aria-label="Provider account sections">
+      <button type="button" role="tab" aria-selected={section === 'profile'} onClick={() => select('profile')}>Profile & account</button>
+      <button type="button" role="tab" aria-selected={section === 'services'} onClick={() => select('services')}>Services</button>
+      <button type="button" role="tab" aria-selected={section === 'availability'} onClick={() => select('availability')}>Working hours</button>
+    </div>
+    {section === 'profile' && <EditProviderProfilePage accountMode embedded onProviderLoaded={setProvider} />}
+    {section === 'services' && <ProviderServicesPage embedded />}
+    {section === 'availability' && <ProviderAvailabilityPage embedded />}
+  </main>;
 }
