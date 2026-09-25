@@ -1191,6 +1191,10 @@
   margin-top: 22px;
 }
 
+.search-results-layout-guidance {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .search-results-content {
   min-width: 0;
 }

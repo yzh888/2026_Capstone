@@ -18,6 +18,11 @@ class JobRequest(BaseModel):
     text: str
 
 
+class CandidateScoresRequest(BaseModel):
+    text: str
+    candidate_texts: list[str]
+
+
 #The structured result format returned by the backend
 class ParsedJobRequest(BaseModel):
     original_text: str
@@ -323,6 +328,13 @@ def parse_request(request: JobRequest):
 )
 def semantic_recommendations(request: JobRequest):
     return semantic_search(request.text)
+
+
+@app.post("/score-candidates")
+def score_candidates(request: CandidateScoresRequest):
+    if len(request.candidate_texts) > 100:
+        raise HTTPException(status_code=422, detail="Too many candidates")
+    return {"scores": score_candidate_texts(request.text, request.candidate_texts)}
 
 
 @app.post(
