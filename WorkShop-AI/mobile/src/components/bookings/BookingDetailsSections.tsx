@@ -6,6 +6,9 @@ import { customerBookingDetailStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
 import type { Booking, BookingStatus } from '@/src/types/bookings';
 import type { Location, Quote } from '@/src/types/serviceRequests';
+import { deviceTimezone } from '@/src/utils/timezone';
+
+const DEVICE_TIMEZONE = deviceTimezone();
 
 export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
   pending: 'Awaiting provider confirmation',
@@ -120,12 +123,12 @@ export function BookingInformationSection({
         />
         <InfoRow
           icon="event"
-          label="Start"
+          label={`Start · ${DEVICE_TIMEZONE}`}
           value={formatBookingDateTime(booking.startsAt)}
         />
         <InfoRow
           icon="event-available"
-          label="End"
+          label={`End · ${DEVICE_TIMEZONE}`}
           value={formatBookingDateTime(booking.endsAt)}
         />
         <InfoRow

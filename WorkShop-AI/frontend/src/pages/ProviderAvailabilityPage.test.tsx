@@ -1,0 +1,77 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { providerApi } from "../api/provider";
+import type { Availability } from "../types/api";
+import { ProviderAvailabilityPage } from "./ProviderAvailabilityPage";
+
+vi.mock("../api/provider", () => ({
+  providerApi: {
+    getCurrent: vi.fn(),
+    listAvailability: vi.fn(),
+    createAvailability: vi.fn(),
+    updateAvailability: vi.fn(),
+    deleteAvailability: vi.fn(),
+  },
+}));
+
+const weekly: Availability = {
+  id: "weekly-tuesday",
+  providerId: "provider-1",
+  dayOfWeek: 2,
+  startTime: "09:00:00",
+  endTime: "17:00:00",
+  timezone: "Australia/Sydney",
+  validFrom: null,
+  validUntil: null,
+  isAvailable: true,
+};
+
+const exception: Availability = {
+  ...weekly,
+  id: "exception-tuesday",
+  validFrom: "2026-09-29",
+  validUntil: "2026-09-29",
+  isAvailable: false,
+};
+
+beforeEach(() => {
+  vi.mocked(providerApi.getCurrent).mockResolvedValue({
+    provider: { id: "provider-1" },
+  } as never);
+  vi.mocked(providerApi.updateAvailability).mockImplementation(
+    async (id, payload) => ({ availability: { ...weekly, id, ...payload } }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it("loads the provider zone and applies a changed zone to weekly hours and exceptions", async () => {
+  vi.mocked(providerApi.listAvailability).mockResolvedValue({
+    availability: [weekly, exception],
+    pagination: { page: 1, limit: 50, total: 2, totalPages: 1 },
+  });
+  render(<ProviderAvailabilityPage />);
+
+  const timezone = await screen.findByRole("combobox", {
+    name: "Schedule time zone",
+  });
+  expect(timezone).toHaveValue("Australia/Sydney");
+
+  await userEvent.selectOptions(timezone, "Europe/Istanbul");
+  await userEvent.click(screen.getByRole("button", { name: "Save schedule" }));
+
+  await waitFor(() => {
+    expect(providerApi.updateAvailability).toHaveBeenCalledWith(
+      "weekly-tuesday",
+      expect.objectContaining({ timezone: "Europe/Istanbul" }),
+    );
+    expect(providerApi.updateAvailability).toHaveBeenCalledWith(
+      "exception-tuesday",
+      { timezone: "Europe/Istanbul" },
+    );
+  });
+});

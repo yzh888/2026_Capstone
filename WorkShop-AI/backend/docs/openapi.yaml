@@ -256,7 +256,7 @@ components:
         dayOfWeek: { type: integer, minimum: 0, maximum: 6, description: 0 is Sunday. }
         startTime: { type: string, example: '09:00' }
         endTime: { type: string, example: '17:00' }
-        timezone: { type: string, example: Europe/Istanbul }
+        timezone: { type: string, example: Australia/Sydney }
         validFrom: { type: string, format: date, nullable: true }
         validUntil: { type: string, format: date, nullable: true }
         isAvailable: { type: boolean }
@@ -2115,12 +2115,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [dayOfWeek, startTime, endTime]
+              required: [dayOfWeek, startTime, endTime, timezone]
               properties:
                 dayOfWeek: { type: integer, minimum: 0, maximum: 6, example: 1 }
                 startTime: { type: string, example: '09:00' }
                 endTime: { type: string, example: '17:00' }
-                timezone: { type: string, example: Europe/Istanbul }
+                timezone: { type: string, example: Australia/Sydney }
                 validFrom: { type: string, format: date, nullable: true }
                 validUntil: { type: string, format: date, nullable: true }
                 isAvailable: { type: boolean }

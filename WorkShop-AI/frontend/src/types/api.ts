@@ -172,7 +172,7 @@ export interface AvailabilityPayload {
   dayOfWeek: number;
   startTime: string;
   endTime: string;
-  timezone?: string;
+  timezone: string;
   validFrom?: string | null;
   validUntil?: string | null;
   isAvailable?: boolean;
@@ -264,6 +264,8 @@ export interface CreateServiceRequestPayload {
   description?: string | null;
   categoryId?: string | null;
   locationId: string;
+  providerId: string;
+  serviceId?: string;
   budgetMinMinor?: number | null;
   budgetMaxMinor?: number | null;
   currency?: string;

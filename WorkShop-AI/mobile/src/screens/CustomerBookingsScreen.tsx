@@ -32,6 +32,7 @@ import type { Booking, BookingStatus } from '@/src/types/bookings';
 import type { ProviderProfile } from '@/src/types/marketplace';
 import type { Pagination } from '@/src/types/search';
 import type { ServiceRequest } from '@/src/types/serviceRequests';
+import { deviceTimezone } from '@/src/utils/timezone';
 
 interface CustomerBookingsScreenProps {
   bottomContentInset?: number;
@@ -39,6 +40,7 @@ interface CustomerBookingsScreenProps {
 }
 
 const PAGE_SIZE = 10;
+const DEVICE_TIMEZONE = deviceTimezone();
 export const BOOKING_STATUS_FILTERS: { label: string; value?: BookingStatus }[] = [
   { label: 'All statuses' },
   { label: 'Awaiting provider confirmation', value: 'pending' },
@@ -163,7 +165,9 @@ export function BookingCard({
         <View style={styles.facts}>
           <View style={styles.factRow}>
             <MaterialIcons color={colors.muted} name="schedule" size={18} />
-            <Text style={styles.factText}>{formatDateTime(booking.startsAt)}</Text>
+            <Text style={styles.factText}>
+              {formatDateTime(booking.startsAt)} · {DEVICE_TIMEZONE}
+            </Text>
           </View>
           <View style={styles.factRow}>
             <MaterialIcons color={colors.muted} name="payments" size={18} />

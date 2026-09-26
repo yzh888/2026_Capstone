@@ -128,7 +128,7 @@ Service statuses are `draft`, `active`, `inactive`, and `archived`. Active servi
 | `PATCH` | `/availability/:id` | Provider owner or admin | Update an owned availability window. |
 | `DELETE` | `/availability/:id` | Provider owner or admin | Remove an availability window. |
 
-Location coordinates must be supplied as a latitude/longitude pair. Service-area radius must be positive. Overnight availability should be represented by two rows because `endTime` must be later than `startTime`.
+Location coordinates must be supplied as a latitude/longitude pair. Service-area radius must be positive. Creating availability requires an explicit IANA `timezone`; the provider UI starts with the device zone and lets the provider choose another zone. Weekly hours remain in the provider's selected zone, while dated availability and bookings may be rendered in the viewer's device zone. Overnight availability should be represented by two rows because `endTime` must be later than `startTime`.
 
 ## Service requests and quotes
 

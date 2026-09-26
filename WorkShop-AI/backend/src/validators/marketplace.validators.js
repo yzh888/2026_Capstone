@@ -119,7 +119,7 @@ function validDateWindow(value) {
   return !value.validFrom || !value.validUntil || value.validUntil >= value.validFrom;
 }
 const createAvailabilityBodySchema = z
-  .object(availabilityFields)
+  .object({ ...availabilityFields, timezone: timezoneSchema })
   .strict()
   .refine(validAvailabilityWindow, 'End time must be later than start time.')
   .refine(validDateWindow, 'Valid-until must not be earlier than valid-from.');

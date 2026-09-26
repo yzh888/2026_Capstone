@@ -11,6 +11,9 @@ import {
 import { customerRequestDetailStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
 import type { Quote } from '@/src/types/serviceRequests';
+import { deviceTimezone } from '@/src/utils/timezone';
+
+const DEVICE_TIMEZONE = deviceTimezone();
 
 interface ProviderExistingQuoteCardProps {
   onWithdrawn(quote: Quote): Promise<void> | void;
@@ -90,17 +93,17 @@ export function ProviderExistingQuoteCard({
 
         <RequestInfoRow
           icon="event"
-          label="Proposed start"
+          label={`Proposed start · ${DEVICE_TIMEZONE}`}
           value={formatDateTime(quote.proposedStartAt)}
         />
         <RequestInfoRow
           icon="event-available"
-          label="Proposed end"
+          label={`Proposed end · ${DEVICE_TIMEZONE}`}
           value={formatDateTime(quote.proposedEndAt)}
         />
         <RequestInfoRow
           icon="hourglass-bottom"
-          label="Expires"
+          label={`Expires · ${DEVICE_TIMEZONE}`}
           value={formatDateTime(quote.expiresAt)}
         />
 
