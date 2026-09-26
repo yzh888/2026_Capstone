@@ -332,7 +332,7 @@ async function createAvailability(providerId, availability, client) {
       availability.dayOfWeek,
       availability.startTime,
       availability.endTime,
-      availability.timezone || 'Europe/Istanbul',
+      availability.timezone,
       availability.validFrom ?? null,
       availability.validUntil ?? null,
       availability.isAvailable ?? true,

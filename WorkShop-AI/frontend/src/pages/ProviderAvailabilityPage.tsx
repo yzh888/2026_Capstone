@@ -2,6 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { providerApi } from "../api/provider";
 import type { Availability, ProviderProfile } from "../types/api";
 import { messageForError } from "../utils/errors";
+import {
+  availabilityTimezone,
+  deviceTimezone,
+  formatTimeRangeInZone,
+  providerTimezoneOptions,
+} from "../utils/timezone";
 const days = [
   "Sunday",
   "Monday",
@@ -39,6 +45,8 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
   const [savedRows, setSavedRows] = useState<Row[]>(
     days.map(() => ({ enabled: false, start: "09:00", end: "17:00" })),
   );
+  const [scheduleTimezone, setScheduleTimezone] = useState(deviceTimezone);
+  const [savedTimezone, setSavedTimezone] = useState(deviceTimezone);
   const [exceptions, setExceptions] = useState<Availability[]>([]);
   const [exceptionForm, setExceptionForm] = useState({
     date: "",
@@ -47,6 +55,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
     isAvailable: "false",
   });
   const today = useMemo(() => new Date(), []);
+  const viewingTimezone = useMemo(deviceTimezone, []);
   const [calendarMonth, setCalendarMonth] = useState(
     () => new Date(today.getFullYear(), today.getMonth(), 1),
   );
@@ -117,6 +126,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
       .then(async ({ provider: p }) => {
         setProvider(p);
         const r = await providerApi.listAvailability(p.id);
+        const loadedTimezone = availabilityTimezone(r.availability);
         const weekly = r.availability.filter(
           (item) => !item.validFrom && !item.validUntil,
         );
@@ -140,6 +150,8 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
           });
         setRows(nextRows);
         setSavedRows(nextRows);
+        setScheduleTimezone(loadedTimezone);
+        setSavedTimezone(loadedTimezone);
       })
       .catch((e) => setError(messageForError(e)));
   useEffect(() => {
@@ -150,13 +162,14 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
     setBusy(true);
     setError("");
     try {
+      const timezoneChanged = scheduleTimezone !== savedTimezone;
       const changedRows = rows
         .map((row, index) => ({ row, index }))
         .filter(({ row, index }) => {
           const saved = savedRows[index];
-          return !saved || row.enabled !== saved.enabled || row.start !== saved.start || row.end !== saved.end;
+          return !saved || row.enabled !== saved.enabled || row.start !== saved.start || row.end !== saved.end || (timezoneChanged && !!row.id);
         });
-      if (!changedRows.length) {
+      if (!changedRows.length && !timezoneChanged) {
         setMessage("Working hours are already up to date.");
         return;
       }
@@ -167,7 +180,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                 dayOfWeek: index,
                 startTime: row.start,
                 endTime: row.end,
-                timezone: "Europe/Istanbul",
+                timezone: scheduleTimezone,
                 isAvailable: row.enabled,
               })
             : row.enabled
@@ -175,12 +188,21 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                   dayOfWeek: index,
                   startTime: row.start,
                   endTime: row.end,
-                  timezone: "Europe/Istanbul",
+                  timezone: scheduleTimezone,
                   isAvailable: true,
                 })
               : Promise.resolve(null),
         ),
       );
+      if (timezoneChanged) {
+        await Promise.all(
+          exceptions.map((item) =>
+            providerApi.updateAvailability(item.id, {
+              timezone: scheduleTimezone,
+            }),
+          ),
+        );
+      }
       const nextRows = rows.map((row) => ({ ...row }));
       changedRows.forEach(({ index }, resultIndex) => {
         const result = saved[resultIndex];
@@ -188,7 +210,11 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
       });
       setRows(nextRows);
       setSavedRows(nextRows);
-      setMessage("Working hours saved.");
+      setExceptions((current) =>
+        current.map((item) => ({ ...item, timezone: scheduleTimezone })),
+      );
+      setSavedTimezone(scheduleTimezone);
+      setMessage("Working hours and time zone saved.");
     } catch (e) {
       setError(messageForError(e));
     } finally {
@@ -202,6 +228,10 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
       setError("Choose a date for this availability exception.");
       return;
     }
+    if (scheduleTimezone !== savedTimezone) {
+      setError("Save the schedule time zone before adding a date-specific rule.");
+      return;
+    }
     if (exceptionForm.end <= exceptionForm.start) {
       setError("End time must be later than start time.");
       return;
@@ -213,7 +243,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
         dayOfWeek: new Date(`${exceptionForm.date}T12:00:00`).getDay(),
         startTime: exceptionForm.start,
         endTime: exceptionForm.end,
-        timezone: "Europe/Istanbul",
+        timezone: scheduleTimezone,
         validFrom: exceptionForm.date,
         validUntil: exceptionForm.date,
         isAvailable: exceptionForm.isAvailable === "true",
@@ -247,6 +277,9 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
       setBusy(false);
     }
   };
+  const selectableTimezones = providerTimezoneOptions.includes(scheduleTimezone)
+    ? providerTimezoneOptions
+    : [scheduleTimezone, ...providerTimezoneOptions];
   return (
     <section id={embedded ? 'availability' : undefined} className={embedded ? 'provider-account-section' : 'business-page'}>
       <div className="business-shell">
@@ -260,7 +293,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
             </p>
           </div>
           <button className="primary" onClick={save} disabled={busy}>
-            {busy ? "Saving…" : "Save hours"}
+            {busy ? "Saving…" : "Save schedule"}
           </button>
         </section>
         {error && <p className="error">{error}</p>}
@@ -269,8 +302,22 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
           <div className="card-heading">
             <div>
               <h2>Regular working hours</h2>
-              <p>These repeat every week in Europe/Istanbul time.</p>
+              <p>These repeat every week in {scheduleTimezone} time.</p>
             </div>
+            <label className="timezone-field">
+              <span>Schedule time zone</span>
+              <select
+                aria-label="Schedule time zone"
+                value={scheduleTimezone}
+                disabled={busy}
+                onChange={(event) => setScheduleTimezone(event.target.value)}
+              >
+                {selectableTimezones.map((timezone) => (
+                  <option key={timezone} value={timezone}>{timezone}</option>
+                ))}
+              </select>
+              <small>Existing weekly hours and date-specific rules use this zone.</small>
+            </label>
           </div>
           <div className="hours-list">
             {rows.map((r, i) => (
@@ -396,7 +443,18 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                     <li key={slot.id}>
                       <div>
                         <strong>{slot.start}–{slot.end}</strong>
-                        <span>{slot.exception ? "Date-specific rule" : "Regular hours"}</span>
+                        <span>{slot.exception ? "Date-specific rule" : "Regular hours"} · {scheduleTimezone}</span>
+                        {viewingTimezone !== scheduleTimezone && (
+                          <span className="device-time">
+                            Your device time · {formatTimeRangeInZone(
+                              selectedDate,
+                              slot.start,
+                              slot.end,
+                              scheduleTimezone,
+                              viewingTimezone,
+                            )} · {viewingTimezone}
+                          </span>
+                        )}
                       </div>
                       <b className={slot.available ? "available" : "unavailable"}>
                         {slot.available ? "Available" : "Unavailable"}

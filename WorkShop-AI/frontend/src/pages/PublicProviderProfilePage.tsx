@@ -13,6 +13,11 @@ import type {
 } from "../types/api";
 import { messageForError } from "../utils/errors";
 import { formatMinorCurrency } from "../utils/currency";
+import {
+  availabilityTimezone,
+  deviceTimezone,
+  formatTimeRangeInZone,
+} from "../utils/timezone";
 const days = [
   "Sunday",
   "Monday",
@@ -75,15 +80,17 @@ export function PublicProviderProfilePage() {
   const startingPrice = activeServices.length
     ? Math.min(...activeServices.map((service) => service.priceMinor))
     : null;
-  const istanbulDateParts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Istanbul",
+  const scheduleTimezone = availabilityTimezone(availability);
+  const viewingTimezone = deviceTimezone();
+  const providerDateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: scheduleTimezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
     weekday: "short",
   }).formatToParts(new Date());
   const datePart = (type: Intl.DateTimeFormatPartTypes) =>
-    istanbulDateParts.find((part) => part.type === type)?.value || "";
+    providerDateParts.find((part) => part.type === type)?.value || "";
   const todayKey = `${datePart("year")}-${datePart("month")}-${datePart("day")}`;
   const todayDayOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(datePart("weekday"));
   const todayExceptions = availability.filter(
@@ -104,6 +111,17 @@ export function PublicProviderProfilePage() {
   const todaySummary = todayAvailability.length
     ? todayAvailability
         .map((item) => `${item.startTime.slice(0, 5)}–${item.endTime.slice(0, 5)}`)
+        .join(", ")
+    : "Unavailable today";
+  const todayDeviceSummary = todayAvailability.length
+    ? todayAvailability
+        .map((item) => formatTimeRangeInZone(
+          todayKey,
+          item.startTime,
+          item.endTime,
+          scheduleTimezone,
+          viewingTimezone,
+        ))
         .join(", ")
     : "Unavailable today";
   if (error)
@@ -184,7 +202,10 @@ export function PublicProviderProfilePage() {
           <article>
             <span>Availability</span>
             <strong>{todaySummary}</strong>
-            <small>Today · Europe/Istanbul</small>
+            <small>Provider time · {scheduleTimezone}</small>
+            {viewingTimezone !== scheduleTimezone && (
+              <small>Your time · {todayDeviceSummary} · {viewingTimezone}</small>
+            )}
           </article>
           <article>
             <span>Starting price</span>
@@ -288,18 +309,21 @@ export function PublicProviderProfilePage() {
             <section className="business-card">
               <h2>Availability</h2>
               {availability.filter((item) => !item.validFrom).length ? (
-                <ul className="clean-list">
-                  {availability
-                    .filter((a) => a.isAvailable && !a.validFrom)
-                    .map((a) => (
-                      <li key={a.id}>
-                        <strong>{days[a.dayOfWeek]}</strong>
-                        <span>
-                          {a.startTime.slice(0, 5)}–{a.endTime.slice(0, 5)}
-                        </span>
-                      </li>
-                    ))}
-                </ul>
+                <>
+                  <ul className="clean-list">
+                    {availability
+                      .filter((a) => a.isAvailable && !a.validFrom)
+                      .map((a) => (
+                        <li key={a.id}>
+                          <strong>{days[a.dayOfWeek]}</strong>
+                          <span>
+                            {a.startTime.slice(0, 5)}–{a.endTime.slice(0, 5)}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                  <p className="availability-timezone">Weekly hours are shown in {scheduleTimezone}.</p>
+                </>
               ) : (
                 <p className="empty-copy">Availability not added.</p>
               )}

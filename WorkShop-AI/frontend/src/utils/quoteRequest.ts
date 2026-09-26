@@ -78,6 +78,8 @@ export function buildServiceRequestPayload(
     description: draft.description.trim() || null,
     categoryId: service.categoryId,
     locationId: draft.locationId,
+    providerId: draft.providerId,
+    serviceId: draft.serviceId,
     budgetMinMinor,
     budgetMaxMinor,
     currency: service.currency,

@@ -20,6 +20,7 @@ import {
 } from '@/src/styles';
 import { colors } from '@/src/theme';
 import type { ServiceRequest } from '@/src/types/serviceRequests';
+import { deviceTimezone } from '@/src/utils/timezone';
 
 interface ProviderQuoteFormProps {
   request: ServiceRequest;
@@ -70,6 +71,7 @@ function FieldError({ message }: { message?: string }) {
 }
 
 export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormProps) {
+  const currentDeviceTimezone = deviceTimezone();
   const [draft, setDraft] = useState<QuoteDraft>({
     amount: '',
     message: '',
@@ -216,6 +218,9 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
       <View style={detailStyles.card}>
         <Text style={detailStyles.cardCopy}>
           Set your price and optionally suggest a different service time.
+        </Text>
+        <Text style={detailStyles.cardCopy}>
+          Date and time fields use your device time zone: {currentDeviceTimezone}.
         </Text>
 
         <View>
