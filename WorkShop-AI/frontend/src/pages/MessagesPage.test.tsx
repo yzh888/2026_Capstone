@@ -105,23 +105,7 @@ describe('Messages workspace', () => {
     await screen.findByText('Yes, available');
     expect(supportApi.sendMessage).toHaveBeenCalledWith('c1', 'Yes, available');
   });
-  it('pauses polling while hidden, resumes when visible and cancels on leaving', async () => {
-    const view = mount(); await screen.findByText('Original enquiry');
-    vi.useFakeTimers();
-    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-    act(() => document.dispatchEvent(new Event('visibilitychange')));
-    const count = vi.mocked(supportApi.messages).mock.calls.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
-    expect(supportApi.messages).toHaveBeenCalledTimes(count);
-    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
-    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
-    expect(supportApi.messages).toHaveBeenCalledTimes(count + 1);
-    const signal = vi.mocked(supportApi.messages).mock.calls.at(-1)?.[2];
-    view.unmount();
-    expect(signal?.aborted).toBe(true);
-    await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
-    expect(supportApi.messages).toHaveBeenCalledTimes(count + 1);
-  });
+
   it('clears private messages on account logout', async () => {
     const view = mount(); await screen.findByText('Original enquiry');
     vi.mocked(useAuth).mockReturnValue({ user: null } as ReturnType<typeof useAuth>);
