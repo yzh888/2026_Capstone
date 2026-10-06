@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { supportApi } from '../api/support';
 import { providerApi } from '../api/provider';
@@ -9,6 +9,10 @@ import { useAuth } from '../auth/AuthContext';
 import type { Conversation, Message } from '../types/api';
 import { messageForError } from '../utils/errors';
 import '../messages.css';
+
+import { io, type Socket } from 'socket.io-client';
+import { readTokens } from '../auth/storage';
+
 
 export function mergeMessages(current: Message[], incoming: Message[]) {
   return [...new Map([...current, ...incoming].map((message) => [message.id, message])).values()]
@@ -25,29 +29,36 @@ function partner(c: ConversationView, userId: string) {
 // }
 
 // One request cycle at a time; abort on hide/unmount, resume immediately on return.
-function useVisibleRefresh(load: (signal: AbortSignal) => Promise<void>, revision: number, intervalMs = 60000) {
+// function useVisibleRefresh(load: (signal: AbortSignal) => Promise<void>, revision: number, intervalMs = 60000) {
+//   useEffect(() => {
+//     if (intervalMs <= 0) {
+//       const controller = new AbortController();
+//       void load(controller.signal);
+//       return () => controller.abort();
+//     }
+//     let controller: AbortController | undefined;
+//     let timer: ReturnType<typeof setTimeout> | undefined;
+//     let stopped = false;
+//     const run = async () => {
+//       if (stopped || document.hidden) return;
+//       const cycle = new AbortController(); controller = cycle;
+//       await load(cycle.signal);
+//       if (!stopped && !cycle.signal.aborted && !document.hidden) timer = setTimeout(run, intervalMs);
+//     };
+//     const visibility = () => {
+//       controller?.abort(); clearTimeout(timer);
+//       if (!document.hidden) void run();
+//     };
+//     void run(); document.addEventListener('visibilitychange', visibility);
+//     return () => { stopped = true; controller?.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
+//   }, [load, revision, intervalMs]);
+// }
+function useRefresh(load: (signal: AbortSignal) => Promise<void>, revision: number) {
   useEffect(() => {
-    if (intervalMs <= 0) {
-      const controller = new AbortController();
-      void load(controller.signal);
-      return () => controller.abort();
-    }
-    let controller: AbortController | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
-    const run = async () => {
-      if (stopped || document.hidden) return;
-      const cycle = new AbortController(); controller = cycle;
-      await load(cycle.signal);
-      if (!stopped && !cycle.signal.aborted && !document.hidden) timer = setTimeout(run, intervalMs);
-    };
-    const visibility = () => {
-      controller?.abort(); clearTimeout(timer);
-      if (!document.hidden) void run();
-    };
-    void run(); document.addEventListener('visibilitychange', visibility);
-    return () => { stopped = true; controller?.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
-  }, [load, revision, intervalMs]);
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load, revision]);
 }
 
 export function MessagesPage() {
@@ -72,6 +83,79 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+
+  const { refresh: refreshAuth } = useAuth();
+
+  const socket = useMemo(
+    () =>
+      io({
+        autoConnect: false,
+        reconnection: true,
+        auth: (done) => {
+          done({
+            token: readTokens()?.accessToken ?? null,
+          });
+        },
+      }),
+    [userId],
+  );
+
+  //real-time chat
+  useEffect(() => {
+    let stopped = false;
+    let refreshing = false;
+
+    const reconnectWithFreshToken = async () => {
+      if (refreshing || stopped) return;
+
+      refreshing = true;
+      try {
+        await refreshAuth();
+        if (!stopped) socket.connect();
+      } catch {
+        // AuthContext/API client clean invaild login status
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    const refreshConversationList = () => {
+      setRevision((value) => value + 1);
+    };
+
+    const handleConnectError = (error: Error) => {
+      if (error.message === 'INVALID_ACCESS_TOKEN') {
+        void reconnectWithFreshToken();
+      }
+    };
+
+    const handleDisconnect = (reason: string) => {
+      // break connection auto
+      if (reason === 'io server disconnect') {
+        void reconnectWithFreshToken();
+      }
+    };
+
+    socket.on('connect', refreshConversationList);
+    socket.on('message:new', refreshConversationList);
+    socket.on('conversation:created', refreshConversationList);
+    socket.on('connect_error', handleConnectError);
+    socket.on('disconnect', handleDisconnect);
+
+    socket.connect();
+
+    return () => {
+      stopped = true;
+      socket.off('connect', refreshConversationList);
+      socket.off('message:new', refreshConversationList);
+      socket.off('conversation:created', refreshConversationList);
+      socket.off('connect_error', handleConnectError);
+      socket.off('disconnect', handleDisconnect);
+      socket.disconnect();
+    };
+  }, [socket, refreshAuth]);
+  //real-time chat end
+
   const refresh = useCallback(async (signal: AbortSignal) => {
     try {
       const currentProvider = workspace === 'provider' ? await providerApi.getCurrent() : null;
@@ -97,7 +181,9 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       setLoaded(true); setError('');
     } catch (caught) { if (!signal.aborted) setError(messageForError(caught)); }
   }, [workspace]);
-  useVisibleRefresh(refresh, revision, 180000);
+  // useVisibleRefresh(refresh, revision, 180000);
+  useRefresh(refresh, revision);
+
   const view = workspace;
   const scoped = conversations.filter((c) => view === 'provider'
     ? c.providerId === ownProviderId && c.customerId !== userId : c.customerId === userId);
@@ -118,14 +204,32 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       </Link>)}</nav>
       {hasMore && <button onClick={() => setPages((n) => n + 1)}>Load more conversations</button>}
     </aside>
-    {conversationId || isNew ? <ConversationPanel key={`${userId}:${conversationId || `${providerId}:${requestId}`}`}
+    {/* {conversationId || isNew ? <ConversationPanel key={`${userId}:${conversationId || `${providerId}:${requestId}`}`}
       workspace={workspace} userId={userId} canStart={canStart} conversationId={conversationId} providerId={providerId} requestId={requestId}
-      onSent={() => setRevision((n) => n + 1)} /> : <section className="messages-empty"><h2>Select a conversation</h2><p>Your messages and replies are saved here.</p></section>}
+      onSent={() => setRevision((n) => n + 1)} /> : <section className="messages-empty"><h2>Select a conversation</h2><p>Your messages and replies are saved here.</p></section>} */}
+    {conversationId || isNew ? (
+      <ConversationPanel
+        key={`${userId}:${conversationId || `${providerId}:${requestId}`}`}
+        socket={socket}
+        workspace={workspace}
+        userId={userId}
+        canStart={canStart}
+        conversationId={conversationId}
+        providerId={providerId}
+        requestId={requestId}
+        onSent={() => setRevision((n) => n + 1)}
+      />
+    ) : (
+      <section className="messages-empty">
+        <h2>Select a conversation</h2>
+        <p>Your messages and replies are saved here.</p>
+      </section>
+    )}
   </main>;
 }
 
-function ConversationPanel({ workspace, userId, canStart, conversationId, providerId, requestId, onSent }: {
-  workspace: 'customer' | 'provider'; userId: string; canStart: boolean; conversationId?: string; providerId?: string; requestId?: string; onSent: () => void;
+function ConversationPanel({ socket, workspace, userId, canStart, conversationId, providerId, requestId, onSent }: {
+  socket: Socket; workspace: 'customer' | 'provider'; userId: string; canStart: boolean; conversationId?: string; providerId?: string; requestId?: string; onSent: () => void;
 }) {
   const navigate = useNavigate();
   const [conversation, setConversation] = useState<ConversationView | null>(null);
@@ -158,6 +262,43 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
     messagesRef.current = mergeMessages(messagesRef.current, incoming);
     setMessages(messagesRef.current);
   }, []);
+
+  useEffect(() => {
+    if (!conversationId) return;
+
+    const subscribe = () => {
+      socket.emit('conversation:subscribe', { conversationId });
+    };
+
+    const handleMessage = (event: {
+      conversationId: string;
+      message: Message;
+    }) => {
+      if (event.conversationId.toLowerCase() !== conversationId.toLowerCase()) {
+        return;
+      }
+
+      nearBottom.current = true;
+      merge([event.message]);
+    };
+
+    const recoverAfterReconnect = () => {
+      subscribe();
+      setRevision((value) => value + 1);
+    };
+
+    socket.on('message:new', handleMessage);
+    socket.on('connect', recoverAfterReconnect);
+
+    if (socket.connected) subscribe();
+
+    return () => {
+      socket.off('message:new', handleMessage);
+      socket.off('connect', recoverAfterReconnect);
+      socket.emit('conversation:unsubscribe', { conversationId });
+    };
+  }, [socket, conversationId, merge]);
+
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el) return;
@@ -175,7 +316,11 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
           if (signal.aborted) return;
           const reusable = available.find((item) => item.customerId === userId && item.providerId === providerId && item.serviceRequestId === (requestId ?? null) && item.bookingId == null);
           const { conversation: opened } = reusable ? { conversation: reusable } : await supportApi.createConversation(providerId, requestId, signal);
-          if (!signal.aborted) navigate(`/customer/messages/${opened.id}`, { replace: true });
+          // if (!signal.aborted) navigate(`/customer/messages/${opened.id}`, { replace: true });
+          if (!signal.aborted) {
+            onSent();
+            navigate(`/customer/messages/${opened.id}`, { replace: true });
+          }
           return;
         }
       } else if (!initialized.current) {
@@ -223,7 +368,8 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
       }
     }
   }, [conversationId, providerId, requestId, canStart, userId, workspace, merge, navigate]);
-  useVisibleRefresh(refresh, revision, conversationId ? 60000 : 0);
+  // useVisibleRefresh(refresh, revision, conversationId ? 60000 : 0);
+  useRefresh(refresh, revision);
 
   const earlier = async () => {
     if (historyLock.current || !createdId.current || !messagesRef.current.length) return;
@@ -279,8 +425,8 @@ function ConversationPanel({ workspace, userId, canStart, conversationId, provid
       {sendError && <p role="alert">{sendError}</p>}
       <label htmlFor="message-body">Your message</label><textarea id="message-body" rows={3} maxLength={5000} value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy || !ready || !conversationId} />
       <div><small>{draft.length} / 5,000</small>
-      {/* <button type="button" onClick={() => setRevision((n) => n + 1)}>Refresh messages</button> */}
-      <button type="submit" disabled={!conversationId || !ready || busy || !draft.trim()}>{busy ? 'Sending…' : 'Send message'}</button></div>
+        {/* <button type="button" onClick={() => setRevision((n) => n + 1)}>Refresh messages</button> */}
+        <button type="submit" disabled={!conversationId || !ready || busy || !draft.trim()}>{busy ? 'Sending…' : 'Send message'}</button></div>
     </form>
   </section>;
 }
