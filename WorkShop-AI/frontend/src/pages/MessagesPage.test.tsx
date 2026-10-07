@@ -10,7 +10,9 @@ import { ApiError } from '../api/client';
 import { Layout } from '../components/Layout';
 import { MessagesPage, mergeMessages } from './MessagesPage';
 import type { Conversation, Message, ProviderProfile, ServiceRequest } from '../types/api';
-vi.mock('../api/support', () => ({ supportApi: { list: vi.fn(), listAll: vi.fn(), get: vi.fn(), messages: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn() } }));
+const socket = vi.hoisted(() => ({ connected: false, on: vi.fn(), off: vi.fn(), emit: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }));
+vi.mock('socket.io-client', () => ({ io: () => socket }));
+vi.mock('../api/support', () => ({ supportApi: { list: vi.fn(), listAll: vi.fn(), get: vi.fn(), messages: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), unreadMessageNotifications: vi.fn(), markNotificationRead: vi.fn() } }));
 vi.mock('../api/provider', () => ({ providerApi: { getPublic: vi.fn(), getCurrent: vi.fn() } }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { provider: vi.fn(), request: vi.fn() } }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
@@ -30,6 +32,8 @@ beforeEach(() => {
   vi.mocked(bookingsApi.provider).mockResolvedValue({ provider: { businessName: 'Alex Services' } as ProviderProfile });
   vi.mocked(bookingsApi.request).mockResolvedValue({ serviceRequest: { rawQuery: 'General enquiry' } as ServiceRequest });
   vi.mocked(supportApi.messages).mockResolvedValue({ messages: [m], oldestPage: 1, lastPage: 1 });
+  vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([]);
+  vi.mocked(supportApi.markNotificationRead).mockResolvedValue({ notification: {} } as never);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe('Messages workspace', () => {
@@ -156,5 +160,45 @@ describe('Messages workspace', () => {
   it('deduplicates messages by ID and keeps chronological ordering', () => {
     const later = { ...m, id: 'm2', sentAt: '2026-09-17T00:00:00Z' };
     expect(mergeMessages([later, m], [m, later]).map((item) => item.id)).toEqual(['m1', 'm2']);
+  });
+  it('shows dots only for conversations with unread message notifications', async () => {
+    vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([
+      { id: 'n1', type: 'message_received', metadata: { conversationId: 'c1' } },
+    ] as never);
+    mount('/customer/messages');
+    const unread = await screen.findByText('Conversation ref · c1');
+    const read = screen.getByText('Conversation ref · c2');
+    expect(unread.closest('a')?.querySelector('.message-unread-dot')).toBeInTheDocument();
+    expect(read.closest('a')?.querySelector('.message-unread-dot')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Messages' }).querySelector('.message-unread-dot')).toBeInTheDocument());
+  });
+  it('clears only successfully read notifications when a conversation opens', async () => {
+    vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([
+      { id: 'n1', type: 'message_received', metadata: { conversationId: 'c1' } },
+      { id: 'n2', type: 'message_received', metadata: { conversationId: 'c2' } },
+    ] as never);
+    mount('/customer/messages/c1');
+    await waitFor(() => expect(supportApi.markNotificationRead).toHaveBeenCalledWith('n1'));
+    await waitFor(() => expect(screen.getByText('Conversation ref · c1').closest('a')?.querySelector('.message-unread-dot')).not.toBeInTheDocument());
+    expect(screen.getByText('Conversation ref · c2').closest('a')?.querySelector('.message-unread-dot')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Messages' }).querySelector('.message-unread-dot')).toBeInTheDocument();
+  });
+  it('clears the navigation dot after the last unread conversation is opened', async () => {
+    vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([
+      { id: 'n1', type: 'message_received', metadata: { conversationId: 'c1' } },
+    ] as never);
+    mount('/customer/messages/c1');
+    await waitFor(() => expect(supportApi.markNotificationRead).toHaveBeenCalledWith('n1'));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Messages' }).querySelector('.message-unread-dot')).not.toBeInTheDocument());
+  });
+  it('keeps the dot when marking a notification read fails', async () => {
+    vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([
+      { id: 'n1', type: 'message_received', metadata: { conversationId: 'c1' } },
+    ] as never);
+    vi.mocked(supportApi.markNotificationRead).mockRejectedValue(new Error('Unavailable'));
+    mount('/customer/messages/c1');
+    await waitFor(() => expect(supportApi.markNotificationRead).toHaveBeenCalledWith('n1'));
+    expect(screen.getByText('Conversation ref · c1').closest('a')?.querySelector('.message-unread-dot')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Messages' }).querySelector('.message-unread-dot')).toBeInTheDocument();
   });
 });
