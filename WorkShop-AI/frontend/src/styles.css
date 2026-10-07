@@ -2577,6 +2577,7 @@ button:disabled {
 
 /* The current workspace is determined by its route, not by all account roles. */
 .workspace-label { font-size: .75rem; font-weight: 700; color: #697470; padding: 6px 10px; border-radius: 8px; background: #edf1ed; }
+.message-unread-dot { flex: 0 0 auto; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #356c63; box-shadow: 0 0 0 2px rgba(53, 108, 99, .12); }
 .app-header .workspace-switch { border: 1px solid #cbd3cf; border-radius: 8px; padding: 7px 10px; color: #356c63; }
 
 /* Keep workspace navigation usable as Bookings adds another destination. */

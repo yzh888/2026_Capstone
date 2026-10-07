@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { supportApi } from '../api/support';
 import { providerApi } from '../api/provider';
 import { serviceRequestsApi } from '../api/serviceRequests';
 import { bookingsApi } from '../api/bookings';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import type { Conversation, Message } from '../types/api';
+import type { Conversation, Message, Notification } from '../types/api';
+import type { LayoutOutletContext } from '../components/Layout';
 import { messageForError } from '../utils/errors';
 import '../messages.css';
 
@@ -21,9 +22,11 @@ export function mergeMessages(current: Message[], incoming: Message[]) {
 interface ConversationView extends Conversation { providerName?: string; requestSummary?: string; canViewRequest?: boolean }
 const time = (value: string) => new Date(value).toLocaleString();
 function partner(c: ConversationView, userId: string) {
-  // The conversation contract does not include customer displayName and there is no authorised user lookup.
-  return c.customerId === userId ? c.providerName || 'Service provider' : 'Customer';
+  return c.customerId === userId
+    ? c.providerName || 'Service provider'
+    : c.customerDisplayName || 'Customer';
 }
+
 // function identity(c: Conversation, userId: string) {
 //   return c.customerId === userId ? 'You are the customer · Service provider' : 'You are the service provider · Customer';
 // }
@@ -83,6 +86,11 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState<Notification[]>([]);
+  const attemptedRead = useRef(new Set<string>());
+  const attemptedConversation = useRef<string | undefined>(undefined);
+  const outletContext = useOutletContext<LayoutOutletContext | undefined>();
+  const setHasUnreadConversations = outletContext?.setHasUnreadConversations;
 
   const { refresh: refreshAuth } = useAuth();
 
@@ -184,11 +192,50 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
   // useVisibleRefresh(refresh, revision, 180000);
   useRefresh(refresh, revision);
 
+  const refreshUnread = useCallback(async (signal: AbortSignal) => {
+    try {
+      const notifications = await supportApi.unreadMessageNotifications(signal, true);
+      if (signal.aborted) return;
+      setUnreadNotifications(notifications);
+    } catch { /* Unread hints must not interfere with the conversation workspace. */ }
+  }, []);
+  useRefresh(refreshUnread, revision);
+
+  useEffect(() => {
+    setHasUnreadConversations?.(unreadNotifications.length > 0);
+  }, [unreadNotifications.length, setHasUnreadConversations]);
+
+  useEffect(() => {
+    if (!conversationId) {
+      attemptedConversation.current = undefined;
+      attemptedRead.current.clear();
+      return;
+    }
+    const canonicalId = conversationId.toLowerCase();
+    if (attemptedConversation.current !== canonicalId) {
+      attemptedConversation.current = canonicalId;
+      attemptedRead.current.clear();
+    }
+    const matching = unreadNotifications.filter((notification) =>
+      notification.metadata?.conversationId?.toLowerCase() === canonicalId
+      && !attemptedRead.current.has(notification.id));
+    if (!matching.length) return;
+    matching.forEach((notification) => attemptedRead.current.add(notification.id));
+    void Promise.allSettled(matching.map((notification) => supportApi.markNotificationRead(notification.id)))
+      .then((results) => {
+        const readIds = new Set(results.flatMap((result, index) => result.status === 'fulfilled' ? [matching[index].id] : []));
+        if (!readIds.size) return;
+        setUnreadNotifications((current) => current.filter((notification) => !readIds.has(notification.id)));
+      });
+  }, [conversationId, unreadNotifications]);
+
   const view = workspace;
   const scoped = conversations.filter((c) => view === 'provider'
     ? c.providerId === ownProviderId && c.customerId !== userId : c.customerId === userId);
   const visible = scoped.slice(0, pages * 20);
   const hasMore = scoped.length > visible.length;
+  const unreadConversationIds = useMemo(() => new Set(unreadNotifications.flatMap((notification) =>
+    notification.metadata?.conversationId ? [notification.metadata.conversationId.toLowerCase()] : [])), [unreadNotifications]);
   useEffect(() => setPages(1), [view]);
   return <main className={`messages-page ${conversationId || isNew ? 'messages-page--detail' : ''}`}>
     <aside className="messages-sidebar" aria-label="Conversations"><h1>Messages</h1>
@@ -197,7 +244,7 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       {error && <div role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>Retry conversations</button></div>}
       {loaded && !error && !scoped.length && <p>{view === 'provider' ? 'No customer messages yet. Conversations will appear here when customers contact your business.' : 'No enquiries yet. Contact a provider from a service page.'}</p>}
       <nav>{visible.map((c) => <Link key={c.id} className={`conversation-link ${c.id === conversationId ? 'selected' : ''}`} to={`/${workspace}/messages/${c.id}`} aria-current={c.id === conversationId ? 'page' : undefined}>
-        <strong>{partner(c, userId)}</strong>
+        <span className="conversation-link-heading"><strong>{partner(c, userId)}</strong>{unreadConversationIds.has(c.id.toLowerCase()) && <span className="message-unread-dot" aria-hidden="true" />}</span>
         <span title={c.requestSummary}>{c.requestSummary || (c.serviceRequestId ? 'Request conversation' : c.bookingId ? 'Booking conversation' : 'General enquiry')}</span>
         <small title={c.id}>Conversation ref · {c.id.slice(0, 8)}</small>
         <time dateTime={c.updatedAt}>Updated {time(c.updatedAt)}</time>

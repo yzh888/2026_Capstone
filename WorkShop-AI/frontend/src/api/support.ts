@@ -1,5 +1,5 @@
 import { apiRequest, cachedApiRead, ApiError } from './client';
-import type { Conversation, Message, Pagination } from '../types/api';
+import type { Conversation, Message, Notification, Pagination } from '../types/api';
 
 // Message bodies always bypass the page cache; participant lists share short-lived reads.
 const fresh = (signal?: AbortSignal) => ({ signal: signal ?? new AbortController().signal });
@@ -17,6 +17,9 @@ async function listAll(signal?: AbortSignal, force = false) {
 }
 async function messagePage(id: string, page: number, signal?: AbortSignal) {
   return apiRequest<{ messages: Message[]; pagination: Pagination }>(`/conversations/${id}/messages?page=${page}&limit=30`, fresh(signal));
+}
+async function notificationPage(page: number, signal?: AbortSignal, force = false) {
+  return cachedApiRead<{ notifications: Notification[]; pagination: Pagination }>(`/notifications?unread=true&page=${page}&limit=100`, signal, force);
 }
 export const supportApi = {
   list,
@@ -55,5 +58,19 @@ export const supportApi = {
     return apiRequest<{ message: Message }>(`/conversations/${conversationId}/messages`, {
       method: 'POST', body: JSON.stringify({ body }),
     });
+  },
+  async unreadMessageNotifications(signal?: AbortSignal, force = false) {
+    const notifications: Notification[] = [];
+    for (let page = 1; ; page++) {
+      const result = await notificationPage(page, signal, force);
+      notifications.push(...result.notifications.filter((notification) =>
+        notification.type === 'message_received'
+        && typeof notification.metadata?.conversationId === 'string'));
+      if (signal?.aborted || page >= result.pagination.totalPages) break;
+    }
+    return notifications;
+  },
+  markNotificationRead(id: string) {
+    return apiRequest<{ notification: Notification }>(`/notifications/${id}/read`, { method: 'PATCH' });
   },
 };

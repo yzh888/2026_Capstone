@@ -220,6 +220,7 @@ export interface Review {
 export interface Conversation {
   id: string;
   customerId: string;
+  customerDisplayName?: string;
   providerId: string;
   serviceRequestId: string | null;
   bookingId: string | null;
@@ -234,6 +235,20 @@ export interface Message {
   body: string;
   sentAt: string;
   readAt: string | null;
+}
+
+export interface Notification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  metadata: {
+    conversationId?: string;
+    messageId?: string;
+    [key: string]: unknown;
+  } | null;
+  readAt: string | null;
+  createdAt: string;
 }
 
 export type ServiceRequestUrgency = "low" | "normal" | "high" | "emergency";

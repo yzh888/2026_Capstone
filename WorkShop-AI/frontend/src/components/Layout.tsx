@@ -1,8 +1,13 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
+import { supportApi } from "../api/support";
 import type { UserRole } from "../types/api";
 import { messageForError } from "../utils/errors";
+
+export interface LayoutOutletContext {
+  setHasUnreadConversations: (hasUnread: boolean) => void;
+}
 
 export function Layout({ workspace }: { workspace?: UserRole }) {
   const { user, logout } = useAuth();
@@ -17,6 +22,19 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hasUnreadConversations, setHasUnreadConversations] = useState(false);
+  useEffect(() => {
+    if (!user) {
+      setHasUnreadConversations(false);
+      return;
+    }
+    if (location.pathname.startsWith('/customer/messages') || location.pathname.startsWith('/provider/messages')) return;
+    const controller = new AbortController();
+    void supportApi.unreadMessageNotifications(controller.signal, true)
+      .then((notifications) => setHasUnreadConversations(notifications.length > 0))
+      .catch(() => { /* A notification failure must not affect workspace navigation. */ });
+    return () => controller.abort();
+  }, [user?.id, location.pathname]);
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false); };
     document.addEventListener('keydown', closeOnEscape);
@@ -55,7 +73,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
             >
               <NavLink to="/customer/search">Search</NavLink>
               <NavLink aria-current={isMyActivity ? 'page' : undefined} className={isMyActivity ? 'active' : undefined} to="/customer/requests">My Activity</NavLink>
-              <NavLink to="/customer/messages">Messages</NavLink>
+              <NavLink to="/customer/messages"><span>Messages</span>{hasUnreadConversations && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
             </nav>
 
             <div className="customer-navbar-actions">
@@ -114,7 +132,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               )}
 
               {activeRole === "provider" && (
-                <NavLink to="/provider/messages">Messages</NavLink>
+                <NavLink to="/provider/messages"><span>Messages</span>{hasUnreadConversations && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
               )}
 
               {activeRole === "provider" && (
@@ -157,7 +175,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
             {error}
           </div>
         )}
-        <Outlet />
+        <Outlet context={{ setHasUnreadConversations } satisfies LayoutOutletContext} />
       </div>
     </div>
   );

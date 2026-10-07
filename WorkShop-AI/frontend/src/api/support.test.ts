@@ -32,3 +32,28 @@ describe('existing REST message pagination', () => {
     expect((await supportApi.listAll()).map((c) => c.id)).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('unread message notifications', () => {
+  it('reads every unread page and keeps only conversation message notifications', async () => {
+    vi.mocked(cachedApiRead)
+      .mockResolvedValueOnce({ notifications: [
+        { id: 'n1', type: 'message_received', metadata: { conversationId: 'c1' } },
+        { id: 'n2', type: 'quote_received', metadata: { conversationId: 'c2' } },
+      ], pagination: { page: 1, limit: 100, total: 3, totalPages: 2 } })
+      .mockResolvedValueOnce({ notifications: [
+        { id: 'n3', type: 'message_received', metadata: { conversationId: 'c3' } },
+      ], pagination: { page: 2, limit: 100, total: 3, totalPages: 2 } });
+
+    expect((await supportApi.unreadMessageNotifications()).map((notification) => notification.id)).toEqual(['n1', 'n3']);
+    expect(vi.mocked(cachedApiRead).mock.calls.map(([path]) => path)).toEqual([
+      '/notifications?unread=true&page=1&limit=100',
+      '/notifications?unread=true&page=2&limit=100',
+    ]);
+  });
+
+  it('marks one notification read through the existing endpoint', async () => {
+    api.mockResolvedValueOnce({ notification: { id: 'n1' } });
+    await supportApi.markNotificationRead('n1');
+    expect(api).toHaveBeenCalledWith('/notifications/n1/read', { method: 'PATCH' });
+  });
+});
