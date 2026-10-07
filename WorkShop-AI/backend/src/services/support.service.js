@@ -188,6 +188,40 @@ async function listProviderReviews(providerId, query) {
   return { reviews: result.items, pagination: paginationMeta(query, result.total) };
 }
 
+/**
+ * GET /bookings/:bookingId/reviews
+ * Visible to the booking's customer, the booking's provider and admins.
+ * 404 REVIEW_NOT_FOUND when the booking exists but has not been reviewed yet,
+ * so the frontend can show a "Leave a review" button instead.
+ */
+async function getBookingReview(bookingId, userId, roles) {
+  const booking = await workflowRepository.findBookingById(bookingId);
+  if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
+
+  const isCustomer = booking.customerId === userId;
+  const provider = isCustomer ? null : await providerForUser(userId, roles);
+  const isProvider = Boolean(provider) && provider.id === booking.providerId;
+  if (!isCustomer && !isProvider && !roles.includes('admin')) {
+    throw new AppError(403, 'FORBIDDEN', 'Only the booking participants can view this review.');
+  }
+
+  const review = await supportRepository.findReviewByBookingId(bookingId);
+  if (!review) throw new AppError(404, 'REVIEW_NOT_FOUND', 'This booking has not been reviewed yet.');
+  return review;
+}
+
+/**
+ * GET /providers/:providerId/rating-summary
+ * Public. Averages are computed live from the reviews table, so they never
+ * drift from the review list. A provider with no reviews gets reviewCount 0
+ * and null averages rather than 0, so the UI can show "No reviews yet".
+ */
+async function getProviderRatingSummary(providerId) {
+  const provider = await providerRepository.findProviderById(providerId);
+  if (!provider) throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
+  return supportRepository.getProviderRatingSummary(providerId);
+}
+
 async function createMockPayment(bookingId, userId) {
   const booking = await workflowRepository.findBookingById(bookingId);
   if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
@@ -251,6 +285,8 @@ module.exports = {
   createMockPayment,
   createReview,
   deleteFavorite,
+  getBookingReview,
+  getProviderRatingSummary,
   listConversations,
   listFavorites,
   listMessages,
