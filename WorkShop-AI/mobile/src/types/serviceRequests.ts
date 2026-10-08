@@ -34,6 +34,16 @@ export interface ServiceRequest {
   providerResponseUpdatedAt: string | null;
 }
 
+export interface ServiceRequestAttachment {
+  id: string;
+  serviceRequestId: string;
+  originalFilename: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'video/mp4';
+  sizeBytes: number;
+  createdAt: string;
+  downloadPath: string;
+}
+
 export interface CreateServiceRequestPayload {
   rawQuery: string;
   description?: string | null;
