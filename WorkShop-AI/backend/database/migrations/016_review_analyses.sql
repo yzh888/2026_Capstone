@@ -1,7 +1,5 @@
--- Draft proposal; not applied by db:migrate. Migration number is pending.
--- Tests apply this table only to a temporary schema.
--- One task per review; rating-only reviews use skipped / NO_REVIEW_TEXT.
--- The backend applies the risk threshold; NUMERIC keeps scores unrounded.
+-- One current analysis per review; rating-only reviews are skipped.
+-- NUMERIC preserves scores when applying the configured risk threshold.
 
 CREATE TABLE review_analyses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
