@@ -34,18 +34,21 @@ interface ServiceDetailModalProps {
   locations: Location[];
   locationsStatus: LocationsStatus;
   onClose: () => void;
+  initialStep?: ServiceModalStep;
 }
 
 type ServiceModalStep = 'detail' | 'booking' | 'review';
 
-export function ServiceDetailModal({ service, locations, locationsStatus, onClose }: ServiceDetailModalProps) {
+export function ServiceDetailModal({ service, locations, locationsStatus, onClose, initialStep = 'detail' }: ServiceDetailModalProps) {
   const navigate = useNavigate();
   const modalRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousStepRef = useRef<ServiceModalStep>('detail');
-  const [step, setStep] = useState<ServiceModalStep>('detail');
+  const [step, setStep] = useState<ServiceModalStep>(initialStep);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
   const [submitError, setSubmitError] = useState('');
+  const [createdRequestId, setCreatedRequestId] = useState<string | null>(null);
+  const uploadedFiles = useRef(new Set<string>());
 
   const [draft, setDraft] = useState<BookingRequestDraft>({
     serviceId: service.serviceId,
@@ -61,6 +64,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
 
     budgetMin: '',
     budgetMax: '',
+    attachments: [],
   });
   const titleId = `service-${step}-title-${service.serviceId}`;
   const descriptionId = `service-detail-description-${service.serviceId}`;
@@ -150,7 +154,17 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
     setSubmitError('');
     try {
       const payload = buildServiceRequestPayload(service, draft);
-      const { serviceRequest } = await serviceRequestsApi.create(payload);
+      const { serviceRequest } = createdRequestId
+        ? { serviceRequest: { id: createdRequestId } }
+        : await serviceRequestsApi.create(payload);
+      if (!createdRequestId) setCreatedRequestId(serviceRequest.id);
+      const files = draft.attachments ?? [];
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index]; const key = `${file.name}-${file.size}-${file.lastModified}`;
+        if (uploadedFiles.current.has(key)) continue;
+        await serviceRequestsApi.uploadAttachment(serviceRequest.id, file);
+        uploadedFiles.current.add(key);
+      }
       setSubmitStatus('success');
       navigate(`/customer/requests/${serviceRequest.id}`, {
         replace: true,
@@ -158,7 +172,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
       });
     } catch (error) {
       setSubmitStatus('error');
-      setSubmitError(messageForError(error));
+      setSubmitError(createdRequestId ? `Your request was submitted, but one or more attachments could not be uploaded. ${messageForError(error)} Retry to upload only the failed files.` : messageForError(error));
     }
   };
 

@@ -8,6 +8,7 @@ import type {
   ServiceRequestStatus,
   ServiceRequestsResponse,
   UpdateQuotePayload,
+  ServiceRequestAttachment,
 } from '../types/api';
 
 export const serviceRequestsApi = {
@@ -16,6 +17,13 @@ export const serviceRequestsApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+  uploadAttachment(id: string, file: File) {
+    const body = new FormData(); body.append('file', file);
+    return apiRequest<{ attachment: ServiceRequestAttachment }>(`/service-requests/${encodeURIComponent(id)}/attachments`, { method: 'POST', body });
+  },
+  listAttachments(id: string) {
+    return apiRequest<{ attachments: ServiceRequestAttachment[] }>(`/service-requests/${encodeURIComponent(id)}/attachments`);
   },
 
   list(page = 1, limit = 20, status?: ServiceRequestStatus) {

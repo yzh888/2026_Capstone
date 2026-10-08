@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
 import { categoriesApi } from '../api/categories';
 import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
@@ -31,6 +32,7 @@ function requestSchedule(request: ServiceRequest) {
 }
 
 export function ProviderRequestsPage() {
+  const { user } = useAuth();
   const [filter, setFilter] = useState<ProviderRequestFilter>('available');
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
@@ -51,9 +53,10 @@ export function ProviderRequestsPage() {
     setError('');
     Promise.all([serviceRequestsApi.list(page, PAGE_SIZE), categoriesApi.list(), locationsApi.list()])
       .then(async ([requestResponse, categoryResponse, locationResponse]) => {
-        const quoteResponses = await Promise.all(requestResponse.serviceRequests.map((request) => serviceRequestsApi.listQuotes(request.id, 1, 1)));
+        const providerRequests = requestResponse.serviceRequests.filter((request) => request.customerId !== user?.id);
+        const quoteResponses = await Promise.all(providerRequests.map((request) => serviceRequestsApi.listQuotes(request.id, 1, 1)));
         if (!active) return;
-        setItems(requestResponse.serviceRequests.map((request, index) => ({ request, quote: quoteResponses[index].quotes[0] ?? null })));
+        setItems(providerRequests.map((request, index) => ({ request, quote: quoteResponses[index].quotes[0] ?? null })));
         setPagination(requestResponse.pagination);
         setCategories(categoryResponse.categories);
         setLocations(locationResponse.locations);
@@ -64,7 +67,7 @@ export function ProviderRequestsPage() {
         setStatus('error');
       });
     return () => { active = false; };
-  }, [filter, page, reloadKey]);
+  }, [filter, page, reloadKey, user?.id]);
 
   const visibleItems = items.filter((item) => filter === 'quoted' ? Boolean(item.quote) : !item.quote);
   const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, category.name])), [categories]);

@@ -22,6 +22,7 @@ import { PublicProviderProfilePage } from "./pages/PublicProviderProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SearchResultsPage } from "./pages/SearchResultsPage";
+import { ServiceComparisonPage } from "./pages/ServiceComparisonPage";
 import { CustomerRequestsPage } from "./pages/CustomerRequestsPage";
 import { CustomerRequestDetailPage } from "./pages/CustomerRequestDetailPage";
 import { ProviderRequestsPage } from "./pages/ProviderRequestsPage";
@@ -75,6 +76,7 @@ export default function App() {
             <Route path="/customer/account" element={<ProfilePage workspace="customer" />} />
             <Route path="/customer/search" element={<SearchPage />} />
             <Route path="/customer/search/results" element={<SearchResultsPage />} />
+            <Route path="/customer/search/compare" element={<ServiceComparisonPage />} />
             <Route path="/customer/bookings" element={<BookingsPage role="customer" />} />
             <Route path="/customer/bookings/new" element={<NewBookingPage />} />
             <Route path="/customer/bookings/:id/payment" element={<BookingDetailPage role="customer" payment />} />
