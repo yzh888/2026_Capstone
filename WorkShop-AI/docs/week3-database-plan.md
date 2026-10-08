@@ -14,7 +14,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Money uses `BIGINT` minor units plus an ISO 4217 three-character currency code. Floating-point types are prohibited for money.
 - Authentication methods are normalized into `auth_accounts`; provider profiles never duplicate email, phone, or password data.
 - Status/type fields use `TEXT`/`VARCHAR` with named `CHECK` constraints in V1 so allowed values remain visible in the migration.
-- `JSONB` is reserved for intentionally flexible event/notification metadata and recommendation snapshots.
+- `JSONB` is reserved for intentionally flexible event/notification metadata, recommendation snapshots and review-analysis request snapshots.
 - `TEXT[]` is acceptable for MVP service skills/tags. A normalized skills catalog can replace it later if product requirements require managed tags.
 - Business records such as bookings, payments, and reviews should normally be retained. User closure should use an account status/anonymization workflow instead of cascading deletion of history.
 
@@ -106,6 +106,19 @@ Indexes will be confirmed against real query shapes before implementation; dupli
 9. `001_roles_and_categories.sql`: repeatable baseline roles and service categories.
 
 Each migration is a numbered, forward-only SQL file. The runner applies one file per transaction and refuses changed or missing applied migrations by comparing SHA-256 checksums.
+
+## Week 9 review analysis extension
+
+Migration `016_review_analyses.sql` stores one current task and result per review.
+It keeps the request snapshot, sentiment and risk fields, model/policy versions,
+retry state and claim lease together. Scores use unrounded `NUMERIC` with 0–1
+checks. A unique `review_id` prevents duplicate tasks and cascades on review
+deletion. Two partial indexes support pending tasks and expired leases; the
+shared trigger maintains `updated_at`.
+
+The feature stays off until migrations are applied, Member A connects review
+creation and the model contract/configuration are confirmed. Tests apply the
+migrations only in temporary schemas.
 
 ## Later pgvector path (not Week 3)
 
