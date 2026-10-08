@@ -1,9 +1,11 @@
 import { Modal } from '../components/Modal';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { bookingsApi } from '../api/bookings';
+import { supportApi } from '../api/support';
 import { BookingContact, BookingFacts, BookingFailure, BookingShell } from '../components/bookings/BookingShared';
+import type { LayoutOutletContext } from '../components/Layout';
 import { QuoteBookingLink } from '../components/bookings/QuoteBookingLink';
 import type { Booking, Quote, ServiceRequest } from '../types/api';
 import { bookingActions, bookingError, ownsBooking, type BookingRole } from '../utils/booking';
@@ -14,6 +16,9 @@ export function BookingDetailPage({ role, payment = false }: { role: BookingRole
   return <BookingDetail key={`${user?.id}:${role}:${id}:${payment}`} id={id} userId={user?.id || ''} role={role} payment={payment} />;
 }
 function BookingDetail({ id, userId, role, payment }: { id: string; userId: string; role: BookingRole; payment: boolean }) {
+  const outletContext = useOutletContext<LayoutOutletContext | undefined>();
+  const setHasUnreadProviderRequests = outletContext?.setHasUnreadProviderRequests;
+  const setHasUnreadProviderBookings = outletContext?.setHasUnreadProviderBookings;
   const [booking, setBooking] = useState<Booking>();
   const [quote, setQuote] = useState<Quote>();
   const [request, setRequest] = useState<ServiceRequest>();
@@ -25,6 +30,25 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
   const extrasLoaded = useRef(false);
   const savedBooking = useRef<Booking | undefined>(undefined);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    if (role !== 'provider' || !userId || !id) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const activity = await supportApi.providerActivityNotifications(userId, { unreadOnly: true, signal: controller.signal, force: true });
+        const matching = activity.bookings.filter((notification) => notification.metadata?.bookingId === id);
+        if (matching.length) await Promise.allSettled(matching.map((notification) => supportApi.markNotificationRead(notification.id)));
+        if (controller.signal.aborted) return;
+        const latest = matching.length
+          ? await supportApi.providerActivityNotifications(userId, { unreadOnly: true, signal: controller.signal, force: true })
+          : activity;
+        if (controller.signal.aborted) return;
+        setHasUnreadProviderRequests?.(latest.requests.length > 0);
+        setHasUnreadProviderBookings?.(latest.bookings.length > 0);
+      } catch { /* Notification failures must not affect booking details. */ }
+    })();
+    return () => controller.abort();
+  }, [id, role, userId, setHasUnreadProviderRequests, setHasUnreadProviderBookings]);
   useEffect(() => {
     if (busy) return;
     const controller = new AbortController(); setLoading(true); setError('');

@@ -1,8 +1,16 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
+import { supportApi } from "../api/support";
 import type { UserRole } from "../types/api";
 import { messageForError } from "../utils/errors";
+
+export interface LayoutOutletContext {
+  setHasUnreadConversations: (hasUnread: boolean) => void;
+  setHasUnreadActivity: (hasUnread: boolean) => void;
+  setHasUnreadProviderRequests: (hasUnread: boolean) => void;
+  setHasUnreadProviderBookings: (hasUnread: boolean) => void;
+}
 
 export function Layout({ workspace }: { workspace?: UserRole }) {
   const { user, logout } = useAuth();
@@ -11,12 +19,65 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
   const activeRole = workspace || 'customer';
   const home = `/${activeRole}`;
   const isMyActivity = location.pathname.startsWith('/customer/requests')
-    || location.pathname.startsWith('/customer/bookings');
+    || location.pathname.startsWith('/customer/bookings')
+    || location.pathname.startsWith('/customer/references');
   const isProviderJobs = location.pathname.startsWith('/provider/requests')
     || location.pathname.startsWith('/provider/bookings');
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hasUnreadConversations, setHasUnreadConversations] = useState(false);
+  const [hasUnreadActivity, setHasUnreadActivity] = useState(false);
+  const [hasUnreadProviderRequests, setHasUnreadProviderRequests] = useState(false);
+  const [hasUnreadProviderBookings, setHasUnreadProviderBookings] = useState(false);
+  useEffect(() => {
+    if (!user) {
+      setHasUnreadConversations(false);
+      return;
+    }
+    if (location.pathname.startsWith('/customer/messages') || location.pathname.startsWith('/provider/messages')) return;
+    const controller = new AbortController();
+    const unread = activeRole === 'provider'
+      ? supportApi.providerUnreadMessageNotifications(user.id, controller.signal, true)
+      : supportApi.unreadMessageNotifications(controller.signal, true);
+    void unread
+      .then((notifications) => setHasUnreadConversations(notifications.length > 0))
+      .catch(() => { /* A notification failure must not affect workspace navigation. */ });
+    return () => controller.abort();
+  }, [activeRole, user?.id, location.pathname]);
+  useEffect(() => {
+    if (!user || activeRole !== 'customer') {
+      setHasUnreadActivity(false);
+      return;
+    }
+    const activityHeaderOwnsState = location.pathname === '/customer/requests'
+      || location.pathname === '/customer/bookings'
+      || location.pathname === '/customer/references';
+    if (activityHeaderOwnsState) {
+      setHasUnreadActivity(false);
+      return;
+    }
+    const controller = new AbortController();
+    void supportApi.customerActivityNotifications(user.id, { unreadOnly: true, signal: controller.signal, force: true })
+      .then((notifications) => setHasUnreadActivity(notifications.length > 0))
+      .catch(() => { /* Activity notification failures must not affect navigation. */ });
+    return () => controller.abort();
+  }, [activeRole, user?.id, location.pathname]);
+  useEffect(() => {
+    if (!user || activeRole !== 'provider') {
+      setHasUnreadProviderRequests(false);
+      setHasUnreadProviderBookings(false);
+      return;
+    }
+    const controller = new AbortController();
+    void supportApi.providerActivityNotifications(user.id, { unreadOnly: true, signal: controller.signal, force: true })
+      .then(({ requests, bookings }) => {
+        setHasUnreadProviderRequests(requests.length > 0);
+        setHasUnreadProviderBookings(bookings.length > 0);
+      })
+      .catch(() => { /* Job notification failures must not affect navigation. */ });
+    return () => controller.abort();
+  }, [activeRole, user?.id, location.pathname]);
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false); };
     document.addEventListener('keydown', closeOnEscape);
@@ -54,8 +115,8 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               aria-label="Customer navigation"
             >
               <NavLink to="/customer/search">Search</NavLink>
-              <NavLink aria-current={isMyActivity ? 'page' : undefined} className={isMyActivity ? 'active' : undefined} to="/customer/requests">My Activity</NavLink>
-              <NavLink to="/customer/messages">Messages</NavLink>
+              <NavLink aria-current={isMyActivity ? 'page' : undefined} className={isMyActivity ? 'active' : undefined} to="/customer/requests"><span>My Activity</span>{hasUnreadActivity && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
+              <NavLink to="/customer/messages"><span>Messages</span>{hasUnreadConversations && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
             </nav>
 
             <div className="customer-navbar-actions">
@@ -114,7 +175,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               )}
 
               {activeRole === "provider" && (
-                <NavLink to="/provider/messages">Messages</NavLink>
+                <NavLink to="/provider/messages"><span>Messages</span>{hasUnreadConversations && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
               )}
 
               {activeRole === "provider" && (
@@ -122,10 +183,11 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
                   <div className="workspace-nav-group-label">
                     <span aria-hidden="true" className="workspace-nav-group-chevron">▾</span>
                     <span>My Jobs</span>
+                    {(hasUnreadProviderRequests || hasUnreadProviderBookings) && <span className="message-unread-dot" aria-hidden="true" />}
                   </div>
                   <div className="workspace-nav-group-links">
-                    <NavLink to="/provider/requests">Requests</NavLink>
-                    <NavLink to="/provider/bookings">Bookings</NavLink>
+                    <NavLink to="/provider/requests"><span>Requests</span>{hasUnreadProviderRequests && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
+                    <NavLink to="/provider/bookings"><span>Bookings</span>{hasUnreadProviderBookings && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
                   </div>
                 </div>
               )}
@@ -157,7 +219,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
             {error}
           </div>
         )}
-        <Outlet />
+        <Outlet context={{ setHasUnreadConversations, setHasUnreadActivity, setHasUnreadProviderRequests, setHasUnreadProviderBookings } satisfies LayoutOutletContext} />
       </div>
     </div>
   );

@@ -1,12 +1,17 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Layout } from './Layout';
 import { useAuth } from '../auth/AuthContext';
 import { RoleGuard } from '../routes/RoleGuard';
+import { supportApi } from '../api/support';
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
-beforeEach(() => vi.mocked(useAuth).mockReturnValue({ user: { id: 'dual', roles: ['customer', 'provider'] } } as ReturnType<typeof useAuth>));
+vi.mock('../api/support', () => ({ supportApi: { unreadMessageNotifications: vi.fn() } }));
+beforeEach(() => {
+  vi.mocked(useAuth).mockReturnValue({ user: { id: 'dual', roles: ['customer', 'provider'] } } as ReturnType<typeof useAuth>);
+  vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([]);
+});
 afterEach(cleanup);
 function mount(path: string) {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
@@ -73,4 +78,10 @@ it('never renders a workspace switch after an account changes', () => {
   vi.mocked(useAuth).mockReturnValue({ user: { id: 'another-account', roles: ['customer'] } } as ReturnType<typeof useAuth>);
   view.rerender(<MemoryRouter initialEntries={['/customer']}><Layout workspace="customer" /></MemoryRouter>);
   expect(screen.queryByRole('link', { name: 'Switch to Provider' })).not.toBeInTheDocument();
+});
+it('shows a Messages dot when an unread message notification exists', async () => {
+  vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([{ id: 'n1' }] as never);
+  mount('/customer');
+  const messages = screen.getByRole('link', { name: 'Messages' });
+  await waitFor(() => expect(messages.querySelector('.message-unread-dot')).toBeInTheDocument());
 });

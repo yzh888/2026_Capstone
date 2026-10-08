@@ -224,6 +224,7 @@ export interface Review {
 export interface Conversation {
   id: string;
   customerId: string;
+  customerDisplayName?: string;
   providerId: string;
   serviceRequestId: string | null;
   bookingId: string | null;
@@ -238,6 +239,43 @@ export interface Message {
   body: string;
   sentAt: string;
   readAt: string | null;
+}
+
+export interface Notification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  metadata: {
+    conversationId?: string;
+    messageId?: string;
+    requestId?: string;
+    quoteId?: string;
+    bookingId?: string;
+    [key: string]: unknown;
+  } | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export type ReferenceRequestStatus = "pending" | "accepted" | "declined" | "answered";
+
+export interface ReferenceRequest {
+  id: string;
+  providerId: string;
+  serviceRequestId?: string;
+  requestMessage: string | null;
+  responseText: string | null;
+  status: ReferenceRequestStatus;
+  decisionAt: string | null;
+  answeredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReferenceRequestsResponse {
+  referenceRequests: ReferenceRequest[];
+  pagination: Pagination;
 }
 
 export type ServiceRequestUrgency = "low" | "normal" | "high" | "emergency";
