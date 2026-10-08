@@ -24,6 +24,7 @@ import { SearchPage } from "./pages/SearchPage";
 import { SearchResultsPage } from "./pages/SearchResultsPage";
 import { CustomerRequestsPage } from "./pages/CustomerRequestsPage";
 import { CustomerRequestDetailPage } from "./pages/CustomerRequestDetailPage";
+import { CustomerReferencesPage } from "./pages/CustomerReferencesPage";
 import { ProviderRequestsPage } from "./pages/ProviderRequestsPage";
 import { ProviderRequestDetailPage } from "./pages/ProviderRequestDetailPage";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
@@ -85,6 +86,7 @@ export default function App() {
             <Route path="/customer/messages/:conversationId" element={<MessagesPage />} />
             <Route path="/customer/requests" element={<CustomerRequestsPage />} />
             <Route path="/customer/requests/:id" element={<CustomerRequestDetailPage />} />
+            <Route path="/customer/references" element={<CustomerReferencesPage />} />
           </Route>
           </Route>
         </Route>
