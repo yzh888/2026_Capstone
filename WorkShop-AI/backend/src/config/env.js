@@ -89,6 +89,40 @@ const geoapifyEnvSchema = z.object({
     .default(''),
 });
 
+// Only read when REVIEW_ANALYSIS_ENABLED=true. Endpoint, threshold and policy
+// version have no defaults on purpose.
+const reviewAnalysisEnvSchema = z
+  .object({
+    REVIEW_ANALYSIS_SERVICE_URL: z.string().url({ protocol: /^https?$/, error: 'Use an http or https URL.' }),
+    REVIEW_ANALYSIS_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(10_000),
+    REVIEW_ANALYSIS_RISK_THRESHOLD: z.string().trim().min(1).pipe(z.coerce.number().min(0).max(1)),
+    REVIEW_ANALYSIS_RISK_POLICY_VERSION: z.string().trim().min(1).max(50),
+    REVIEW_ANALYSIS_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(3_600_000).default(30_000),
+    REVIEW_ANALYSIS_BATCH_SIZE: z.coerce.number().int().min(1).max(20).default(5),
+    REVIEW_ANALYSIS_LEASE_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(120_000),
+  })
+  .refine(
+    (values) => values.REVIEW_ANALYSIS_LEASE_MS >= values.REVIEW_ANALYSIS_TIMEOUT_MS + 5000,
+    { path: ['REVIEW_ANALYSIS_LEASE_MS'], message: 'Must be at least the timeout plus 5000 ms.' },
+  );
+
+function isReviewAnalysisEnabled() {
+  return process.env.REVIEW_ANALYSIS_ENABLED === 'true';
+}
+
+function getReviewAnalysisConfig() {
+  const parsed = parseOrThrow(reviewAnalysisEnvSchema, process.env, 'Review analysis');
+  return {
+    serviceUrl: parsed.REVIEW_ANALYSIS_SERVICE_URL,
+    timeoutMs: parsed.REVIEW_ANALYSIS_TIMEOUT_MS,
+    riskThreshold: parsed.REVIEW_ANALYSIS_RISK_THRESHOLD,
+    riskPolicyVersion: parsed.REVIEW_ANALYSIS_RISK_POLICY_VERSION,
+    pollIntervalMs: parsed.REVIEW_ANALYSIS_POLL_INTERVAL_MS,
+    batchSize: parsed.REVIEW_ANALYSIS_BATCH_SIZE,
+    leaseMs: parsed.REVIEW_ANALYSIS_LEASE_MS,
+  };
+}
+
 function getGoogleConfig() {
   const parsed = parseOrThrow(googleEnvSchema, process.env, 'Google OAuth');
   return {
@@ -197,7 +231,9 @@ module.exports = {
   getGeoapifyConfig,
   isGeoapifyConfigured,
   getGoogleConfig,
+  getReviewAnalysisConfig,
   isGoogleConfigured,
+  isReviewAnalysisEnabled,
   serverConfig,
 };
 
