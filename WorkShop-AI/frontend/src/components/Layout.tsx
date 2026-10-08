@@ -19,7 +19,8 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
   const activeRole = workspace || 'customer';
   const home = `/${activeRole}`;
   const isMyActivity = location.pathname.startsWith('/customer/requests')
-    || location.pathname.startsWith('/customer/bookings');
+    || location.pathname.startsWith('/customer/bookings')
+    || location.pathname.startsWith('/customer/references');
   const isProviderJobs = location.pathname.startsWith('/provider/requests')
     || location.pathname.startsWith('/provider/bookings');
   const [error, setError] = useState("");
@@ -50,7 +51,8 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
       return;
     }
     const activityHeaderOwnsState = location.pathname === '/customer/requests'
-      || location.pathname === '/customer/bookings';
+      || location.pathname === '/customer/bookings'
+      || location.pathname === '/customer/references';
     if (activityHeaderOwnsState) {
       setHasUnreadActivity(false);
       return;

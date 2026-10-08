@@ -254,6 +254,26 @@ export interface Notification {
   createdAt: string;
 }
 
+export type ReferenceRequestStatus = "pending" | "accepted" | "declined" | "answered";
+
+export interface ReferenceRequest {
+  id: string;
+  providerId: string;
+  serviceRequestId?: string;
+  requestMessage: string | null;
+  responseText: string | null;
+  status: ReferenceRequestStatus;
+  decisionAt: string | null;
+  answeredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReferenceRequestsResponse {
+  referenceRequests: ReferenceRequest[];
+  pagination: Pagination;
+}
+
 export type ServiceRequestUrgency = "low" | "normal" | "high" | "emergency";
 export type ServiceRequestStatus = "draft" | "open" | "matched" | "quoted" | "booked" | "cancelled" | "closed";
 

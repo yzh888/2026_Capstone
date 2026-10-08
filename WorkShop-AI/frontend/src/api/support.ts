@@ -45,6 +45,14 @@ const customerBookingNotificationTypes = new Set([
   'booking_cancelled',
   'booking_reminder',
 ]);
+const receivedReferenceNotificationTypes = new Set([
+  'reference_request_received',
+]);
+const sentReferenceNotificationTypes = new Set([
+  'reference_request_accepted',
+  'reference_request_declined',
+  'reference_response_received',
+]);
 const providerRequestNotificationTypes = new Set([
   'quote_accepted',
   'quote_rejected',
@@ -56,6 +64,15 @@ const providerBookingNotificationTypes = new Set([
 ]);
 
 export function customerActivityNotificationPath(notification: Notification) {
+  const referenceRequestId = notification.metadata?.referenceRequestId;
+  if (typeof referenceRequestId === 'string') {
+    if (receivedReferenceNotificationTypes.has(notification.type)) {
+      return `/customer/references?scope=received&id=${encodeURIComponent(referenceRequestId)}`;
+    }
+    if (sentReferenceNotificationTypes.has(notification.type)) {
+      return `/customer/references?scope=sent&id=${encodeURIComponent(referenceRequestId)}`;
+    }
+  }
   const requestId = notification.metadata?.requestId;
   if (customerRequestNotificationTypes.has(notification.type) && typeof requestId === 'string') {
     return `/customer/requests/${encodeURIComponent(requestId)}`;

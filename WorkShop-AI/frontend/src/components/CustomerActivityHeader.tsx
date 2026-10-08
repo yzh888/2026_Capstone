@@ -21,8 +21,15 @@ export function CustomerActivityHeader({ action }: { action?: ReactNode }) {
     void supportApi.customerActivityNotifications(user.id, { signal: controller.signal, force: true })
       .then((items) => {
         if (controller.signal.aborted) return;
-        setNotifications(items);
-        setHasUnreadActivity?.(items.some((item) => !item.readAt));
+        const viewedAt = new Date().toISOString();
+        const unread = items.filter((item) => !item.readAt);
+        setNotifications(items.map((item) => item.readAt ? item : { ...item, readAt: viewedAt }));
+        setHasUnreadActivity?.(false);
+        unread.forEach((item) => {
+          void supportApi.markNotificationRead(item.id).catch(() => {
+            // A failed receipt is retried naturally when activity is opened again.
+          });
+        });
       })
       .catch(() => { /* Recent updates are supplementary to requests and bookings. */ });
     return () => controller.abort();
@@ -48,7 +55,7 @@ export function CustomerActivityHeader({ action }: { action?: ReactNode }) {
       <div>
         <p className="business-kicker">Customer workspace</p>
         <h1>My Activity</h1>
-        <p>Track your service requests and confirmed bookings.</p>
+        <p>Track your service requests, confirmed bookings and customer references.</p>
       </div>
       {action}
     </header>
@@ -70,6 +77,7 @@ export function CustomerActivityHeader({ action }: { action?: ReactNode }) {
     <nav className="customer-activity-tabs" aria-label="My Activity sections">
       <NavLink to="/customer/requests" end>Requests</NavLink>
       <NavLink to="/customer/bookings" end>Bookings</NavLink>
+      <NavLink to="/customer/references" end>References</NavLink>
     </nav>
   </>;
 }
