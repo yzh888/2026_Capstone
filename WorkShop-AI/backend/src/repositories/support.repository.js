@@ -323,6 +323,62 @@ async function listProviderReviews(providerId, { page, limit }, client) {
   };
 }
 
+async function findReviewByBookingId(bookingId, client) {
+  const result = await queryable(client).query(
+    'SELECT * FROM reviews WHERE booking_id = $1',
+    [bookingId],
+  );
+  return result.rows[0] ? mapReview(result.rows[0]) : null;
+}
+
+// Two decimals for averages; NULL (no reviews) stays null instead of 0.
+function roundAverage(value) {
+  return value === null || value === undefined ? null : Math.round(Number(value) * 100) / 100;
+}
+
+async function getProviderRatingSummary(providerId, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT
+        COUNT(*)::INTEGER                     AS review_count,
+        AVG(overall_rating)                   AS overall_avg,
+        AVG(service_quality_rating)           AS service_quality_avg,
+        AVG(communication_rating)             AS communication_avg,
+        AVG(price_satisfaction_rating)        AS price_satisfaction_avg,
+        AVG(punctuality_rating)               AS punctuality_avg,
+        COUNT(*) FILTER (WHERE overall_rating = 5)::INTEGER AS stars_5,
+        COUNT(*) FILTER (WHERE overall_rating = 4)::INTEGER AS stars_4,
+        COUNT(*) FILTER (WHERE overall_rating = 3)::INTEGER AS stars_3,
+        COUNT(*) FILTER (WHERE overall_rating = 2)::INTEGER AS stars_2,
+        COUNT(*) FILTER (WHERE overall_rating = 1)::INTEGER AS stars_1,
+        MAX(created_at)                       AS last_reviewed_at
+      FROM reviews
+      WHERE provider_id = $1
+    `,
+    [providerId],
+  );
+  const row = result.rows[0];
+  return {
+    providerId,
+    reviewCount: row.review_count,
+    averages: {
+      overall: roundAverage(row.overall_avg),
+      serviceQuality: roundAverage(row.service_quality_avg),
+      communication: roundAverage(row.communication_avg),
+      priceSatisfaction: roundAverage(row.price_satisfaction_avg),
+      punctuality: roundAverage(row.punctuality_avg),
+    },
+    distribution: {
+      5: row.stars_5,
+      4: row.stars_4,
+      3: row.stars_3,
+      2: row.stars_2,
+      1: row.stars_1,
+    },
+    lastReviewedAt: row.last_reviewed_at,
+  };
+}
+
 async function createMockPayment(booking, payerId, client) {
   const result = await queryable(client).query(
     `
@@ -484,6 +540,8 @@ module.exports = {
   createReview,
   deleteFavorite,
   findConversationById,
+  findReviewByBookingId,
+  getProviderRatingSummary,
   listConversations,
   listFavorites,
   listMessages,
