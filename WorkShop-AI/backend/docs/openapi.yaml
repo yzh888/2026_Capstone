@@ -3401,6 +3401,97 @@ paths:
         '409':
           description: The booking is not completed, or it already has a review
 
+    get:
+      tags: [Reviews]
+      summary: Get the review of one booking
+      description: >
+        Returns the review left on this booking. Visible to the booking
+        customer, the provider of the booking, and admins. Returns 404
+        REVIEW_NOT_FOUND when the booking exists but has not been reviewed
+        yet, so clients can show a "Leave a review" action instead.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: The booking review
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  review:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      bookingId: { type: string, format: uuid }
+                      customerId: { type: string, format: uuid }
+                      providerId: { type: string, format: uuid }
+                      overallRating: { type: integer, minimum: 1, maximum: 5, example: 5 }
+                      serviceQualityRating: { type: integer, minimum: 1, maximum: 5, example: 5 }
+                      communicationRating: { type: integer, minimum: 1, maximum: 5, example: 4 }
+                      priceSatisfactionRating: { type: integer, minimum: 1, maximum: 5, example: 4 }
+                      punctualityRating: { type: integer, minimum: 1, maximum: 5, example: 5 }
+                      reviewText: { type: string, nullable: true, example: 'Çok iyi iş çıkardı, tavsiye ederim.' }
+                      createdAt: { type: string, format: date-time }
+                      updatedAt: { type: string, format: date-time }
+        '401':
+          description: Missing or invalid access token
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: BOOKING_NOT_FOUND, or REVIEW_NOT_FOUND when the booking has no review yet
+
+  /providers/{providerId}/rating-summary:
+    get:
+      tags: [Reviews]
+      summary: Get a provider's rating summary
+      description: >
+        Public. Computed live from the reviews table: average of each of the
+        five rating dimensions (rounded to 2 decimals), the star distribution
+        of overall ratings, and the review count. A provider with no reviews
+        returns reviewCount 0 and null averages (not 0) so clients can show
+        "No reviews yet". Intended input for the trust score.
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Rating summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ratingSummary:
+                    type: object
+                    properties:
+                      providerId: { type: string, format: uuid }
+                      reviewCount: { type: integer, example: 3 }
+                      averages:
+                        type: object
+                        properties:
+                          overall: { type: number, nullable: true, example: 4.33 }
+                          serviceQuality: { type: number, nullable: true, example: 4.67 }
+                          communication: { type: number, nullable: true, example: 4 }
+                          priceSatisfaction: { type: number, nullable: true, example: 3.67 }
+                          punctuality: { type: number, nullable: true, example: 5 }
+                      distribution:
+                        type: object
+                        description: Number of reviews per overall star rating
+                        properties:
+                          '5': { type: integer, example: 2 }
+                          '4': { type: integer, example: 0 }
+                          '3': { type: integer, example: 1 }
+                          '2': { type: integer, example: 0 }
+                          '1': { type: integer, example: 0 }
+                      lastReviewedAt: { type: string, format: date-time, nullable: true }
+        '400':
+          description: providerId is not a valid UUID
+        '404':
+          description: PROVIDER_NOT_FOUND
+
   /providers/{providerId}/reviews:
     get:
       tags: [Reviews]
