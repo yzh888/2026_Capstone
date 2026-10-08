@@ -60,6 +60,9 @@ export function CustomerRequestDetailPage() {
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [decisionError, setDecisionError] = useState('');
   const [closeBusy, setCloseBusy] = useState(false);
+  const [referenceMessage, setReferenceMessage] = useState('');
+  const [referenceBusy, setReferenceBusy] = useState(false);
+  const [referenceError, setReferenceError] = useState('');
   const [contactingProviderId, setContactingProviderId] = useState<string | null>(null);
   const [contactError, setContactError] = useState<{ providerId: string; message: string } | null>(null);
 
@@ -108,6 +111,7 @@ export function CustomerRequestDetailPage() {
   }, [locations, request]);
   const acceptedQuote = quotes.find((quote) => quote.status === 'accepted');
   const canClose = request && ['open', 'matched', 'quoted'].includes(request.status);
+  const canRequestReference = Boolean(request?.providerId) && Boolean(request && ['open', 'quoted'].includes(request.status));
 
   const confirmDecision = async () => {
     if (!decision || decisionBusy || decisionLock.current) return;
@@ -155,6 +159,20 @@ export function CustomerRequestDetailPage() {
     }
   };
 
+  const requestReference = async () => {
+    if (!request || referenceBusy) return;
+    setReferenceBusy(true);
+    setReferenceError('');
+    try {
+      await serviceRequestsApi.createReferenceRequest(request.id, referenceMessage.trim() || undefined);
+      navigate('/customer/references?scope=sent');
+    } catch (caught) {
+      setReferenceError(messageForError(caught));
+    } finally {
+      setReferenceBusy(false);
+    }
+  };
+
   const contactProvider = async (quote: Quote) => {
     const scopeKey = request && user ? `${user.id}:${quote.providerId}:${request.id}` : null;
     if (!request || !user || contactingProviderId || contactLock.current === scopeKey) return;
@@ -194,6 +212,14 @@ export function CustomerRequestDetailPage() {
       {error ? <p className="error" role="alert">{error}</p> : null}
       {request.providerResponseStatus === 'declined' ? <section className="request-detail-card request-detail-main" aria-label="Provider response"><h2>Request declined</h2><p>{request.providerResponseNote || 'This provider is unable to take this request at the moment.'}</p><p>This request and its attachments remain read-only.</p><Link className="primary-action" to="/customer/search">Create new request</Link></section> : null}
       <section className="request-detail-card request-detail-main"><h2>Request details</h2><dl className="request-detail-facts"><div><dt>Service category</dt><dd>{categoryName ?? 'Not specified'}</dd></div><div><dt>Location</dt><dd>{locationName ?? 'Location unavailable'}</dd></div><div><dt>Requested start</dt><dd>{displayDateTime(request.preferredStartAt)}</dd></div><div><dt>Requested end</dt><dd>{displayDateTime(request.preferredEndAt)}</dd></div><div><dt>Budget</dt><dd>{displayBudget(request)}</dd></div><div><dt>Urgency</dt><dd className="capitalize">{request.urgency}</dd></div></dl><div className="request-description"><h3>Additional details</h3><p>{request.description || 'No additional details were provided.'}</p></div></section>
+
+      {canRequestReference ? <section className="request-detail-card reference-request-panel" aria-labelledby="request-reference-heading">
+        <div><p className="business-kicker">Customer reference</p><h2 id="request-reference-heading">Ask a previous customer</h2><p>Ask about their experience with this provider before making your decision.</p></div>
+        <label htmlFor="reference-message">Question <span>(optional)</span></label>
+        <textarea id="reference-message" maxLength={2000} value={referenceMessage} onChange={(event) => setReferenceMessage(event.target.value)} placeholder="For example: Did the final price match the quote?" />
+        {referenceError ? <p className="error" role="alert">{referenceError}</p> : null}
+        <div className="reference-request-actions"><Link className="secondary-action" to="/customer/references?scope=sent">View references</Link><button className="primary-action" type="button" disabled={referenceBusy} onClick={() => void requestReference()}>{referenceBusy ? 'Requesting…' : 'Request a reference'}</button></div>
+      </section> : null}
 
       <section className="received-quotes-section" aria-labelledby="received-quotes-heading"><div className="received-quotes-heading"><div><p className="business-kicker">Provider responses</p><h2 id="received-quotes-heading">Received quotes</h2><p>Compare real provider quotes before making a decision.</p></div><strong>{quoteTotal} {quoteTotal === 1 ? 'quote' : 'quotes'}</strong></div>
         {quotes.length === 0 ? <div className="request-state quote-empty-state"><span className="request-state-icon" aria-hidden="true">Q</span><h3>No quotes received yet.</h3><p>Eligible providers can respond while this request accepts quotes.</p></div> : <div className="customer-quote-grid">
