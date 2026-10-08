@@ -25,10 +25,16 @@ function categoryMark(categoryName: string) {
 
 export function SearchResultCard({
   onPress,
+  onToggleCompare,
+  compared = false,
+  compareDisabled = false,
   result,
   source,
 }: {
   onPress: () => void;
+  onToggleCompare?: () => void;
+  compared?: boolean;
+  compareDisabled?: boolean;
   result: SearchResult;
   source: SearchSource;
 }) {
@@ -104,6 +110,19 @@ export function SearchResultCard({
           <MaterialIcons color={colors.primary} name="arrow-forward" size={18} />
         </View>
       </View>
+      {onToggleCompare ? (
+        <Pressable
+          accessibilityLabel={`${compared ? 'Remove' : 'Add'} ${result.title} ${compared ? 'from' : 'to'} comparison`}
+          disabled={compareDisabled && !compared}
+          onPress={(event) => {
+            event.stopPropagation();
+            onToggleCompare();
+          }}
+          style={[styles.compareAction, compared && styles.compareActionSelected, compareDisabled && !compared && styles.compareActionDisabled]}>
+          <MaterialIcons color={compared ? colors.white : colors.primary} name={compared ? 'check' : 'compare-arrows'} size={18} />
+          <Text style={[styles.compareActionText, compared && styles.compareActionTextSelected]}>{compared ? 'Added to comparison' : 'Compare'}</Text>
+        </Pressable>
+      ) : null}
     </Pressable>
   );
 }

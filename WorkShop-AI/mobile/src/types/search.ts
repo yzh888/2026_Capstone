@@ -67,6 +67,10 @@ export interface SearchResult {
   ratingCount: number;
   verificationStatus: string;
   distanceKm: number | null;
+  matchedLocation?: {
+    district?: string | null;
+    city?: string | null;
+  } | null;
   createdAt: string;
   skills?: string[];
   categorySlug?: string;

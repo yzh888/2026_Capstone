@@ -59,6 +59,7 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
+  const firstPageFlight = useRef<Promise<void> | null>(null);
 
   const fetchProviderPage = useCallback(
     async (startPage: number, currentProviderId: string, signal?: AbortSignal) => {
@@ -99,19 +100,28 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
 
   const loadFirstPage = useCallback(
     async (signal?: AbortSignal, background = false) => {
+      if (firstPageFlight.current) return firstPageFlight.current;
       if (!background) setScreenStatus('loading');
       setErrorMessage('');
+      const task = (async () => {
+        try {
+          const { provider } = await marketplaceApi.currentProvider(signal);
+          const result = await fetchProviderPage(1, provider.id, signal);
+          setProviderId(provider.id);
+          setBookings(result.bookings);
+          setPagination(result.pagination);
+          setScreenStatus('ready');
+        } catch (error) {
+          if (error instanceof Error && error.name === 'AbortError') return;
+          setErrorMessage(bookingListError(error));
+          setScreenStatus('error');
+        }
+      })();
+      firstPageFlight.current = task;
       try {
-        const { provider } = await marketplaceApi.currentProvider(signal);
-        const result = await fetchProviderPage(1, provider.id, signal);
-        setProviderId(provider.id);
-        setBookings(result.bookings);
-        setPagination(result.pagination);
-        setScreenStatus('ready');
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') return;
-        setErrorMessage(bookingListError(error));
-        setScreenStatus('error');
+        await task;
+      } finally {
+        if (firstPageFlight.current === task) firstPageFlight.current = null;
       }
     },
     [fetchProviderPage],

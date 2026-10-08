@@ -77,6 +77,10 @@ export interface SearchResult {
   ratingCount: number;
   verificationStatus: string;
   distanceKm: number | null;
+  matchedLocation?: {
+    district?: string | null;
+    city?: string | null;
+  } | null;
   createdAt: string;
 
   // AI recommend
@@ -257,6 +261,19 @@ export interface ServiceRequest {
   status: ServiceRequestStatus;
   createdAt: string;
   updatedAt: string;
+  providerResponseStatus?: 'pending' | 'needs_information' | 'declined';
+  providerResponseNote?: string | null;
+  providerResponseUpdatedAt?: string | null;
+}
+
+export interface ServiceRequestAttachment {
+  id: string;
+  serviceRequestId: string;
+  originalFilename: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'video/mp4';
+  sizeBytes: number;
+  createdAt: string;
+  downloadPath: string;
 }
 
 export interface CreateServiceRequestPayload {
