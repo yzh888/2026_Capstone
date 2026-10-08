@@ -70,12 +70,12 @@ export function useBookingMetadata(bookings: Booking[] | undefined, role: Bookin
   }, [key, role]);
   return { ...state, serviceImages };
 }
-export function BookingCard({ booking: b, role, metadata }: { booking: Booking; role: BookingRole; metadata?: BookingMetadata }) {
+export function BookingCard({ booking: b, role, metadata, unread = false }: { booking: Booking; role: BookingRole; metadata?: BookingMetadata; unread?: boolean }) {
   const provider = metadata?.providers.get(b.providerId);
   const request = metadata?.requests.get(b.serviceRequestId);
   const name = role === 'customer' ? provider?.businessName || 'Service provider' : 'Customer';
   const summary = request?.rawQuery || 'Service booking';
-  const content = <div className="service-card-content"><div className="booking-card-heading"><div><h2 title={name}><Link to={`/${role}/bookings/${b.id}`}>{name}</Link></h2><p className="booking-summary" title={summary}>{summary}</p></div><span className={`status-chip ${b.status}`}>{bookingLabels[b.status]}</span></div><dl className="booking-card-facts"><div><dt>When</dt><dd>{bookingTime(b.startsAt)}</dd></div><div><dt>Amount</dt><dd>{formatMinorCurrency(b.agreedPriceMinor, b.currency)}</dd></div></dl><div className="booking-card-footer"><span className="booking-reference" title={b.id}>Booking ref · {b.id.slice(0, 8)}</span><Link className="booking-card-link" to={`/${role}/bookings/${b.id}`}>View booking</Link></div></div>;
+  const content = <div className="service-card-content"><div className="booking-card-heading"><div><h2 title={name}><Link to={`/${role}/bookings/${b.id}`}><span className="status-row">{name}{unread && <span className="message-unread-dot" aria-hidden="true" />}</span></Link></h2><p className="booking-summary" title={summary}>{summary}</p></div><span className={`status-chip ${b.status}`}>{bookingLabels[b.status]}</span></div><dl className="booking-card-facts"><div><dt>When</dt><dd>{bookingTime(b.startsAt)}</dd></div><div><dt>Amount</dt><dd>{formatMinorCurrency(b.agreedPriceMinor, b.currency)}</dd></div></dl><div className="booking-card-footer"><span className="booking-reference" title={b.id}>Booking ref · {b.id.slice(0, 8)}</span><Link className="booking-card-link" to={`/${role}/bookings/${b.id}`}>View booking</Link></div></div>;
   return <article className="booking-card">{role === 'customer'
     ? <div className="service-card-layout"><ServiceThumbnail imageUrl={b.serviceId ? metadata?.serviceImages.get(b.serviceId) : undefined} label={summary} />{content}</div>
     : content}</article>;

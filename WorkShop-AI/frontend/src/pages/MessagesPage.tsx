@@ -201,9 +201,18 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
   }, []);
   useRefresh(refreshUnread, revision);
 
+  const scoped = useMemo(() => conversations.filter((c) => workspace === 'provider'
+    ? c.providerId === ownProviderId && c.customerId !== userId : c.customerId === userId),
+  [conversations, workspace, ownProviderId, userId]);
+  const scopedConversationIds = useMemo(() => new Set(scoped.map((conversation) => conversation.id.toLowerCase())), [scoped]);
+  const scopedUnreadNotifications = useMemo(() => unreadNotifications.filter((notification) => {
+    const id = notification.metadata?.conversationId;
+    return typeof id === 'string' && scopedConversationIds.has(id.toLowerCase());
+  }), [unreadNotifications, scopedConversationIds]);
+
   useEffect(() => {
-    setHasUnreadConversations?.(unreadNotifications.length > 0);
-  }, [unreadNotifications.length, setHasUnreadConversations]);
+    setHasUnreadConversations?.(scopedUnreadNotifications.length > 0);
+  }, [scopedUnreadNotifications.length, setHasUnreadConversations]);
 
   useEffect(() => {
     if (!conversationId) {
@@ -216,7 +225,7 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       attemptedConversation.current = canonicalId;
       attemptedRead.current.clear();
     }
-    const matching = unreadNotifications.filter((notification) =>
+    const matching = scopedUnreadNotifications.filter((notification) =>
       notification.metadata?.conversationId?.toLowerCase() === canonicalId
       && !attemptedRead.current.has(notification.id));
     if (!matching.length) return;
@@ -227,15 +236,13 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
         if (!readIds.size) return;
         setUnreadNotifications((current) => current.filter((notification) => !readIds.has(notification.id)));
       });
-  }, [conversationId, unreadNotifications]);
+  }, [conversationId, scopedUnreadNotifications]);
 
   const view = workspace;
-  const scoped = conversations.filter((c) => view === 'provider'
-    ? c.providerId === ownProviderId && c.customerId !== userId : c.customerId === userId);
   const visible = scoped.slice(0, pages * 20);
   const hasMore = scoped.length > visible.length;
-  const unreadConversationIds = useMemo(() => new Set(unreadNotifications.flatMap((notification) =>
-    notification.metadata?.conversationId ? [notification.metadata.conversationId.toLowerCase()] : [])), [unreadNotifications]);
+  const unreadConversationIds = useMemo(() => new Set(scopedUnreadNotifications.flatMap((notification) =>
+    notification.metadata?.conversationId ? [notification.metadata.conversationId.toLowerCase()] : [])), [scopedUnreadNotifications]);
   useEffect(() => setPages(1), [view]);
   return <main className={`messages-page ${conversationId || isNew ? 'messages-page--detail' : ''}`}>
     <aside className="messages-sidebar" aria-label="Conversations"><h1>Messages</h1>

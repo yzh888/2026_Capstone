@@ -1,11 +1,13 @@
 import { useAuth } from '../auth/AuthContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { RequestConversations } from '../components/messages/RequestConversations';
 import { categoriesApi } from '../api/categories';
 import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
+import { supportApi } from '../api/support';
 import { ProviderQuoteForm } from '../components/quotes/ProviderQuoteForm';
+import type { LayoutOutletContext } from '../components/Layout';
 import type { Category, Location, Quote, ServiceRequest } from '../types/api';
 import { formatMinorCurrency } from '../utils/currency';
 import { messageForError } from '../utils/errors';
@@ -27,6 +29,9 @@ function budgetLabel(request: ServiceRequest) {
 export function ProviderRequestDetailPage() {
   const { id = '' } = useParams();
   const { user } = useAuth();
+  const outletContext = useOutletContext<LayoutOutletContext | undefined>();
+  const setHasUnreadProviderRequests = outletContext?.setHasUnreadProviderRequests;
+  const setHasUnreadProviderBookings = outletContext?.setHasUnreadProviderBookings;
   const [ownRequest, setOwnRequest] = useState(false);
   const [request, setRequest] = useState<ServiceRequest | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -60,6 +65,26 @@ export function ProviderRequestDetailPage() {
   }, [id, user?.id]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!user || !id) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const activity = await supportApi.providerActivityNotifications(user.id, { unreadOnly: true, signal: controller.signal, force: true });
+        const matching = activity.requests.filter((notification) => notification.metadata?.requestId === id);
+        if (matching.length) await Promise.allSettled(matching.map((notification) => supportApi.markNotificationRead(notification.id)));
+        if (controller.signal.aborted) return;
+        const latest = matching.length
+          ? await supportApi.providerActivityNotifications(user.id, { unreadOnly: true, signal: controller.signal, force: true })
+          : activity;
+        if (controller.signal.aborted) return;
+        setHasUnreadProviderRequests?.(latest.requests.length > 0);
+        setHasUnreadProviderBookings?.(latest.bookings.length > 0);
+      } catch { /* Notification failures must not affect request details. */ }
+    })();
+    return () => controller.abort();
+  }, [id, user?.id, setHasUnreadProviderRequests, setHasUnreadProviderBookings]);
 
   const categoryName = useMemo(() => categories.find((category) => category.id === request?.categoryId)?.name, [categories, request]);
   const locationName = useMemo(() => {
