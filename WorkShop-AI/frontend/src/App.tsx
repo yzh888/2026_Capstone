@@ -22,8 +22,10 @@ import { PublicProviderProfilePage } from "./pages/PublicProviderProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SearchResultsPage } from "./pages/SearchResultsPage";
+import { ServiceComparisonPage } from "./pages/ServiceComparisonPage";
 import { CustomerRequestsPage } from "./pages/CustomerRequestsPage";
 import { CustomerRequestDetailPage } from "./pages/CustomerRequestDetailPage";
+import { CustomerReferencesPage } from "./pages/CustomerReferencesPage";
 import { ProviderRequestsPage } from "./pages/ProviderRequestsPage";
 import { ProviderRequestDetailPage } from "./pages/ProviderRequestDetailPage";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
@@ -75,6 +77,7 @@ export default function App() {
             <Route path="/customer/account" element={<ProfilePage workspace="customer" />} />
             <Route path="/customer/search" element={<SearchPage />} />
             <Route path="/customer/search/results" element={<SearchResultsPage />} />
+            <Route path="/customer/search/compare" element={<ServiceComparisonPage />} />
             <Route path="/customer/bookings" element={<BookingsPage role="customer" />} />
             <Route path="/customer/bookings/new" element={<NewBookingPage />} />
             <Route path="/customer/bookings/:id/payment" element={<BookingDetailPage role="customer" payment />} />
@@ -85,6 +88,7 @@ export default function App() {
             <Route path="/customer/messages/:conversationId" element={<MessagesPage />} />
             <Route path="/customer/requests" element={<CustomerRequestsPage />} />
             <Route path="/customer/requests/:id" element={<CustomerRequestDetailPage />} />
+            <Route path="/customer/references" element={<CustomerReferencesPage />} />
           </Route>
           </Route>
         </Route>

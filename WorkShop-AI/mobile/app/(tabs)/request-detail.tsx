@@ -642,6 +642,8 @@ export default function RequestDetailRoute() {
 
         <RequestSummaryCard categoryName={category?.name} request={request} />
 
+        {request.providerResponseStatus === 'declined' ? <View style={styles.section}><Text style={styles.sectionTitle}>Request declined</Text><View style={styles.card}><Text style={styles.cardCopy}>{request.providerResponseNote || 'This provider is unable to take this request at the moment.'}</Text><Text style={styles.sectionHint}>This request and its attachments remain read-only.</Text><Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={styles.retryButton}><Text style={styles.retryButtonText}>Create new request</Text></Pressable></View></View> : null}
+
         <RequestOverviewSection categoryName={category?.name} request={request} />
 
         {service ? (

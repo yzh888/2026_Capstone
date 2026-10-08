@@ -112,9 +112,11 @@ export default function ProviderServiceDetailScreen() {
   const rawParams = useLocalSearchParams<{
     providerId?: string | string[];
     serviceId?: string | string[];
+    requestQuote?: string | string[];
   }>();
   const providerId = firstValue(rawParams.providerId);
   const requestedServiceId = firstValue(rawParams.serviceId);
+  const requestQuote = firstValue(rawParams.requestQuote) === '1';
   const tabBarHeight = useBottomTabBarHeight();
   const insets = useSafeAreaInsets();
   const bottomNavigationOffset = tabBarHeight + Math.max(insets.bottom, spacing.sm);
@@ -156,6 +158,11 @@ export default function ProviderServiceDetailScreen() {
   }, [providerId, requestedServiceId, retryCount]);
 
   const selectedService = data?.services.find((service) => service.id === selectedServiceId) ?? null;
+  useEffect(() => {
+    if (requestQuote && status === 'success' && selectedService) {
+      setRequestSheetVisible(true);
+    }
+  }, [requestQuote, selectedService, status]);
   const categoryById = useMemo(
     () => new Map(data?.categories.map((category) => [category.id, category.name]) ?? []),
     [data?.categories],

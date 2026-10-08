@@ -55,6 +55,42 @@ interface ApiTokenStore {
 
 let tokenStore: ApiTokenStore | null = null;
 let refreshPromise: Promise<AuthSession> | null = null;
+const READ_CACHE_TTL_MS = 30_000;
+const sharedReads = new Map<
+  string,
+  { value?: unknown; expiresAt: number; flight?: Promise<unknown> }
+>();
+
+function createAbortError() {
+  const error = new Error('The operation was aborted.');
+  error.name = 'AbortError';
+  return error;
+}
+
+function abortable<T>(promise: Promise<T>, signal?: AbortSignal) {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? createAbortError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => {
+      cleanup();
+      reject(signal.reason ?? createAbortError());
+    };
+    const cleanup = () => signal.removeEventListener('abort', abort);
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(
+      (value) => {
+        cleanup();
+        resolve(value);
+      },
+      (error) => {
+        cleanup();
+        reject(error);
+      },
+    );
+  });
+}
 
 export function configureApiTokenStore(store: ApiTokenStore) {
   tokenStore = store;
@@ -204,20 +240,47 @@ function toRequestBody(body: unknown) {
 
 async function apiRequest<T>(
   path: string,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   options: ApiClientMutationOptions = {},
 ) {
   const { authenticated = true, body, headers, query, signal } = options;
-  return requestWithRefresh<T>(
-    appendQuery(path, query),
-    {
-      method,
-      body: toRequestBody(body),
-      headers,
-      signal,
-    },
-    authenticated,
-  );
+  const resolvedPath = appendQuery(path, query);
+  if (method !== 'GET') {
+    const result = await requestWithRefresh<T>(
+      resolvedPath,
+      { method, body: toRequestBody(body), headers, signal },
+      authenticated,
+    );
+    // A successful write may change any cached list or detail response.
+    sharedReads.clear();
+    return result;
+  }
+
+  const scope = authenticated
+    ? tokenStore?.getTokens()?.accessToken ?? 'anonymous'
+    : 'public';
+  const key = `${scope}:${resolvedPath}`;
+  const existing = sharedReads.get(key);
+  if (existing?.value !== undefined && existing.expiresAt > Date.now()) {
+    return existing.value as T;
+  }
+  if (existing?.flight) return abortable(existing.flight as Promise<T>, signal);
+
+  const entry: { value?: unknown; expiresAt: number; flight?: Promise<unknown> } = {
+    expiresAt: 0,
+  };
+  const flight = requestWithRefresh<T>(resolvedPath, { method, headers }, authenticated)
+    .then((value) => {
+      entry.value = value;
+      entry.expiresAt = Date.now() + READ_CACHE_TTL_MS;
+      return value;
+    })
+    .finally(() => {
+      entry.flight = undefined;
+    });
+  entry.flight = flight;
+  sharedReads.set(key, entry);
+  return abortable(flight, signal);
 }
 
 export const apiClient = {
@@ -225,6 +288,8 @@ export const apiClient = {
     apiRequest<T>(path, 'GET', options),
   post: <T>(path: string, options: ApiClientMutationOptions = {}) =>
     apiRequest<T>(path, 'POST', options),
+  put: <T>(path: string, options: ApiClientMutationOptions = {}) =>
+    apiRequest<T>(path, 'PUT', options),
   patch: <T>(path: string, options: ApiClientMutationOptions = {}) =>
     apiRequest<T>(path, 'PATCH', options),
   delete: <T>(path: string, options: ApiClientMutationOptions = {}) =>
