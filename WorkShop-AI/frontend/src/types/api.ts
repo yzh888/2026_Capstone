@@ -245,6 +245,9 @@ export interface Notification {
   metadata: {
     conversationId?: string;
     messageId?: string;
+    requestId?: string;
+    quoteId?: string;
+    bookingId?: string;
     [key: string]: unknown;
   } | null;
   readAt: string | null;
