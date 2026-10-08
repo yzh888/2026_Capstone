@@ -19,6 +19,12 @@ import { searchApi, searchWithWebBehavior, type SearchLoadResult } from '@/src/a
 import { SearchFiltersModal } from '@/src/components/search/SearchFiltersModal';
 import { SearchResultCard } from '@/src/components/search/SearchResultCard';
 import { colors, spacing } from '@/src/theme';
+import {
+  cacheSearchResult,
+  cachedSearchResult,
+  comparisonSelectionIds,
+  setComparisonSelection,
+} from '@/src/utils/searchComparison';
 import type {
   Category,
   RecommendationResponse,
@@ -157,16 +163,23 @@ export default function CustomerSearchResultsScreen() {
   const [queryInput, setQueryInput] = useState(params.q ?? '');
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesStatus, setCategoriesStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [result, setResult] = useState<SearchLoadResult | null>(null);
+  const [result, setResult] = useState<SearchLoadResult | null>(() => cachedSearchResult(paramsKey));
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const [comparisonIds, setComparisonIds] = useState<string[]>(() => comparisonSelectionIds(paramsKey));
+  const [comparisonMessage, setComparisonMessage] = useState('');
 
   useEffect(() => {
     setQueryInput(params.q ?? '');
   }, [params.q]);
+
+  useEffect(() => {
+    setComparisonIds(comparisonSelectionIds(paramsKey));
+    setComparisonMessage('');
+  }, [paramsKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -185,11 +198,18 @@ export default function CustomerSearchResultsScreen() {
 
   useEffect(() => {
     if (categoriesStatus === 'loading') return undefined;
+    const cached = cachedSearchResult(paramsKey);
+    if (cached) {
+      setResult(cached);
+      setStatus('success');
+      return undefined;
+    }
     const controller = new AbortController();
     setStatus('loading');
     setErrorMessage('');
     searchWithWebBehavior(query, categories, controller.signal)
       .then((nextResult) => {
+        cacheSearchResult(paramsKey, nextResult);
         setResult(nextResult);
         setStatus('success');
       })
@@ -209,6 +229,7 @@ export default function CustomerSearchResultsScreen() {
     setRefreshing(true);
     try {
       const nextResult = await searchWithWebBehavior(query, categories);
+      cacheSearchResult(paramsKey, nextResult);
       setResult(nextResult);
       setStatus('success');
       setErrorMessage('');
@@ -218,7 +239,7 @@ export default function CustomerSearchResultsScreen() {
     } finally {
       setRefreshing(false);
     }
-  }, [categories, query]);
+  }, [categories, paramsKey, query]);
 
   const submitQuery = () => {
     navigateWith({
@@ -240,6 +261,28 @@ export default function CustomerSearchResultsScreen() {
   const aiResponse = result?.source === 'ai' ? (response as RecommendationResponse) : null;
   const filterCount = activeFilterCount(params);
   const selectedSort = query.sort ?? 'newest';
+
+  const toggleComparison = (serviceId: string) => {
+    const selected = comparisonIds.includes(serviceId);
+    if (!selected && comparisonIds.length >= 3) {
+      setComparisonMessage('You can compare up to 3 services.');
+      return;
+    }
+    const next = selected
+      ? comparisonIds.filter((id) => id !== serviceId)
+      : [...comparisonIds, serviceId];
+    setComparisonIds(next);
+    setComparisonSelection(paramsKey, next);
+    setComparisonMessage('');
+  };
+
+  const openComparison = () => {
+    if (comparisonIds.length < 2) {
+      setComparisonMessage('Choose at least 2 services to compare.');
+      return;
+    }
+    router.push({ pathname: '/compare-services', params: { context: paramsKey } });
+  };
 
   const header = (
     <View>
@@ -293,6 +336,17 @@ export default function CustomerSearchResultsScreen() {
           </View>
         ) : null}
       </View>
+
+      {results.length ? (
+        <View style={styles.comparisonRow}>
+          <Text style={styles.comparisonCount}>{comparisonIds.length}/3 selected</Text>
+          <Pressable onPress={openComparison} style={styles.comparisonButton}>
+            <MaterialIcons color={colors.white} name="compare-arrows" size={18} />
+            <Text style={styles.comparisonButtonText}>Compare services</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      {comparisonMessage ? <Text accessibilityLiveRegion="polite" style={styles.comparisonMessage}>{comparisonMessage}</Text> : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sortScroller}>
         <View style={styles.sortRow}>
@@ -391,10 +445,13 @@ export default function CustomerSearchResultsScreen() {
         refreshing={refreshing}
         renderItem={({ item }) => (
           <SearchResultCard
+            compareDisabled={comparisonIds.length >= 3}
+            compared={comparisonIds.includes(item.serviceId)}
             onPress={() => router.push({
               pathname: '/provider-service',
               params: { providerId: item.providerId, serviceId: item.serviceId },
             })}
+            onToggleCompare={() => toggleComparison(item.serviceId)}
             result={item}
             source={result?.source ?? 'database'}
           />

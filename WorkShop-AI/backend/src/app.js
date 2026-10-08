@@ -71,7 +71,10 @@ app.use(
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     skip: (request) =>
-      serverConfig.nodeEnv === 'test' ||
+      // The web app, Android emulator and Metro share a single local IP in
+      // development. Keep the production quota intact without blocking local
+      // navigation while testing.
+      serverConfig.nodeEnv !== 'production' ||
       request.path.startsWith(
         '/location-suggestions',
       ),

@@ -20,6 +20,7 @@ export interface BookingRequestDraft {
 
   budgetMin: string;
   budgetMax: string;
+  attachments?: File[];
 }
 
 export interface BookingRequestErrors {
@@ -161,6 +162,17 @@ export function BookingRequestForm({
   const update = <Key extends keyof BookingRequestDraft>(key: Key, value: BookingRequestDraft[Key]) => {
     onDraftChange({ ...draft, [key]: value });
     setErrors((current) => ({ ...current, [key]: undefined }));
+  };
+  const files = draft.attachments ?? [];
+  const addFiles = (next: FileList | null) => {
+    const accepted = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']);
+    const selected = Array.from(next ?? []);
+    const invalid = selected.find((file) => !accepted.has(file.type) || file.size > 5 * 1024 * 1024);
+    if (invalid) { setErrors((current) => ({ ...current, service: 'Attachments must be JPEG, PNG, WebP, or MP4 and no larger than 5 MiB.' })); return; }
+    const unique = [...files];
+    selected.forEach((file) => { if (!unique.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) unique.push(file); });
+    if (unique.length > 10) { setErrors((current) => ({ ...current, service: 'You can attach up to 10 files.' })); return; }
+    onDraftChange({ ...draft, attachments: unique }); setErrors((current) => ({ ...current, service: undefined }));
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -339,6 +351,11 @@ export function BookingRequestForm({
           {locationsStatus === 'error' ? <small className="booking-request-error">We couldn't load service locations. Close and try again later.</small> : null}
           {errors.locationId ? <small className="booking-request-error" id="booking-location-error">{errors.locationId}</small> : null}
         </label>
+      </section>
+      <section className="booking-request-section" aria-label="Site photos or video">
+        <div className="booking-request-section-heading"><span>04</span><div><h3>Site photos or video</h3><p>Optional. JPEG, PNG, WebP or MP4, up to 5 MiB each.</p></div></div>
+        <input aria-label="Choose site photos or video" type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple onChange={(event) => { addFiles(event.target.files); event.currentTarget.value = ''; }} />
+        {files.length ? <ul>{files.map((file, index) => <li key={`${file.name}-${file.lastModified}`}>{file.type.startsWith('image/') ? <img alt="Selected site" src={URL.createObjectURL(file)} style={{ width: 64, height: 48, objectFit: 'cover' }} /> : <span>Video</span>} {file.name} · {(file.size / 1024 / 1024).toFixed(1)} MiB <button type="button" onClick={() => onDraftChange({ ...draft, attachments: files.filter((_, itemIndex) => itemIndex !== index) })}>Remove</button></li>)}</ul> : null}
       </section>
 
       <section className="booking-request-section" aria-labelledby="booking-urgency-heading">

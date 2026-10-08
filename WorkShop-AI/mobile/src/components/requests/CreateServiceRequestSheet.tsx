@@ -1,4 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState, useMemo } from 'react';
 import {
   ActivityIndicator,
@@ -47,6 +48,7 @@ interface RequestDraft {
   budgetMin: string;
   budgetMax: string;
 }
+type PendingAttachment = { key: string; uri: string; name: string; mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'video/mp4'; size: number; status: 'pending' | 'failed' | 'uploaded' };
 
 type DraftErrors = Partial<Record<keyof RequestDraft | 'submit', string>>;
 
@@ -201,6 +203,8 @@ export function CreateServiceRequestSheet({
   const [submissionId, setSubmissionId] = useState(createSubmissionId);
   const [attemptedSubmission, setAttemptedSubmission] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [createdRequestId, setCreatedRequestId] = useState<string | null>(null);
 
   const [pickerField, setPickerField] = useState<'date' | 'startTime' | 'endTime' | null>(null);
 
@@ -236,6 +240,8 @@ export function CreateServiceRequestSheet({
     setSubmissionId(createSubmissionId());
     setAttemptedSubmission(false);
     setSubmitting(false);
+    setAttachments([]);
+    setCreatedRequestId(null);
   }, [service, visible]);
 
   useEffect(() => {
@@ -376,7 +382,7 @@ export function CreateServiceRequestSheet({
     setSubmitting(true);
     setAttemptedSubmission(true);
     try {
-      const { serviceRequest } = await serviceRequestsApi.create({
+      const serviceRequest = createdRequestId ? { id: createdRequestId } : (await serviceRequestsApi.create({
         rawQuery: draft.rawQuery.trim(),
         description: draft.description.trim() || null,
         categoryId: service.categoryId,
@@ -391,8 +397,14 @@ export function CreateServiceRequestSheet({
         preferredEndAt: result.preferredEndAt,
         urgency: draft.urgency,
         status: 'open',
-      });
-      onCreated(serviceRequest);
+      })).serviceRequest;
+      if (!createdRequestId) setCreatedRequestId(serviceRequest.id);
+      for (const item of attachments.filter((entry) => entry.status !== 'uploaded')) {
+        setAttachments((current) => current.map((entry) => entry.key === item.key ? { ...entry, status: 'pending' } : entry));
+        try { await serviceRequestsApi.uploadAttachment(serviceRequest.id, item); setAttachments((current) => current.map((entry) => entry.key === item.key ? { ...entry, status: 'uploaded' } : entry)); }
+        catch { setAttachments((current) => current.map((entry) => entry.key === item.key ? { ...entry, status: 'failed' } : entry)); throw new Error('Some attachments could not be uploaded. Retry to upload only the failed files.'); }
+      }
+      onCreated(serviceRequest as ServiceRequest);
     } catch (error) {
       setErrors((current) => ({
         ...current,
@@ -404,6 +416,22 @@ export function CreateServiceRequestSheet({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const chooseAttachments = async () => {
+    if (submitting || createdRequestId) return;
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsMultipleSelection: true, quality: 1 });
+    if (result.canceled) return;
+    const supported = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']);
+    const next: PendingAttachment[] = [];
+    for (const asset of result.assets) {
+      const mimeType = asset.mimeType as PendingAttachment['mimeType'] | null;
+      const size = asset.fileSize ?? 0;
+      const key = `${asset.fileName ?? asset.uri}-${size}`;
+      if (!mimeType || !supported.has(mimeType) || size > 5 * 1024 * 1024) { setErrors((current) => ({ ...current, submit: 'Attachments must be JPEG, PNG, WebP, or MP4 and no larger than 5 MiB.' })); continue; }
+      next.push({ key, uri: asset.uri, name: asset.fileName || 'attachment', mimeType, size, status: 'pending' });
+    }
+    setAttachments((current) => { const merged = [...current, ...next.filter((item) => !current.some((existing) => existing.key === item.key))]; if (merged.length > 10) { setErrors((value) => ({ ...value, submit: 'You can attach up to 10 files.' })); return current; } return merged; });
   };
 
   // Android uses its window resize behaviour; iOS needs explicit keyboard padding.
@@ -739,6 +767,13 @@ export function CreateServiceRequestSheet({
                 />
                 <Text style={styles.characterCount}>{draft.description.length} / 5,000</Text>
                 <FieldError message={errors.description} />
+              </View>
+
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Site photos or video</Text><Text style={styles.sectionHint}>Optional · JPEG, PNG, WebP or MP4 · up to 5 MiB each · 10 files maximum</Text>
+                <Pressable disabled={submitting || Boolean(createdRequestId)} onPress={() => void chooseAttachments()} style={styles.inlineState}><MaterialIcons color={colors.primary} name="attach-file" size={20} /><Text style={styles.inlineStateText}>Choose files</Text></Pressable>
+                {attachments.map((item) => <View key={item.key} style={styles.inlineState}><MaterialIcons color={colors.primary} name={item.mimeType.startsWith('video/') ? 'videocam' : 'image'} size={20} /><Text numberOfLines={1} style={styles.inlineStateText}>{item.name} · {(item.size / 1024 / 1024).toFixed(1)} MiB{item.status === 'failed' ? ' · Failed' : item.status === 'uploaded' ? ' · Uploaded' : ''}</Text>{!submitting && !createdRequestId ? <Pressable onPress={() => setAttachments((current) => current.filter((entry) => entry.key !== item.key))}><Text style={styles.inlineRetry}>Remove</Text></Pressable> : null}</View>)}
+                {createdRequestId && attachments.some((item) => item.status !== 'uploaded') ? <Text style={styles.sectionHint}>Request submitted. Uploading attachments…</Text> : null}
               </View>
 
               <FieldError message={errors.submit} />

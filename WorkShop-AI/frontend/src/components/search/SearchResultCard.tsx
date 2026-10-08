@@ -28,9 +28,12 @@ function Rating({ average, count }: { average: number; count: number }) {
 interface SearchResultCardProps {
   result: SearchResult;
   onViewDetails: (result: SearchResult, trigger: HTMLButtonElement) => void;
+  compared?: boolean;
+  compareDisabled?: boolean;
+  onToggleCompare?: (result: SearchResult) => void;
 }
 
-export function SearchResultCard({ result, onViewDetails }: SearchResultCardProps) {
+export function SearchResultCard({ result, onViewDetails, compared = false, compareDisabled = false, onToggleCompare }: SearchResultCardProps) {
   const tone = categoryStyles[result.categoryName] ?? 'sage';
   const aiTopRank =
     typeof result.rank === 'number' &&
@@ -96,6 +99,7 @@ export function SearchResultCard({ result, onViewDetails }: SearchResultCardProp
         <div className="search-result-price"><span>Listed price</span><strong>{formatMinorCurrency(result.priceMinor, result.currency)}</strong></div>
         <div className="search-result-actions">
           <button type="button" onClick={(event) => onViewDetails(result, event.currentTarget)}>View details</button>
+          {onToggleCompare ? <button type="button" disabled={compareDisabled && !compared} onClick={() => onToggleCompare(result)}>{compared ? 'Remove comparison' : 'Compare'}</button> : null}
         </div>
       </div>
     </div>

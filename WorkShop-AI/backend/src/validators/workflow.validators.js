@@ -119,6 +119,7 @@ const serviceRequestParamsSchema = idParams();
 const requestQuoteParamsSchema = idParams('requestId');
 const serviceRequestListQuerySchema = paginatedQuery({
   status: z.enum(requestStatuses).optional(),
+  excludeStatus: z.enum(requestStatuses).optional(),
   categoryId: uuidSchema.optional(),
   providerResponseStatus: z
     .enum(providerResponseStatuses)

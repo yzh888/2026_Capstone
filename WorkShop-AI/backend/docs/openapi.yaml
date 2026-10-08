@@ -460,6 +460,9 @@ components:
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
+        customerDisplayName:
+          type: string
+          description: Display name of the customer participating in the conversation.
         providerId: { type: string, format: uuid }
         serviceRequestId: { type: string, format: uuid, nullable: true }
         bookingId: { type: string, format: uuid, nullable: true }

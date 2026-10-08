@@ -166,6 +166,10 @@ async function listServiceRequests(filters, scope, client) {
     values.push(filters.status);
     conditions.push(`status = $${values.length}`);
   }
+  if (filters.excludeStatus) {
+  values.push(filters.excludeStatus);
+  conditions.push(`status <> $${values.length}`);
+  }
   if (filters.categoryId) {
     values.push(filters.categoryId);
     conditions.push(`category_id = $${values.length}`);

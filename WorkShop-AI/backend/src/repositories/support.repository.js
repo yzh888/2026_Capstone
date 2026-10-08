@@ -25,6 +25,7 @@ function mapConversation(row) {
   return {
     id: row.id,
     customerId: row.customer_id,
+    customerDisplayName: row.customer_display_name,
     providerId: row.provider_id,
     serviceRequestId: row.service_request_id,
     bookingId: row.booking_id,
@@ -212,8 +213,8 @@ async function findConversationById(id, client) {
 // "created" is a stable order for clients that read every page in sequence:
 // updated_at changes whenever a message is saved, created_at does not.
 const conversationOrderings = {
-  recent: 'updated_at DESC, id DESC',
-  created: 'created_at ASC, id ASC',
+  recent: 'conversations.updated_at DESC, conversations.id DESC',
+  created: 'conversations.created_at ASC, conversations.id ASC',
 };
 
 async function listConversations(scope, { page, limit, sort = 'recent' }, client) {
@@ -225,17 +226,23 @@ async function listConversations(scope, { page, limit, sort = 'recent' }, client
   const values = [];
   if (scope.customerId) {
     values.push(scope.customerId);
-    participantConditions.push(`customer_id = $${values.length}`);
+    participantConditions.push(`conversations.customer_id = $${values.length}`);
   }
+
   if (scope.providerId) {
     values.push(scope.providerId);
-    participantConditions.push(`provider_id = $${values.length}`);
+    participantConditions.push(`conversations.provider_id = $${values.length}`);
   }
   values.push(limit, (page - 1) * limit);
   const result = await queryable(client).query(
     `
-      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      SELECT
+        conversations.*,
+        customer.display_name AS customer_display_name,
+        COUNT(*) OVER()::INTEGER AS total_count
       FROM conversations
+      JOIN users AS customer
+        ON customer.id = conversations.customer_id
       WHERE ${participantConditions.join(' OR ')}
       ORDER BY ${orderBy}
       LIMIT $${values.length - 1} OFFSET $${values.length}
