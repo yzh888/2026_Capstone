@@ -1,4 +1,4 @@
-# Review analysis integration (draft)
+# Review analysis integration
 
 Owner of this backend module: Backend Member B. The analysis model belongs to
 the model owner, the review/rating foundation to Member A, and the provider
@@ -6,14 +6,14 @@ trust score to Member C.
 
 Status: the backend workflow is implemented against a mocked analysis service.
 The contract below is a **draft** that still needs confirmation from the model
-owner, and the database table is a **proposal** that the database coordinator
-has not yet numbered.
+owner. Migration `016_review_analyses.sql` creates the analysis table through
+the normal migration runner. The feature remains off by default.
 
 ## Files
 
 | Area | File |
 | --- | --- |
-| Proposed table | `backend/database/proposals/review_analyses.sql` |
+| Table migration | `backend/database/migrations/016_review_analyses.sql` |
 | Enqueue, processing, queries | `backend/src/services/review-analysis.service.js` |
 | HTTP client for the analysis service | `backend/src/services/ai-review-client.service.js` |
 | SQL | `backend/src/repositories/review-analysis.repository.js` |
@@ -29,8 +29,8 @@ lowercase value `true` turns it on. While it is off, `enqueueReviewAnalysis`
 returns `{ outcome: 'disabled' }` without touching the database, the worker
 does not start, and `getReviewAnalysis`, `getProviderAnalysisSummary` and the
 admin endpoints fail with `404 REVIEW_ANALYSIS_DISABLED`. This keeps startup and
-review creation working while only the SQL proposal exists. Apply the table
-before turning the flag on: once it is on, a missing table makes review
+review creation working before migration `016` is applied. Run `npm run db:migrate`
+from `backend/` before turning the flag on: once it is on, a missing table makes review
 creation fail, because the task insert is part of the review transaction.
 
 When enabled, these must be set explicitly (see `backend/.env.example`):
@@ -300,10 +300,9 @@ Admin HTTP endpoints (authenticated, `admin` role only):
 
 1. Confirm the draft contract and the decisions listed above.
 2. Agree the privacy and text-preparation requirements.
-3. Get a migration number for the proposal and apply it through the normal
-   migration process. `database/scripts/validate.js` compares migrations with
-   `docs/week3-erd.md`, so the ERD and the expected counts in
-   `tests/database-static.test.js` need updating in the same change.
+3. Apply pending migrations with `npm run db:migrate` from `backend/` before
+   enabling the feature. This includes `016_review_analyses.sql`; the ERD,
+   schema validation and static test counts are updated with it.
 4. Member A adds the enqueue call to review creation.
 5. Configure the real endpoint, authentication, threshold and policy version,
    then run an end-to-end check against the real service.

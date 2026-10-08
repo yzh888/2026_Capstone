@@ -1,6 +1,4 @@
-const fs = require('node:fs');
 const http = require('node:http');
-const path = require('node:path');
 const { dropTestSchema, installTestSchema, testSchema } = require('./helpers/test-schema');
 
 process.env.REVIEW_ANALYSIS_ENABLED = 'true';
@@ -22,7 +20,6 @@ const { createTokenPair } = require('../src/services/token.service');
 
 jest.setTimeout(60_000);
 
-const PROPOSAL_PATH = path.resolve(__dirname, '../database/proposals/review_analyses.sql');
 // Test-side SQL always names the temporary schema explicitly.
 const ANALYSES = `"${testSchema}".review_analyses`;
 const WORKER_CONFIG = {
@@ -197,10 +194,6 @@ beforeAll(async () => {
   await db.query(`SET search_path TO "${testSchema}", public`);
   publicTableBefore = await publicTableSnapshot();
 
-  // The proposal is not a numbered migration, so the helper does not run it.
-  // It is applied here, to this test's temporary schema only.
-  await db.query(fs.readFileSync(PROPOSAL_PATH, 'utf8'));
-
   // Stop before any test runs if unqualified names used by the application
   // could reach a table outside the temporary schema.
   for (const connection of [db, getPool()]) {
@@ -227,7 +220,7 @@ afterAll(async () => {
   await dropTestSchema();
 });
 
-test('the proposal table and every test connection use the temporary schema', async () => {
+test('the migrated table and every test connection use the temporary schema', async () => {
   const created = await db.query('SELECT to_regclass($1) IS NOT NULL AS exists', [ANALYSES]);
 
   expect(testSchema).toMatch(/^workshop_ai_test_/);
@@ -684,7 +677,7 @@ describe('score precision', () => {
   });
 });
 
-describe('proposal constraints', () => {
+describe('review analysis constraints', () => {
   async function reviewWithoutTask() {
     const booking = await completedBooking(await insertUser('constraint-customer'), await insertProvider('constraint'));
     return insertReviewAt(booking, new Date());
