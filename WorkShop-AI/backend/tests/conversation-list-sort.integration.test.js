@@ -129,9 +129,16 @@ describe('GET /conversations ordering', () => {
     const body = await listConversations(actors.customer);
     expect(idsOf(body)).toEqual(expected);
     expect(body.pagination).toEqual({ page: 1, limit: 20, total: 5, totalPages: 1 });
-    expect(Object.keys(body.conversations[0]).sort()).toEqual(
-      ['bookingId', 'createdAt', 'customerId', 'id', 'providerId', 'serviceRequestId', 'updatedAt'],
-    );
+    expect(Object.keys(body.conversations[0]).sort()).toEqual([
+      'bookingId',
+      'createdAt',
+      'customerDisplayName',
+      'customerId',
+      'id',
+      'providerId',
+      'serviceRequestId',
+      'updatedAt',
+    ]);
   });
 
   test('sort=recent returns the same ordering as the default', async () => {

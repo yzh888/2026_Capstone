@@ -243,14 +243,20 @@ components:
 
     Location:
       type: object
+      description: >
+        Public location data or an authorized private service address.
+        Ownership, visibility and external provider identifiers are never
+        exposed through this representation.
       properties:
         id: { type: string, format: uuid }
         countryCode: { type: string, example: TR }
         city: { type: string }
         district: { type: string, nullable: true }
         address: { type: string, nullable: true }
-        latitude: { type: number, nullable: true }
-        longitude: { type: number, nullable: true }
+        latitude: { type: number, minimum: -90, maximum: 90, nullable: true }
+        longitude: { type: number, minimum: -180, maximum: 180, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
 
     ServiceArea:
       type: object
@@ -283,7 +289,18 @@ components:
           nullable: true
           description: Removed from responses shown to providers, so the customer stays anonymous until a booking exists.
         categoryId: { type: string, format: uuid, nullable: true }
-        locationId: { type: string, format: uuid }
+        locationId:
+          type: string
+          format: uuid
+          description: >
+            Existing public location or a private location owned by the
+            authenticated customer.
+        location:
+          allOf:
+            - $ref: '#/components/schemas/Location'
+          description: >
+            Resolved location data attached to the response. locationId is
+            retained for backward compatibility.
         providerId:
           type: string
           format: uuid
@@ -453,7 +470,18 @@ components:
         serviceId: { type: string, format: uuid, nullable: true }
         serviceRequestId: { type: string, format: uuid }
         quoteId: { type: string, format: uuid }
-        locationId: { type: string, format: uuid }
+        locationId:
+          type: string
+          format: uuid
+          description: >
+            Existing public location or a private location owned by the
+            booking customer.
+        location:
+          allOf:
+            - $ref: '#/components/schemas/Location'
+          description: >
+            Resolved booking location. locationId remains present for backward
+            compatibility.
         startsAt: { type: string, format: date-time }
         endsAt: { type: string, format: date-time }
         agreedPriceMinor: { type: integer }
@@ -1506,9 +1534,11 @@ paths:
       tags: [Location Suggestions]
       summary: Suggest locations from user input
       description: >
-        Public Geoapify autocomplete proxy. Results include
-        normalized display text and coordinates. Suggested search
-        locations are not inserted into the locations table.
+        Public Geoapify autocomplete proxy. Results include normalized display
+        text, coordinates and a short-lived signed selectionToken. Suggestions
+        are not inserted into the locations table until an authenticated
+        customer submits the selectionToken to POST /locations/resolve. Clients
+        must treat selectionToken as opaque and must not construct or modify it.
       security: []
       parameters:
         - name: q
@@ -1538,6 +1568,7 @@ paths:
                         - secondaryText
                         - latitude
                         - longitude
+                        - selectionToken
                       properties:
                         placeId:
                           type: string
@@ -1558,6 +1589,13 @@ paths:
                         resultType:
                           type: string
                           nullable: true
+                        selectionToken:
+                          type: string
+                          maxLength: 8192
+                          description: >
+                            Opaque, short-lived signed proof of the normalized
+                            Geoapify selection. Submit this exact value to
+                            POST /locations/resolve.
         '400':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -1570,8 +1608,12 @@ paths:
   /locations:
     post:
       tags: [Locations]
-      summary: Create a location
-      description: No external geocoding is performed. Latitude and longitude must be supplied together or not at all.
+      summary: Create a public location
+      description: >
+        Provider or admin only. Creates shared marketplace geography for
+        provider service areas. It does not perform external geocoding and
+        must not be used by customers to create private service addresses.
+        Latitude and longitude must be supplied together or not at all.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -1589,12 +1631,24 @@ paths:
                 longitude: { type: number, minimum: -180, maximum: 180, nullable: true }
       responses:
         '201':
-          description: Location created
+          description: Public location created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location]
+                properties:
+                  location:
+                    $ref: '#/components/schemas/Location'
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     get:
       tags: [Locations]
-      summary: List locations
+      summary: List public locations
+      description: >
+        Returns public shared marketplace locations only. Customer-owned
+        private service addresses are never included.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
@@ -1617,10 +1671,89 @@ paths:
                     items: { $ref: '#/components/schemas/Location' }
                   pagination: { $ref: '#/components/schemas/Pagination' }
 
+  /locations/resolve:
+    post:
+      tags: [Locations]
+      summary: Resolve a selected Geoapify address
+      description: >
+        Customer only. Verifies the opaque selectionToken returned by
+        GET /location-suggestions and creates or reuses a customer-owned
+        private location. The client cannot submit replacement address fields
+        or coordinates. Repeated resolution of the same Geoapify place for the
+        same customer returns the existing location instead of creating a
+        duplicate.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [selectionToken]
+              properties:
+                selectionToken:
+                  type: string
+                  minLength: 1
+                  maxLength: 8192
+                  description: >
+                    Exact opaque selectionToken returned by
+                    GET /location-suggestions.
+      responses:
+        '200':
+          description: Existing customer-owned location reused
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location, created]
+                properties:
+                  location:
+                    $ref: '#/components/schemas/Location'
+                  created:
+                    type: boolean
+                    example: false
+        '201':
+          description: New customer-owned private location created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location, created]
+                properties:
+                  location:
+                    $ref: '#/components/schemas/Location'
+                  created:
+                    type: boolean
+                    example: true
+        '400':
+          description: >
+            VALIDATION_ERROR for a malformed body,
+            INVALID_LOCATION_SELECTION for a modified or invalid token, or
+            LOCATION_SELECTION_EXPIRED when the selection must be repeated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: The verified location could not be persisted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /locations/{id}:
     get:
       tags: [Locations]
-      summary: Location detail
+      summary: Public location detail
+      description: >
+        Returns public shared marketplace locations only. Private locations
+        are available only when embedded in an authorized Service Request or
+        Booking response.
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
