@@ -44,11 +44,30 @@ function mapMessage(row) {
   };
 }
 
+// Full review shape: only for participants/admins (create response,
+// GET /bookings/:bookingId/reviews).
 function mapReview(row) {
   return {
     id: row.id,
     bookingId: row.booking_id,
     customerId: row.customer_id,
+    providerId: row.provider_id,
+    overallRating: row.overall_rating,
+    serviceQualityRating: row.service_quality_rating,
+    communicationRating: row.communication_rating,
+    priceSatisfactionRating: row.price_satisfaction_rating,
+    punctualityRating: row.punctuality_rating,
+    reviewText: row.review_text,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// Public review shape: GET /providers/:providerId/reviews is anonymous, so it
+// must not expose who wrote the review or which booking it belongs to.
+function mapPublicReview(row) {
+  return {
+    id: row.id,
     providerId: row.provider_id,
     overallRating: row.overall_rating,
     serviceQualityRating: row.service_quality_rating,
@@ -306,20 +325,30 @@ async function createReview(booking, review, client) {
   return mapReview(result.rows[0]);
 }
 
+// Public list. The total comes from its own COUNT query: with COUNT(*) OVER()
+// a page past the end returns no rows, so the total read from rows[0] fell
+// back to 0 and totalPages became 0 as well.
 async function listProviderReviews(providerId, { page, limit }, client) {
-  const result = await queryable(client).query(
-    `
-      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
-      FROM reviews
-      WHERE provider_id = $1
-      ORDER BY created_at DESC, id DESC
-      LIMIT $2 OFFSET $3
-    `,
-    [providerId, limit, (page - 1) * limit],
-  );
+  const database = queryable(client);
+  const [countResult, pageResult] = await Promise.all([
+    database.query(
+      'SELECT COUNT(*)::INTEGER AS total_count FROM reviews WHERE provider_id = $1',
+      [providerId],
+    ),
+    database.query(
+      `
+        SELECT *
+        FROM reviews
+        WHERE provider_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT $2 OFFSET $3
+      `,
+      [providerId, limit, (page - 1) * limit],
+    ),
+  ]);
   return {
-    items: result.rows.map(mapReview),
-    total: result.rows[0]?.total_count || 0,
+    items: pageResult.rows.map(mapPublicReview),
+    total: countResult.rows[0].total_count,
   };
 }
 

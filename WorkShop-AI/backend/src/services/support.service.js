@@ -7,6 +7,7 @@ const { paginationMeta } = require('../validators/common.validators');
 const { recordInteraction } = require('./interaction.service');
 const { publishMessageCreated } = require('../realtime/publisher');
 const { notifyUsers, NOTIFICATION_TYPES } = require('./notification.service');
+const { enqueueReviewAnalysis } = require('./review-analysis.service');
 
 async function createFavorite(userId, providerId) {
   const provider = await providerRepository.findProviderById(providerId);
@@ -154,6 +155,15 @@ async function createMessage(id, userId, roles, body) {
   return result.message;
 }
 
+/**
+ * POST /bookings/:bookingId/reviews
+ * The review row and its AI analysis task are written in one transaction, as
+ * review-analysis.service.js requires: if the task insert fails, the review is
+ * rolled back too. With review analysis disabled, enqueueReviewAnalysis returns
+ * 'disabled' and writes nothing. Reviews without text get a 'skipped' task.
+ * The AI call itself happens later in the worker, so creating a review never
+ * waits on the AI service.
+ */
 async function createReview(bookingId, userId, review) {
   const booking = await workflowRepository.findBookingById(bookingId);
   if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
@@ -163,22 +173,30 @@ async function createReview(bookingId, userId, review) {
   if (booking.status !== 'completed') {
     throw new AppError(409, 'BOOKING_NOT_COMPLETED', 'Only completed bookings may be reviewed.');
   }
+
+  let created;
   try {
-    const created = await supportRepository.createReview(booking, review);
-    await recordInteraction({
-      userId,
-      type: 'review',
-      providerId: booking.providerId,
-      serviceId: booking.serviceId,
-      requestId: booking.serviceRequestId,
+    created = await withTransaction(async (client) => {
+      const saved = await supportRepository.createReview(booking, review, client);
+      await enqueueReviewAnalysis(saved.id, client);
+      return saved;
     });
-    return created;
   } catch (error) {
     if (error?.code === '23505' && error.constraint === 'reviews_booking_unique') {
       throw new AppError(409, 'REVIEW_EXISTS', 'This booking already has a review.');
     }
     throw error;
   }
+
+  // Recorded after the commit, same as before this change.
+  await recordInteraction({
+    userId,
+    type: 'review',
+    providerId: booking.providerId,
+    serviceId: booking.serviceId,
+    requestId: booking.serviceRequestId,
+  });
+  return created;
 }
 
 async function listProviderReviews(providerId, query) {
