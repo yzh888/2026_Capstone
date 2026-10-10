@@ -3,6 +3,7 @@ const providerRepository = require('../repositories/provider.repository');
 const { AppError } = require('../utils/app-error');
 const { paginationMeta } = require('../validators/common.validators');
 const { recordInteraction } = require('./interaction.service');
+const locationSuggestionService = require('./location-suggestion.service');
 
 async function requireProviderProfile(userId) {
   const provider = await providerRepository.findProviderByUserId(userId);
@@ -32,10 +33,18 @@ async function requireCategory(categoryId) {
 }
 
 async function requireLocation(locationId) {
-  const location = await marketplaceRepository.findLocationById(locationId);
+  const location = await marketplaceRepository.findPublicLocationById(
+    locationId,
+  );
+
   if (!location) {
-    throw new AppError(400, 'INVALID_LOCATION', 'Location does not exist.');
+    throw new AppError(
+      400,
+      'INVALID_LOCATION',
+      'Location does not exist or is not a public location.',
+    );
   }
+
   return location;
 }
 
@@ -124,14 +133,42 @@ async function createLocation(location) {
   return marketplaceRepository.createLocation(location);
 }
 
+async function resolveLocationSelection(userId, selectionToken) {
+  const selectedLocation = locationSuggestionService
+      .resolveLocationSelectionToken(
+        selectionToken,
+      );
+
+  const result = await marketplaceRepository
+      .createOrFindPrivateLocation(
+        userId,
+        selectedLocation,
+      );
+
+  if (!result.location) {
+    throw new AppError(
+      500,
+      'LOCATION_PERSISTENCE_FAILED',
+      'The selected location could not be saved.',
+    );
+  }
+  return result;
+}
+
 async function listLocations(query) {
   const result = await marketplaceRepository.listLocations(query);
   return { locations: result.items, pagination: paginationMeta(query, result.total) };
 }
 
 async function getLocation(id) {
-  const location = await marketplaceRepository.findLocationById(id);
-  if (!location) throw new AppError(404, 'LOCATION_NOT_FOUND', 'Location was not found.');
+  const location = await marketplaceRepository.findPublicLocationById(id);
+  if (!location) {
+    throw new AppError(
+      404,
+      'LOCATION_NOT_FOUND',
+      'Location was not found.',
+    );
+  }
   return location;
 }
 
@@ -233,6 +270,7 @@ module.exports = {
   listServiceAreas,
   listServices,
   requireLocation,
+  resolveLocationSelection,
   updateAvailability,
   updateLocation,
   updateService,

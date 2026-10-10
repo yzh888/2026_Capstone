@@ -50,6 +50,26 @@ async function createLocation(request, response) {
   response.status(201).json({ location });
 }
 
+async function resolveLocationSelection(
+  request,
+  response,
+) {
+  const result =
+    await marketplaceService
+      .resolveLocationSelection(
+        request.auth.userId,
+        request.validated.body
+          .selectionToken,
+      );
+
+  response
+    .status(result.created ? 201 : 200)
+    .json({
+      location: result.location,
+      created: result.created,
+    });
+}
+
 async function listLocations(request, response) {
   response.status(200).json(await marketplaceService.listLocations(request.validated.query));
 }
@@ -155,6 +175,7 @@ module.exports = {
   listLocations,
   listServiceAreas,
   listServices,
+  resolveLocationSelection,
   updateAvailability,
   updateLocation,
   updateService,
