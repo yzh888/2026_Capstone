@@ -29,6 +29,7 @@ const { portfolioRouter } = require('./routes/portfolio.routes');
 const { providerAlternativeRouter } = require('./routes/provider-alternative.routes');
 const { providerRouter } = require('./routes/provider.routes');
 const { requestAttachmentRouter } = require('./routes/request-attachment.routes');
+const { reviewAnalysisRouter } = require('./routes/review-analysis.routes');
 const { searchRouter } = require('./routes/search.routes');
 const {
   bookingSupportRouter,
@@ -117,6 +118,7 @@ app.use('/api/v1/favorites', favoriteRouter);
 app.use('/api/v1/conversations', conversationRouter);
 app.use('/api/v1/payments', paymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
+app.use('/api/v1/review-analyses', reviewAnalysisRouter);
 app.use('/api/v1/providers', providerMarketplaceRouter);
 app.use('/api/v1/providers', providerSupportRouter);
 app.use('/api/v1/providers', portfolioRouter);
