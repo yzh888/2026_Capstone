@@ -1,5 +1,6 @@
 const express = require('express');
 const providerController = require('../controllers/provider.controller');
+const trustScoreController = require('../controllers/trust-score.controller');
 const { authenticate } = require('../middleware/authenticate');
 const { requireRole } = require('../middleware/require-role');
 const { validateRequest } = require('../middleware/validate-request');
@@ -59,10 +60,17 @@ providerRouter.delete(
 );
 
 providerRouter.get(
+  '/:id/trust-score',
+  validateRequest({ params: providerParamsSchema }),
+  asyncHandler(trustScoreController.getProviderTrustScore),
+);
+
+providerRouter.get(
   '/:id',
   validateRequest({ params: providerParamsSchema }),
   asyncHandler(providerController.getProvider),
 );
+
 providerRouter.patch(
   '/:id',
   authenticate,
@@ -72,4 +80,3 @@ providerRouter.patch(
 );
 
 module.exports = { providerRouter };
-

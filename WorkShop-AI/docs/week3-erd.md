@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit and has since been extended for the Week 8 customer-reference table (`014`) and notification deduplication column (`015`). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit and has since been extended for the Week 8 customer-reference table (`014`), notification deduplication column (`015`), and review analysis tasks and results (`016`). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -16,6 +16,7 @@ erDiagram
         varchar phone UK
         varchar display_name
         varchar account_status
+        text profile_image_storage_key
         timestamptz created_at
         timestamptz updated_at
     }
@@ -215,6 +216,34 @@ erDiagram
         timestamptz updated_at
     }
 
+    REVIEW_ANALYSES {
+        uuid id PK
+        uuid review_id FK,UK
+        varchar status
+        varchar skip_reason
+        varchar contract_version
+        jsonb input_payload
+        varchar sentiment
+        numeric sentiment_score
+        text[] complaints
+        text[] strengths
+        numeric fake_risk_score
+        boolean is_suspicious
+        boolean service_reported_suspicious
+        text[] suspicious_reasons
+        varchar model_version
+        numeric risk_threshold
+        varchar risk_policy_version
+        smallint attempt_count
+        timestamptz next_attempt_at
+        timestamptz lease_expires_at
+        uuid claim_token
+        varchar last_error_code
+        timestamptz analyzed_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     PAYMENTS {
         uuid id PK
         uuid booking_id FK
@@ -395,6 +424,7 @@ erDiagram
     BOOKINGS ||--o| REVIEWS : receives
     USERS ||--o{ REVIEWS : writes
     PROVIDERS ||--o{ REVIEWS : is_reviewed
+    REVIEWS ||--o| REVIEW_ANALYSES : has_analysis
     BOOKINGS ||--o{ PAYMENTS : has
     USERS ||--o{ PAYMENTS : pays
 
@@ -433,6 +463,7 @@ erDiagram
 - `PROVIDERS` to `LOCATIONS` is many-to-many through `PROVIDER_SERVICE_AREAS`.
 - Customer `USERS` to `PROVIDERS` is many-to-many through `FAVORITES`.
 - A booking can have zero or one review, and the booking foreign key is unique in `REVIEWS`.
+- A review can have one current analysis task/result. Its unique `review_id` cascades on review deletion; only completed analyses contribute sentiment and risk results.
 - A reference request links a prospective customer's service request to a previous customer's completed booking with the same provider. The previous customer may accept, decline, or provide one response.
 - Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.
 - `SCHEMA_MIGRATIONS` is a technical table used only by the migration runner and has no business relationships.

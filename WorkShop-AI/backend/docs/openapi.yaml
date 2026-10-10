@@ -36,6 +36,13 @@ tags:
       database; only relative storage keys are persisted and public URLs are
       composed at response time. Portfolio media is public and served as static
       files under /uploads, so mediaUrl can be used directly in an img tag.
+  - name: Review Analysis
+    description: >
+      Internal review-analysis results for moderation (admin only). The
+      analysis contract is a draft pending confirmation with the model owner;
+      see docs/review-analysis-integration.md. The feature is off by default;
+      until REVIEW_ANALYSIS_ENABLED=true these endpoints return
+      404 REVIEW_ANALYSIS_DISABLED.
   - name: Credentials
     description: >
       Provider credentials and certificates. Credential documents are stored
@@ -83,6 +90,11 @@ components:
         phone: { type: string, nullable: true }
         displayName: { type: string }
         accountStatus: { type: string, example: active }
+        profileImageUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: Public URL of the account photo, or null when none is set.
         roles:
           type: array
           items: { type: string }
@@ -942,6 +954,71 @@ paths:
         '409':
           description: Another account already uses this phone number
 
+  /users/me/avatar:
+    put:
+      tags: [Users]
+      summary: Upload or replace the current account photo
+      description: >
+        Available to every signed-in account, including customers. Accepts
+        image/jpeg, image/png and image/webp up to the configured upload limit
+        (5 MiB by default). Replacing a photo removes the previous file. Failed
+        requests do not leave an uploaded file behind. This is the personal
+        account photo; a provider's public business photo is set with
+        PUT /providers/{id}/avatar.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JPEG, PNG or WebP image. Field name must be "file".
+      responses:
+        '200':
+          description: Photo uploaded or replaced
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '400':
+          description: Missing file (FILE_REQUIRED) or more than one file
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413':
+          description: File exceeds the upload limit (FILE_TOO_LARGE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Unsupported file type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Users]
+      summary: Remove the current account photo
+      description: Idempotent. Returns 200 even when no photo was set.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Photo removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /providers:
     get:
       tags: [Providers]
@@ -1142,6 +1219,58 @@ paths:
           description: Provider profile updated
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /providers/{id}/trust-score:
+    get:
+      tags: [Providers]
+      summary: Get a provider's public trust score
+      description: >
+        Public endpoint; no login is required. Calculates the current score
+        from the provider's rating summary, verification status, completed
+        bookings and available review-analysis summary. Rating-only reviews
+        contribute to the rating summary and total review count, but reviews
+        without text are excluded from the AI coverage denominator regardless
+        of whether an analysis task exists. A score is final only when there
+        are at least five total reviews, at least three reviews with text,
+        every review with text has a completed analysis, and all completed
+        analyses use one contract, model and risk-policy version and threshold.
+        A provider with no reviews and no completed bookings has status
+        insufficient_data. Other incomplete or unavailable AI evidence
+        produces a provisional score capped at 85. Rejected and suspended
+        providers do not expose a public Trust Score. The response excludes
+        internal components, evidence, suspicious-review ratios and
+        fraud-related deductions.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Public provider trust score
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trustScore]
+                properties:
+                  trustScore:
+                    type: object
+                    required: [providerId, score, status, version]
+                    properties:
+                      providerId: { type: string, format: uuid }
+                      score: { type: integer, minimum: 0, maximum: 100, example: 85 }
+                      status:
+                        type: string
+                        enum: [insufficient_data, provisional, final]
+                        example: provisional
+                      version: { type: string, example: trust-score-v1 }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: >
+            Provider profile not found (PROVIDER_NOT_FOUND), or Trust Score
+            not publicly available because the provider is rejected or
+            suspended (PROVIDER_NOT_AVAILABLE).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /providers/{id}/avatar:
     put:
@@ -3404,6 +3533,97 @@ paths:
         '409':
           description: The booking is not completed, or it already has a review
 
+    get:
+      tags: [Reviews]
+      summary: Get the review of one booking
+      description: >
+        Returns the review left on this booking. Visible to the booking
+        customer, the provider of the booking, and admins. Returns 404
+        REVIEW_NOT_FOUND when the booking exists but has not been reviewed
+        yet, so clients can show a "Leave a review" action instead.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: The booking review
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  review:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      bookingId: { type: string, format: uuid }
+                      customerId: { type: string, format: uuid }
+                      providerId: { type: string, format: uuid }
+                      overallRating: { type: integer, minimum: 1, maximum: 5, example: 5 }
+                      serviceQualityRating: { type: integer, minimum: 1, maximum: 5, example: 5 }
+                      communicationRating: { type: integer, minimum: 1, maximum: 5, example: 4 }
+                      priceSatisfactionRating: { type: integer, minimum: 1, maximum: 5, example: 4 }
+                      punctualityRating: { type: integer, minimum: 1, maximum: 5, example: 5 }
+                      reviewText: { type: string, nullable: true, example: 'Çok iyi iş çıkardı, tavsiye ederim.' }
+                      createdAt: { type: string, format: date-time }
+                      updatedAt: { type: string, format: date-time }
+        '401':
+          description: Missing or invalid access token
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: BOOKING_NOT_FOUND, or REVIEW_NOT_FOUND when the booking has no review yet
+
+  /providers/{providerId}/rating-summary:
+    get:
+      tags: [Reviews]
+      summary: Get a provider's rating summary
+      description: >
+        Public. Computed live from the reviews table: average of each of the
+        five rating dimensions (rounded to 2 decimals), the star distribution
+        of overall ratings, and the review count. A provider with no reviews
+        returns reviewCount 0 and null averages (not 0) so clients can show
+        "No reviews yet". Intended input for the trust score.
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Rating summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ratingSummary:
+                    type: object
+                    properties:
+                      providerId: { type: string, format: uuid }
+                      reviewCount: { type: integer, example: 3 }
+                      averages:
+                        type: object
+                        properties:
+                          overall: { type: number, nullable: true, example: 4.33 }
+                          serviceQuality: { type: number, nullable: true, example: 4.67 }
+                          communication: { type: number, nullable: true, example: 4 }
+                          priceSatisfaction: { type: number, nullable: true, example: 3.67 }
+                          punctuality: { type: number, nullable: true, example: 5 }
+                      distribution:
+                        type: object
+                        description: Number of reviews per overall star rating
+                        properties:
+                          '5': { type: integer, example: 2 }
+                          '4': { type: integer, example: 0 }
+                          '3': { type: integer, example: 1 }
+                          '2': { type: integer, example: 0 }
+                          '1': { type: integer, example: 0 }
+                      lastReviewedAt: { type: string, format: date-time, nullable: true }
+        '400':
+          description: providerId is not a valid UUID
+        '404':
+          description: PROVIDER_NOT_FOUND
+
   /providers/{providerId}/reviews:
     get:
       tags: [Reviews]
@@ -3939,3 +4159,100 @@ paths:
                     error:
                       code: LOCATION_REQUIRED
                       message: '"near me" requires lat and lng.'
+  /review-analyses/reviews/{reviewId}:
+    get:
+      tags: [Review Analysis]
+      summary: Current analysis task and result for one review (admin)
+      description: >
+        Returns the task status and, once completed, the validated result.
+        status is pending, processing, completed, failed, skipped
+        (skipReason NO_REVIEW_TEXT for rating-only reviews) or not_queued
+        when the review exists but has no task. isSuspicious is decided by the
+        backend from fakeRiskScore and the configured threshold;
+        serviceReportedSuspicious is the analysis service's own flag and is
+        informational only. The stored request payload is never returned.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: reviewId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Analysis state for the review.
+          content:
+            application/json:
+              example:
+                analysis:
+                  reviewId: 5b0a2f3e-8c1d-4e5f-9a6b-7c8d9e0f1a2b
+                  status: completed
+                  skipReason: null
+                  contractVersion: '1.0'
+                  sentiment: positive
+                  sentimentScore: 0.91
+                  complaints: []
+                  strengths: [punctuality, communication]
+                  fakeRiskScore: 0.08
+                  isSuspicious: false
+                  serviceReportedSuspicious: false
+                  suspiciousReasons: []
+                  modelVersion: review-analysis-v1
+                  riskThreshold: 0.7
+                  riskPolicyVersion: example-policy-1
+                  attemptCount: 1
+                  nextAttemptAt: null
+                  lastErrorCode: null
+                  analyzedAt: '2026-10-01T10:05:00.000Z'
+                  createdAt: '2026-10-01T10:00:00.000Z'
+                  updatedAt: '2026-10-01T10:05:00.000Z'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /review-analyses/providers/{providerId}/summary:
+    get:
+      tags: [Review Analysis]
+      summary: Review-analysis summary for one provider (admin)
+      description: >
+        Counts every review of the provider by analysis status, including
+        notQueuedCount for reviews without a task. Sentiment ratios,
+        suspiciousRatio and averageFakeRiskScore use completedCount as the
+        denominator and are null when no analysis has completed; pending,
+        processing, failed, skipped and not-queued reviews are never counted as
+        low-risk. analysisCoverage is completedCount / totalReviewCount.
+        Ratios, coverage and the average are rounded to 4 decimal places;
+        single-review results are returned unrounded.
+        versions lists the model, contract and risk-policy versions behind the
+        completed analyses.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Provider summary.
+          content:
+            application/json:
+              example:
+                summary:
+                  providerId: 7d2c4a5b-0e3f-4a71-9c8d-9e0f1a2b3c4d
+                  totalReviewCount: 8
+                  completedCount: 4
+                  pendingCount: 0
+                  processingCount: 0
+                  failedCount: 2
+                  skippedCount: 0
+                  notQueuedCount: 2
+                  analysisCoverage: 0.5
+                  sentimentCounts: { positive: 3, negative: 1, neutral: 0, mixed: 0 }
+                  sentimentRatios: { positive: 0.75, negative: 0.25, neutral: 0, mixed: 0 }
+                  suspiciousCount: 1
+                  suspiciousRatio: 0.25
+                  averageFakeRiskScore: 0.275
+                  ratioDenominator: completedCount
+                  versions:
+                    - contractVersion: '1.0'
+                      modelVersion: review-analysis-v1
+                      riskPolicyVersion: example-policy-1
+                      riskThreshold: 0.7
+                      completedCount: 4
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
