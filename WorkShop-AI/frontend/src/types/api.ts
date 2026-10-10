@@ -6,6 +6,8 @@ export interface User {
   phone: string | null;
   displayName: string;
   accountStatus: string;
+  /** Public URL of the account photo; null or missing when none is set. */
+  profileImageUrl?: string | null;
   roles: UserRole[];
   createdAt: string;
   updatedAt: string;
