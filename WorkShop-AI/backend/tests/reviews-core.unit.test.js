@@ -2,12 +2,17 @@
  * Week 9 - Reviews & Ratings Core (unit tests)
  *
  * Covers the rules of the review module without needing Postgres:
- *  - createReview: only completed bookings, only the booking customer, only once
+ *  - createReview: only completed bookings, only the booking customer, only once,
+ *    and the review + its AI analysis task are written in one transaction
  *  - getBookingReview: customer / provider / admin may read, others 403, 404 cases
  *  - getProviderRatingSummary: 404 for unknown provider, aggregate mapping,
  *    rounding, and null averages when a provider has no reviews
+ *  - listProviderReviews: public shape (no customerId / bookingId) and a total
+ *    that survives a page past the end
  *
  * Repositories are replaced with jest mocks, so these run in milliseconds.
+ * withTransaction is mocked to run its callback with a fake client whose query
+ * is the same jest mock, so SQL sent inside the transaction can be asserted.
  */
 
 jest.mock('../src/config/database', () => ({
@@ -31,11 +36,18 @@ jest.mock('../src/services/notification.service', () => ({
   notifyUsers: jest.fn(),
   NOTIFICATION_TYPES: {},
 }));
+// The analysis module has its own unit and integration tests; here we only
+// check that createReview hands it the new review id and the same client.
+jest.mock('../src/services/review-analysis.service', () => ({
+  enqueueReviewAnalysis: jest.fn(),
+}));
 
-const { getPool } = require('../src/config/database');
+const { getPool, withTransaction } = require('../src/config/database');
 const workflowRepository = require('../src/repositories/workflow.repository');
 const providerRepository = require('../src/repositories/provider.repository');
 const supportRepository = require('../src/repositories/support.repository');
+const { recordInteraction } = require('../src/services/interaction.service');
+const { enqueueReviewAnalysis } = require('../src/services/review-analysis.service');
 const supportService = require('../src/services/support.service');
 
 const BOOKING_ID = '11111111-1111-4111-8111-111111111111';
@@ -78,10 +90,15 @@ const reviewRow = {
 };
 
 let query;
+let client;
 
 beforeEach(() => {
+  jest.clearAllMocks();
   query = jest.fn();
+  client = { query };
   getPool.mockReturnValue({ query });
+  withTransaction.mockImplementation(async (work) => work(client));
+  enqueueReviewAnalysis.mockResolvedValue({ outcome: 'created', analysis: null });
 });
 
 describe('createReview (existing rules)', () => {
@@ -90,6 +107,7 @@ describe('createReview (existing rules)', () => {
     await expect(supportService.createReview(BOOKING_ID, CUSTOMER_USER_ID, reviewInput))
       .rejects.toMatchObject({ code: 'BOOKING_NOT_FOUND' });
     expect(query).not.toHaveBeenCalled();
+    expect(enqueueReviewAnalysis).not.toHaveBeenCalled();
   });
 
   test('403 when someone other than the booking customer reviews', async () => {
@@ -97,6 +115,7 @@ describe('createReview (existing rules)', () => {
     await expect(supportService.createReview(BOOKING_ID, STRANGER_USER_ID, reviewInput))
       .rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(query).not.toHaveBeenCalled();
+    expect(enqueueReviewAnalysis).not.toHaveBeenCalled();
   });
 
   test.each(['pending', 'confirmed', 'in_progress', 'cancelled'])(
@@ -106,6 +125,7 @@ describe('createReview (existing rules)', () => {
       await expect(supportService.createReview(BOOKING_ID, CUSTOMER_USER_ID, reviewInput))
         .rejects.toMatchObject({ code: 'BOOKING_NOT_COMPLETED' });
       expect(query).not.toHaveBeenCalled();
+      expect(enqueueReviewAnalysis).not.toHaveBeenCalled();
     },
   );
 
@@ -136,6 +156,75 @@ describe('createReview (existing rules)', () => {
     }));
     await expect(supportService.createReview(BOOKING_ID, CUSTOMER_USER_ID, reviewInput))
       .rejects.toMatchObject({ code: 'REVIEW_EXISTS' });
+    expect(enqueueReviewAnalysis).not.toHaveBeenCalled();
+    expect(recordInteraction).not.toHaveBeenCalled();
+  });
+});
+
+describe('createReview -> AI review analysis queue', () => {
+  test('inserts the review and enqueues its analysis in the same transaction', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(completedBooking);
+    query.mockResolvedValue({ rows: [reviewRow] });
+
+    await supportService.createReview(BOOKING_ID, CUSTOMER_USER_ID, reviewInput);
+
+    expect(withTransaction).toHaveBeenCalledTimes(1);
+    // the review INSERT ran on the transaction client, not on the pool
+    expect(getPool).not.toHaveBeenCalled();
+    expect(query.mock.calls[0][0]).toMatch(/INSERT INTO reviews/);
+    // the task is enqueued once, for the stored review id, with the same client
+    expect(enqueueReviewAnalysis).toHaveBeenCalledTimes(1);
+    expect(enqueueReviewAnalysis).toHaveBeenCalledWith(reviewRow.id, client);
+  });
+
+  test('a rating-only review is still handed to the queue (it marks it skipped)', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(completedBooking);
+    query.mockResolvedValue({ rows: [{ ...reviewRow, review_text: null }] });
+
+    const { reviewText, ...ratingOnly } = reviewInput;
+    const review = await supportService.createReview(BOOKING_ID, CUSTOMER_USER_ID, ratingOnly);
+
+    expect(review.reviewText).toBeNull();
+    expect(enqueueReviewAnalysis).toHaveBeenCalledWith(reviewRow.id, client);
+  });
+
+  test('records the interaction only after the transaction succeeded', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(completedBooking);
+    query.mockResolvedValue({ rows: [reviewRow] });
+
+    await supportService.createReview(BOOKING_ID, CUSTOMER_USER_ID, reviewInput);
+
+    expect(recordInteraction).toHaveBeenCalledTimes(1);
+    expect(recordInteraction).toHaveBeenCalledWith(expect.objectContaining({
+      userId: CUSTOMER_USER_ID,
+      type: 'review',
+      providerId: PROVIDER_ID,
+    }));
+    const enqueueOrder = enqueueReviewAnalysis.mock.invocationCallOrder[0];
+    const interactionOrder = recordInteraction.mock.invocationCallOrder[0];
+    expect(enqueueOrder).toBeLessThan(interactionOrder);
+  });
+
+  test('if enqueueing fails the error propagates and no interaction is recorded', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(completedBooking);
+    query.mockResolvedValue({ rows: [reviewRow] });
+    const failure = Object.assign(new Error('task insert failed'), { code: 'XX000' });
+    enqueueReviewAnalysis.mockRejectedValue(failure);
+
+    await expect(supportService.createReview(BOOKING_ID, CUSTOMER_USER_ID, reviewInput))
+      .rejects.toBe(failure);
+    expect(recordInteraction).not.toHaveBeenCalled();
+  });
+
+  test('works the same when analysis is disabled (enqueue returns disabled)', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(completedBooking);
+    query.mockResolvedValue({ rows: [reviewRow] });
+    enqueueReviewAnalysis.mockResolvedValue({ outcome: 'disabled', analysis: null });
+
+    const review = await supportService.createReview(BOOKING_ID, CUSTOMER_USER_ID, reviewInput);
+
+    expect(review.id).toBe(reviewRow.id);
+    expect(recordInteraction).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -196,6 +285,46 @@ describe('getBookingReview (GET /bookings/:bookingId/reviews)', () => {
     query.mockResolvedValue({ rows: [] });
     await expect(supportService.getBookingReview(BOOKING_ID, CUSTOMER_USER_ID, ['customer']))
       .rejects.toMatchObject({ code: 'REVIEW_NOT_FOUND' });
+  });
+});
+
+describe('listProviderReviews (GET /providers/:providerId/reviews)', () => {
+  // The count query and the page query run separately; answer each by its SQL.
+  function answerQueries({ total, rows }) {
+    query.mockImplementation(async (sql) => (
+      /COUNT\(\*\)/.test(sql)
+        ? { rows: [{ total_count: total }] }
+        : { rows }
+    ));
+  }
+
+  test('404 PROVIDER_NOT_FOUND for an unknown provider', async () => {
+    providerRepository.findProviderById.mockResolvedValue(null);
+    await expect(supportService.listProviderReviews(PROVIDER_ID, { page: 1, limit: 5 }))
+      .rejects.toMatchObject({ code: 'PROVIDER_NOT_FOUND' });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  test('the public list does not expose customerId or bookingId', async () => {
+    providerRepository.findProviderById.mockResolvedValue({ id: PROVIDER_ID });
+    answerQueries({ total: 1, rows: [reviewRow] });
+
+    const result = await supportService.listProviderReviews(PROVIDER_ID, { page: 1, limit: 5 });
+
+    expect(result.reviews).toHaveLength(1);
+    expect(result.reviews[0]).toMatchObject({ id: reviewRow.id, overallRating: 5 });
+    expect(result.reviews[0]).not.toHaveProperty('customerId');
+    expect(result.reviews[0]).not.toHaveProperty('bookingId');
+  });
+
+  test('keeps the real total when the page is past the end', async () => {
+    providerRepository.findProviderById.mockResolvedValue({ id: PROVIDER_ID });
+    answerQueries({ total: 6, rows: [] });
+
+    const result = await supportService.listProviderReviews(PROVIDER_ID, { page: 9, limit: 5 });
+
+    expect(result.reviews).toEqual([]);
+    expect(result.pagination).toMatchObject({ total: 6 });
   });
 });
 

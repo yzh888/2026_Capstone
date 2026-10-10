@@ -654,16 +654,16 @@ describe('provider ratings and review list', () => {
       pastEnd = page3.body.pagination;
     });
 
-    // Known issue: the public list reuses the full review mapping.
-    test.failing('public review list hides customerId and bookingId', () => {
+    // Fixed: the public list reuses the full review mapping.
+    test('public review list hides customerId and bookingId', () => {
       for (const review of publicReviews) {
         expect(review).not.toHaveProperty('customerId');
         expect(review).not.toHaveProperty('bookingId');
       }
     });
 
-    // Known issue: total is read from the returned rows, so it is 0 past the last page.
-    test.failing('keeps the total when the page is past the end', () => {
+    // Fixed: total is read from the returned rows, so it is 0 past the last page.
+    test('keeps the total when the page is past the end', () => {
       expect(pastEnd.total).toBe(6);
       expect(pastEnd.totalPages).toBe(2);
     });
