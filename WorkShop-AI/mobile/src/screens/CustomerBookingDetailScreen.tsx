@@ -313,6 +313,13 @@ export default function CustomerBookingDetailScreen({
               <Text style={styles.secondaryButtonText}>View Request</Text>
             </Pressable>
           ) : null}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/messages', params: { providerId: booking.providerId, bookingId: booking.id } })}
+            style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
+            <MaterialIcons color={colors.primary} name="chat-bubble-outline" size={20} />
+            <Text style={styles.secondaryButtonText}>Message Provider</Text>
+          </Pressable>
         </BookingInformationSection>
 
         {extraError ? (
