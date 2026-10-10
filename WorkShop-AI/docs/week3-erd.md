@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit and has since been extended for the Week 8 customer-reference table (`014`), notification deduplication column (`015`), and review analysis tasks and results (`016`). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit and has since been extended through migration `018`, including customer reference requests (`014`), notification deduplication (`015`), review analysis tasks and results (`016`), user profile images (`017`), and Geoapify-backed location identity and privacy (`018`). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -87,6 +87,10 @@ erDiagram
         text address
         numeric latitude
         numeric longitude
+        varchar geocoding_provider
+        text external_place_id
+        varchar visibility
+        uuid owner_user_id FK
         timestamptz created_at
         timestamptz updated_at
     }
@@ -394,6 +398,7 @@ erDiagram
     AUTH_ACCOUNTS ||--o{ REFRESH_TOKENS : issues
     REFRESH_TOKENS o|--o| REFRESH_TOKENS : replaces
     USERS ||--o| PROVIDERS : owns_profile
+    USERS o|--o{ LOCATIONS : owns_private
 
     CATEGORIES o|--o{ CATEGORIES : contains
     PROVIDERS ||--o{ PROVIDER_SERVICE_AREAS : covers
@@ -460,6 +465,7 @@ erDiagram
 
 - `USERS` to `PROVIDERS` is one-to-zero-or-one; provider-specific data never duplicates identity credentials.
 - `USERS` to `ROLES` is many-to-many through `USER_ROLES`.
+- A `LOCATION` is either public with no owner or private with exactly one owning `USER`; this is enforced by the location visibility and owner constraints.
 - `PROVIDERS` to `LOCATIONS` is many-to-many through `PROVIDER_SERVICE_AREAS`.
 - Customer `USERS` to `PROVIDERS` is many-to-many through `FAVORITES`.
 - A booking can have zero or one review, and the booking foreign key is unique in `REVIEWS`.
