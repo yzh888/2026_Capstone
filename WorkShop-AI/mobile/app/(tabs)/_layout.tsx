@@ -5,8 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HapticTab } from '@/components/haptic-tab';
 import { customerTabLayoutStyles as styles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
+import { useSupport } from '@/src/context/SupportContext';
 
 export default function CustomerTabLayout() {
+  const { unreadActivityCount, unreadMessageCount } = useSupport();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, spacing.xs);
   const tabBarHeight = 58 + bottomInset;
@@ -21,6 +23,7 @@ export default function CustomerTabLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarButton: HapticTab,
+        tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.white, fontSize: 9 },
         tabBarHideOnKeyboard: true,
         tabBarItemStyle: styles.item,
         tabBarLabelPosition: 'below-icon',
@@ -49,6 +52,7 @@ export default function CustomerTabLayout() {
         name="activity"
         options={{
           title: 'My Activity',
+          tabBarBadge: unreadActivityCount ? (unreadActivityCount > 99 ? '99+' : unreadActivityCount) : undefined,
           tabBarAccessibilityLabel: 'My requests and bookings',
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="assignment" size={size} />
@@ -69,6 +73,7 @@ export default function CustomerTabLayout() {
         name="messages"
         options={{
           title: 'Messages',
+          tabBarBadge: unreadMessageCount ? (unreadMessageCount > 99 ? '99+' : unreadMessageCount) : undefined,
           tabBarAccessibilityLabel: 'Customer messages',
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="chat-bubble-outline" size={size} />
@@ -85,6 +90,7 @@ export default function CustomerTabLayout() {
           ),
         }}
       />
+      <Tabs.Screen name="notifications" options={{ href: null }} />
       <Tabs.Screen name="requests" options={{ href: null }} />
       <Tabs.Screen name="bookings" options={{ href: null }} />
       <Tabs.Screen
