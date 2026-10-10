@@ -6,8 +6,8 @@ describe('Database V1 repository artifacts', () => {
       businessTableCount: 24,
       foreignKeyCount: 55,
       functionCount: 9,
-      indexCount: 64,
-      migrationCount: 17,
+      indexCount: 67,
+      migrationCount: 18,
       tableCount: 29,
       triggerCount: 25,
     });
