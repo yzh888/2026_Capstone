@@ -1,0 +1,1592 @@
+{
+  "method": "Static TypeScript AST inspection of CommonJS literal require and TS import/export, recursively resolving source paths. No production execution.",
+  "backend_source_and_host_file_count": 58,
+  "frontend_source_and_host_file_count": 29,
+  "missing_relative_imports": [],
+  "nonliteral_dynamic_imports": [],
+  "references": [
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/config/env.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/config/env.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/config/env.js",
+      "specifier": "./models",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/config/models.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/config/models.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/ownership.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/ownership.js",
+      "specifier": "../../repositories/user.repository",
+      "resolved": "WorkShop-AI/backend/src/repositories/user.repository.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "specifier": "express",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "specifier": "../../middleware/authenticate",
+      "resolved": "WorkShop-AI/backend/src/middleware/authenticate.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "specifier": "../../middleware/require-role",
+      "resolved": "WorkShop-AI/backend/src/middleware/require-role.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "specifier": "../../utils/async-handler",
+      "resolved": "WorkShop-AI/backend/src/utils/async-handler.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "specifier": "./controller",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/http/controller.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "specifier": "../schemas/api.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./services/conversation.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./http/routes",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./config/env",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/config/env.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./services/location.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/location.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./tools/dispatcher",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./llm/context-builder",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./orchestration/reasoning-loop",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./observability/events",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/observability/events.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./services/grounding.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./services/response-mapper",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/response-mapper.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./llm/system-instructions",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/llm/system-instructions.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "specifier": "./llm/responses-client",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/llm/responses-client.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "specifier": "../tools/registry",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "specifier": "../schemas/decision.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/decision.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "specifier": "../schemas/api.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "specifier": "../repositories/catalog.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/catalog.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "specifier": "../repositories/tool-event.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "specifier": "./model-task-view",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/llm/model-task-view.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/model-observation.js",
+      "specifier": "../schemas/tool-results.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/model-observation.js",
+      "specifier": "./model-task-view",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/llm/model-task-view.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/model-observation.js",
+      "specifier": "../services/search-semantics.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/search-semantics.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/responses-client.js",
+      "specifier": "openai",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/responses-client.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/responses-client.js",
+      "specifier": "../config/env",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/config/env.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/responses-client.js",
+      "specifier": "../config/models",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/config/models.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/observability/events.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/observability/events.js",
+      "specifier": "../config/models",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/config/models.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/observability/events.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "specifier": "node:crypto",
+      "classification": "node_builtin"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "specifier": "../config/models",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/config/models.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "specifier": "./conversation-state",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "specifier": "../schemas/tool-results.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "specifier": "../schemas/tool-arguments.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-arguments.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "specifier": "../services/search-semantics.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/search-semantics.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../tools/registry",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../schemas/tool-results.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../llm/model-observation",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/llm/model-observation.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../schemas/decision.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/decision.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../llm/context-builder",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../llm/system-instructions",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/llm/system-instructions.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "./conversation-state",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../config/env",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/config/env.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../config/models",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/config/models.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "specifier": "../schemas/recommendation-decision.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/recommendation-decision.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reconcile-structured-schedule.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reconcile-structured-schedule.js",
+      "specifier": "../schemas/api.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reconcile-structured-schedule.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reconcile-structured-schedule.js",
+      "specifier": "../services/structured-schedule.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/structured-schedule.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/turn-guard.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/conversation.repository.js",
+      "specifier": "../../config/database",
+      "resolved": "WorkShop-AI/backend/src/config/database.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/conversation.repository.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/message.repository.js",
+      "specifier": "../../config/database",
+      "resolved": "WorkShop-AI/backend/src/config/database.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/message.repository.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "specifier": "../../config/database",
+      "resolved": "WorkShop-AI/backend/src/config/database.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "specifier": "../http/ownership",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/http/ownership.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "specifier": "../schemas/tool-results.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "specifier": "./task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "specifier": "./decision.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/decision.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/decision.schema.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/decision.schema.js",
+      "specifier": "./task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/evidence.schema.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/evidence.schema.js",
+      "specifier": "./task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/public-response.schema.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/public-response.schema.js",
+      "specifier": "./api.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/public-response.schema.js",
+      "specifier": "./recommendation-decision.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/recommendation-decision.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/public-response.schema.js",
+      "specifier": "./task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/recommendation-decision.schema.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/recommendation-decision.schema.js",
+      "specifier": "./decision.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/decision.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/tool-arguments.schemas.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/tool-arguments.schemas.js",
+      "specifier": "./task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "specifier": "./task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "specifier": "./evidence.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/evidence.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/availability.service.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../../config/database",
+      "resolved": "WorkShop-AI/backend/src/config/database.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../config/env",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/config/env.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../repositories/conversation.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/conversation.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../repositories/message.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/message.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../repositories/tool-event.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../http/ownership",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/http/ownership.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../orchestration/conversation-state",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../orchestration/turn-guard",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/turn-guard.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../orchestration/reconcile-structured-schedule",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/reconcile-structured-schedule.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../schemas/public-response.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/public-response.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "./response-mapper",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/response-mapper.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "specifier": "../schemas/api.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/eligibility.service.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "../schemas/recommendation-decision.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/recommendation-decision.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "../schemas/tool-results.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "../orchestration/evidence-ledger",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "../repositories/tool-event.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "../repositories/catalog.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/catalog.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "../repositories/provider-evidence.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/provider-evidence.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "../repositories/availability.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/availability.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "./eligibility.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/eligibility.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "./availability.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/availability.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "./response-mapper",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/response-mapper.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "specifier": "./search-semantics.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/search-semantics.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/location.service.js",
+      "specifier": "node:crypto",
+      "classification": "node_builtin"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/location.service.js",
+      "specifier": "../orchestration/conversation-state",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/location.service.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/response-mapper.js",
+      "specifier": "../schemas/public-response.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/public-response.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/response-mapper.js",
+      "specifier": "../schemas/recommendation-decision.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/recommendation-decision.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/structured-schedule.service.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/bind-model-task.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/bind-model-task.js",
+      "specifier": "../orchestration/conversation-state",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/bind-model-task.js",
+      "specifier": "../services/location.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/location.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/bind-model-task.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/check-provider-availability.js",
+      "specifier": "../services/eligibility.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/eligibility.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/check-provider-availability.js",
+      "specifier": "../services/availability.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/availability.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "node:crypto",
+      "classification": "node_builtin"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "./registry",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../schemas/tool-arguments.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-arguments.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../schemas/tool-results.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../orchestration/conversation-state",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../orchestration/evidence-ledger",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../repositories/tool-event.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../repositories/catalog.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/catalog.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../repositories/provider-evidence.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/provider-evidence.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../repositories/availability.repository",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/repositories/availability.repository.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../../config/database",
+      "resolved": "WorkShop-AI/backend/src/config/database.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "../../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "./get-ai-service-catalogue",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/get-ai-service-catalogue.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "./get-ai-provider-search",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/get-ai-provider-search.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "specifier": "./bind-model-task",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/bind-model-task.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/get-ai-provider-search.js",
+      "specifier": "./search-providers",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/search-providers.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/get-ai-service-catalogue.js",
+      "specifier": "./get-service-categories",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/get-service-categories.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/get-provider-details.js",
+      "specifier": "../services/eligibility.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/eligibility.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/get-provider-details.js",
+      "specifier": "./search-providers",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/search-providers.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "specifier": "../schemas/tool-arguments.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-arguments.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "specifier": "../schemas/tool-results.schemas",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "specifier": "./get-service-categories",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/get-service-categories.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "specifier": "./resolve-location",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/resolve-location.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "specifier": "./update-task-state",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/update-task-state.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "specifier": "./search-providers",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/search-providers.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "specifier": "./get-provider-details",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/get-provider-details.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "specifier": "./check-provider-availability",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/tools/check-provider-availability.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/resolve-location.js",
+      "specifier": "../services/location.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/location.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/search-providers.js",
+      "specifier": "../services/eligibility.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/eligibility.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/update-task-state.js",
+      "specifier": "../schemas/task-state.schema",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/update-task-state.js",
+      "specifier": "../orchestration/conversation-state",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/update-task-state.js",
+      "specifier": "../services/location.service",
+      "resolved": "WorkShop-AI/backend/src/ai-v3/services/location.service.js",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/repositories/user.repository.js",
+      "specifier": "../config/database",
+      "resolved": "WorkShop-AI/backend/src/config/database.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/middleware/authenticate.js",
+      "specifier": "../services/token.service",
+      "resolved": "WorkShop-AI/backend/src/services/token.service.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/middleware/authenticate.js",
+      "specifier": "../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/middleware/require-role.js",
+      "specifier": "../utils/app-error",
+      "resolved": "WorkShop-AI/backend/src/utils/app-error.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/config/database.js",
+      "specifier": "pg",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/config/database.js",
+      "specifier": "./env",
+      "resolved": "WorkShop-AI/backend/src/config/env.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/services/token.service.js",
+      "specifier": "node:crypto",
+      "classification": "node_builtin"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/services/token.service.js",
+      "specifier": "jsonwebtoken",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/services/token.service.js",
+      "specifier": "../config/env",
+      "resolved": "WorkShop-AI/backend/src/config/env.js",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/config/env.js",
+      "specifier": "node:path",
+      "classification": "node_builtin"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/config/env.js",
+      "specifier": "dotenv",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/backend/src/config/env.js",
+      "specifier": "zod",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/aiV3.ts",
+      "specifier": "./client",
+      "resolved": "WorkShop-AI/frontend/src/api/client.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/aiV3.ts",
+      "specifier": "./aiV3Protocol",
+      "resolved": "WorkShop-AI/frontend/src/api/aiV3Protocol.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/aiV3.ts",
+      "specifier": "../types/aiV3",
+      "resolved": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/aiV3Protocol.ts",
+      "specifier": "../types/aiV3",
+      "resolved": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/AiV3RecommendationCard.tsx",
+      "specifier": "../../types/aiV3",
+      "resolved": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/AiV3RecommendationCard.tsx",
+      "specifier": "../../types/servicePresentation",
+      "resolved": "WorkShop-AI/frontend/src/types/servicePresentation.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/AiV3RecommendationCard.tsx",
+      "specifier": "../../utils/currency",
+      "resolved": "WorkShop-AI/frontend/src/utils/currency.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/AiV3RecommendationCard.tsx",
+      "specifier": "./EvidenceDetails",
+      "resolved": "WorkShop-AI/frontend/src/components/assistant/EvidenceDetails.tsx",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "specifier": "react",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "specifier": "react-router-dom",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "specifier": "../../hooks/useAiConversation",
+      "resolved": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "specifier": "../../types/aiV3",
+      "resolved": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "specifier": "../../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "specifier": "../search/LocationAutocomplete",
+      "resolved": "WorkShop-AI/frontend/src/components/search/LocationAutocomplete.tsx",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "specifier": "./AiV3RecommendationCard",
+      "resolved": "WorkShop-AI/frontend/src/components/assistant/AiV3RecommendationCard.tsx",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "specifier": "../../utils/assistantSchedule",
+      "resolved": "WorkShop-AI/frontend/src/utils/assistantSchedule.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "specifier": "../../utils/timezone",
+      "resolved": "WorkShop-AI/frontend/src/utils/timezone.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/EvidenceDetails.tsx",
+      "specifier": "../../types/aiV3",
+      "resolved": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "specifier": "react",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "specifier": "../auth/AuthContext",
+      "resolved": "WorkShop-AI/frontend/src/auth/AuthContext.tsx",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "specifier": "../api/aiV3",
+      "resolved": "WorkShop-AI/frontend/src/api/aiV3.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "specifier": "../api/client",
+      "resolved": "WorkShop-AI/frontend/src/api/client.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "specifier": "../api/aiV3Protocol",
+      "resolved": "WorkShop-AI/frontend/src/api/aiV3Protocol.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "specifier": "../types/aiV3",
+      "resolved": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "react",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "react-router-dom",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../auth/AuthContext",
+      "resolved": "WorkShop-AI/frontend/src/auth/AuthContext.tsx",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../hooks/useAiConversation",
+      "resolved": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../hooks/useLocations",
+      "resolved": "WorkShop-AI/frontend/src/hooks/useLocations.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../components/assistant/ConversationAssistant",
+      "resolved": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../components/assistant/AiV3RecommendationCard",
+      "resolved": "WorkShop-AI/frontend/src/components/assistant/AiV3RecommendationCard.tsx",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../components/search/ServiceDetailModal",
+      "resolved": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../types/aiV3",
+      "resolved": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../search.css",
+      "resolved": "WorkShop-AI/frontend/src/search.css",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "specifier": "../assistant.css",
+      "resolved": "WorkShop-AI/frontend/src/assistant.css",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/utils/assistantSchedule.ts",
+      "specifier": "../types/aiV3",
+      "resolved": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/utils/assistantSchedule.ts",
+      "specifier": "./timezone",
+      "resolved": "WorkShop-AI/frontend/src/utils/timezone.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/client.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/LocationAutocomplete.tsx",
+      "specifier": "react",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/LocationAutocomplete.tsx",
+      "specifier": "../../api/locationSuggestions",
+      "resolved": "WorkShop-AI/frontend/src/api/locationSuggestions.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/LocationAutocomplete.tsx",
+      "specifier": "../../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/utils/timezone.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/auth/AuthContext.tsx",
+      "specifier": "react",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/auth/AuthContext.tsx",
+      "specifier": "../api/auth",
+      "resolved": "WorkShop-AI/frontend/src/api/auth.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/auth/AuthContext.tsx",
+      "specifier": "../api/client",
+      "resolved": "WorkShop-AI/frontend/src/api/client.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/auth/AuthContext.tsx",
+      "specifier": "./storage",
+      "resolved": "WorkShop-AI/frontend/src/auth/storage.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/auth/AuthContext.tsx",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useLocations.ts",
+      "specifier": "react",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useLocations.ts",
+      "specifier": "../api/locations",
+      "resolved": "WorkShop-AI/frontend/src/api/locations.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useLocations.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "react",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "react-dom",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "react-router-dom",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "../../api/serviceRequests",
+      "resolved": "WorkShop-AI/frontend/src/api/serviceRequests.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "../../hooks/useLocations",
+      "resolved": "WorkShop-AI/frontend/src/hooks/useLocations.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "../../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "../../types/servicePresentation",
+      "resolved": "WorkShop-AI/frontend/src/types/servicePresentation.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "../../utils/currency",
+      "resolved": "WorkShop-AI/frontend/src/utils/currency.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "../../utils/location",
+      "resolved": "WorkShop-AI/frontend/src/utils/location.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "../../utils/errors",
+      "resolved": "WorkShop-AI/frontend/src/utils/errors.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "../../utils/quoteRequest",
+      "resolved": "WorkShop-AI/frontend/src/utils/quoteRequest.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/search/ServiceDetailModal.tsx",
+      "specifier": "../booking/BookingRequestForm",
+      "resolved": "WorkShop-AI/frontend/src/components/booking/BookingRequestForm.tsx",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/locationSuggestions.ts",
+      "specifier": "./client",
+      "resolved": "WorkShop-AI/frontend/src/api/client.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/locationSuggestions.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/auth.ts",
+      "specifier": "./client",
+      "resolved": "WorkShop-AI/frontend/src/api/client.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/auth.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/auth/storage.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/locations.ts",
+      "specifier": "./client",
+      "resolved": "WorkShop-AI/frontend/src/api/client.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/locations.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/serviceRequests.ts",
+      "specifier": "./client",
+      "resolved": "WorkShop-AI/frontend/src/api/client.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/serviceRequests.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/utils/location.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/utils/errors.ts",
+      "specifier": "../api/client",
+      "resolved": "WorkShop-AI/frontend/src/api/client.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/utils/quoteRequest.ts",
+      "specifier": "../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/utils/quoteRequest.ts",
+      "specifier": "../types/servicePresentation",
+      "resolved": "WorkShop-AI/frontend/src/types/servicePresentation.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/utils/quoteRequest.ts",
+      "specifier": "../components/booking/BookingRequestForm",
+      "resolved": "WorkShop-AI/frontend/src/components/booking/BookingRequestForm.tsx",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/booking/BookingRequestForm.tsx",
+      "specifier": "react",
+      "classification": "external_dependency"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/booking/BookingRequestForm.tsx",
+      "specifier": "../../types/api",
+      "resolved": "WorkShop-AI/frontend/src/types/api.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/booking/BookingRequestForm.tsx",
+      "specifier": "../../types/servicePresentation",
+      "resolved": "WorkShop-AI/frontend/src/types/servicePresentation.ts",
+      "classification": "packaged_source"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/booking/BookingRequestForm.tsx",
+      "specifier": "../../hooks/useLocations",
+      "resolved": "WorkShop-AI/frontend/src/hooks/useLocations.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/booking/BookingRequestForm.tsx",
+      "specifier": "../../utils/currency",
+      "resolved": "WorkShop-AI/frontend/src/utils/currency.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/booking/BookingRequestForm.tsx",
+      "specifier": "../../utils/location",
+      "resolved": "WorkShop-AI/frontend/src/utils/location.ts",
+      "classification": "receiving_host_requirement"
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/booking/BookingRequestForm.tsx",
+      "specifier": "../../utils/quoteRequest",
+      "resolved": "WorkShop-AI/frontend/src/utils/quoteRequest.ts",
+      "classification": "receiving_host_requirement"
+    }
+  ],
+  "interpretation": "packaged_source is included byte-for-byte; receiving_host_requirement must exist/retain compatible interfaces in the team application. This is not a standalone application distribution."
+}

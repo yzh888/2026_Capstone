@@ -1,0 +1,254 @@
+{
+  "edition": "portable_source",
+  "note": "All remaining relative Markdown links resolve within this package. Excluded original report/evaluation-harness files are human-readable non-links; no raw local evidence is bundled.",
+  "links": [
+    {
+      "document": "AI_V3_ARCHITECTURE_SPEC.md",
+      "target": "https://developers.openai.com/api/docs/guides/function-calling",
+      "classification": "external_or_anchor_reference"
+    },
+    {
+      "document": "AI_V3_ARCHITECTURE_SPEC.md",
+      "target": "https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=responses",
+      "classification": "external_or_anchor_reference"
+    },
+    {
+      "document": "AI_V3_ARCHITECTURE_SPEC.md",
+      "target": "https://developers.openai.com/api/docs/guides/reasoning",
+      "classification": "external_or_anchor_reference"
+    },
+    {
+      "document": "AI_V3_ARCHITECTURE_SPEC.md",
+      "target": "https://developers.openai.com/api/docs/guides/your-data",
+      "classification": "external_or_anchor_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-api.md",
+      "target": "../../AI_V3_ARCHITECTURE_SPEC.md",
+      "resolved": "AI_V3_ARCHITECTURE_SPEC.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-api.md",
+      "target": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+      "classification": "external_or_anchor_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-api.md",
+      "target": "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+      "classification": "external_or_anchor_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-api.md",
+      "target": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+      "classification": "external_or_anchor_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-api.md",
+      "target": "https://developers.openai.com/api/docs/guides/function-calling",
+      "classification": "external_or_anchor_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-api.md",
+      "target": "https://developers.openai.com/api/docs/guides/migrate-to-responses",
+      "classification": "external_or_anchor_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "ai-v3-phase6-evaluation-handoff.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "ai-v3-api.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-api.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "../../AI_V3_ARCHITECTURE_SPEC.md",
+      "resolved": "AI_V3_ARCHITECTURE_SPEC.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "../backend/tests/ai-v3/evaluation/live-source-freeze.json",
+      "resolved": "WorkShop-AI/backend/tests/ai-v3/evaluation/live-source-freeze.json",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "../../REFERENCE_ONLY/WorkShop-AI/backend/database/migrations/009_ai_v3_foundation.sql",
+      "resolved": "REFERENCE_ONLY/WorkShop-AI/backend/database/migrations/009_ai_v3_foundation.sql",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "ai-v3-handoff-acceptance-checklist.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-handoff-acceptance-checklist.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "ai-v3-phase6-evaluation-handoff.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "ai-v3-api.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-api.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "../../AI_V3_ARCHITECTURE_SPEC.md",
+      "resolved": "AI_V3_ARCHITECTURE_SPEC.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "../backend/tests/ai-v3/evaluation/live-source-freeze.json",
+      "resolved": "WorkShop-AI/backend/tests/ai-v3/evaluation/live-source-freeze.json",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "../../REFERENCE_ONLY/WorkShop-AI/backend/database/migrations/009_ai_v3_foundation.sql",
+      "resolved": "REFERENCE_ONLY/WorkShop-AI/backend/database/migrations/009_ai_v3_foundation.sql",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "ai-v3-handoff-acceptance-checklist.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-handoff-acceptance-checklist.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-evaluation.md",
+      "target": "../backend/tests/ai-v3/evaluation/rubric.md",
+      "resolved": "WorkShop-AI/backend/tests/ai-v3/evaluation/rubric.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-handoff-acceptance-checklist.md",
+      "target": "ai-v3-backend-integration-guide.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-handoff-acceptance-checklist.md",
+      "target": "ai-v3-backend-integration-guide.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "target": "ai-v3-evaluation.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-evaluation.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "target": "../backend/tests/ai-v3/evaluation/scenarios.json",
+      "resolved": "WorkShop-AI/backend/tests/ai-v3/evaluation/scenarios.json",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "target": "../backend/tests/ai-v3/evaluation/rubric.md",
+      "resolved": "WorkShop-AI/backend/tests/ai-v3/evaluation/rubric.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "target": "ai-v3-evaluation.md",
+      "resolved": "WorkShop-AI/docs/ai-v3-evaluation.md",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "target": "../backend/tests/ai-v3/evaluation/scenarios.json",
+      "resolved": "WorkShop-AI/backend/tests/ai-v3/evaluation/scenarios.json",
+      "classification": "bundled_relative_reference"
+    },
+    {
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "target": "../backend/tests/ai-v3/evaluation/rubric.md",
+      "resolved": "WorkShop-AI/backend/tests/ai-v3/evaluation/rubric.md",
+      "classification": "bundled_relative_reference"
+    }
+  ],
+  "unbundled_references": [
+    {
+      "edition": "source",
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "original_target": "../report.md",
+      "classification": "explicit_unbundled_reference",
+      "reason": "（历史项目报告，未随包提供；证据汇总见 Phase 6 Evaluation Summary）"
+    },
+    {
+      "edition": "source",
+      "document": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "original_target": "../report.md",
+      "classification": "explicit_unbundled_reference",
+      "reason": "(historical project report, not bundled; provenance summarized in Phase 6 Evaluation Summary)"
+    },
+    {
+      "edition": "source",
+      "document": "WorkShop-AI/docs/ai-v3-evaluation.md",
+      "original_target": "../backend/tests/ai-v3/evaluation/README.md",
+      "classification": "explicit_unbundled_reference",
+      "reason": "(original evaluation-harness documentation/reference, not bundled; not an executable dependency of this package)"
+    },
+    {
+      "edition": "source",
+      "document": "WorkShop-AI/docs/ai-v3-evaluation.md",
+      "original_target": "../backend/tests/ai-v3/evaluation/README.md#phase-6b-2-test-only-preparation",
+      "classification": "explicit_unbundled_reference",
+      "reason": "(original evaluation-harness documentation/reference, not bundled; not an executable dependency of this package)"
+    },
+    {
+      "edition": "source",
+      "document": "WorkShop-AI/docs/ai-v3-evaluation.md",
+      "original_target": "../backend/tests/ai-v3/evaluation/README.md#phase-6b-3a-follow-up-scenario-bound-objective-receipts",
+      "classification": "explicit_unbundled_reference",
+      "reason": "(original evaluation-harness documentation/reference, not bundled; not an executable dependency of this package)"
+    },
+    {
+      "edition": "source",
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "original_target": "../report.md",
+      "classification": "explicit_unbundled_reference",
+      "reason": "（历史项目报告，未随包提供；证据汇总见 Phase 6 Evaluation Summary）"
+    },
+    {
+      "edition": "source",
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "original_target": "../backend/tests/ai-v3/evaluation/live-plan.js",
+      "classification": "explicit_unbundled_reference",
+      "reason": "（test-only 评估计划实现，未随包提供；计划范围见 Phase 6 摘要）"
+    },
+    {
+      "edition": "source",
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "original_target": "../report.md",
+      "classification": "explicit_unbundled_reference",
+      "reason": "(historical project report, not bundled; provenance summarized in Phase 6 Evaluation Summary)"
+    },
+    {
+      "edition": "source",
+      "document": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "original_target": "../backend/tests/ai-v3/evaluation/live-plan.js",
+      "classification": "explicit_unbundled_reference",
+      "reason": "(test-only evaluation-plan implementation, not bundled; scope described in Phase 6 summary)"
+    }
+  ],
+  "historical_evidence_artifacts": [
+    "validation.json",
+    "results.json",
+    "offline-regression-accepted.json"
+  ],
+  "sql_reference_path": "REFERENCE_ONLY/WorkShop-AI/backend/database/migrations/009_ai_v3_foundation.sql"
+}

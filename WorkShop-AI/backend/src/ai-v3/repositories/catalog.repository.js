@@ -1,0 +1,25 @@
+function normalizeSql(column) {
+  return `BTRIM(regexp_replace(lower(translate(${column},'İIıŞşĞğÜüÖöÇçÂâÎîÛû','iiiSsGgUuOoCcAaIiUu')),'[^a-z0-9]+',' ','g'))`;
+}
+function createCatalogRepository() {
+  return {
+    async categories(after, limit, client) {
+      return (await client.query('SELECT id,parent_id,name,slug,is_active,updated_at FROM categories WHERE is_active AND ($1::uuid IS NULL OR id>$1) ORDER BY id LIMIT $2', [after, limit + 1])).rows;
+    },
+    async activeCategories(ids, client) {
+      return (await client.query('SELECT id FROM categories WHERE is_active AND id=ANY($1::uuid[])', [ids])).rows;
+    },
+    async locations(args, client) {
+      return (await client.query(`SELECT id,country_code,city,district,latitude,longitude,updated_at FROM locations WHERE ($1::text IS NULL OR country_code=$1) AND ${normalizeSql('city')}=$2 AND ($3::text IS NULL OR ${normalizeSql('district')}=$3) ORDER BY id LIMIT $4`, [args.country_code, args.city, args.district, args.limit + 1])).rows;
+    },
+    async location(id, client) {
+      return (await client.query('SELECT id,country_code,city,district,latitude,longitude,updated_at FROM locations WHERE id=$1', [id])).rows[0] || null;
+    },
+    async matchingPlaceLabel(label, client) {
+      // Search all catalogue rows, not model-provided geographic filters.
+      return (await client.query(`SELECT id,country_code,city,district FROM locations
+        WHERE ${normalizeSql('city')}=$1 OR ${normalizeSql('district')}=$1 ORDER BY id LIMIT 11`, [label])).rows;
+    },
+  };
+}
+module.exports = { createCatalogRepository };
