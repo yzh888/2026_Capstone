@@ -1147,6 +1147,58 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /providers/{id}/trust-score:
+    get:
+      tags: [Providers]
+      summary: Get a provider's public trust score
+      description: >
+        Public endpoint; no login is required. Calculates the current score
+        from the provider's rating summary, verification status, completed
+        bookings and available review-analysis summary. Rating-only reviews
+        contribute to the rating summary and total review count, but reviews
+        without text are excluded from the AI coverage denominator regardless
+        of whether an analysis task exists. A score is final only when there
+        are at least five total reviews, at least three reviews with text,
+        every review with text has a completed analysis, and all completed
+        analyses use one contract, model and risk-policy version and threshold.
+        A provider with no reviews and no completed bookings has status
+        insufficient_data. Other incomplete or unavailable AI evidence
+        produces a provisional score capped at 85. Rejected and suspended
+        providers do not expose a public Trust Score. The response excludes
+        internal components, evidence, suspicious-review ratios and
+        fraud-related deductions.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Public provider trust score
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trustScore]
+                properties:
+                  trustScore:
+                    type: object
+                    required: [providerId, score, status, version]
+                    properties:
+                      providerId: { type: string, format: uuid }
+                      score: { type: integer, minimum: 0, maximum: 100, example: 85 }
+                      status:
+                        type: string
+                        enum: [insufficient_data, provisional, final]
+                        example: provisional
+                      version: { type: string, example: trust-score-v1 }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: >
+            Provider profile not found (PROVIDER_NOT_FOUND), or Trust Score
+            not publicly available because the provider is rejected or
+            suspended (PROVIDER_NOT_AVAILABLE).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /providers/{id}/avatar:
     put:
       tags: [Providers]
