@@ -118,3 +118,27 @@ export interface LocationsResponse {
   locations: Location[];
   pagination: Pagination;
 }
+
+export type ReferenceRequestStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'answered';
+
+export interface ReferenceRequest {
+  id: string;
+  providerId: string;
+  serviceRequestId?: string;
+  requestMessage: string | null;
+  responseText: string | null;
+  status: ReferenceRequestStatus;
+  decisionAt: string | null;
+  answeredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReferenceRequestsResponse {
+  referenceRequests: ReferenceRequest[];
+  pagination: Pagination;
+}

@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
+import { SupportProvider } from '@/src/context/SupportContext';
 import { rootLayoutStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
 
@@ -42,7 +43,9 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <RootNavigator />
+      <SupportProvider>
+        <RootNavigator />
+      </SupportProvider>
     </AuthProvider>
   );
 }

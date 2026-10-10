@@ -4017,3 +4017,98 @@ export const customerRequestDetailStyles = StyleSheet.create({
         fontWeight: '900'
     }
 });
+
+export const supportStyles = StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    header: {
+        minHeight: 76,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        paddingHorizontal: spacing.md,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
+        backgroundColor: colors.surface
+    },
+    headerCopy: { flex: 1 },
+    eyebrow: { color: colors.primary, fontSize: 11, fontWeight: '900', letterSpacing: 1 },
+    title: { color: colors.text, fontSize: 25, fontWeight: '900' },
+    backButton: {
+        width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
+        borderRadius: radius.pill, backgroundColor: colors.primarySoft
+    },
+    bell: {
+        width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
+        borderRadius: radius.pill, backgroundColor: colors.primarySoft
+    },
+    badge: {
+        position: 'absolute', right: -3, top: -4, minWidth: 19, height: 19,
+        alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+        borderRadius: radius.pill, backgroundColor: colors.accent
+    },
+    badgeText: { color: colors.white, fontSize: 9, fontWeight: '900' },
+    listContent: { flexGrow: 1, gap: spacing.sm, padding: spacing.md },
+    card: {
+        flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md,
+        borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg,
+        backgroundColor: colors.surface
+    },
+    cardUnread: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+    avatar: {
+        width: 48, height: 48, alignItems: 'center', justifyContent: 'center',
+        borderRadius: radius.md, backgroundColor: colors.primarySoft
+    },
+    avatarText: { color: colors.primary, fontSize: 17, fontWeight: '900' },
+    grow: { flex: 1 },
+    cardTitle: { color: colors.text, fontSize: 15, lineHeight: 20, fontWeight: '900' },
+    cardCopy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 3 },
+    time: { color: colors.muted, fontSize: 10, marginTop: spacing.xs },
+    unreadDot: { width: 9, height: 9, borderRadius: radius.pill, backgroundColor: colors.accent },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+    stateTitle: { color: colors.text, fontSize: 20, fontWeight: '900', textAlign: 'center', marginTop: spacing.md },
+    stateCopy: { color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: spacing.sm },
+    retryButton: { marginTop: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.md, backgroundColor: colors.primary },
+    retryText: { color: colors.white, fontSize: 14, fontWeight: '900' },
+    messageList: { flexGrow: 1, gap: spacing.sm, padding: spacing.md },
+    bubbleRowOwn: { alignItems: 'flex-end' },
+    bubbleRowOther: { alignItems: 'flex-start' },
+    bubble: { maxWidth: '82%', padding: spacing.md, borderRadius: radius.lg },
+    bubbleOwn: { backgroundColor: colors.primary },
+    bubbleOther: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    bubbleTextOwn: { color: colors.white, fontSize: 15, lineHeight: 21 },
+    bubbleTextOther: { color: colors.text, fontSize: 15, lineHeight: 21 },
+    bubbleTimeOwn: { color: colors.primarySoft, fontSize: 9, marginTop: spacing.xs },
+    bubbleTimeOther: { color: colors.muted, fontSize: 9, marginTop: spacing.xs },
+    earlierButton: { alignSelf: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+    earlierText: { color: colors.primary, fontSize: 13, fontWeight: '900' },
+    composer: {
+        flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, padding: spacing.sm,
+        borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface
+    },
+    input: {
+        flex: 1, maxHeight: 120, minHeight: 46, paddingHorizontal: spacing.md,
+        paddingVertical: spacing.sm, borderWidth: 1, borderColor: colors.border,
+        borderRadius: radius.lg, backgroundColor: colors.background, color: colors.text
+    },
+    sendButton: {
+        width: 46, height: 46, alignItems: 'center', justifyContent: 'center',
+        borderRadius: radius.pill, backgroundColor: colors.primary
+    },
+    sendDisabled: { opacity: 0.45 },
+    error: { color: colors.error, fontSize: 12, lineHeight: 18, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+    tabs: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
+    tab: { flex: 1, alignItems: 'center', paddingVertical: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.surface },
+    tabActive: { backgroundColor: colors.primary },
+    tabText: { color: colors.text, fontSize: 12, fontWeight: '900' },
+    tabTextActive: { color: colors.white },
+    responseInput: {
+        minHeight: 92, marginTop: spacing.sm, padding: spacing.md, borderWidth: 1,
+        borderColor: colors.border, borderRadius: radius.md, color: colors.text,
+        backgroundColor: colors.background, textAlignVertical: 'top'
+    },
+    actionRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+    secondaryAction: { flex: 1, alignItems: 'center', padding: spacing.sm, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.md },
+    primaryAction: { flex: 1, alignItems: 'center', padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.primary },
+    secondaryActionText: { color: colors.primary, fontWeight: '900' },
+    primaryActionText: { color: colors.white, fontWeight: '900' }
+});
