@@ -2808,3 +2808,10 @@ button:disabled {
 
 .timezone-field{display:grid;gap:6px;min-width:min(360px,100%);color:#34413d;font-size:.82rem;font-weight:750}.timezone-field select{width:100%;padding:10px 12px;border:1px solid #b7c7ca;border-radius:9px;background:#fff;color:#26312f}.timezone-field small{max-width:360px;color:#697470;font-size:.72rem;font-weight:500;line-height:1.4}.selected-day-panel li span.device-time{color:#356c63;line-height:1.35}.availability-timezone{margin:14px 0 0;color:#697470;font-size:.78rem}
 @media(max-width:700px){.card-heading:has(.timezone-field){flex-direction:column}.timezone-field{width:100%}}
+
+/* Customer account photo */
+.profile-avatar-image{display:block;object-fit:cover;padding:0}
+.profile-avatar-actions{display:flex;align-items:center;gap:10px}
+.profile-avatar-actions .upload-button.is-busy{opacity:.6;cursor:progress}
+.profile-avatar-actions .text-danger{font-size:.85rem}
+.profile-avatar-state small.profile-avatar-error{max-width:180px;text-align:center;background:#f3dfe0;color:#87454b}

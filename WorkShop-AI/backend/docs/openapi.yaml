@@ -90,6 +90,11 @@ components:
         phone: { type: string, nullable: true }
         displayName: { type: string }
         accountStatus: { type: string, example: active }
+        profileImageUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: Public URL of the account photo, or null when none is set.
         roles:
           type: array
           items: { type: string }
@@ -945,6 +950,71 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
           description: Another account already uses this phone number
+
+  /users/me/avatar:
+    put:
+      tags: [Users]
+      summary: Upload or replace the current account photo
+      description: >
+        Available to every signed-in account, including customers. Accepts
+        image/jpeg, image/png and image/webp up to the configured upload limit
+        (5 MiB by default). Replacing a photo removes the previous file. Failed
+        requests do not leave an uploaded file behind. This is the personal
+        account photo; a provider's public business photo is set with
+        PUT /providers/{id}/avatar.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: JPEG, PNG or WebP image. Field name must be "file".
+      responses:
+        '200':
+          description: Photo uploaded or replaced
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '400':
+          description: Missing file (FILE_REQUIRED) or more than one file
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413':
+          description: File exceeds the upload limit (FILE_TOO_LARGE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '415':
+          description: Unsupported file type (UNSUPPORTED_MEDIA_TYPE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Users]
+      summary: Remove the current account photo
+      description: Idempotent. Returns 200 even when no photo was set.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Photo removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /providers:
     get:

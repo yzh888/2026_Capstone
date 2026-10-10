@@ -1,4 +1,5 @@
 const { getPool } = require('../config/database');
+const { toPublicUrl } = require('../config/storage');
 
 function queryable(client) {
   return client || getPool();
@@ -13,6 +14,8 @@ function mapUser(row) {
     phone: row.phone,
     displayName: row.display_name,
     accountStatus: row.account_status,
+    // The storage key stays internal; clients only get the public URL.
+    profileImageUrl: toPublicUrl(row.profile_image_storage_key),
     roles: row.roles || [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -67,6 +70,7 @@ async function findUserById(userId, client) {
         users.phone,
         users.display_name,
         users.account_status,
+        users.profile_image_storage_key,
         users.created_at,
         users.updated_at,
         COALESCE(
@@ -111,11 +115,42 @@ async function updateUser(userId, changes, client) {
   return findUserById(userId, client);
 }
 
+// Sets the account avatar and returns the key it replaced (or null), so the
+// caller can delete the old file. FOR UPDATE serialises two uploads for the
+// same user: each one sees the key the other one wrote.
+async function setUserProfileImage(userId, storageKey, client) {
+  const result = await queryable(client).query(
+    `
+      WITH previous AS (
+        SELECT id, profile_image_storage_key
+        FROM users
+        WHERE id = $1
+        FOR UPDATE
+      )
+      UPDATE users
+      SET profile_image_storage_key = $2
+      FROM previous
+      WHERE users.id = previous.id
+      RETURNING previous.profile_image_storage_key AS previous_key
+    `,
+    [userId, storageKey],
+  );
+
+  if (result.rowCount === 0) return { found: false, previousKey: null };
+  return { found: true, previousKey: result.rows[0].previous_key };
+}
+
+async function clearUserProfileImage(userId, client) {
+  return setUserProfileImage(userId, null, client);
+}
+
 module.exports = {
   assignRoleByCode,
+  clearUserProfileImage,
   createUser,
   findUserByEmail,
   findUserById,
+  setUserProfileImage,
   updateUser,
 };
 

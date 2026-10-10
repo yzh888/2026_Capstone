@@ -16,6 +16,7 @@ erDiagram
         varchar phone UK
         varchar display_name
         varchar account_status
+        text profile_image_storage_key
         timestamptz created_at
         timestamptz updated_at
     }
