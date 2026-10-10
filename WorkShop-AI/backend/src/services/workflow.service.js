@@ -15,13 +15,71 @@ async function getProviderForUser(userId, client) {
   return providerRepository.findProviderByUserId(userId, client);
 }
 
-async function validateRequestReferences(request, client) {
-  const location = await marketplaceRepository.findLocationById(request.locationId, client);
-  if (!location) throw new AppError(400, 'INVALID_LOCATION', 'Location does not exist.');
+async function attachLocations(records, client) {
+  if (!Array.isArray(records) || records.length === 0) {
+    return [];
+  }
+
+  const locations = await marketplaceRepository.findLocationsByIds(
+    records.map((record) => record.locationId),
+    client,
+  );
+
+  const locationsById = new Map(
+    locations.map((location) => [
+      location.id,
+      location,
+    ]),
+  );
+
+  return records.map((record) => ({
+    ...record,
+    location:
+      locationsById.get(record.locationId)
+      ?? null,
+  }));
+}
+
+async function attachLocation(record, client) {
+  if (!record) {
+    return record;
+  }
+
+  const [recordWithLocation] = await attachLocations(
+      [record],
+      client,
+    );
+
+  return recordWithLocation;
+}
+
+async function validateRequestReferences(request, customerId, client) {
+  const location = await marketplaceRepository.findLocationForUser(
+    request.locationId,
+    customerId,
+    client,
+  );
+
+  if (!location) {
+    throw new AppError(
+      400,
+      'INVALID_LOCATION',
+      'Location does not exist or is not available to this customer.',
+    );
+  }
+
   if (request.categoryId) {
-    const category = await marketplaceRepository.findCategoryById(request.categoryId, client);
+    const category = await marketplaceRepository.findCategoryById(
+      request.categoryId,
+      client,
+    );
+
     if (!category || !category.isActive) {
-      throw new AppError(400, 'INVALID_CATEGORY', 'Category does not exist or is inactive.');
+      throw new AppError(
+        400,
+        'INVALID_CATEGORY',
+        'Category does not exist or is inactive.',
+      );
     }
   }
 }
@@ -101,8 +159,16 @@ function fingerprintSubmission(request) {
 }
 
 async function findSubmissionReplay(customerId, submissionId, fingerprint) {
-  const stored = await workflowRepository.findServiceRequestSubmission(customerId, submissionId);
-  if (!stored) return null;
+  const stored = await workflowRepository
+      .findServiceRequestSubmission(
+        customerId,
+        submissionId,
+      );
+
+  if (!stored) {
+    return null;
+  }
+
   if (stored.submissionFingerprint !== fingerprint) {
     throw new AppError(
       409,
@@ -110,7 +176,15 @@ async function findSubmissionReplay(customerId, submissionId, fingerprint) {
       'This submissionId was already used for a different service request.',
     );
   }
-  return { serviceRequest: stored.serviceRequest, replayed: true };
+
+  const serviceRequest = await attachLocation(
+      stored.serviceRequest,
+    );
+
+  return {
+    serviceRequest,
+    replayed: true,
+  };
 }
 
 async function createServiceRequest(userId, request) {
@@ -121,15 +195,25 @@ async function createServiceRequest(userId, request) {
     if (replay) return replay;
   }
 
-  await validateRequestReferences(request);
+  await validateRequestReferences(request, userId);
   await validateRequestTarget(request);
 
   try {
-    const serviceRequest = await workflowRepository.createServiceRequest(userId, {
-      ...request,
-      submissionFingerprint,
-    });
-    return { serviceRequest, replayed: false };
+    const created = await workflowRepository
+        .createServiceRequest(
+          userId,
+          {
+            ...request,
+            submissionFingerprint,
+          },
+        );
+
+    const serviceRequest = await attachLocation(created);
+
+    return {
+      serviceRequest,
+      replayed: false,
+    };
   } catch (error) {
     // Two concurrent retries of one submission: the loser reads the winner's row
     // instead of failing, which is the whole point of the key.
@@ -146,35 +230,83 @@ async function createServiceRequest(userId, request) {
 
 async function listServiceRequests(userId, roles, query) {
   const isAdmin = roles.includes('admin');
-  const provider = roles.includes('provider') ? await getProviderForUser(userId) : null;
-  const scope = isAdmin ? {} : { customerId: userId, providerId: provider?.id };
-  const result = await workflowRepository.listServiceRequests(query, scope);
+
+  const provider = roles.includes('provider')
+      ? await getProviderForUser(userId)
+      : null;
+
+  const scope = isAdmin
+      ? {}
+      : { customerId: userId, providerId: provider?.id };
+
+  const result = await workflowRepository
+      .listServiceRequests(
+        query,
+        scope,
+      );
 
   // A dual-role account sees its own requests in full and requests addressed to
   // it as a provider with the customer identity removed.
-  const serviceRequests = result.items.map((item) => (
-    isAdmin || item.customerId === userId ? item : withoutCustomerId(item)
-  ));
+  const visibleRequests = result.items.map((item) => (
+      isAdmin
+      || item.customerId === userId
+        ? item
+        : withoutCustomerId(item)
+    ));
 
-  return { serviceRequests, pagination: paginationMeta(query, result.total) };
+  const serviceRequests = await attachLocations(
+      visibleRequests,
+    );
+
+  return {
+    serviceRequests,
+    pagination:
+      paginationMeta(
+        query,
+        result.total,
+      ),
+  };
 }
 
 async function getServiceRequest(id, userId, roles) {
-  const serviceRequest = await workflowRepository.findServiceRequestById(id);
-  if (!serviceRequest) throw serviceRequestNotFound();
-  if (serviceRequest.customerId === userId || roles.includes('admin')) return serviceRequest;
+  const serviceRequest = await workflowRepository
+      .findServiceRequestById(id);
 
-  const provider = roles.includes('provider') ? await getProviderForUser(userId) : null;
+  if (!serviceRequest) {
+    throw serviceRequestNotFound();
+  }
+
+  if (serviceRequest.customerId === userId || roles.includes('admin')) {
+    return attachLocation(serviceRequest);
+  }
+
+  const provider = roles.includes('provider')
+      ? await getProviderForUser(userId)
+      : null;
+
   if (provider) {
-    if (providerMayReadRequest(serviceRequest, provider.id)) {
-      return withoutCustomerId(serviceRequest);
+    if (
+      providerMayReadRequest(
+        serviceRequest,
+        provider.id,
+      )
+    ) {
+      return attachLocation(
+        withoutCustomerId(
+          serviceRequest,
+        ),
+      );
     }
     // 404 rather than 403: confirming to a provider that a request exists but
     // is addressed to a competitor is itself a disclosure.
     throw serviceRequestNotFound();
   }
 
-  throw new AppError(403, 'FORBIDDEN', 'You cannot access this service request.');
+  throw new AppError(
+    403,
+    'FORBIDDEN',
+    'You cannot access this service request.',
+  );
 }
 
 async function updateServiceRequest(id, userId, changes) {
@@ -212,8 +344,15 @@ async function updateServiceRequest(id, userId, changes) {
   ) {
     throw new AppError(400, 'INVALID_TIME_WINDOW', 'Preferred end time must be later than the start.');
   }
-  if (changes.locationId || changes.categoryId) await validateRequestReferences(merged);
-  return workflowRepository.updateServiceRequest(id, changes);
+  if (changes.locationId || changes.categoryId) {
+    await validateRequestReferences(
+      merged,
+      userId,
+    );
+}
+
+  const updated = await workflowRepository.updateServiceRequest(id, changes);
+  return attachLocation(updated);
 }
 
 async function createQuote(requestId, userId, quote) {
@@ -747,8 +886,15 @@ async function createBooking(userId, bookingInput) {
       if (request.customerId !== userId) {
         throw new AppError(403, 'FORBIDDEN', 'Only the request customer can create this booking.');
       }
-      const location = await marketplaceRepository.findLocationById(bookingInput.locationId, client);
-      if (!location) throw new AppError(400, 'INVALID_LOCATION', 'Location does not exist.');
+
+      const location = await marketplaceRepository.findLocationForUser(bookingInput.locationId, userId, client);
+      if (!location) {
+        throw new AppError(
+          400,
+          'INVALID_LOCATION',
+          'Location does not exist or is not available to this customer.',
+        );
+      }
 
       // The provider must be available for this window and must not already
       // have an active booking that overlaps it.
@@ -765,13 +911,23 @@ async function createBooking(userId, bookingInput) {
       }, client);
       await workflowRepository.setServiceRequestStatus(request.id, 'booked', client);
       const provider = await providerRepository.findProviderById(quote.providerId, client);
-      await supportRepository.createNotification(provider.userId, {
-        type: 'booking_created',
-        title: 'New booking',
-        body: 'A customer created a booking from your accepted quote.',
-        metadata: { bookingId: created.id },
-      }, client);
-      return created;
+      await supportRepository.createNotification(
+        provider.userId,
+        {
+          type: 'booking_created',
+          title: 'New booking',
+          body: 'A customer created a booking from your accepted quote.',
+          metadata: {
+            bookingId: created.id,
+          },
+        },
+        client,
+      );
+
+      return {
+        ...created,
+        location,
+      };
     });
     await recordInteraction({
       userId,
@@ -806,8 +962,21 @@ async function bookingScope(userId, roles) {
 }
 
 async function listBookings(userId, roles, query) {
-  const result = await workflowRepository.listBookings(query, await bookingScope(userId, roles));
-  return { bookings: result.items, pagination: paginationMeta(query, result.total) };
+  const scope = await bookingScope(userId, roles,);
+  const result = await workflowRepository.listBookings(query, scope);
+
+  // listBookings() already limits the rows to the customer, involved provider,
+  // or administrator before their locations are loaded.
+  const bookings = await attachLocations(result.items);
+
+  return {
+    bookings,
+    pagination:
+      paginationMeta(
+        query,
+        result.total,
+      ),
+  };
 }
 
 async function authorizeBooking(booking, userId, roles) {
@@ -822,9 +991,17 @@ async function authorizeBooking(booking, userId, roles) {
 
 async function getBooking(id, userId, roles) {
   const booking = await workflowRepository.findBookingById(id);
-  if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
+
+  if (!booking) {
+    throw new AppError(
+      404,
+      'BOOKING_NOT_FOUND',
+      'Booking was not found.',
+    );
+  }
+
   await authorizeBooking(booking, userId, roles);
-  return booking;
+  return attachLocation(booking);
 }
 
 // Cancelling a booking ends the whole job: the booking, its service request
@@ -921,7 +1098,7 @@ async function updateBooking(id, userId, roles, { status }) {
     });
   }
 
-  return updated;
+  return attachLocation(updated);
 }
 
 async function requestInformation(serviceRequestId, userId, messageBody) {
@@ -1013,15 +1190,26 @@ async function requestInformation(serviceRequestId, userId, messageBody) {
 
     return {
       response: {
-        serviceRequest: withoutCustomerId(updated),
-        conversation: withoutConversationCustomerId(conversation),
+        serviceRequest:
+          await attachLocation(
+            withoutCustomerId(
+              updated,
+            ),
+            client,
+          ),
+        conversation:
+          withoutConversationCustomerId(
+            conversation,
+          ),
         message,
       },
       delivery: {
         conversation,
-        conversationCreated: conversationResult.created,
+        conversationCreated:
+          conversationResult.created,
         message,
-        recipientUserId: current.customerId,
+        recipientUserId:
+          current.customerId,
       },
     };
   });
@@ -1081,7 +1269,10 @@ async function updateProviderResponse(serviceRequestId, userId, providerResponse
       }
 
       if (current.providerResponseStatus === 'pending') {
-        return withoutCustomerId(current);
+        return attachLocation(
+          withoutCustomerId(current),
+          client,
+        );
       }
 
       if ( current.providerResponseStatus !== 'needs_information') {
@@ -1106,11 +1297,17 @@ async function updateProviderResponse(serviceRequestId, userId, providerResponse
         );
       }
 
-      return withoutCustomerId(updated);
+      return attachLocation(
+        withoutCustomerId(updated),
+        client,
+      );
     }
 
     if (current.providerResponseStatus === 'declined') {
-      return withoutCustomerId(current);
+      return attachLocation(
+        withoutCustomerId(current),
+        client,
+      );
     }
 
     if (current.status !== 'open') {
@@ -1146,7 +1343,10 @@ async function updateProviderResponse(serviceRequestId, userId, providerResponse
       client,
     );
 
-    return withoutCustomerId(updated);
+    return attachLocation(
+      withoutCustomerId(updated),
+      client,
+    );
   });
 }
 
