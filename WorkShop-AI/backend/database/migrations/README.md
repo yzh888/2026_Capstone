@@ -35,5 +35,6 @@ Migration order:
 15. `015_notification_dedupe.sql`
 16. `016_review_analyses.sql`
 17. `017_user_profile_image.sql`
+18. `018_location_external_identity_and_privacy.sql`
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.
