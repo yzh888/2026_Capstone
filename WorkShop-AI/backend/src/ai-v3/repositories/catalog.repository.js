@@ -10,15 +10,16 @@ function createCatalogRepository() {
       return (await client.query('SELECT id FROM categories WHERE is_active AND id=ANY($1::uuid[])', [ids])).rows;
     },
     async locations(args, client) {
-      return (await client.query(`SELECT id,country_code,city,district,latitude,longitude,updated_at FROM locations WHERE ($1::text IS NULL OR country_code=$1) AND ${normalizeSql('city')}=$2 AND ($3::text IS NULL OR ${normalizeSql('district')}=$3) ORDER BY id LIMIT $4`, [args.country_code, args.city, args.district, args.limit + 1])).rows;
+      return (await client.query(`SELECT id,country_code,city,district,latitude,longitude,updated_at FROM locations WHERE visibility='public' AND ($1::text IS NULL OR country_code=$1) AND ${normalizeSql('city')}=$2 AND ($3::text IS NULL OR ${normalizeSql('district')}=$3) ORDER BY id LIMIT $4`, [args.country_code, args.city, args.district, args.limit + 1])).rows;
     },
-    async location(id, client) {
-      return (await client.query('SELECT id,country_code,city,district,latitude,longitude,updated_at FROM locations WHERE id=$1', [id])).rows[0] || null;
+    // Private locations (migration 018) are exact customer addresses: only their owner may use one.
+    async location(id, userId, client) {
+      return (await client.query("SELECT id,country_code,city,district,latitude,longitude,updated_at FROM locations WHERE id=$1 AND (visibility='public' OR owner_user_id=$2)", [id, userId])).rows[0] || null;
     },
     async matchingPlaceLabel(label, client) {
       // Search all catalogue rows, not model-provided geographic filters.
       return (await client.query(`SELECT id,country_code,city,district FROM locations
-        WHERE ${normalizeSql('city')}=$1 OR ${normalizeSql('district')}=$1 ORDER BY id LIMIT 11`, [label])).rows;
+        WHERE visibility='public' AND (${normalizeSql('city')}=$1 OR ${normalizeSql('district')}=$1) ORDER BY id LIMIT 11`, [label])).rows;
     },
   };
 }
