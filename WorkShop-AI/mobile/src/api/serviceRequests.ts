@@ -7,6 +7,7 @@ import type {
   ServiceRequest,
   ServiceRequestsResponse,
   ServiceRequestStatus,
+  ServiceRequestAttachment,
 } from '@/src/types/serviceRequests';
 
 interface ListServiceRequestsOptions {
@@ -27,6 +28,12 @@ export const serviceRequestsApi = {
     apiClient.post<{ serviceRequest: ServiceRequest }>('/service-requests', {
       body: payload,
     }),
+  uploadAttachment: (requestId: string, file: { uri: string; name: string; mimeType: string }) => {
+    const body = new FormData();
+    body.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as never);
+    return apiClient.post<{ attachment: ServiceRequestAttachment }>(`/service-requests/${encodeURIComponent(requestId)}/attachments`, { body });
+  },
+  listAttachments: (requestId: string) => apiClient.get<{ attachments: ServiceRequestAttachment[] }>(`/service-requests/${encodeURIComponent(requestId)}/attachments`),
   list: ({
     page = 1,
     limit = 10,

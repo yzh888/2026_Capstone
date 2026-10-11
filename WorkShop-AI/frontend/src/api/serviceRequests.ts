@@ -4,10 +4,13 @@ import type {
   CreateQuotePayload,
   QuotesResponse,
   Quote,
+  ReferenceRequest,
+  ReferenceRequestsResponse,
   ServiceRequest,
   ServiceRequestStatus,
   ServiceRequestsResponse,
   UpdateQuotePayload,
+  ServiceRequestAttachment,
 } from '../types/api';
 
 export const serviceRequestsApi = {
@@ -17,10 +20,18 @@ export const serviceRequestsApi = {
       body: JSON.stringify(payload),
     });
   },
+  uploadAttachment(id: string, file: File) {
+    const body = new FormData(); body.append('file', file);
+    return apiRequest<{ attachment: ServiceRequestAttachment }>(`/service-requests/${encodeURIComponent(id)}/attachments`, { method: 'POST', body });
+  },
+  listAttachments(id: string) {
+    return apiRequest<{ attachments: ServiceRequestAttachment[] }>(`/service-requests/${encodeURIComponent(id)}/attachments`);
+  },
 
-  list(page = 1, limit = 20, status?: ServiceRequestStatus) {
+  list(page = 1, limit = 20, status?: ServiceRequestStatus, excludeStatus?: ServiceRequestStatus) {
     const query = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (status) query.set('status', status);
+    if (excludeStatus) query.set('excludeStatus', excludeStatus);
     return apiRequest<ServiceRequestsResponse>(`/service-requests?${query}`);
   },
 
@@ -64,5 +75,34 @@ export const serviceRequestsApi = {
 
   rejectQuote(id: string) {
     return serviceRequestsApi.updateQuote(id, { status: 'rejected' });
+  },
+
+  createReferenceRequest(requestId: string, message?: string) {
+    return apiRequest<{ referenceRequest: ReferenceRequest }>(
+      `/service-requests/${encodeURIComponent(requestId)}/reference-requests`,
+      {
+        method: 'POST',
+        body: JSON.stringify(message ? { message } : {}),
+      },
+    );
+  },
+
+  listReferenceRequests(scope: 'sent' | 'received', page = 1, limit = 20) {
+    const query = new URLSearchParams({ scope, page: String(page), limit: String(limit) });
+    return apiRequest<ReferenceRequestsResponse>(`/reference-requests?${query}`);
+  },
+
+  decideReferenceRequest(id: string, decision: 'accepted' | 'declined') {
+    return apiRequest<{ referenceRequest: ReferenceRequest }>(
+      `/reference-requests/${encodeURIComponent(id)}/decision`,
+      { method: 'PATCH', body: JSON.stringify({ decision }) },
+    );
+  },
+
+  respondReferenceRequest(id: string, responseText: string) {
+    return apiRequest<{ referenceRequest: ReferenceRequest }>(
+      `/reference-requests/${encodeURIComponent(id)}/response`,
+      { method: 'POST', body: JSON.stringify({ responseText }) },
+    );
   },
 };

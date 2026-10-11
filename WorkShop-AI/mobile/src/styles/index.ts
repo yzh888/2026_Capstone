@@ -79,9 +79,8 @@ export const customerTabLayoutStyles = StyleSheet.create({
         position: 'absolute',
         right: spacing.md,
         left: spacing.md,
-        minHeight: 64,
         paddingHorizontal: spacing.xs,
-        paddingVertical: spacing.xs,
+        paddingTop: spacing.xs,
         borderTopWidth: 0,
         borderWidth: 1,
         borderColor: colors.border,
@@ -992,6 +991,32 @@ export const searchResultCardStyles = StyleSheet.create({
         color: colors.primary,
         fontSize: 12,
         fontWeight: '800'
+    },
+    compareAction: {
+        minHeight: 42,
+        marginTop: spacing.md,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing.xs,
+        borderWidth: 1,
+        borderColor: colors.primary,
+        borderRadius: radius.md,
+        paddingHorizontal: spacing.md
+    },
+    compareActionSelected: {
+        backgroundColor: colors.primary
+    },
+    compareActionDisabled: {
+        opacity: 0.45
+    },
+    compareActionText: {
+        color: colors.primary,
+        fontSize: 13,
+        fontWeight: '800'
+    },
+    compareActionTextSelected: {
+        color: colors.white
     }
 });
 export const customerSearchResultsStyles = StyleSheet.create({
@@ -1072,6 +1097,39 @@ export const customerSearchResultsStyles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         marginTop: spacing.lg
+    },
+    comparisonRow: {
+        minHeight: 46,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: spacing.sm,
+        marginTop: spacing.sm
+    },
+    comparisonCount: {
+        color: colors.muted,
+        fontSize: 12,
+        fontWeight: '700'
+    },
+    comparisonButton: {
+        minHeight: 40,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.xs,
+        borderRadius: radius.md,
+        backgroundColor: colors.primary,
+        paddingHorizontal: spacing.md
+    },
+    comparisonButtonText: {
+        color: colors.white,
+        fontSize: 12,
+        fontWeight: '800'
+    },
+    comparisonMessage: {
+        color: colors.error,
+        fontSize: 12,
+        fontWeight: '700',
+        marginTop: spacing.xs
     },
     filterButton: {
         minHeight: 44,

@@ -13,7 +13,7 @@ import { ServiceThumbnail } from '../components/ServiceThumbnail';
 import { useServiceImages } from '../hooks/useServiceImages';
 
 const PAGE_SIZE = 10;
-const requestStatuses: ServiceRequestStatus[] = ['draft', 'open', 'matched', 'quoted', 'booked', 'cancelled', 'closed'];
+const requestStatuses: ServiceRequestStatus[] = ['draft', 'open', 'matched', 'quoted', 'cancelled', 'closed'];
 const requestStatusLabels: Record<ServiceRequestStatus, string> = {
   draft: 'Draft',
   open: 'Open',
@@ -70,7 +70,7 @@ function CustomerRequestList() {
     setStatus('loading');
     setError('');
     Promise.all([
-      serviceRequestsApi.list(page, PAGE_SIZE, filterStatus || undefined),
+      serviceRequestsApi.list(page, PAGE_SIZE, filterStatus || undefined, 'booked'),
       categoriesApi.list(),
       locationsApi.list(),
     ]).then(([requestResponse, categoryResponse, locationResponse]) => {

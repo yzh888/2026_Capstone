@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit and has since been extended for the Week 8 customer-reference table (`014`), notification deduplication column (`015`), and review analysis tasks and results (`016`). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit and has since been extended through migration `018`, including customer reference requests (`014`), notification deduplication (`015`), review analysis tasks and results (`016`), user profile images (`017`), and Geoapify-backed location identity and privacy (`018`). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -87,6 +87,10 @@ erDiagram
         text address
         numeric latitude
         numeric longitude
+        varchar geocoding_provider
+        text external_place_id
+        varchar visibility
+        uuid owner_user_id FK
         timestamptz created_at
         timestamptz updated_at
     }
@@ -388,12 +392,60 @@ erDiagram
         timestamptz created_at
     }
 
+    AI_CONVERSATIONS {
+        uuid id PK
+        uuid user_id FK
+        uuid creation_request_id
+        char creation_request_hash
+        jsonb task_state
+        int state_revision
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    AI_MESSAGES {
+        uuid id PK
+        uuid conversation_id FK
+        uuid turn_id FK
+        bigint sequence_no
+        varchar role
+        text body
+        jsonb structured_content
+        uuid client_request_id
+        char request_hash
+        varchar processing_status
+        int input_revision
+        jsonb task_snapshot
+        jsonb execution_metadata
+        varchar error_code
+        timestamptz created_at
+        timestamptz finished_at
+    }
+
+    AI_TOOL_EVENTS {
+        uuid id PK
+        uuid conversation_id FK
+        uuid turn_id FK
+        varchar call_id
+        varchar tool_name
+        varchar tool_version
+        int task_revision
+        jsonb arguments
+        jsonb result
+        varchar status
+        varchar error_code
+        int duration_ms
+        timestamptz started_at
+        timestamptz finished_at
+    }
+
     USERS ||--o{ USER_ROLES : has
     ROLES ||--o{ USER_ROLES : grants
     USERS ||--o{ AUTH_ACCOUNTS : authenticates_with
     AUTH_ACCOUNTS ||--o{ REFRESH_TOKENS : issues
     REFRESH_TOKENS o|--o| REFRESH_TOKENS : replaces
     USERS ||--o| PROVIDERS : owns_profile
+    USERS o|--o{ LOCATIONS : owns_private
 
     CATEGORIES o|--o{ CATEGORIES : contains
     PROVIDERS ||--o{ PROVIDER_SERVICE_AREAS : covers
@@ -454,17 +506,24 @@ erDiagram
     CATEGORIES o|--o{ PROVIDER_CREDENTIALS : qualifies_for
     PROVIDERS ||--o{ PROVIDER_PORTFOLIO_ITEMS : showcases
     SERVICES o|--o{ PROVIDER_PORTFOLIO_ITEMS : illustrates
+    USERS ||--o{ AI_CONVERSATIONS : chats_with_assistant
+    AI_CONVERSATIONS ||--o{ AI_MESSAGES : contains
+    AI_MESSAGES o|--o{ AI_MESSAGES : replies_to
+    AI_CONVERSATIONS ||--o{ AI_TOOL_EVENTS : records
+    AI_MESSAGES ||--o{ AI_TOOL_EVENTS : runs_during
 ```
 
 ## Relationship notes
 
 - `USERS` to `PROVIDERS` is one-to-zero-or-one; provider-specific data never duplicates identity credentials.
 - `USERS` to `ROLES` is many-to-many through `USER_ROLES`.
+- A `LOCATION` is either public with no owner or private with exactly one owning `USER`; this is enforced by the location visibility and owner constraints.
 - `PROVIDERS` to `LOCATIONS` is many-to-many through `PROVIDER_SERVICE_AREAS`.
 - Customer `USERS` to `PROVIDERS` is many-to-many through `FAVORITES`.
 - A booking can have zero or one review, and the booking foreign key is unique in `REVIEWS`.
 - A review can have one current analysis task/result. Its unique `review_id` cascades on review deletion; only completed analyses contribute sentiment and risk results.
 - A reference request links a prospective customer's service request to a previous customer's completed booking with the same provider. The previous customer may accept, decline, or provide one response.
+- An `AI_CONVERSATION` belongs to one customer `USER` and cascades on user deletion. Each `AI_MESSAGES` assistant reply and each `AI_TOOL_EVENTS` row points to the user turn (`turn_id`) in the same conversation.
 - Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.
 - `SCHEMA_MIGRATIONS` is a technical table used only by the migration runner and has no business relationships.
 

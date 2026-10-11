@@ -39,11 +39,11 @@ it('does not call the ambiguous list API or present discovery results as the cus
   expect(screen.queryByText('No quote requests yet')).not.toBeInTheDocument();
 });
 
-it('does not label received quotes as provider quotes when a provider opens their own customer request', async () => {
+it('does not expose a customer-owned request in the provider workspace', async () => {
   vi.mocked(serviceRequestsApi.get).mockResolvedValue({ serviceRequest: { id: 'r1', customerId: 'dual' } } as Awaited<ReturnType<typeof serviceRequestsApi.get>>);
   vi.mocked(serviceRequestsApi.listQuotes).mockResolvedValue({ quotes: [], pagination: { page: 1, limit: 1, total: 0, totalPages: 0 } });
   render(<MemoryRouter initialEntries={['/provider/requests/r1']}><Routes><Route path="/provider/requests/:id" element={<ProviderRequestDetailPage />} /></Routes></MemoryRouter>);
-  await screen.findByRole('heading', { name: 'This is your customer request' });
-  expect(screen.getByRole('link', { name: 'Switch to Customer and view request' })).toHaveAttribute('href', '/customer/requests/r1');
+  await screen.findByRole('heading', { name: 'Request unavailable' });
+  expect(screen.queryByRole('link', { name: 'Switch to Customer and view request' })).not.toBeInTheDocument();
   expect(screen.queryByText('Your quote')).not.toBeInTheDocument();
 });

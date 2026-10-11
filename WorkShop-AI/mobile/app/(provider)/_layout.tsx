@@ -8,10 +8,12 @@ import { colors, spacing } from '@/src/theme';
 
 export default function ProviderTabLayout() {
   const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, spacing.xs);
+  const tabBarHeight = 58 + bottomInset;
+  const tabBarBottomOffset = Math.max(insets.bottom, spacing.sm);
 
   return (
     <Tabs
-      safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
         headerShown: false,
         sceneStyle: styles.scene,
@@ -25,7 +27,12 @@ export default function ProviderTabLayout() {
         tabBarLabelStyle: styles.label,
         tabBarStyle: [
           styles.bar,
-          { bottom: Math.max(insets.bottom, spacing.sm) },
+          {
+            bottom: tabBarBottomOffset,
+            height: tabBarHeight,
+            minHeight: tabBarHeight,
+            paddingBottom: bottomInset,
+          },
         ],
       }}>
       <Tabs.Screen
@@ -86,6 +93,7 @@ export default function ProviderTabLayout() {
           ),
         }}
       />
+      <Tabs.Screen name="availability" options={{ href: null }} />
     </Tabs>
   );
 }
