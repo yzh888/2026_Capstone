@@ -37,6 +37,9 @@ const requiredBusinessTables = [
   'favorites',
   'user_interactions',
   'recommendation_logs',
+  'ai_conversations',
+  'ai_messages',
+  'ai_tool_events',
 ];
 
 const requiredColumns = {
@@ -144,6 +147,19 @@ const requiredColumns = {
     'created_at',
     'updated_at',
   ],
+  ai_conversations: ['id', 'user_id', 'creation_request_id', 'creation_request_hash', 'task_state', 'state_revision'],
+  ai_messages: [
+    'id',
+    'conversation_id',
+    'turn_id',
+    'sequence_no',
+    'role',
+    'client_request_id',
+    'request_hash',
+    'processing_status',
+    'input_revision',
+  ],
+  ai_tool_events: ['id', 'conversation_id', 'turn_id', 'call_id', 'tool_name', 'task_revision', 'status'],
   user_interactions: [
     'id',
     'user_id',
@@ -698,6 +714,12 @@ function validateRequiredSchema(tables, combinedSql) {
     'user_interactions.metadata',
     'recommendation_logs.context',
     'review_analyses.input_payload',
+    'ai_conversations.task_state',
+    'ai_messages.structured_content',
+    'ai_messages.task_snapshot',
+    'ai_messages.execution_metadata',
+    'ai_tool_events.arguments',
+    'ai_tool_events.result',
   ]);
   for (const [tableName, table] of tables) {
     for (const [columnName, column] of table.columns) {
