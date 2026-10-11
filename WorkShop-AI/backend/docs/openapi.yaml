@@ -508,11 +508,36 @@ components:
         id: { type: string, format: uuid }
         bookingId: { type: string, format: uuid }
         payerId: { type: string, format: uuid }
-        processor: { type: string, example: workshop_ai_mock }
+        processor: { type: string, enum: [workshop_ai_mock, stripe], example: workshop_ai_mock }
+        externalPaymentId: { type: string, nullable: true, description: Stripe PaymentIntent id for stripe payments }
         amountMinor: { type: integer }
         currency: { type: string }
         status: { type: string, example: pending }
         paidAt: { type: string, format: date-time, nullable: true }
+
+    StripePaymentResult:
+      type: object
+      properties:
+        payment: { $ref: '#/components/schemas/Payment' }
+        stripe:
+          type: object
+          properties:
+            paymentIntentId: { type: string }
+            status: { type: string, example: succeeded }
+            card:
+              type: object
+              nullable: true
+              properties:
+                brand: { type: string, example: mastercard }
+                last4: { type: string, example: '4444' }
+                expMonth: { type: integer }
+                expYear: { type: integer }
+            decline:
+              type: object
+              nullable: true
+              properties:
+                code: { type: string, example: generic_decline }
+                message: { type: string }
 
     Notification:
       type: object
@@ -3872,7 +3897,163 @@ paths:
         '401':
           description: Missing or invalid access token
         '404':
-          description: Payment not found, not owned by the caller, or already settled
+          description: >
+            Payment not found, not owned by the caller, already settled, or not
+            a mock payment (Stripe payments cannot be confirmed here)
+
+  /bookings/{bookingId}/payments/stripe:
+    post:
+      tags: [Payments]
+      summary: Start a Stripe sandbox payment for a booking
+      description: >
+        Creates a pending payment row (processor stripe) and a Stripe
+        PaymentIntent for the booking's agreed price and currency. Only the
+        booking customer can call it. The returned clientSecret and
+        publishableKey are what a frontend passes to Stripe Elements; without
+        a frontend, use POST /payments/{paymentId}/stripe/test-confirm.
+        Returns 503 STRIPE_NOT_CONFIGURED when STRIPE_SECRET_KEY is not set.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '201':
+          description: Payment row and PaymentIntent created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment: { $ref: '#/components/schemas/Payment' }
+                  stripe:
+                    type: object
+                    properties:
+                      paymentIntentId: { type: string, example: pi_3Q... }
+                      status: { type: string, example: requires_payment_method }
+                      clientSecret: { type: string }
+                      publishableKey: { type: string, nullable: true, example: pk_test_... }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Booking cancelled (BOOKING_CANCELLED), already paid (BOOKING_ALREADY_PAID) or without a price
+        '502':
+          description: Stripe rejected the request (STRIPE_ERROR); the payment row is marked failed
+        '503':
+          description: Stripe is not configured on this server (STRIPE_NOT_CONFIGURED)
+
+  /payments/{paymentId}/stripe/test-confirm:
+    post:
+      tags: [Payments]
+      summary: Pay a Stripe sandbox payment with a Stripe test card
+      description: >
+        Test-mode keys only. Confirms the PaymentIntent with one of Stripe's
+        built-in test cards (visa = 4242..., mastercard = 5555 5555 5555 4444,
+        declined = a card that is always declined), then copies the result
+        onto the payment row. A decline is returned as 200 with
+        payment.status failed. On success both the customer and the provider
+        get a payment_succeeded notification.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                card:
+                  type: string
+                  enum: [visa, mastercard, declined]
+                  default: visa
+      responses:
+        '200':
+          description: Confirmation attempted; see payment.status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StripePaymentResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Server uses a live key (STRIPE_TEST_MODE_ONLY)
+        '404':
+          description: Stripe payment not found or not owned by the caller
+        '409':
+          description: Payment is no longer pending (PAYMENT_NOT_PENDING)
+        '502':
+          description: Stripe request failed (STRIPE_ERROR)
+        '503':
+          description: Stripe is not configured (STRIPE_NOT_CONFIGURED)
+
+  /payments/{paymentId}/stripe/sync:
+    post:
+      tags: [Payments]
+      summary: Refresh a Stripe payment from its PaymentIntent
+      description: >
+        Reads the PaymentIntent from Stripe and updates the payment row. Use
+        it after a frontend confirms the card, or when no webhook is set up.
+        Safe to call repeatedly; the success notification is sent only once.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Current state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StripePaymentResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Stripe payment not found or not owned by the caller
+        '502':
+          description: Stripe request failed (STRIPE_ERROR)
+
+  /payments/stripe/webhook:
+    post:
+      tags: [Payments]
+      summary: Stripe webhook receiver
+      description: >
+        Called by Stripe, not by clients. Verifies the Stripe-Signature header
+        with STRIPE_WEBHOOK_SECRET, then re-reads the PaymentIntent and updates
+        the matching payment row. Handles payment_intent.succeeded,
+        payment_failed, canceled and amount_capturable_updated; other events
+        are acknowledged and ignored. Locally:
+        stripe listen --forward-to localhost:3001/api/v1/payments/stripe/webhook
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200':
+          description: Event received
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received: { type: boolean }
+                  handled: { type: boolean }
+        '400':
+          description: Signature check failed (INVALID_STRIPE_SIGNATURE)
+        '503':
+          description: Stripe or the webhook secret is not configured
 
   /notifications:
     get:
