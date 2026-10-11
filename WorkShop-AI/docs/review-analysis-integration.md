@@ -221,11 +221,11 @@ enqueue ─▶ pending ─claim─▶ processing ─valid response─▶ complet
   releases them straight away without calling the service (see follow-up
   items).
 
-## Integration example for Member A
+## Review creation hook (Member A)
 
-The production hook in `support.service.js` is **not yet integrated**. The
-intended change keeps A's validation and error handling and only wraps the
-insert in a transaction:
+Member A has integrated the hook: `createReview` in `support.service.js`
+saves the review and its analysis task in one transaction, keeping A's
+validation and error handling:
 
 ```js
 const { withTransaction } = require('../config/database');
@@ -241,10 +241,9 @@ const created = await withTransaction(async (client) => {
 If the task insert fails, the review insert is rolled back and the normal
 database error reaches the caller. The analysis call itself happens later in
 the worker, after this transaction has committed. While the feature is
-disabled the call does nothing, so the hook can be merged before the table
-exists.
+disabled the call writes nothing.
 
-Member A must pass the **same transaction client** that inserted the review.
+The hook must pass the **same transaction client** that inserted the review.
 Without it, the call runs on another pool connection, cannot see the
 uncommitted review and throws `404 REVIEW_NOT_FOUND`, which rolls the new review
 back. The `client` argument stays optional only for backfilling reviews that
@@ -303,10 +302,9 @@ Admin HTTP endpoints (authenticated, `admin` role only):
 3. Apply pending migrations with `npm run db:migrate` from `backend/` before
    enabling the feature. This includes `016_review_analyses.sql`; the ERD,
    schema validation and static test counts are updated with it.
-4. Member A adds the enqueue call to review creation.
-5. Configure the real endpoint, authentication, threshold and policy version,
+4. Configure the real endpoint, authentication, threshold and policy version,
    then run an end-to-end check against the real service.
-6. Decide how existing reviews (`notQueuedCount`) are backfilled.
+5. Decide how existing reviews (`notQueuedCount`) are backfilled.
 
 ## Follow-up items
 
