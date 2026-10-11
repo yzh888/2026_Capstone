@@ -87,6 +87,24 @@ const geoapifyEnvSchema = z.object({
       'Use comma-separated two-letter country codes.',
     )
     .default(''),
+
+  LOCATION_SELECTION_TOKEN_SECRET: z
+    .string()
+    .min(
+      32,
+      'Location selection token secret must contain at least 32 characters.',
+    )
+    .refine(
+      (value) => !value.startsWith('replace_'),
+      'Replace the example placeholder.',
+    ),
+
+  LOCATION_SELECTION_TOKEN_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(3600)
+    .default(900),
 });
 
 // Only read when REVIEW_ANALYSIS_ENABLED=true. Endpoint, threshold and policy
@@ -146,12 +164,17 @@ function getGeoapifyConfig() {
     countryCodes:
       parsed.GEOAPIFY_COUNTRY_CODES
         .toLowerCase(),
+    selectionTokenSecret:
+      parsed.LOCATION_SELECTION_TOKEN_SECRET,
+    selectionTokenTtlSeconds:
+      parsed.LOCATION_SELECTION_TOKEN_TTL_SECONDS,
   };
 }
 
 function isGeoapifyConfigured() {
   return Boolean(
-    process.env.GEOAPIFY_API_KEY,
+    process.env.GEOAPIFY_API_KEY
+    && process.env.LOCATION_SELECTION_TOKEN_SECRET,
   );
 }
 
@@ -271,4 +294,3 @@ module.exports = {
   isStripeConfigured,
   serverConfig,
 };
-

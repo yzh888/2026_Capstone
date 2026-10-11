@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
 import { categoriesApi } from '../api/categories';
 import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
+import { supportApi } from '../api/support';
 import type { Category, Location, Pagination, Quote, ServiceRequest } from '../types/api';
 import { formatMinorCurrency } from '../utils/currency';
 import { messageForError } from '../utils/errors';
@@ -31,6 +33,7 @@ function requestSchedule(request: ServiceRequest) {
 }
 
 export function ProviderRequestsPage() {
+  const { user } = useAuth();
   const [filter, setFilter] = useState<ProviderRequestFilter>('available');
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
@@ -40,6 +43,20 @@ export function ProviderRequestsPage() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
+  const [unreadRequestIds, setUnreadRequestIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    setUnreadRequestIds(new Set());
+    if (!user) return;
+    const controller = new AbortController();
+    void supportApi.providerActivityNotifications(user.id, { unreadOnly: true, signal: controller.signal, force: true })
+      .then(({ requests }) => {
+        if (!controller.signal.aborted) setUnreadRequestIds(new Set(requests.flatMap((notification) =>
+          typeof notification.metadata?.requestId === 'string' ? [notification.metadata.requestId] : [])));
+      })
+      .catch(() => { /* Notification hints must not affect the request list. */ });
+    return () => controller.abort();
+  }, [user?.id]);
 
   useEffect(() => {
     if (filter === 'closed') {
@@ -51,9 +68,10 @@ export function ProviderRequestsPage() {
     setError('');
     Promise.all([serviceRequestsApi.list(page, PAGE_SIZE), categoriesApi.list(), locationsApi.list()])
       .then(async ([requestResponse, categoryResponse, locationResponse]) => {
-        const quoteResponses = await Promise.all(requestResponse.serviceRequests.map((request) => serviceRequestsApi.listQuotes(request.id, 1, 1)));
+        const providerRequests = requestResponse.serviceRequests.filter((request) => request.customerId !== user?.id);
+        const quoteResponses = await Promise.all(providerRequests.map((request) => serviceRequestsApi.listQuotes(request.id, 1, 1)));
         if (!active) return;
-        setItems(requestResponse.serviceRequests.map((request, index) => ({ request, quote: quoteResponses[index].quotes[0] ?? null })));
+        setItems(providerRequests.map((request, index) => ({ request, quote: quoteResponses[index].quotes[0] ?? null })));
         setPagination(requestResponse.pagination);
         setCategories(categoryResponse.categories);
         setLocations(locationResponse.locations);
@@ -64,7 +82,7 @@ export function ProviderRequestsPage() {
         setStatus('error');
       });
     return () => { active = false; };
-  }, [filter, page, reloadKey]);
+  }, [filter, page, reloadKey, user?.id]);
 
   const visibleItems = items.filter((item) => filter === 'quoted' ? Boolean(item.quote) : !item.quote);
   const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, category.name])), [categories]);
@@ -87,7 +105,7 @@ export function ProviderRequestsPage() {
 
     {filter !== 'closed' && status === 'ready' && visibleItems.length > 0 ? <div className="request-list">
       {visibleItems.map(({ request, quote }) => <article className="request-card provider-request-card" key={request.id}>
-        <div className="request-card-top"><div><p>{request.categoryId ? categoryNames.get(request.categoryId) ?? 'Service request' : 'Service request'}</p><h2><Link to={`/provider/requests/${request.id}`}>{request.rawQuery}</Link></h2></div><div className="provider-request-statuses"><span className={`status-chip ${request.status}`}>{request.status}</span>{quote ? <span className={`status-chip ${quote.status}`}>Quoted · {quote.status}</span> : null}</div></div>
+        <div className="request-card-top"><div><p>{request.categoryId ? categoryNames.get(request.categoryId) ?? 'Service request' : 'Service request'}</p><h2><Link to={`/provider/requests/${request.id}`}><span className="status-row">{request.rawQuery}{unreadRequestIds.has(request.id) && <span className="message-unread-dot" aria-hidden="true" />}</span></Link></h2></div><div className="provider-request-statuses"><span className={`status-chip ${request.status}`}>{request.status}</span>{quote ? <span className={`status-chip ${quote.status}`}>Quoted · {quote.status}</span> : null}</div></div>
         <p className="provider-request-description">{request.description || 'No additional description provided.'}</p>
         <dl className="request-card-facts"><div><dt>Location</dt><dd>{locationNames.get(request.locationId) ?? 'Location unavailable'}</dd></div><div><dt>Preferred time</dt><dd>{requestSchedule(request)}</dd></div><div><dt>Budget</dt><dd>{requestBudget(request)}</dd></div><div><dt>Urgency</dt><dd className="capitalize">{request.urgency}</dd></div></dl>
         <footer><span>Created {new Date(request.createdAt).toLocaleDateString()}</span><Link to={`/provider/requests/${request.id}`}>{quote ? 'View your quote' : 'Review and quote'} →</Link></footer>

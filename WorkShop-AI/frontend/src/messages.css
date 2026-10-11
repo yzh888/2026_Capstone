@@ -4,6 +4,7 @@
 .messages-sidebar h1 { margin-top: 0; }
 .messages-sidebar nav { display: grid; gap: 10px; }
 .conversation-link { display: grid; gap: 6px; color: inherit; text-decoration: none; padding: 14px; border: 1px solid #e4e9e6; border-radius: 12px; }
+.conversation-link-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .conversation-link.selected { background: #edf6f0; border-color: #4f8065; }
 .conversation-link p { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin: 0; white-space: pre-wrap; }
 .conversation-link time, .conversation-link small, .message-history time { font-size: 12px; color: #56645d; }

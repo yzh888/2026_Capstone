@@ -42,6 +42,14 @@
       "expo-secure-store",
       "expo-font",
       "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Workshop AI to select business profile and portfolio photos.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-document-picker",
       "@react-native-google-signin/google-signin",
       "@react-native-community/datetimepicker"
     ],

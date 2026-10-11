@@ -30,6 +30,7 @@ const { providerAlternativeRouter } = require('./routes/provider-alternative.rou
 const { providerRouter } = require('./routes/provider.routes');
 const { requestAttachmentRouter } = require('./routes/request-attachment.routes');
 const { reviewAnalysisRouter } = require('./routes/review-analysis.routes');
+const { aiV3Router } = require('./ai-v3');
 const { searchRouter } = require('./routes/search.routes');
 const {
   bookingSupportRouter,
@@ -80,7 +81,10 @@ app.use(
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     skip: (request) =>
-      serverConfig.nodeEnv === 'test' ||
+      // The web app, Android emulator and Metro share a single local IP in
+      // development. Keep the production quota intact without blocking local
+      // navigation while testing.
+      serverConfig.nodeEnv !== 'production' ||
       request.path.startsWith(
         '/location-suggestions',
       ),
@@ -109,6 +113,7 @@ app.use('/api/v1/locations', locationRouter);
 app.use('/api/v1/search', searchRouter);
 // AI recommend
 app.use('/api/v1/recommendations', recommendationRouter);
+app.use('/api/v1/ai-v3', aiV3Router);
 
 app.use('/api/v1/provider-service-areas', serviceAreaRouter);
 app.use('/api/v1/availability', availabilityRouter);
