@@ -431,6 +431,9 @@ async function markMockPaymentSucceeded(paymentId, payerId, client) {
         AND p.payer_id = $2
         AND p.booking_id = b.id
         AND p.status IN ('pending', 'authorized')
+        -- The mock confirm endpoint must never mark a real (Stripe) payment
+        -- as paid; those follow the Stripe PaymentIntent instead.
+        AND p.processor = 'workshop_ai_mock'
       RETURNING p.*, b.customer_id AS booking_customer_id, pr.user_id AS provider_user_id
     `,
     [paymentId, payerId],
