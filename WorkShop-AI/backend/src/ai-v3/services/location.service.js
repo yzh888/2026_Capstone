@@ -42,7 +42,7 @@ function createLocationService({ secret, now = () => Date.now() } = {}) {
       }
       if (parts.length !== 3 || parts[0] !== 'loc' || !/^[a-f0-9-]{36}$/i.test(parts[1])) fail();
       verified(parts.slice(0, 2).join(':') + ':' + scope.conversation_id, parts[2]);
-      const row = await catalog.location(parts[1], client);
+      const row = await catalog.location(parts[1], scope.user_id, client);
       if (!row || row.latitude === null || row.longitude === null) fail();
       return { ref, source: 'database_location', precision: 'area_centre', source_id: row.id,
         latitude: Number(row.latitude), longitude: Number(row.longitude), country_code: row.country_code,
