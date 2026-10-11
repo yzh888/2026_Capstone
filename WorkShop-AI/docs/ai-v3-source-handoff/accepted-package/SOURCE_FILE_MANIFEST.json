@@ -1,0 +1,728 @@
+{
+  "hash_algorithm": "SHA-256",
+  "source_version": "SOURCE_VERSION.json",
+  "note": "Portable-copy manifest: accepted original production hashes are preserved; sanitized documentation hashes are new. Verify receiving copies against the sha256 field. Original source provenance remains separate.",
+  "files": [
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/config/env.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/config/env.js",
+      "kind": "backend_production",
+      "sha256": "0c6817c17d63a0085621d7dfd5e62fbd942c74932c10d008637f73f7038eefb8",
+      "bytes": 5137,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "0c6817c17d63a0085621d7dfd5e62fbd942c74932c10d008637f73f7038eefb8",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/config/models.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/config/models.js",
+      "kind": "backend_production",
+      "sha256": "07b787a562493d29aca8cc49f8db287ed950158cdc8ece7fb4eb7ff78d842866",
+      "bytes": 3377,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "07b787a562493d29aca8cc49f8db287ed950158cdc8ece7fb4eb7ff78d842866",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/controller.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/http/controller.js",
+      "kind": "backend_production",
+      "sha256": "47e1d9828444038d515658a877ae75c6874df5f664a28f94ebad4e2f5a7455c4",
+      "bytes": 766,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "47e1d9828444038d515658a877ae75c6874df5f664a28f94ebad4e2f5a7455c4",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/ownership.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/http/ownership.js",
+      "kind": "backend_production",
+      "sha256": "d5153a1c8dd2c0416e9055aaf3b06f366e38776067c4d3f662857b043fd48dcb",
+      "bytes": 938,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "d5153a1c8dd2c0416e9055aaf3b06f366e38776067c4d3f662857b043fd48dcb",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/http/routes.js",
+      "kind": "backend_production",
+      "sha256": "74deb75c2f638fa9e2e9564c44c851d747b76308fb3938aa58472524f7bb8f51",
+      "bytes": 1535,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "74deb75c2f638fa9e2e9564c44c851d747b76308fb3938aa58472524f7bb8f51",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/index.js",
+      "kind": "backend_production",
+      "sha256": "4f2b8005df57128776c5f2c4057ebaaf30666de39292fc2cbeaaf6be37442cfd",
+      "bytes": 2658,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "4f2b8005df57128776c5f2c4057ebaaf30666de39292fc2cbeaaf6be37442cfd",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/llm/context-builder.js",
+      "kind": "backend_production",
+      "sha256": "357e7b8642986ceaf1eda01335209d6095c6971bd0d0bf1ff6537c8ebc7e5f7d",
+      "bytes": 5170,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "357e7b8642986ceaf1eda01335209d6095c6971bd0d0bf1ff6537c8ebc7e5f7d",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/model-observation.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/llm/model-observation.js",
+      "kind": "backend_production",
+      "sha256": "c274536c2a7e290656467bc6c3c7c8a8bb2ba94ca703191343f26c3d51365562",
+      "bytes": 2321,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "c274536c2a7e290656467bc6c3c7c8a8bb2ba94ca703191343f26c3d51365562",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/model-task-view.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/llm/model-task-view.js",
+      "kind": "backend_production",
+      "sha256": "68235e009603f545864f6165844949fef55640b109a2b7b1183a040b394ef9c8",
+      "bytes": 713,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "68235e009603f545864f6165844949fef55640b109a2b7b1183a040b394ef9c8",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/responses-client.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/llm/responses-client.js",
+      "kind": "backend_production",
+      "sha256": "78a4fd0febb909e006979e5c9ccb9c41b69c2c20f5853dd378b0d1befe312ea9",
+      "bytes": 2966,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "78a4fd0febb909e006979e5c9ccb9c41b69c2c20f5853dd378b0d1befe312ea9",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/llm/system-instructions.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/llm/system-instructions.js",
+      "kind": "backend_production",
+      "sha256": "651d85644111f09afd2b7e20dbc43c30a8ee0e957e0b1a57ac41a7cabcfa3d56",
+      "bytes": 10433,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "651d85644111f09afd2b7e20dbc43c30a8ee0e957e0b1a57ac41a7cabcfa3d56",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/observability/events.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/observability/events.js",
+      "kind": "backend_production",
+      "sha256": "8679be98210e456a1d6691e2043085ee93435eb2a73574b1456e8ebe6d0e676b",
+      "bytes": 2313,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "8679be98210e456a1d6691e2043085ee93435eb2a73574b1456e8ebe6d0e676b",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/orchestration/conversation-state.js",
+      "kind": "backend_production",
+      "sha256": "705369bfa22abb9b51fe080b1ee67dbb56b152aa8ebf2dfde53aef76c3e5e101",
+      "bytes": 2248,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "705369bfa22abb9b51fe080b1ee67dbb56b152aa8ebf2dfde53aef76c3e5e101",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/orchestration/evidence-ledger.js",
+      "kind": "backend_production",
+      "sha256": "a232798d0503b6ebedb3d752bcea8f57f8811d7397b8616a78b903341898f318",
+      "bytes": 4159,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "a232798d0503b6ebedb3d752bcea8f57f8811d7397b8616a78b903341898f318",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/orchestration/reasoning-loop.js",
+      "kind": "backend_production",
+      "sha256": "354c22df7d0fe077475e429c8dab3919571037bd35831040f61cee92678f7c37",
+      "bytes": 20926,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "354c22df7d0fe077475e429c8dab3919571037bd35831040f61cee92678f7c37",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/reconcile-structured-schedule.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/orchestration/reconcile-structured-schedule.js",
+      "kind": "backend_production",
+      "sha256": "df4892ff2e0dbbfcf9ed25a5c0e05a930675db3d1687d7aee8911c9d80b0e5b1",
+      "bytes": 2319,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "df4892ff2e0dbbfcf9ed25a5c0e05a930675db3d1687d7aee8911c9d80b0e5b1",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/orchestration/turn-guard.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/orchestration/turn-guard.js",
+      "kind": "backend_production",
+      "sha256": "b6ad679d67900c4f73c6ea202964f9cf6cc8a86f8a1cf2dfd5b3ae14f8a1be25",
+      "bytes": 1138,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "b6ad679d67900c4f73c6ea202964f9cf6cc8a86f8a1cf2dfd5b3ae14f8a1be25",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/availability.repository.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/repositories/availability.repository.js",
+      "kind": "backend_production",
+      "sha256": "c7327a09dbbe05ffcc76bac044244597d1970e16dd314fed808a6d01665799d7",
+      "bytes": 815,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "c7327a09dbbe05ffcc76bac044244597d1970e16dd314fed808a6d01665799d7",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/catalog.repository.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/repositories/catalog.repository.js",
+      "kind": "backend_production",
+      "sha256": "b9e410af49e10758720db7b0056898c0ffd3eb7f154db07fb283a76d481527f6",
+      "bytes": 1602,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "b9e410af49e10758720db7b0056898c0ffd3eb7f154db07fb283a76d481527f6",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/conversation.repository.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/repositories/conversation.repository.js",
+      "kind": "backend_production",
+      "sha256": "0531934140148d6be6b0ae716ccc0662ec004efe9b5d0e6ec588ef370e8edd57",
+      "bytes": 1956,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "0531934140148d6be6b0ae716ccc0662ec004efe9b5d0e6ec588ef370e8edd57",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/message.repository.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/repositories/message.repository.js",
+      "kind": "backend_production",
+      "sha256": "7ed236497eaa96dd9d8bbe8eb5800e58359a49ff8aa0c3401aa218738c521b17",
+      "bytes": 4536,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "7ed236497eaa96dd9d8bbe8eb5800e58359a49ff8aa0c3401aa218738c521b17",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/provider-evidence.repository.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/repositories/provider-evidence.repository.js",
+      "kind": "backend_production",
+      "sha256": "d3904bd5153348305248de9cce1d7d7ef27c63f875afffef83e83ca07eebfb9d",
+      "bytes": 4037,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "d3904bd5153348305248de9cce1d7d7ef27c63f875afffef83e83ca07eebfb9d",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/repositories/tool-event.repository.js",
+      "kind": "backend_production",
+      "sha256": "817ec2e4139332a7640ba517141242980af97e3761c1b18ab4171966cd040877",
+      "bytes": 6010,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "817ec2e4139332a7640ba517141242980af97e3761c1b18ab4171966cd040877",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/schemas/api.schemas.js",
+      "kind": "backend_production",
+      "sha256": "f4085556355cd6aa0a91e97577a86e2f9e36fd37785e87075036f63207a5c2e6",
+      "bytes": 4581,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "f4085556355cd6aa0a91e97577a86e2f9e36fd37785e87075036f63207a5c2e6",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/decision.schema.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/schemas/decision.schema.js",
+      "kind": "backend_production",
+      "sha256": "40e8342f86685bb3d6d15ab23ba851b2efab97655d04928a084bbaa8b837ef05",
+      "bytes": 4377,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "40e8342f86685bb3d6d15ab23ba851b2efab97655d04928a084bbaa8b837ef05",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/evidence.schema.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/schemas/evidence.schema.js",
+      "kind": "backend_production",
+      "sha256": "53ffe40d6cdc2884759657a5b10b52739b68ab1b3f14fb081cdb72f0f02cfc32",
+      "bytes": 5230,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "53ffe40d6cdc2884759657a5b10b52739b68ab1b3f14fb081cdb72f0f02cfc32",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/public-response.schema.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/schemas/public-response.schema.js",
+      "kind": "backend_production",
+      "sha256": "fc895edb3c9dbe9423be7de952d0fca6a3739d66b1ec6a6314472473029e8131",
+      "bytes": 3551,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "fc895edb3c9dbe9423be7de952d0fca6a3739d66b1ec6a6314472473029e8131",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/recommendation-decision.schema.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/schemas/recommendation-decision.schema.js",
+      "kind": "backend_production",
+      "sha256": "cf15bc107289c96fbce2cd48bc63ef3653f74a45cec1746690bb1a6dff23a9b1",
+      "bytes": 2263,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "cf15bc107289c96fbce2cd48bc63ef3653f74a45cec1746690bb1a6dff23a9b1",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/schemas/task-state.schema.js",
+      "kind": "backend_production",
+      "sha256": "273d955da981e3f00e4c03cb7b17221a96d969b7aea300814b1b7a2f499b5918",
+      "bytes": 4308,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "273d955da981e3f00e4c03cb7b17221a96d969b7aea300814b1b7a2f499b5918",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/tool-arguments.schemas.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/schemas/tool-arguments.schemas.js",
+      "kind": "backend_production",
+      "sha256": "daa66fac9aa76712616dd2a659367ef348b846b2a9352806cabfc45d32a7ef94",
+      "bytes": 3524,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "daa66fac9aa76712616dd2a659367ef348b846b2a9352806cabfc45d32a7ef94",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/schemas/tool-results.schemas.js",
+      "kind": "backend_production",
+      "sha256": "79e452fec6a8d55de63641a1967d8898c0c036912fbdd1728cbc6dd11ce1a349",
+      "bytes": 9776,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "79e452fec6a8d55de63641a1967d8898c0c036912fbdd1728cbc6dd11ce1a349",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/availability.service.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/services/availability.service.js",
+      "kind": "backend_production",
+      "sha256": "332a1c03ec1b269892bf160623187030c7f9b146da28aee9dc11e85e5ffdefde",
+      "bytes": 3767,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "332a1c03ec1b269892bf160623187030c7f9b146da28aee9dc11e85e5ffdefde",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/services/conversation.service.js",
+      "kind": "backend_production",
+      "sha256": "916758c950cce3aa161a218f35c728f6fc1c523cccbb1c47b31c8d5e359e9e60",
+      "bytes": 15955,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "916758c950cce3aa161a218f35c728f6fc1c523cccbb1c47b31c8d5e359e9e60",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/eligibility.service.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/services/eligibility.service.js",
+      "kind": "backend_production",
+      "sha256": "94fe012743c33a0135048f12a0fb1816d57e03459fdfbe96f4faa29dc050646b",
+      "bytes": 2712,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "94fe012743c33a0135048f12a0fb1816d57e03459fdfbe96f4faa29dc050646b",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/services/grounding.service.js",
+      "kind": "backend_production",
+      "sha256": "100569713a28e5fb3be0967cadebf45aeb72a35ab88a923ceee329a377d59df6",
+      "bytes": 14863,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "100569713a28e5fb3be0967cadebf45aeb72a35ab88a923ceee329a377d59df6",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/location.service.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/services/location.service.js",
+      "kind": "backend_production",
+      "sha256": "9065fb95c88fc7df22f3c2df16b2a403dc544e5ef715a9cf871562853157af1a",
+      "bytes": 4279,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "9065fb95c88fc7df22f3c2df16b2a403dc544e5ef715a9cf871562853157af1a",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/response-mapper.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/services/response-mapper.js",
+      "kind": "backend_production",
+      "sha256": "8a87dc9a8f3606737f20317d3a8cbb6f0ff8f2c6426ab50a206cdec7b8bfe12b",
+      "bytes": 6739,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "8a87dc9a8f3606737f20317d3a8cbb6f0ff8f2c6426ab50a206cdec7b8bfe12b",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/search-semantics.service.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/services/search-semantics.service.js",
+      "kind": "backend_production",
+      "sha256": "a99f1190596ce83dd5a93ddd4da7713e78af88681111d61739b5144ecc22b48c",
+      "bytes": 1121,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "a99f1190596ce83dd5a93ddd4da7713e78af88681111d61739b5144ecc22b48c",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/services/structured-schedule.service.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/services/structured-schedule.service.js",
+      "kind": "backend_production",
+      "sha256": "5cfac4ee84b9abf96f0d5526b7198b7d824229b371eda9187bf42a12b2e6e0ac",
+      "bytes": 2381,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "5cfac4ee84b9abf96f0d5526b7198b7d824229b371eda9187bf42a12b2e6e0ac",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/bind-model-task.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/bind-model-task.js",
+      "kind": "backend_production",
+      "sha256": "e0bde82602507431b90bef6b9e929a33790543545a931e4d020eae219f13f990",
+      "bytes": 5071,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "e0bde82602507431b90bef6b9e929a33790543545a931e4d020eae219f13f990",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/check-provider-availability.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/check-provider-availability.js",
+      "kind": "backend_production",
+      "sha256": "afd21f13dfd03d8c42038a61037f24ab0cc55a9e3a342e1362482a48588d2003",
+      "bytes": 1946,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "afd21f13dfd03d8c42038a61037f24ab0cc55a9e3a342e1362482a48588d2003",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/dispatcher.js",
+      "kind": "backend_production",
+      "sha256": "014c0c2fd8a5450a3a7745d2dcfffd0039277649a45e87672fcb87eeacdb1e19",
+      "bytes": 10081,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "014c0c2fd8a5450a3a7745d2dcfffd0039277649a45e87672fcb87eeacdb1e19",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/get-ai-provider-search.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/get-ai-provider-search.js",
+      "kind": "backend_production",
+      "sha256": "9ce2663c896c07d1c65d2d0d6b05912dfa5d4a351c16e125c15fa89e951fcdcf",
+      "bytes": 1808,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "9ce2663c896c07d1c65d2d0d6b05912dfa5d4a351c16e125c15fa89e951fcdcf",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/get-ai-service-catalogue.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/get-ai-service-catalogue.js",
+      "kind": "backend_production",
+      "sha256": "b580cf3628a04511afd72f81c625b249c9452403f26af7b8c900b5d88a589d6a",
+      "bytes": 1554,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "b580cf3628a04511afd72f81c625b249c9452403f26af7b8c900b5d88a589d6a",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/get-provider-details.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/get-provider-details.js",
+      "kind": "backend_production",
+      "sha256": "9d4e9792b6e84959e1e8230f03a31674ae13aee1f135dfd13b51a89b4ab6abe5",
+      "bytes": 1969,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "9d4e9792b6e84959e1e8230f03a31674ae13aee1f135dfd13b51a89b4ab6abe5",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/get-service-categories.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/get-service-categories.js",
+      "kind": "backend_production",
+      "sha256": "1252516cd0dca905deb1e0e53652a4417151a231d23599752707fcdfd974f6ba",
+      "bytes": 959,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "1252516cd0dca905deb1e0e53652a4417151a231d23599752707fcdfd974f6ba",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/registry.js",
+      "kind": "backend_production",
+      "sha256": "1cb4ed1d4df95f346551fec165f6505c681907efe4b33d317dc54bdd95f1cddd",
+      "bytes": 976,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "1cb4ed1d4df95f346551fec165f6505c681907efe4b33d317dc54bdd95f1cddd",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/resolve-location.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/resolve-location.js",
+      "kind": "backend_production",
+      "sha256": "703608bb8126f6451738e4979a41c6bf33f1d5559c610c97c22351e11b40f1aa",
+      "bytes": 1134,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "703608bb8126f6451738e4979a41c6bf33f1d5559c610c97c22351e11b40f1aa",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/search-providers.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/search-providers.js",
+      "kind": "backend_production",
+      "sha256": "7fb2a31517cfc85511c60c17df5c5d52def09e542c9e02483cd1e9fdf8a2e387",
+      "bytes": 5328,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "7fb2a31517cfc85511c60c17df5c5d52def09e542c9e02483cd1e9fdf8a2e387",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/src/ai-v3/tools/update-task-state.js",
+      "target": "WorkShop-AI/backend/src/ai-v3/tools/update-task-state.js",
+      "kind": "backend_production",
+      "sha256": "af193a52b4712b0e0e5dbb176a4e8d27432da2fd37ac256c3967bbb542b044ed",
+      "bytes": 8329,
+      "identity_basis": "accepted_source_freeze",
+      "original_handoff_sha256": "af193a52b4712b0e0e5dbb176a4e8d27432da2fd37ac256c3967bbb542b044ed",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/aiV3.ts",
+      "target": "WorkShop-AI/frontend/src/api/aiV3.ts",
+      "kind": "frontend_new_source",
+      "sha256": "69e67083377bc07eee58b51d096fee7938554425558ee5f1d2fbab35179b9f39",
+      "bytes": 2202,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "69e67083377bc07eee58b51d096fee7938554425558ee5f1d2fbab35179b9f39",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/api/aiV3Protocol.ts",
+      "target": "WorkShop-AI/frontend/src/api/aiV3Protocol.ts",
+      "kind": "frontend_new_source",
+      "sha256": "044a98673f7bdec18eeb3d9a90459d107e81e6e4409dcd780ee9c3acb7afad57",
+      "bytes": 15092,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "044a98673f7bdec18eeb3d9a90459d107e81e6e4409dcd780ee9c3acb7afad57",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/assistant.css",
+      "target": "WorkShop-AI/frontend/src/assistant.css",
+      "kind": "frontend_new_source",
+      "sha256": "676bb5d65317f170a37f861c3e18955404eb559924af499482682c88b33c2d86",
+      "bytes": 2493,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "676bb5d65317f170a37f861c3e18955404eb559924af499482682c88b33c2d86",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/AiV3RecommendationCard.tsx",
+      "target": "WorkShop-AI/frontend/src/components/assistant/AiV3RecommendationCard.tsx",
+      "kind": "frontend_new_source",
+      "sha256": "d01e4d9b488a89b087a0fd23c74a91ab02cfac5614bcd455ca6c10df2bb97e9c",
+      "bytes": 3223,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "d01e4d9b488a89b087a0fd23c74a91ab02cfac5614bcd455ca6c10df2bb97e9c",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "target": "WorkShop-AI/frontend/src/components/assistant/ConversationAssistant.tsx",
+      "kind": "frontend_new_source",
+      "sha256": "9be796ea9f14a18a4251734e9870633d47b1edb6fe4456a9ad04756db69ad700",
+      "bytes": 8156,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "9be796ea9f14a18a4251734e9870633d47b1edb6fe4456a9ad04756db69ad700",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/components/assistant/EvidenceDetails.tsx",
+      "target": "WorkShop-AI/frontend/src/components/assistant/EvidenceDetails.tsx",
+      "kind": "frontend_new_source",
+      "sha256": "8b36557040a364d7facc3b12b958f197fe3d38dd61f95c9be2105f25d6ff9cec",
+      "bytes": 528,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "8b36557040a364d7facc3b12b958f197fe3d38dd61f95c9be2105f25d6ff9cec",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "target": "WorkShop-AI/frontend/src/hooks/useAiConversation.ts",
+      "kind": "frontend_new_source",
+      "sha256": "5e5d39b5759104c556e28a68564c23f19c52e3d4dc19506daec3dd0c015d720b",
+      "bytes": 16467,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "5e5d39b5759104c556e28a68564c23f19c52e3d4dc19506daec3dd0c015d720b",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "target": "WorkShop-AI/frontend/src/pages/AssistantPage.tsx",
+      "kind": "frontend_new_source",
+      "sha256": "c750d02c27a4008af33f3ea4011905e71a49d01f97df08e32dfc152ca96ed13a",
+      "bytes": 2695,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "c750d02c27a4008af33f3ea4011905e71a49d01f97df08e32dfc152ca96ed13a",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "target": "WorkShop-AI/frontend/src/types/aiV3.ts",
+      "kind": "frontend_new_source",
+      "sha256": "9769de58c1ef363a5db7276b70fa153c06c1668b32f4e2fc5458907120236c52",
+      "bytes": 5145,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "9769de58c1ef363a5db7276b70fa153c06c1668b32f4e2fc5458907120236c52",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/types/servicePresentation.ts",
+      "target": "WorkShop-AI/frontend/src/types/servicePresentation.ts",
+      "kind": "frontend_new_source",
+      "sha256": "20074687a9f48d1b86db6320c8affe208ba45ac577cde01a7597826b53ccb707",
+      "bytes": 504,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "20074687a9f48d1b86db6320c8affe208ba45ac577cde01a7597826b53ccb707",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/frontend/src/utils/assistantSchedule.ts",
+      "target": "WorkShop-AI/frontend/src/utils/assistantSchedule.ts",
+      "kind": "frontend_new_source",
+      "sha256": "7370321a572223c610967d7d93c2ba04157ac51974a43603d5ce9b72a8a548c2",
+      "bytes": 2910,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "7370321a572223c610967d7d93c2ba04157ac51974a43603d5ce9b72a8a548c2",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/docs/ai-v3-api.md",
+      "target": "WorkShop-AI/docs/ai-v3-api.md",
+      "kind": "approved_documentation",
+      "sha256": "6cc43ed39cf17020fd1183e22f2a6ea64a2eaf731d57d8509d0e1e4e2ad626a9",
+      "bytes": 60128,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "6cc43ed39cf17020fd1183e22f2a6ea64a2eaf731d57d8509d0e1e4e2ad626a9",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/docs/ai-v3-evaluation.md",
+      "target": "WorkShop-AI/docs/ai-v3-evaluation.md",
+      "kind": "approved_documentation",
+      "sha256": "e3ca159e43f4a3d0ffa6b62d23de31e5000ced037e863c1823a8d0cd83a754be",
+      "bytes": 17814,
+      "identity_basis": "sanitized_documentation_copy",
+      "original_handoff_sha256": "71fef6a4822038f73de38b2d2c5be4a65a6788040bcc82cf9b77f32b163270bd",
+      "documentation_sanitized": true
+    },
+    {
+      "source": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "target": "WorkShop-AI/docs/ai-v3-phase6-evaluation-handoff.md",
+      "kind": "approved_documentation",
+      "sha256": "c1bf9881a76690f36fcbb705596c1754121511f847e4bd37936a462f63124705",
+      "bytes": 21924,
+      "identity_basis": "sanitized_documentation_copy",
+      "original_handoff_sha256": "749d5f0dc824d734759ded66505a871d2a6fc0b5c848930cff153bc68ad94585",
+      "documentation_sanitized": true
+    },
+    {
+      "source": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "target": "WorkShop-AI/docs/ai-v3-backend-integration-guide.md",
+      "kind": "approved_documentation",
+      "sha256": "13e0871c58ef78e764572f7e8dbb7cb0735de80aa97716b6864f711ead844b26",
+      "bytes": 47940,
+      "identity_basis": "sanitized_documentation_copy",
+      "original_handoff_sha256": "4c2eb30be4162ee928b71de496dadc16ee2ed7fc9f01adb705666d7a10032ecd",
+      "documentation_sanitized": true
+    },
+    {
+      "source": "WorkShop-AI/docs/ai-v3-handoff-acceptance-checklist.md",
+      "target": "WorkShop-AI/docs/ai-v3-handoff-acceptance-checklist.md",
+      "kind": "approved_documentation",
+      "sha256": "eacbb7fc80fb41e325babca315d682be2b0df7e35a73b36ccc1927d2bcd63292",
+      "bytes": 30376,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "eacbb7fc80fb41e325babca315d682be2b0df7e35a73b36ccc1927d2bcd63292",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "AI_V3_ARCHITECTURE_SPEC.md",
+      "target": "AI_V3_ARCHITECTURE_SPEC.md",
+      "kind": "approved_architecture_reference",
+      "sha256": "a74bbf4ac6d7909a5ca8cc7213d23103bf2b59a32212f3cd62725b73ebcf659e",
+      "bytes": 102147,
+      "identity_basis": "sanitized_documentation_copy",
+      "original_handoff_sha256": "071d9e8881add727ce8ed986d832b2ff6e3035b28a07793c23166f56522ac075",
+      "documentation_sanitized": true
+    },
+    {
+      "source": "WorkShop-AI/backend/database/migrations/009_ai_v3_foundation.sql",
+      "target": "REFERENCE_ONLY/WorkShop-AI/backend/database/migrations/009_ai_v3_foundation.sql",
+      "kind": "sql_reference_only",
+      "sha256": "bbfb81a4794c068e27f90374717a8f83575471a3f458291935243ce73f9f50e8",
+      "bytes": 6909,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "bbfb81a4794c068e27f90374717a8f83575471a3f458291935243ce73f9f50e8",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/tests/ai-v3/evaluation/live-source-freeze.json",
+      "target": "WorkShop-AI/backend/tests/ai-v3/evaluation/live-source-freeze.json",
+      "kind": "verification_evidence_only",
+      "sha256": "73938b6f025430e58cfee3e7f23f5dbe272a4ecd2e7e50ebeb8d6e7e8c2cd9f4",
+      "bytes": 17884,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "73938b6f025430e58cfee3e7f23f5dbe272a4ecd2e7e50ebeb8d6e7e8c2cd9f4",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/tests/ai-v3/evaluation/scenarios.json",
+      "target": "WorkShop-AI/backend/tests/ai-v3/evaluation/scenarios.json",
+      "kind": "evaluation_reference_only",
+      "sha256": "dd7becb980c2a9bae9a978620965227cf09f7ea092a931872e99bc2455ab6780",
+      "bytes": 72681,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "dd7becb980c2a9bae9a978620965227cf09f7ea092a931872e99bc2455ab6780",
+      "documentation_sanitized": false
+    },
+    {
+      "source": "WorkShop-AI/backend/tests/ai-v3/evaluation/rubric.md",
+      "target": "WorkShop-AI/backend/tests/ai-v3/evaluation/rubric.md",
+      "kind": "evaluation_reference_only",
+      "sha256": "bf89f49fade6ec3bdb2636fb74208e4da251a40b8e25fcfad585fb9c828ae852",
+      "bytes": 7885,
+      "identity_basis": "source_snapshot_at_packaging",
+      "original_handoff_sha256": "bf89f49fade6ec3bdb2636fb74208e4da251a40b8e25fcfad585fb9c828ae852",
+      "documentation_sanitized": false
+    }
+  ],
+  "selective_fragments": [
+    {
+      "source": "WorkShop-AI/frontend/src/utils/currency.ts",
+      "source_file_sha256": "449d2f511aa376954c576c401b2736b5393ea0aa083f3991f5108a3e557b1712",
+      "target": "SELECTIVE_DELTAS/formatMinorCurrencyExact.ts.fragment",
+      "sha256": "1c08e3a5dac6989a46fb3ef2366cb74ddf1bd60ff72eae0eede5d9e430069581",
+      "bytes": 969,
+      "scope": "Exact source suffix beginning at the V3 formatter comment: complete formatMinorCurrencyExact only. Not a replacement currency.ts file.",
+      "original_handoff_sha256": "1c08e3a5dac6989a46fb3ef2366cb74ddf1bd60ff72eae0eede5d9e430069581"
+    }
+  ]
+}
