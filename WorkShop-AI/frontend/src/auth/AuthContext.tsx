@@ -1,8 +1,8 @@
-import i18n from '../i18n';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authApi } from '../api/auth';
 import { clearApiCache, configureTokenStore, refreshSession } from '../api/client';
 import { clearTokens, readTokens, writeSession } from './storage';
+import { TranslatableError } from '../utils/errors';
 import type { AuthSession, LoginRequest, RegisterRequest, User } from '../types/api';
 
 const OAUTH_CALLBACK_PATH = '/auth/callback';
@@ -44,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadCurrentUser = useCallback(async () => {
     const revision = sessionRevision.current;
     const response = await authApi.me();
-    if (revision !== sessionRevision.current) throw new Error(i18n.t('auth.accountChanged'));
+    if (revision !== sessionRevision.current) throw new TranslatableError('auth.accountChanged');
     currentUser.current = response.user;
     setUser(response.user);
     const latest = readTokens();
@@ -78,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clear();
       const revision = sessionRevision.current;
       const session = await authApi.login(payload);
-      if (revision !== sessionRevision.current) throw new Error(i18n.t('auth.signInSuperseded'));
+      if (revision !== sessionRevision.current) throw new TranslatableError('auth.signInSuperseded');
       applySession(session);
       return session.user;
     }, [applySession, clear]
@@ -89,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clear();
       const revision = sessionRevision.current;
       const session = await authApi.register(payload);
-      if (revision !== sessionRevision.current) throw new Error(i18n.t('auth.signInSuperseded'));
+      if (revision !== sessionRevision.current) throw new TranslatableError('auth.signInSuperseded');
       applySession(session);
       return session.user;
     },

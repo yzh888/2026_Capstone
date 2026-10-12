@@ -7,6 +7,7 @@ import { supportApi } from '../../api/support';
 import type { Booking, Conversation, ProviderProfile, ServiceRequest } from '../../types/api';
 import { bookingConversations, bookingError, bookingLabel, bookingTime, inputTimezone, ownsBooking, type BookingRole } from '../../utils/booking';
 import { formatMinorCurrency } from '../../utils/currency';
+import { userMessageText, type UserMessage } from '../../utils/errors';
 import { ServiceThumbnail } from '../ServiceThumbnail';
 import { useServiceImages } from '../../hooks/useServiceImages';
 
@@ -14,7 +15,7 @@ import { useServiceImages } from '../../hooks/useServiceImages';
 // as empty data. A failed page rejects the entire refresh.
 export function useBookings(role: BookingRole) {
   const { user } = useAuth();
-  const [state, setState] = useState<{ userId?: string; role?: BookingRole; items?: Booking[]; error?: string; loading: boolean }>({ loading: true });
+  const [state, setState] = useState<{ userId?: string; role?: BookingRole; items?: Booking[]; error?: UserMessage; loading: boolean }>({ loading: true });
   const [revision, setRevision] = useState(0);
   const forceNext = useRef(false);
   const refresh = useCallback(() => { forceNext.current = true; setRevision(n => n + 1); }, []);
@@ -40,9 +41,9 @@ export function BookingShell({ title, role, children }: { title: string; role: B
   const { t } = useTranslation();
   return <main className="booking-page"><div className="booking-shell"><Link className="back-link" to={`/${role}/bookings`}>{t('bookings.shell.allBookings')}</Link><p className="business-kicker">{role === 'customer' ? t('bookings.shell.customerWorkspace') : t('bookings.shell.providerWorkspace')}</p><h1>{title}</h1>{children}</div></main>;
 }
-export function BookingFailure({ message, retry }: { message?: string; retry: () => void }) {
+export function BookingFailure({ message, retry }: { message?: UserMessage | null; retry: () => void }) {
   const { t } = useTranslation();
-  return message ? <div className="error" role="alert"><p>{message}</p><button type="button" className="secondary-action" onClick={retry}>{t('bookings.shell.tryAgain')}</button></div> : null;
+  return message ? <div className="error" role="alert"><p>{userMessageText(message)}</p><button type="button" className="secondary-action" onClick={retry}>{t('bookings.shell.tryAgain')}</button></div> : null;
 }
 export function BookingFacts({ booking: b }: { booking: Booking }) {
   const { t } = useTranslation();
@@ -96,11 +97,11 @@ export function BookingContact({ booking, role }: { booking: Booking; role: Book
   const { t } = useTranslation();
   const [items, setItems] = useState<Conversation[]>();
   const [opened, setOpened] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!opened) return;
-    const controller = new AbortController(); setItems(undefined); setError('');
+    const controller = new AbortController(); setItems(undefined); setError(null);
     supportApi.listAll(controller.signal, revision > 0).then(all => { if (!controller.signal.aborted) setItems(bookingConversations(all, booking)); }).catch(e => { if (!controller.signal.aborted) setError(bookingError(e)); });
     return () => controller.abort();
   }, [booking.id, booking.customerId, booking.providerId, booking.serviceRequestId, revision, opened]);

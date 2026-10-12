@@ -3,16 +3,17 @@ import { useAuth } from '../auth/AuthContext';
 import { aiV3Api } from '../api/aiV3';
 import { ApiError } from '../api/client';
 import { AiV3ProtocolError } from '../api/aiV3Protocol';
-import i18n, { formatLocale } from '../i18n';
+import { formatLocale } from '../i18n';
+import type { UserMessage } from '../utils/errors';
 import type { AiContext, AiConversation, AiMessage, ConversationPage, CreateConversationInput, PublicResponse, SubmitMessageInput, TurnResult } from '../types/aiV3';
 
 type Phase = 'empty' | 'loading' | 'idle' | 'sending' | 'processing' | 'uncertain' | 'error';
 interface View {
   owner: string | undefined; conversation: AiConversation | null; messages: AiMessage[];
-  phase: Phase; draft: string; notice: string; errorCode: string; turn: TurnResult | null; cooldownUntil: number;
+  phase: Phase; draft: string; notice: UserMessage | null; errorCode: string; turn: TurnResult | null; cooldownUntil: number;
   freshness?: 'confirmed' | 'unconfirmed'; recoveryAvailable?: boolean;
 }
-const empty = (owner?: string): View => ({ owner, conversation: null, messages: [], phase: 'empty', draft: '', notice: '', errorCode: '', turn: null, cooldownUntil: 0 });
+const empty = (owner?: string): View => ({ owner, conversation: null, messages: [], phase: 'empty', draft: '', notice: null, errorCode: '', turn: null, cooldownUntil: 0 });
 const POLL_LIMIT = 30;
 const POLL_DELAY = 2000;
 function orderedMessages(previous: AiMessage[], incoming: AiMessage[]) {
@@ -28,14 +29,14 @@ function waitForPoll(signal: AbortSignal) {
     if (signal.aborted) abort();
   });
 }
-function safeError(error: unknown) {
-  if (error instanceof AiV3ProtocolError) return { code: 'FRONTEND_PROTOCOL_ERROR', message: error.message, turnId: undefined, retryAfterMs: 0 };
-  if (!(error instanceof ApiError)) return { code: 'NETWORK_ERROR', message: i18n.t('assistant.errors.network'), turnId: undefined, retryAfterMs: 0 };
+function safeError(error: unknown): { code: string; message: UserMessage; turnId: string | undefined; retryAfterMs: number } {
+  if (error instanceof AiV3ProtocolError) return { code: 'FRONTEND_PROTOCOL_ERROR', message: { error }, turnId: undefined, retryAfterMs: 0 };
+  if (!(error instanceof ApiError)) return { code: 'NETWORK_ERROR', message: { key: 'assistant.errors.network' }, turnId: undefined, retryAfterMs: 0 };
   const details: unknown = error.details?.details;
   const turnId = details && typeof details === 'object' && 'turn_id' in details && typeof details.turn_id === 'string' ? details.turn_id : undefined;
   const knownCodes = ['STATE_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'TURN_IN_PROGRESS', 'AI_RATE_LIMITED', 'RATE_LIMITED', 'AI_V3_DISABLED', 'AI_V3_UNAVAILABLE', 'AI_V3_NOT_READY', 'AI_V3_TIMEOUT', 'AI_CONVERSATION_NOT_FOUND'] as const;
   const known = knownCodes.find(code => code === error.code);
-  const message = known ? i18n.t(`assistant.errors.${known}`) : error.status === 429 ? i18n.t('assistant.errors.RATE_LIMITED') : i18n.t('assistant.errors.generic');
+  const message = { key: known ? `assistant.errors.${known}` : error.status === 429 ? 'assistant.errors.RATE_LIMITED' : 'assistant.errors.generic' };
   return { code: error.code, message, turnId, retryAfterMs: error.retryAfterMs };
 }
 
@@ -86,7 +87,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     update({ phase: origin.status === 'completed' ? 'idle' : 'error',
       draft: origin.status === 'completed' && acknowledgedTurn.current === turnId ? '' : current.current.draft,
       turn: { conversation_id: page.id, turn_id: turnId, status: origin.status!, error_code: origin.error_code, response: assistant?.response ?? null },
-      notice: origin.status === 'completed' ? '' : i18n.t('assistant.notices.turnNotCompleted'),
+      notice: origin.status === 'completed' ? null : { key: 'assistant.notices.turnNotCompleted' },
       errorCode: origin.error_code ?? '' });
     return true;
   }
@@ -102,7 +103,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
         return;
       }
     }
-    update({ phase: 'uncertain', notice: i18n.t('assistant.notices.slowProcessing') });
+    update({ phase: 'uncertain', notice: { key: 'assistant.notices.slowProcessing' } });
   }
   async function recover(id: string, signal: AbortSignal, turnId?: string) {
     const page = await read(id, signal);
@@ -149,7 +150,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     busy.current = true;
     const signal = controller.current.signal;
     let delivered = false;
-    update({ phase: 'sending', notice: '', errorCode: '', ...(text !== undefined ? { draft: text, turn: null } : {}) });
+    update({ phase: 'sending', notice: null, errorCode: '', ...(text !== undefined ? { draft: text, turn: null } : {}) });
     if (text !== undefined) acknowledgedTurn.current = null;
     try {
       if (!localId.current) {
@@ -175,7 +176,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
       } else {
         const page = await read(result.conversation_id, signal);
         if (!finish(page, result.turn_id)) {
-          update({ phase: 'uncertain', notice: i18n.t('assistant.notices.confirmTurn') });
+          update({ phase: 'uncertain', notice: { key: 'assistant.notices.confirmTurn' } });
         }
       }
     } catch (error) {
@@ -192,10 +193,10 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
       if (localId.current) {
         try {
           await recover(localId.current, signal, e.turnId ?? current.current.turn?.turn_id);
-          if (live(signal) && conflict && unadmittedConflict && current.current.phase === 'idle') update({ notice: i18n.t('assistant.notices.recoverySucceeded'), errorCode: '' });
+          if (live(signal) && conflict && unadmittedConflict && current.current.phase === 'idle') update({ notice: { key: 'assistant.notices.recoverySucceeded' }, errorCode: '' });
         } catch (recoveryError) {
           if (live(signal)) update({ phase: pending.current ? 'uncertain' : 'error',
-            ...(conflict ? { freshness: 'unconfirmed' as const, notice: i18n.t('assistant.notices.recoveryFailed') } : recoveryError instanceof AiV3ProtocolError ? { notice: recoveryError.message, errorCode: 'FRONTEND_PROTOCOL_ERROR' } : {}) });
+            ...(conflict ? { freshness: 'unconfirmed' as const, notice: { key: 'assistant.notices.recoveryFailed' } } : recoveryError instanceof AiV3ProtocolError ? { notice: { error: recoveryError }, errorCode: 'FRONTEND_PROTOCOL_ERROR' } : {}) });
         }
       }
     } finally { if (live(signal)) busy.current = false; }
@@ -207,8 +208,8 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     update({ phase: 'loading' });
     try {
       await recover(localId.current, signal, current.current.turn?.turn_id);
-      if (live(signal) && required && current.current.phase === 'idle') update({ notice: i18n.t('assistant.notices.recoverySucceeded'), errorCode: '' });
-    } catch (error) { if (live(signal)) { const e = safeError(error); update({ phase: pending.current ? 'uncertain' : 'error', notice: required ? i18n.t('assistant.notices.recoveryFailed') : e.message, errorCode: e.code,
+      if (live(signal) && required && current.current.phase === 'idle') update({ notice: { key: 'assistant.notices.recoverySucceeded' }, errorCode: '' });
+    } catch (error) { if (live(signal)) { const e = safeError(error); update({ phase: pending.current ? 'uncertain' : 'error', notice: required ? { key: 'assistant.notices.recoveryFailed' } : e.message, errorCode: e.code,
       ...(required ? { freshness: 'unconfirmed' as const } : {}) }); } }
     finally { if (live(signal)) busy.current = false; }
   }

@@ -10,6 +10,7 @@ import { BookingsPage } from './BookingsPage';
 import { NewBookingPage } from './NewBookingPage';
 import { BookingDetailPage } from './BookingDetailPage';
 import { UpcomingBookings } from '../components/bookings/BookingShared';
+import i18n from '../i18n';
 import type { Booking, Location, ProviderProfile, Quote, ServiceRequest } from '../types/api';
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { all: vi.fn(), get: vi.fn(), quote: vi.fn(), request: vi.fn(), provider: vi.fn(), ownProvider: vi.fn(), locations: vi.fn(), create: vi.fn(), update: vi.fn() } }));
@@ -29,7 +30,7 @@ beforeEach(() => {
   vi.mocked(bookingsApi.locations).mockResolvedValue([{ id: 'l', city: 'Sydney', district: 'Burwood' } as Location]);
   vi.mocked(supportApi.listAll).mockResolvedValue([]);
 });
-afterEach(cleanup);
+afterEach(async () => { cleanup(); await i18n.changeLanguage('en'); });
 function mountNew() {
   return render(<MemoryRouter initialEntries={['/customer/bookings/new?quoteId=q']}><Routes><Route path="/customer/bookings/new" element={<NewBookingPage />} /><Route path="/customer/bookings/:id" element={<p>Saved booking details</p>} /></Routes></MemoryRouter>);
 }
@@ -180,11 +181,13 @@ it.each(['confirmed', 'in_progress', 'completed', 'cancelled'] as const)('provid
   expect(!!screen.queryByRole('button', { name: 'Complete service' })).toBe(status === 'in_progress');
   expect(!!screen.queryByRole('button', { name: 'Cancel booking' })).toBe(status === 'confirmed');
 });
-it('keeps history on a failed list refresh and distinguishes it from no bookings', async () => {
-  vi.mocked(bookingsApi.all).mockResolvedValue([booking]); render(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
-  await screen.findByText('Real Provider'); vi.mocked(bookingsApi.all).mockRejectedValue(new Error('offline'));
-  await userEvent.click(screen.getByRole('button', { name: 'Refresh bookings' })); await screen.findByRole('alert');
-  expect(screen.getByText('Real Provider')).toBeInTheDocument(); expect(screen.queryByText('No bookings yet')).not.toBeInTheDocument();
+it('distinguishes a failed list load from no bookings and recovers through Try again', async () => {
+  vi.mocked(bookingsApi.all).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([booking]);
+  render(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
+  await screen.findByRole('alert'); expect(screen.queryByText('No bookings yet')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Real Provider')).toBeInTheDocument(); expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(bookingsApi.all).toHaveBeenCalledTimes(2);
 });
 it('finds only the provider side of a mixed dual-role list', async () => {
   auth('provider-user'); vi.mocked(bookingsApi.all).mockResolvedValue([booking, { ...booking, id: 'as-customer', customerId: 'provider-user', providerId: 'another-provider' }]);
@@ -212,4 +215,18 @@ it('uses a successful status response without immediately rereading the booking 
   expect(bookingsApi.get).toHaveBeenCalledTimes(1);
   expect(bookingsApi.quote).toHaveBeenCalledTimes(1);
   expect(bookingsApi.locations).toHaveBeenCalledTimes(1);
+});
+it('shows a visible booking validation message in the newly selected language', async () => {
+  mountNew();
+  await screen.findByRole('button', { name: 'Submit Booking' });
+  fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '2035-01-10T12:00' } });
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '2035-01-10T11:00' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Submit Booking' }));
+  expect(await screen.findByText('End time must be later than start time.')).toBeInTheDocument();
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByText('Bitiş saati başlangıç saatinden sonra olmalıdır.')).toBeInTheDocument();
+  expect(screen.queryByText('End time must be later than start time.')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Bitiş saati')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('Bitiş saati')).toHaveValue('2035-01-10T11:00');
+  expect(bookingsApi.create).not.toHaveBeenCalled();
 });

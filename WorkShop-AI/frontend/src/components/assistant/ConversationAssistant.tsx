@@ -8,6 +8,7 @@ import { AiV3RecommendationList } from './AiV3RecommendationCard';
 import { assistantSchedule } from '../../utils/assistantSchedule';
 import { providerTimezoneOptions } from '../../utils/timezone';
 import { useTranslation } from 'react-i18next';
+import { userMessageText, type UserMessage } from '../../utils/errors';
 
 function AssistantResponse({ response, active, disabled, answer, onDetails }: { response: PublicResponse; active: boolean; disabled: boolean; answer: (text: string) => void; onDetails: (r: AiRecommendation) => void }) {
   const { t } = useTranslation();
@@ -29,13 +30,13 @@ export function ConversationAssistant({ controller: c, onDetails, initialLocatio
   const history = useRef<HTMLDivElement>(null);
   const [location, setLocation] = useState(initialLocation);
   const [date, setDate] = useState(''), [start, setStart] = useState(''), [end, setEnd] = useState(''), [timezone, setTimezone] = useState('');
-  const [scheduleError, setScheduleError] = useState('');
+  const [scheduleError, setScheduleError] = useState<UserMessage | null>(null);
   const send = (text: string) => {
     if (!c.canSend) return;
     let schedule;
     try { schedule = assistantSchedule(date, start, end, timezone); }
-    catch (error) { setScheduleError((error as Error).message); return; }
-    setScheduleError('');
+    catch (error) { setScheduleError({ error }); return; }
+    setScheduleError(null);
     const context: AiContext | null = location || schedule ? {
       ...(location ? { location: { latitude: location.latitude, longitude: location.longitude, label: location.label.slice(0, 160), precision: 'area_centre' as const } } : {}),
       ...schedule,
@@ -60,7 +61,7 @@ export function ConversationAssistant({ controller: c, onDetails, initialLocatio
       {c.turn?.response && !replayPresent && !['sending', 'loading'].includes(c.phase) && <article className="assistant-bubble assistant-bubble--assistant"><strong>{t('assistant.conversation.assistantName')}</strong><AssistantResponse response={c.turn.response} active disabled={!c.canSend} answer={send} onDetails={onDetails} /></article>}
       {['loading', 'sending', 'processing'].includes(c.phase) && <p role="status">{c.phase === 'loading' ? t('assistant.conversation.loadingSaved') : c.phase === 'sending' ? t('assistant.conversation.sending') : t('assistant.conversation.processing')}</p>}
     </div>
-    {c.notice && <div className="assistant-notice" role="alert"><p>{c.notice}</p></div>}
+    {c.notice && <div className="assistant-notice" role="alert"><p>{userMessageText(c.notice)}</p></div>}
     <div className="assistant-recovery">
       {(c.conversation || c.recoveryAvailable) && <button type="button" disabled={['loading', 'sending', 'processing'].includes(c.phase)} onClick={() => void c.reload()}>{t('assistant.conversation.reload')}</button>}
       {c.canRetry && <button type="button" onClick={() => void c.retry()}>{t('assistant.conversation.retry')}</button>}
@@ -73,18 +74,18 @@ export function ConversationAssistant({ controller: c, onDetails, initialLocatio
         <LocationAutocomplete id="assistant-location" ariaLabel={t('assistant.conversation.locationAria')} value={location} onChange={setLocation} />
         <small>{t('assistant.conversation.locationHint')}</small>
         <label htmlFor="assistant-date">{t('assistant.conversation.date')}</label>
-        <input id="assistant-date" type="date" value={date} onChange={e => { setDate(e.target.value); setScheduleError(''); }} />
+        <input id="assistant-date" type="date" value={date} onChange={e => { setDate(e.target.value); setScheduleError(null); }} />
         <label htmlFor="assistant-start">{t('assistant.conversation.start')}</label>
-        <input id="assistant-start" type="time" value={start} onChange={e => { setStart(e.target.value); setScheduleError(''); }} />
+        <input id="assistant-start" type="time" value={start} onChange={e => { setStart(e.target.value); setScheduleError(null); }} />
         <label htmlFor="assistant-end">{t('assistant.conversation.end')}</label>
-        <input id="assistant-end" type="time" value={end} onChange={e => { setEnd(e.target.value); setScheduleError(''); }} />
+        <input id="assistant-end" type="time" value={end} onChange={e => { setEnd(e.target.value); setScheduleError(null); }} />
         <label htmlFor="assistant-timezone">{t('assistant.conversation.timezone')}</label>
-        <select id="assistant-timezone" value={timezone} onChange={e => { setTimezone(e.target.value); setScheduleError(''); }}>
+        <select id="assistant-timezone" value={timezone} onChange={e => { setTimezone(e.target.value); setScheduleError(null); }}>
           <option value="">{t('assistant.conversation.chooseTimezone')}</option>
           {[...new Set(['UTC', ...providerTimezoneOptions])].map(zone => <option key={zone} value={zone}>{zone}</option>)}
         </select>
         <small>{t('assistant.conversation.timezoneHint')}</small>
-        {scheduleError && <p role="alert">{scheduleError}</p>}
+        {scheduleError && <p role="alert">{userMessageText(scheduleError)}</p>}
         <label htmlFor="assistant-input">{t('assistant.conversation.input')}</label>
         <textarea id="assistant-input" rows={3} maxLength={2000} value={c.draft} onChange={e => c.setDraft(e.target.value)} />
         <small>{t('assistant.conversation.characterCount', { length: c.draft.length })}</small>

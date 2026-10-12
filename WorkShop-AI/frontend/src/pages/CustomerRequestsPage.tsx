@@ -8,7 +8,7 @@ import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
 import type { Category, Location, Pagination, ServiceRequest, ServiceRequestStatus } from '../types/api';
 import { formatMinorCurrency } from '../utils/currency';
-import { messageForError } from '../utils/errors';
+import { userMessageText, type UserMessage } from '../utils/errors';
 import { formatLocationLabel } from '../utils/location';
 import { categoryLabel } from '../utils/category';
 import { CustomerActivityHeader } from '../components/CustomerActivityHeader';
@@ -59,12 +59,12 @@ function CustomerRequestList() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null);
 
   useEffect(() => {
     let active = true;
     setStatus('loading');
-    setError('');
+    setError(null);
     Promise.all([
       serviceRequestsApi.list(page, PAGE_SIZE, filterStatus || undefined, 'booked'),
       categoriesApi.list(),
@@ -78,15 +78,19 @@ function CustomerRequestList() {
       setStatus('ready');
     }).catch((caught) => {
       if (!active) return;
-      setError(messageForError(caught));
+      setError({ error: caught });
       setStatus('error');
     });
     return () => { active = false; };
   }, [page, reloadKey, filterStatus]);
 
-  const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, categoryLabel(category.name, category.slug)])), [categories]);
+  const categoriesById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
   const locationNames = useMemo(() => new Map(locations.map((location) => [location.id, formatLocationLabel(location)])), [locations]);
   const serviceImages = useServiceImages(requests);
+  const requestCategoryLabel = (request: ServiceRequest) => {
+    const category = request.categoryId ? categoriesById.get(request.categoryId) : undefined;
+    return category ? categoryLabel(category.name, category.slug) : undefined;
+  };
 
   return <main className="request-page">
     <div className="request-shell">
@@ -101,7 +105,7 @@ function CustomerRequestList() {
 
       {status === 'loading' ? <section className="request-state" aria-live="polite">{t('requests.customerList.loading')}</section> : null}
       {status === 'error' ? <section className="request-state request-state--error" role="alert">
-        <h2>{t('requests.customerList.loadError')}</h2><p>{error}</p><button className="secondary-action" type="button" onClick={() => setReloadKey((current) => current + 1)}>{t('requests.shared.tryAgain')}</button>
+        <h2>{t('requests.customerList.loadError')}</h2><p>{error && userMessageText(error)}</p><button className="secondary-action" type="button" onClick={() => setReloadKey((current) => current + 1)}>{t('requests.shared.tryAgain')}</button>
       </section> : null}
       {status === 'ready' && requests.length === 0 ? <section className="request-state">
         <span className="request-state-icon" aria-hidden="true">Q</span>
@@ -116,7 +120,7 @@ function CustomerRequestList() {
             <ServiceThumbnail imageUrl={request.serviceId ? serviceImages.get(request.serviceId) : undefined} label={request.rawQuery} />
             <div className="service-card-content"><div className="request-card-top">
               <div>
-                <p>{request.categoryId ? categoryNames.get(request.categoryId) ?? t('requests.shared.serviceRequest') : t('requests.shared.serviceRequest')}</p>
+                <p>{requestCategoryLabel(request) ?? t('requests.shared.serviceRequest')}</p>
                 <h2><Link to={`/customer/requests/${request.id}`}>{request.rawQuery}</Link></h2>
               </div>
               <span className={`status-chip ${request.status}`}>{t(`requests.requestStatus.${request.status}`)}</span>

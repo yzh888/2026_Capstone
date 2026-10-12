@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { providerApi } from "../api/provider";
 import type { Category, ServiceStatus } from "../types/api";
 import { categoryLabel } from "../utils/category";
-import { messageForError } from "../utils/errors";
+import { userMessageText, type UserMessage } from "../utils/errors";
 export function ProviderServiceFormPage() {
   const { t } = useTranslation();
   const { id } = useParams();
@@ -19,12 +19,12 @@ export function ProviderServiceFormPage() {
     status: "active" as ServiceStatus,
   });
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState<UserMessage | null>(null);
   useEffect(() => {
     providerApi
       .listCategories()
       .then((r) => setCategories(r.categories))
-      .catch((e) => setError(messageForError(e)));
+      .catch((e) => setError({ error: e }));
     if (id)
       providerApi
         .getService(id)
@@ -38,12 +38,12 @@ export function ProviderServiceFormPage() {
             status: s.status,
           }),
         )
-        .catch((e) => setError(messageForError(e)));
+        .catch((e) => setError({ error: e }));
   }, [id]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const skills = form.skills
         .split(",")
@@ -62,7 +62,7 @@ export function ProviderServiceFormPage() {
       else await providerApi.createService(payload);
       navigate("/provider/services");
     } catch (x) {
-      setError(messageForError(x));
+      setError({ error: x });
     } finally {
       setBusy(false);
     }
@@ -152,7 +152,7 @@ export function ProviderServiceFormPage() {
                 <option value="inactive">{t("providerWorkspace.serviceStatus.inactive")}</option>
               </select>
             </label>
-            {error && <p className="error">{error}</p>}
+            {error && <p className="error">{userMessageText(error)}</p>}
             <div className="form-actions">
               <Link className="secondary-action" to="/provider/services">
                 {t("providerWorkspace.serviceForm.cancel")}

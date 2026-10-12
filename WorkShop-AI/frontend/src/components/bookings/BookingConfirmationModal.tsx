@@ -4,10 +4,11 @@ import { Modal } from '../Modal';
 import type { Location } from '../../types/api';
 import { inputTimezone } from '../../utils/booking';
 import { formatLocationLabel } from '../../utils/location';
+import { userMessageText, type UserMessage } from '../../utils/errors';
 export interface BookingDraft { userId: string; quoteId: string; start: string; end: string; locationId: string }
 export function BookingConfirmationModal({ busy, onClose, canSubmit, unresolved, onSubmit, children, start, end, locationId, setStart, setEnd, setLocationId, locations, fieldErrors }: {
   busy: boolean; onClose: () => void; canSubmit: boolean; unresolved: boolean; onSubmit: (event: FormEvent) => void; children: ReactNode;
-  start: string; end: string; locationId: string; setStart: (value: string) => void; setEnd: (value: string) => void; setLocationId: (value: string) => void; locations: Location[]; fieldErrors: Record<string, string>;
+  start: string; end: string; locationId: string; setStart: (value: string) => void; setEnd: (value: string) => void; setLocationId: (value: string) => void; locations: Location[]; fieldErrors: Record<string, UserMessage>;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -15,8 +16,8 @@ export function BookingConfirmationModal({ busy, onClose, canSubmit, unresolved,
     {children}
     {canSubmit && <form id={id} className="booking-form booking-modal-form" onSubmit={onSubmit} noValidate>
       <label htmlFor={`${id}-location`}>{t('bookings.confirmModal.location')}</label><select id={`${id}-location`} value={locationId} disabled={busy} onChange={e => setLocationId(e.target.value)} aria-invalid={!!fieldErrors.location} aria-describedby={fieldErrors.location ? `${id}-location-error` : undefined}><option value="">{t('bookings.confirmModal.chooseLocation')}</option>{locations.map(l => <option key={l.id} value={l.id}>{formatLocationLabel(l)}</option>)}</select>
-      {fieldErrors.location && <span id={`${id}-location-error`} className="booking-field-error" role="alert">{fieldErrors.location}</span>}
-      <div className="booking-time-fields">{(['start', 'end'] as const).map(field => <div key={field}><label htmlFor={`${id}-${field}`}>{field === 'start' ? t('bookings.confirmModal.startTime') : t('bookings.confirmModal.endTime')}</label><input id={`${id}-${field}`} type="datetime-local" value={field === 'start' ? start : end} onChange={e => (field === 'start' ? setStart : setEnd)(e.target.value)} disabled={busy} required aria-invalid={!!fieldErrors[field]} aria-describedby={fieldErrors[field] ? `${id}-${field}-error` : undefined} />{fieldErrors[field] && <span id={`${id}-${field}-error`} className="booking-field-error" role="alert">{fieldErrors[field]}</span>}</div>)}</div>
+      {fieldErrors.location && <span id={`${id}-location-error`} className="booking-field-error" role="alert">{userMessageText(fieldErrors.location)}</span>}
+      <div className="booking-time-fields">{(['start', 'end'] as const).map(field => <div key={field}><label htmlFor={`${id}-${field}`}>{field === 'start' ? t('bookings.confirmModal.startTime') : t('bookings.confirmModal.endTime')}</label><input id={`${id}-${field}`} type="datetime-local" value={field === 'start' ? start : end} onChange={e => (field === 'start' ? setStart : setEnd)(e.target.value)} disabled={busy} required aria-invalid={!!fieldErrors[field]} aria-describedby={fieldErrors[field] ? `${id}-${field}-error` : undefined} />{fieldErrors[field] && <span id={`${id}-${field}-error`} className="booking-field-error" role="alert">{userMessageText(fieldErrors[field])}</span>}</div>)}</div>
       <p className="booking-muted">{t('bookings.confirmModal.timeZone', { timeZone: inputTimezone })}</p>
       <p className="booking-pending-note">{t('bookings.confirmModal.pendingNote')}</p>
       <p className="booking-muted">{t('bookings.confirmModal.availabilityNote')}</p>

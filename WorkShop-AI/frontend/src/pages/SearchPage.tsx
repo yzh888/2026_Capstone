@@ -7,6 +7,7 @@ import { LocationAutocomplete } from '../components/search/LocationAutocomplete'
 import type { Category, SearchLocation } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
 import { categoryLabel } from '../utils/category';
+import { userMessageText, type UserMessage } from '../utils/errors';
 
 const popularCategories = [
   { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', descriptionKey: 'cleaning' },
@@ -39,7 +40,7 @@ export function SearchPage() {
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   const [selectedLocation, setSelectedLocation] = useState<SearchLocation | null>(() =>searchLocationFromParams(searchParams));
   const [radiusKm, setRadiusKm] = useState(() => searchParams.get('radiusKm') ?? '10');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null);
   
 
   //need delete after AI build
@@ -72,7 +73,7 @@ export function SearchPage() {
 
   const updateQuery = (value: string) => {
     setQuery(value);
-    setError('');
+    setError(null);
   };
 
   const chooseCategory = (category: (typeof popularCategories)[number]) => {
@@ -97,7 +98,7 @@ export function SearchPage() {
   const choosePrompt = (prompt: string) => {
     setQuery(prompt);
     setSelectedCategory('');
-    setError('');
+    setError(null);
   };
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -105,7 +106,7 @@ export function SearchPage() {
     const trimmedQuery = query.trim();
 
     if (!trimmedQuery) {
-      setError(t('search.home.emptyQuery'));
+      setError({ key: 'search.home.emptyQuery' });
       return;
     }
 
@@ -119,7 +120,7 @@ export function SearchPage() {
       nextParams.radiusKm = radiusKm;
     }
 
-    setError('');
+    setError(null);
     navigate(`/customer/search/results?${new URLSearchParams(nextParams).toString()}`);
   };
 
@@ -154,7 +155,7 @@ export function SearchPage() {
             <button type="submit">{t('search.common.search')}</button>
           </div>
           <p className="search-natural-hint" id="search-hint">{t('search.home.hint')}</p>
-          {error ? <p className="search-error" id="search-error" role="alert">{error}</p> : null}
+          {error ? <p className="search-error" id="search-error" role="alert">{userMessageText(error)}</p> : null}
 
           <div className="search-location-row">
             <div className="search-location-field">

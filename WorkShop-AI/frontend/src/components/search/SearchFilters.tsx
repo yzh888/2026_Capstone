@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Category, SearchLocation } from '../../types/api';
 import { LocationAutocomplete } from './LocationAutocomplete';
 import { categoryLabel } from '../../utils/category';
+import { userMessageText, type UserMessage } from '../../utils/errors';
 
 export type SearchFilterUpdates = Record<string, string | null>;
 
@@ -54,7 +55,7 @@ export function SearchFiltersSidebar({
   const serializedParams = params.toString();
   const [minPrice, setMinPrice] = useState(() => priceInputValue(params.get('minPrice')));
   const [maxPrice, setMaxPrice] = useState(() => priceInputValue(params.get('maxPrice')));
-  const [priceError, setPriceError] = useState('');
+  const [priceError, setPriceError] = useState<UserMessage | null>(null);
   const availableOn = params.get('availableOn') ?? '';
   const availableTime = availableOn ? params.get('availableTime') ?? '' : '';
 
@@ -62,7 +63,7 @@ export function SearchFiltersSidebar({
     const current = new URLSearchParams(serializedParams);
     setMinPrice(priceInputValue(current.get('minPrice')));
     setMaxPrice(priceInputValue(current.get('maxPrice')));
-    setPriceError('');
+    setPriceError(null);
   }, [serializedParams]);
 
   const applyPrice = (event: FormEvent<HTMLFormElement>) => {
@@ -71,15 +72,15 @@ export function SearchFiltersSidebar({
     const maxMinor = priceToMinor(maxPrice);
 
     if (minMinor === undefined || maxMinor === undefined) {
-      setPriceError(t('search.filters.priceInvalid'));
+      setPriceError({ key: 'search.filters.priceInvalid' });
       return;
     }
     if (minMinor !== null && maxMinor !== null && maxMinor < minMinor) {
-      setPriceError(t('search.filters.priceOrder'));
+      setPriceError({ key: 'search.filters.priceOrder' });
       return;
     }
 
-    setPriceError('');
+    setPriceError(null);
     onChange({
       minPrice: minMinor === null ? null : String(minMinor),
       maxPrice: maxMinor === null ? null : String(maxMinor),
@@ -137,7 +138,7 @@ export function SearchFiltersSidebar({
         <label htmlFor="search-max-price"><span>{t('search.filters.maxPrice')}</span><input id="search-max-price" inputMode="decimal" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder={t('search.filters.maxPlaceholder')} /></label>
       </div>
       <p className="search-filter-note">{t('search.filters.priceHint')}</p>
-      {priceError ? <p className="search-filter-validation" role="alert">{priceError}</p> : null}
+      {priceError ? <p className="search-filter-validation" role="alert">{userMessageText(priceError)}</p> : null}
       <button className="search-filter-price-apply" type="submit">{t('search.filters.applyPrice')}</button>
     </form>
 

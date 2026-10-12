@@ -12,7 +12,7 @@ import type {
   Service,
   ServiceArea,
 } from "../types/api";
-import { messageForError } from "../utils/errors";
+import { userMessageText, type UserMessage } from "../utils/errors";
 import { formatMinorCurrency } from "../utils/currency";
 import {
   availabilityTimezone,
@@ -40,7 +40,7 @@ export function PublicProviderProfilePage() {
     [credentials, setCredentials] = useState<Credential[]>([]),
     [portfolio, setPortfolio] = useState<PortfolioItem[]>([]),
     [reviews, setReviews] = useState<Review[]>([]),
-    [error, setError] = useState(""),
+    [error, setError] = useState<UserMessage | null>(null),
     [failedSections, setFailedSections] = useState(0);
   useEffect(() => {
     if (!id) return;
@@ -68,7 +68,7 @@ export function PublicProviderProfilePage() {
         const failedCount = results.filter((result) => result.status === "rejected").length;
         setFailedSections(failedCount);
       })
-      .catch((e) => setError(messageForError(e)));
+      .catch((e) => setError({ error: e }));
   }, [id]);
   const areaNames = areas
     .map((a) => {
@@ -127,7 +127,7 @@ export function PublicProviderProfilePage() {
   if (error)
     return (
       <main className="public-profile-page" lang={i18n.language}>
-        <p className="error">{error}</p>
+        <p className="error">{userMessageText(error)}</p>
       </main>
     );
   if (!provider)

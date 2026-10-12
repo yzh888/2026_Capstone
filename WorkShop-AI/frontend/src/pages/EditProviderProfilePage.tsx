@@ -1,12 +1,11 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import i18n from "../i18n";
 import { providerApi } from "../api/provider";
 import { userApi } from "../api/user";
 import { useAuth } from "../auth/AuthContext";
 import type { Credential, PortfolioItem, ProviderProfile } from "../types/api";
-import { messageForError } from "../utils/errors";
+import { userMessageText, type UserMessage } from "../utils/errors";
 type AreaDraft = {
   key: string;
   id?: string;
@@ -17,15 +16,15 @@ type AreaDraft = {
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-function uploadValidationMessage(file: File, kind: "avatar" | "credential" | "portfolio") {
+function uploadValidationMessage(file: File, kind: "avatar" | "credential" | "portfolio"): UserMessage | null {
   const allowedTypes = kind === "credential" ? [...IMAGE_TYPES, "application/pdf"] : IMAGE_TYPES;
   if (!allowedTypes.includes(file.type)) {
     return kind === "credential"
-      ? i18n.t("profile.upload.credentialType")
-      : i18n.t("profile.upload.imageType");
+      ? { key: "profile.upload.credentialType" }
+      : { key: "profile.upload.imageType" };
   }
-  if (file.size > MAX_UPLOAD_BYTES) return i18n.t("profile.upload.fileTooLarge");
-  return "";
+  if (file.size > MAX_UPLOAD_BYTES) return { key: "profile.upload.fileTooLarge" };
+  return null;
 }
 
 export function EditProviderProfilePage({ accountMode = false, embedded = false, onProviderLoaded }: { accountMode?: boolean; embedded?: boolean; onProviderLoaded?: (provider: ProviderProfile) => void }) {
@@ -49,8 +48,8 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   const [areaDrafts, setAreaDrafts] = useState<AreaDraft[]>([]);
   const [deletedAreaIds, setDeletedAreaIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState(""),
-    [error, setError] = useState("");
+    [message, setMessage] = useState<UserMessage | null>(null),
+    [error, setError] = useState<UserMessage | null>(null);
   const load = () =>
     providerApi
       .getCurrent()
@@ -92,7 +91,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         setCredentials(c.credentials);
         setPortfolio(po.items);
       })
-      .catch((e) => setError(messageForError(e)));
+      .catch((e) => setError({ error: e }));
   useEffect(() => {
     void load();
   }, []);
@@ -101,7 +100,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
     const district = areaForm.district.trim();
     const radius = Number(areaForm.radius);
     if (!city || !Number.isFinite(radius) || radius <= 0) {
-      setError(t("profile.editor.areaInvalid"));
+      setError({ key: "profile.editor.areaInvalid" });
       return;
     }
     const duplicate = areaDrafts.some(
@@ -110,7 +109,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         area.district.toLowerCase() === district.toLowerCase(),
     );
     if (duplicate) {
-      setError(t("profile.editor.areaDuplicate"));
+      setError({ key: "profile.editor.areaDuplicate" });
       return;
     }
     setAreaDrafts([
@@ -118,7 +117,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
       { key: crypto.randomUUID(), city, district, radius },
     ]);
     setAreaForm({ city: "Istanbul", district: "", radius: "15" });
-    setError("");
+    setError(null);
   };
   const removeArea = (area: AreaDraft) => {
     setAreaDrafts(areaDrafts.filter((item) => item.key !== area.key));
@@ -143,8 +142,8 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    setError("");
-    setMessage("");
+    setError(null);
+    setMessage(null);
     try {
       await Promise.all([
         providerApi.updateCurrent({
@@ -159,10 +158,10 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
       ]);
       await saveServiceAreas(provider!);
       await auth.refresh();
-      setMessage(t("profile.editor.saved"));
+      setMessage({ key: "profile.editor.saved" });
       load();
     } catch (x) {
-      setError(messageForError(x));
+      setError({ error: x });
     } finally {
       setBusy(false);
     }
@@ -180,8 +179,8 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
       return;
     }
     setBusy(true);
-    setError("");
-    setMessage("");
+    setError(null);
+    setMessage(null);
     try {
       if (kind === "avatar") {
         const { provider: updatedProvider } = await providerApi.uploadAvatar(provider.id, file);
@@ -197,15 +196,16 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         const { item } = await providerApi.uploadPortfolio(provider.id, file, "Recent project");
         setPortfolio((current) => [item, ...current]);
       }
-      setMessage(
-        kind === "avatar"
-          ? t("profile.editor.photoUpdated")
-          : kind === "credential"
-            ? t("profile.editor.certificateUploaded")
-            : t("profile.editor.portfolioAdded"),
-      );
+      setMessage({
+        key:
+          kind === "avatar"
+            ? "profile.editor.photoUpdated"
+            : kind === "credential"
+              ? "profile.editor.certificateUploaded"
+              : "profile.editor.portfolioAdded",
+      });
     } catch (x) {
-      setError(messageForError(x));
+      setError({ error: x });
     } finally {
       setBusy(false);
       e.target.value = "";
@@ -214,7 +214,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   if (!provider)
     return (
       <main className="business-page">
-        <p>{error || t("profile.editor.loading")}</p>
+        <p>{error ? userMessageText(error) : t("profile.editor.loading")}</p>
       </main>
     );
   return (
@@ -230,8 +230,8 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
             {t("profile.editor.previewPublic")}
           </Link>
         </section>}
-        {error && <p className="error">{error}</p>}
-        {message && <p className="success">{message}</p>}
+        {error && <p className="error">{userMessageText(error)}</p>}
+        {message && <p className="success">{userMessageText(message)}</p>}
         <form className="profile-editor" onSubmit={submit}>
           <section className="business-card editor-main">
             <h2>{t("profile.editor.detailsHeading")}</h2>

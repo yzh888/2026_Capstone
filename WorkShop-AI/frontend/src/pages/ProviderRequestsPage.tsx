@@ -9,7 +9,7 @@ import { serviceRequestsApi } from '../api/serviceRequests';
 import { supportApi } from '../api/support';
 import type { Category, Location, Pagination, Quote, ServiceRequest } from '../types/api';
 import { formatMinorCurrency } from '../utils/currency';
-import { messageForError } from '../utils/errors';
+import { userMessageText, type UserMessage } from '../utils/errors';
 import { formatLocationLabel } from '../utils/location';
 import { categoryLabel } from '../utils/category';
 
@@ -46,7 +46,7 @@ export function ProviderRequestsPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null);
   const [unreadRequestIds, setUnreadRequestIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -69,7 +69,7 @@ export function ProviderRequestsPage() {
     }
     let active = true;
     setStatus('loading');
-    setError('');
+    setError(null);
     Promise.all([serviceRequestsApi.list(page, PAGE_SIZE), categoriesApi.list(), locationsApi.list()])
       .then(async ([requestResponse, categoryResponse, locationResponse]) => {
         const providerRequests = requestResponse.serviceRequests.filter((request) => request.customerId !== user?.id);
@@ -82,15 +82,20 @@ export function ProviderRequestsPage() {
         setStatus('ready');
       }).catch((caught) => {
         if (!active) return;
-        setError(messageForError(caught));
+        setError({ error: caught });
         setStatus('error');
       });
     return () => { active = false; };
   }, [filter, page, reloadKey, user?.id]);
 
   const visibleItems = items.filter((item) => filter === 'quoted' ? Boolean(item.quote) : !item.quote);
-  const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, categoryLabel(category.name, category.slug)])), [categories]);
+  const categoriesById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories]);
   const locationNames = useMemo(() => new Map(locations.map((location) => [location.id, formatLocationLabel(location)])), [locations]);
+
+  const requestCategoryLabel = (request: ServiceRequest) => {
+    const category = request.categoryId ? categoriesById.get(request.categoryId) : undefined;
+    return category ? categoryLabel(category.name, category.slug) : undefined;
+  };
 
   const changeFilter = (next: ProviderRequestFilter) => { setFilter(next); setPage(1); };
 
@@ -104,12 +109,12 @@ export function ProviderRequestsPage() {
 
     {filter === 'closed' ? <section className="request-state"><span className="request-state-icon" aria-hidden="true">—</span><h2>{t('requests.providerList.closedTitle')}</h2><p>{t('requests.providerList.closedBody')}</p></section> : null}
     {filter !== 'closed' && status === 'loading' ? <section className="request-state" aria-live="polite">{t('requests.providerList.loading')}</section> : null}
-    {filter !== 'closed' && status === 'error' ? <section className="request-state request-state--error" role="alert"><h2>{t('requests.providerList.loadError')}</h2><p>{error}</p><button className="secondary-action" type="button" onClick={() => setReloadKey((current) => current + 1)}>{t('requests.shared.tryAgain')}</button></section> : null}
+    {filter !== 'closed' && status === 'error' ? <section className="request-state request-state--error" role="alert"><h2>{t('requests.providerList.loadError')}</h2><p>{error && userMessageText(error)}</p><button className="secondary-action" type="button" onClick={() => setReloadKey((current) => current + 1)}>{t('requests.shared.tryAgain')}</button></section> : null}
     {filter !== 'closed' && status === 'ready' && visibleItems.length === 0 ? <section className="request-state"><span className="request-state-icon" aria-hidden="true">Q</span><h2>{filter === 'quoted' ? t('requests.providerList.emptyQuotedTitle') : t('requests.providerList.emptyAvailableTitle')}</h2><p>{filter === 'quoted' ? t('requests.providerList.emptyQuotedBody') : t('requests.providerList.emptyAvailableBody')}</p></section> : null}
 
     {filter !== 'closed' && status === 'ready' && visibleItems.length > 0 ? <div className="request-list">
       {visibleItems.map(({ request, quote }) => <article className="request-card provider-request-card" key={request.id}>
-        <div className="request-card-top"><div><p>{request.categoryId ? categoryNames.get(request.categoryId) ?? t('requests.shared.serviceRequest') : t('requests.shared.serviceRequest')}</p><h2><Link to={`/provider/requests/${request.id}`}><span className="status-row">{request.rawQuery}{unreadRequestIds.has(request.id) && <span className="message-unread-dot" aria-hidden="true" />}</span></Link></h2></div><div className="provider-request-statuses"><span className={`status-chip ${request.status}`}>{t(`requests.requestStatus.${request.status}`)}</span>{quote ? <span className={`status-chip ${quote.status}`}>{t('requests.providerList.quotedStatus', { status: t(`requests.quoteStatus.${quote.status}`) })}</span> : null}</div></div>
+        <div className="request-card-top"><div><p>{requestCategoryLabel(request) ?? t('requests.shared.serviceRequest')}</p><h2><Link to={`/provider/requests/${request.id}`}><span className="status-row">{request.rawQuery}{unreadRequestIds.has(request.id) && <span className="message-unread-dot" aria-hidden="true" />}</span></Link></h2></div><div className="provider-request-statuses"><span className={`status-chip ${request.status}`}>{t(`requests.requestStatus.${request.status}`)}</span>{quote ? <span className={`status-chip ${quote.status}`}>{t('requests.providerList.quotedStatus', { status: t(`requests.quoteStatus.${quote.status}`) })}</span> : null}</div></div>
         <p className="provider-request-description">{request.description || t('requests.providerList.noDescription')}</p>
         <dl className="request-card-facts"><div><dt>{t('requests.shared.location')}</dt><dd>{locationNames.get(request.locationId) ?? t('requests.shared.locationUnavailable')}</dd></div><div><dt>{t('requests.shared.preferredTime')}</dt><dd>{requestSchedule(request)}</dd></div><div><dt>{t('requests.shared.budget')}</dt><dd>{requestBudget(request)}</dd></div><div><dt>{t('requests.shared.urgency')}</dt><dd className="capitalize">{t(`requests.urgency.${request.urgency}`)}</dd></div></dl>
         <footer><span>{t('requests.shared.created', { date: new Date(request.createdAt).toLocaleDateString(formatLocale()) })}</span><Link to={`/provider/requests/${request.id}`}>{quote ? t('requests.providerList.viewQuote') : t('requests.providerList.reviewAndQuote')} →</Link></footer>

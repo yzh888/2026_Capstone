@@ -1,8 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { supportApi } from '../../api/support';
 import { providerApi } from '../../api/provider';
+import { ApiError } from '../../api/client';
 import { RequestConversations } from './RequestConversations';
 import type { Conversation, ProviderProfile } from '../../types/api';
 import i18n from '../../i18n';
@@ -32,4 +33,13 @@ it('shows the empty state in Turkish', async () => {
   render(<MemoryRouter><RequestConversations requestId="r1" /></MemoryRouter>);
   await screen.findByText('Bu talebe bağlı konuşma yok.');
   expect(screen.getByRole('heading', { name: 'Özel konuşmalar' })).toBeInTheDocument();
+});
+it('shows a load failure in the newly selected language without reloading', async () => {
+  vi.mocked(supportApi.listAll).mockRejectedValue(new ApiError('Request failed', 500, 'HTTP_ERROR', { code: 'HTTP_ERROR', message: 'Request failed' }));
+  render(<MemoryRouter><RequestConversations requestId="r1" asProvider /></MemoryRouter>);
+  await screen.findByText('Request failed');
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByText('Sunucuda bir hata oluştu. Lütfen tekrar deneyin.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Konuşmaları yeniden dene' })).toBeInTheDocument();
+  expect(supportApi.listAll).toHaveBeenCalledTimes(1);
 });

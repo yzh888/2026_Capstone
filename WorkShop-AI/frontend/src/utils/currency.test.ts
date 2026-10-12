@@ -30,3 +30,17 @@ describe('formatMinorCurrencyExact', () => {
     expect(formatMinorCurrencyExact('150005')).toContain('1.500,05');
   });
 });
+
+describe('currencies that share a dollar sign', () => {
+  it('keeps USD, CAD and AUD distinguishable in English and Turkish', async () => {
+    expect(['USD', 'CAD', 'AUD'].map((code) => formatMinorCurrency(150000, code))).toEqual(['US$1,500.00', 'CA$1,500.00', 'A$1,500.00']);
+    expect(formatMinorCurrencyExact('150005', 'AUD')).toBe('A$1,500.05');
+
+    await i18n.changeLanguage('tr');
+    const turkish = ['USD', 'CAD', 'AUD'].map((code) => formatMinorCurrency(150000, code));
+    expect(new Set(turkish).size).toBe(3);
+    expect(turkish[1]).toContain('CA$');
+    expect(turkish[2]).toContain('AU$');
+    expect(formatMinorCurrencyExact('150005', 'CAD')).toBe(turkish[1].replace('1.500,00', '1.500,05'));
+  });
+});

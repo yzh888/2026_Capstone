@@ -8,7 +8,7 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { Conversation, Message, Notification } from '../types/api';
 import type { LayoutOutletContext } from '../components/Layout';
-import { messageForError } from '../utils/errors';
+import { TranslatableError, userMessageText, type UserMessage } from '../utils/errors';
 import { useTranslation } from 'react-i18next';
 import i18n, { formatLocale } from '../i18n';
 import '../messages.css';
@@ -87,7 +87,7 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
   const [pages, setPages] = useState(1);
   const [ownProviderId, setOwnProviderId] = useState<string>();
   const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null);
   const [revision, setRevision] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState<Notification[]>([]);
   const attemptedRead = useRef(new Set<string>());
@@ -189,8 +189,8 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       const providerNames = new Map(providerIds.flatMap((id, index) => providers[index].status === 'fulfilled' ? [[id, providers[index].value.provider.businessName] as const] : []));
       const requestSummaries = new Map(requestIds.flatMap((id, index) => requests[index].status === 'fulfilled' ? [[id, requests[index].value.serviceRequest.rawQuery] as const] : []));
       setConversations(items.map((conversation) => ({ ...conversation, providerName: providerNames.get(conversation.providerId), requestSummary: conversation.serviceRequestId ? requestSummaries.get(conversation.serviceRequestId) : undefined })));
-      setLoaded(true); setError('');
-    } catch (caught) { if (!signal.aborted) setError(messageForError(caught)); }
+      setLoaded(true); setError(null);
+    } catch (caught) { if (!signal.aborted) setError({ error: caught }); }
   }, [workspace]);
   // useVisibleRefresh(refresh, revision, 180000);
   useRefresh(refresh, revision);
@@ -251,7 +251,7 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
     <aside className="messages-sidebar" aria-label={t('messages.list.ariaLabel')}><h1>{t('messages.list.title')}</h1>
       <p>{view === 'provider' ? t('messages.list.providerIntro') : t('messages.list.customerIntro')}</p>
       {!loaded && !error && <p role="status">{t('messages.list.loading')}</p>}
-      {error && <div role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>{t('messages.list.retry')}</button></div>}
+      {error && <div role="alert"><p>{userMessageText(error)}</p><button onClick={() => setRevision((n) => n + 1)}>{t('messages.list.retry')}</button></div>}
       {loaded && !error && !scoped.length && <p>{view === 'provider' ? t('messages.list.providerEmpty') : t('messages.list.customerEmpty')}</p>}
       <nav>{visible.map((c) => <Link key={c.id} className={`conversation-link ${c.id === conversationId ? 'selected' : ''}`} to={`/${workspace}/messages/${c.id}`} aria-current={c.id === conversationId ? 'page' : undefined}>
         <span className="conversation-link-heading"><strong>{partner(c, userId)}</strong>{unreadConversationIds.has(c.id.toLowerCase()) && <span className="message-unread-dot" aria-hidden="true" />}</span>
@@ -299,8 +299,8 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
   const createdId = useRef(conversationId);
   const alive = useRef(true);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState('');
-  const [sendError, setSendError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null);
+  const [sendError, setSendError] = useState<UserMessage | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -367,7 +367,7 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
   const refresh = useCallback(async (signal: AbortSignal) => {
     try {
       if (!conversationId) {
-        if (!canStart || !providerId) throw new Error(i18n.t('messages.conversation.chooseProvider'));
+        if (!canStart || !providerId) throw new TranslatableError('messages.conversation.chooseProvider');
         if (!initialized.current) {
           initialized.current = true;
           const available = await supportApi.listAll(signal, true);
@@ -392,7 +392,7 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
         if (workspace === 'provider') {
           const current = await providerApi.getCurrent();
           if (signal.aborted) return;
-          if (current.provider.id !== details.providerId) throw new Error(i18n.t('messages.conversation.notInProviderWorkspace'));
+          if (current.provider.id !== details.providerId) throw new TranslatableError('messages.conversation.notInProviderWorkspace');
         }
         if (details.customerId === userId) {
           const provider = await providerApi.getPublic(details.providerId);
@@ -418,11 +418,11 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
         lastPage.current = result.lastPage;
         merge(result.messages);
       }
-      if (!signal.aborted) { setReady(true); setError(''); }
+      if (!signal.aborted) { setReady(true); setError(null); }
     } catch (caught) {
       if (!signal.aborted) {
         if (!conversationId) initialized.current = false;
-        setError(messageForError(caught));
+        setError({ error: caught });
       }
     }
   }, [conversationId, providerId, requestId, canStart, userId, workspace, merge, navigate]);
@@ -437,15 +437,15 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
       const result = await supportApi.messages(createdId.current, { beforePage: oldestPage.current - 1 }, controller.signal);
       if (!alive.current || controller.signal.aborted) return;
       if (scroll.current) prepend.current = { height: scroll.current.scrollHeight, top: scroll.current.scrollTop };
-      merge(result.messages); oldestPage.current = result.oldestPage; setHasEarlier(result.oldestPage > 1); setError('');
-    } catch (caught) { if (alive.current && !controller.signal.aborted) setError(messageForError(caught)); }
+      merge(result.messages); oldestPage.current = result.oldestPage; setHasEarlier(result.oldestPage > 1); setError(null);
+    } catch (caught) { if (alive.current && !controller.signal.aborted) setError({ error: caught }); }
     finally { historyLock.current = false; if (alive.current) setHistoryBusy(false); }
   };
   const send = async (event: FormEvent) => {
     event.preventDefault();
     const body = draft.trim();
     if (!conversationId || !ready || sending.current || !body || body.length > 5000) return;
-    sending.current = true; setBusy(true); setSendError('');
+    sending.current = true; setBusy(true); setSendError(null);
     try {
       const result = await supportApi.sendMessage(conversationId, body);
       if (!alive.current) return;
@@ -453,7 +453,7 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
     } catch (caught) {
       if (alive.current) {
         const uncertain = caught instanceof ApiError && (caught.status === null || (caught.status ?? 0) >= 500);
-        setSendError(uncertain ? t('messages.conversation.uncertainDelivery') : messageForError(caught));
+        setSendError(uncertain ? { key: 'messages.conversation.uncertainDelivery' } : { error: caught });
         setRevision((n) => n + 1);
       }
     } finally { sending.current = false; if (alive.current) setBusy(false); }
@@ -472,7 +472,7 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
       <small>{linkedRequest ? t('messages.conversation.requestConversation') : t('messages.conversation.generalEnquiry')}</small>
       {linkedRequest && canView && <div className="message-request"><strong>{conversation?.requestSummary || requestSummary}</strong><Link to={`/${customerSide ? 'customer' : 'provider'}/requests/${linkedRequest}`}>{t('messages.conversation.viewRequest')}</Link></div>}
     </header>
-    {error && <div className="message-notice" role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>{t('messages.conversation.retry')}</button></div>}
+    {error && <div className="message-notice" role="alert"><p>{userMessageText(error)}</p><button onClick={() => setRevision((n) => n + 1)}>{t('messages.conversation.retry')}</button></div>}
     <div className="message-history" ref={scroll} onScroll={() => { const el = scroll.current; if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
       {!ready && !error && <p role="status">{t('messages.conversation.loading')}</p>}
       {hasEarlier && <button disabled={historyBusy} onClick={() => void earlier()}>{historyBusy ? t('messages.conversation.loadingEarlier') : t('messages.conversation.loadEarlier')}</button>}
@@ -480,7 +480,7 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
       <ol>{messages.map((m) => <li className={m.senderId === userId ? 'message-own' : 'message-other'} key={m.id}><span>{m.senderId === userId ? t('messages.conversation.you') : conversation ? partner(conversation, userId) : t('messages.partner.provider')}</span><p>{m.body}</p><time dateTime={m.sentAt}>{time(m.sentAt)}</time></li>)}</ol>
     </div>
     <form className="message-compose" onSubmit={send}>
-      {sendError && <p role="alert">{sendError}</p>}
+      {sendError && <p role="alert">{userMessageText(sendError)}</p>}
       <label htmlFor="message-body">{t('messages.conversation.yourMessage')}</label><textarea id="message-body" rows={3} maxLength={5000} value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy || !ready || !conversationId} />
       <div><small>{t('messages.conversation.characterCount', { length: draft.length })}</small>
         {/* <button type="button" onClick={() => setRevision((n) => n + 1)}>Refresh messages</button> */}

@@ -1,10 +1,10 @@
 import type { AiConversation, ConversationPage, PublicResponse, TurnResult } from '../types/aiV3';
-import i18n from '../i18n';
+import { TranslatableError } from '../utils/errors';
 
 type Operation = 'create' | 'read' | 'submit' | 'public_response';
-export class AiV3ProtocolError extends Error {
+export class AiV3ProtocolError extends TranslatableError {
   constructor(public readonly operation: Operation) {
-    super(i18n.t('assistant.errors.protocol'));
+    super('assistant.errors.protocol');
     this.name = 'AiV3ProtocolError';
   }
 }
