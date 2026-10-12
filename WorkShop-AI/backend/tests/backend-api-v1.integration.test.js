@@ -156,22 +156,59 @@ describe('Backend API V1 marketplace flow', () => {
     expect(invalidId.status).toBe(400);
   });
 
-  test('2. an authenticated customer creates a structured location', async () => {
-    const response = await request(app)
-      .post('/api/v1/locations')
-      .set(authorization(actors.customer))
-      .send({
-        countryCode: 'au',
-        city: 'Sydney',
-        district: 'Parramatta',
-        address: '1 Test Street',
-        latitude: -33.815,
-        longitude: 151.001,
+  test('2. customers cannot create public locations and providers can', async () => {
+    const locationInput = {
+      countryCode: 'au',
+      city: 'Sydney',
+      district: 'Parramatta',
+      address: '1 Test Street',
+      latitude: -33.815,
+      longitude: 151.001,
+    };
+
+    const customerDenied =
+      await request(app)
+        .post('/api/v1/locations')
+        .set(
+          authorization(
+            actors.customer,
+          ),
+        )
+        .send(locationInput);
+
+    expect(customerDenied.status)
+      .toBe(403);
+
+    expect(customerDenied.body.error)
+      .toMatchObject({
+        code: 'FORBIDDEN',
       });
-    expect(response.status).toBe(201);
-    expect(response.body.location).toMatchObject({ countryCode: 'AU', city: 'Sydney' });
-    location = response.body.location;
-  });
+
+    const providerCreated =
+      await request(app)
+        .post('/api/v1/locations')
+        .set(
+          authorization(
+            actors.providerOne,
+          ),
+        )
+        .send(locationInput);
+
+    expect(providerCreated.status)
+      .toBe(201);
+
+    expect(
+      providerCreated.body.location,
+    ).toMatchObject({
+      countryCode: 'AU',
+      city: 'Sydney',
+      district: 'Parramatta',
+    });
+
+    location =
+      providerCreated.body.location;
+  },
+);
 
   test('3. locations can be listed and retrieved publicly', async () => {
     const list = await request(app).get('/api/v1/locations?countryCode=AU&city=Sydney');

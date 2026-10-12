@@ -13,5 +13,20 @@ async function updateCurrentUser(request, response) {
   response.status(200).json({ user });
 }
 
-module.exports = { getCurrentUser, updateCurrentUser };
+async function replaceCurrentUserAvatar(request, response) {
+  const user = await userService.replaceCurrentUserAvatar(request.auth.userId, request.file);
+  response.status(200).json({ user });
+}
+
+async function removeCurrentUserAvatar(request, response) {
+  const user = await userService.removeCurrentUserAvatar(request.auth.userId);
+  response.status(200).json({ user });
+}
+
+module.exports = {
+  getCurrentUser,
+  removeCurrentUserAvatar,
+  replaceCurrentUserAvatar,
+  updateCurrentUser,
+};
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { userApi } from '../api/user';
 import { useAuth } from '../auth/AuthContext';
@@ -16,6 +16,15 @@ function ProfileSection({ title, className = '', children }: { title: string; cl
 function Initials({ name }: { name: string }) {
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'WA';
   return <div className="profile-avatar">{initials}</div>;
+}
+
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+
+function avatarValidationMessage(file: File) {
+  if (!AVATAR_TYPES.includes(file.type)) return 'Choose a JPEG, PNG or WebP image.';
+  if (file.size > AVATAR_MAX_BYTES) return 'The selected image is larger than 5 MB.';
+  return '';
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
@@ -49,6 +58,8 @@ function CustomerAccountPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -80,6 +91,32 @@ function CustomerAccountPage() {
     } finally { setBusy(false); }
   };
 
+  const changeAvatar = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const invalid = avatarValidationMessage(file);
+    setAvatarError(invalid);
+    if (invalid) return;
+    setAvatarBusy(true);
+    try {
+      const { user } = await userApi.uploadAvatar(file);
+      auth.updateUser(user);
+    } catch (caught) {
+      setAvatarError(messageForError(caught));
+    } finally { setAvatarBusy(false); }
+  };
+
+  const removeAvatar = async () => {
+    setAvatarError(''); setAvatarBusy(true);
+    try {
+      const { user } = await userApi.removeAvatar();
+      auth.updateUser(user);
+    } catch (caught) {
+      setAvatarError(messageForError(caught));
+    } finally { setAvatarBusy(false); }
+  };
+
   const startEditing = () => {
     setSuccess('');
     setIsEditing(true);
@@ -95,7 +132,19 @@ function CustomerAccountPage() {
   return <main className="profile-page customer-profile">
     <div className="profile-shell">
       <section className="profile-hero">
-        <div className="profile-avatar-state"><Initials name={user.displayName} /><small>Default avatar</small></div>
+        <div className="profile-avatar-state">
+          {user.profileImageUrl
+            ? <img className="profile-avatar profile-avatar-image" src={user.profileImageUrl} alt="Your profile photo" />
+            : <Initials name={user.displayName} />}
+          <div className="profile-avatar-actions">
+            <label className={`upload-button${avatarBusy ? ' is-busy' : ''}`}>
+              {avatarBusy ? 'Uploading…' : user.profileImageUrl ? 'Change photo' : 'Add photo'}
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={changeAvatar} disabled={avatarBusy} aria-label="Upload profile photo" />
+            </label>
+            {user.profileImageUrl && <button className="text-danger" type="button" onClick={removeAvatar} disabled={avatarBusy}>Remove</button>}
+          </div>
+          {avatarError ? <small className="profile-avatar-error" role="alert">{avatarError}</small> : <small>JPEG, PNG or WebP, up to 5 MB</small>}
+        </div>
         <div className="profile-identity">
           <p className="profile-kicker">Customer account</p>
           <h1>{user.displayName}</h1>

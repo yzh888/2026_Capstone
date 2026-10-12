@@ -14,7 +14,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Money uses `BIGINT` minor units plus an ISO 4217 three-character currency code. Floating-point types are prohibited for money.
 - Authentication methods are normalized into `auth_accounts`; provider profiles never duplicate email, phone, or password data.
 - Status/type fields use `TEXT`/`VARCHAR` with named `CHECK` constraints in V1 so allowed values remain visible in the migration.
-- `JSONB` is reserved for intentionally flexible event/notification metadata and recommendation snapshots.
+- `JSONB` is reserved for intentionally flexible event/notification metadata, recommendation snapshots and review-analysis request snapshots.
 - `TEXT[]` is acceptable for MVP service skills/tags. A normalized skills catalog can replace it later if product requirements require managed tags.
 - Business records such as bookings, payments, and reviews should normally be retained. User closure should use an account status/anonymization workflow instead of cascading deletion of history.
 
@@ -32,7 +32,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 
 6. **providers** - one optional provider profile per user, containing business/display name, profile description, years of experience, verification status, and cached rating count/average.
 7. **categories** - hierarchical service categories with unique name/slug and active state.
-8. **locations** - structured country, city, district, address, latitude, and longitude data. Latitude/longitude use exact numeric ranges; PostGIS is deferred.
+8. **locations** - stores both shared public marketplace geography and customer-owned private service addresses. It contains structured country, city, district, address and paired latitude/longitude values, plus an external geocoding provider/place identity, visibility and optional owner. PostGIS remains deferred.
 9. **provider_service_areas** - many-to-many provider/location coverage plus positive `radius_km`.
 10. **services** - provider offerings with category, title, description, price in minor units, currency, `TEXT[]` skills/tags, status, and timestamps.
 11. **availability** - provider weekly availability windows with weekday, local start/end time, IANA time zone, optional validity dates, and availability state.
@@ -67,6 +67,10 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - A user has at most one provider profile. A user may hold multiple roles and authentication methods.
 - `auth_accounts` uses a check constraint to make password and OAuth credentials mutually valid. Password hashes must be Argon2 encoded strings; the application will verify the Argon2 algorithm rather than attempting to validate the entire encoding in SQL.
 - Budget maximum must be greater than or equal to budget minimum when both exist. Money values must be non-negative; service-area radii must be positive.
+- Location latitude and longitude must be supplied together and remain within geographic ranges.
+- `geocoding_provider` and `external_place_id` must either both be present or both be null. Provider names use normalized lowercase identifiers.
+- A public location has no owner. A private location must have exactly one `owner_user_id`, and application authorization permits only that customer to use it for a service request or booking.
+- Geoapify address fields and coordinates are accepted only from a verified short-lived selection token; clients cannot replace them when resolving a selection.
 - Preferred/scheduled/proposed end timestamps must be later than their start timestamps.
 - Availability end time must be later than start time; overnight windows should be represented as two rows in V1.
 - Every quote's provider must be valid for the referenced request; one accepted quote may create at most one booking.
@@ -90,6 +94,8 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Partial indexes for active services, pending service requests, unread notifications, unrevoked/unexpired refresh tokens, and upcoming provider availability.
 - Discovery indexes for `(category_id, status)`, `(provider_id, status)`, `(location_id, status)`, service skills via GIN, provider verification/rating, booking schedules, and conversation message chronology.
 - Event indexes on `(user_id, created_at DESC)`, `(interaction_type, created_at DESC)`, optional interaction targets, and recommendation request/user/provider/service timestamps.
+- Partial unique indexes deduplicate external public locations by `(geocoding_provider, external_place_id)` and private locations by `(owner_user_id, geocoding_provider, external_place_id)`.
+- A partial `(owner_user_id, visibility)` index supports customer-owned private-location lookups without exposing them through public location queries.
 
 Indexes will be confirmed against real query shapes before implementation; duplicate indexes created implicitly by unique constraints will not be repeated.
 
@@ -104,8 +110,41 @@ Indexes will be confirmed against real query shapes before implementation; dupli
 7. `006_ai_data_foundation.sql`: interaction and recommendation logging only.
 8. `007_indexes_and_integrity.sql`: indexes, timestamp triggers, and narrowly scoped cross-table integrity triggers.
 9. `001_roles_and_categories.sql`: repeatable baseline roles and service categories.
+10. Migrations `008` through `017`: incremental provider-profile, booking, service-request, notification, review-analysis, and profile-image extensions.
+11. `018_location_external_identity_and_privacy.sql`: external geocoding identity, public/private visibility, customer ownership, and address deduplication indexes.
+12. `019_ai_v3_foundation.sql`: AI Reasoning V3 conversations, turns and tool events.
 
 Each migration is a numbered, forward-only SQL file. The runner applies one file per transaction and refuses changed or missing applied migrations by comparing SHA-256 checksums.
+
+## Week 9 review analysis extension
+
+Migration `016_review_analyses.sql` stores one current task and result per review.
+It keeps the request snapshot, sentiment and risk fields, model/policy versions,
+retry state and claim lease together. Scores use unrounded `NUMERIC` with 0–1
+checks. A unique `review_id` prevents duplicate tasks and cascades on review
+deletion. Two partial indexes support pending tasks and expired leases; the
+shared trigger maintains `updated_at`.
+
+Member A has connected review creation to the analysis task. The feature
+stays off until migrations are applied and the model contract/configuration are
+confirmed. Tests apply the
+migrations only in temporary schemas.
+
+## Location identity and privacy extension
+
+Migration `018_location_external_identity_and_privacy.sql` extends the existing `locations` table instead of introducing a second address model. Public rows continue to support provider service areas and existing clients. A Geoapify selection resolved by a customer is stored as a private row owned by that customer.
+
+The application verifies the signed selection token before persistence, uses the provider/place identity for idempotent creation, and returns the resulting location UUID. Service requests and bookings therefore continue to use their existing `location_id` foreign keys. Public list/detail APIs exclude private rows, while authorized workflow responses may embed the corresponding location data for the customer and involved provider.
+
+## AI Reasoning V3 extension
+
+Migration `019_ai_v3_foundation.sql` adds `ai_conversations`, `ai_messages` and
+`ai_tool_events`. A conversation belongs to one customer and cascades on user
+deletion. User turns carry the idempotency key, request hash, input revision and
+processing status; assistant replies and tool events point to their user turn in
+the same conversation through composite foreign keys and a constraint trigger.
+Partial unique indexes allow one processing turn and one assistant reply per
+turn. The module stays off (`AI_V3_ENABLED=false`) until it is configured.
 
 ## Later pgvector path (not Week 3)
 
