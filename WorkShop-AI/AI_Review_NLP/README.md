@@ -12,6 +12,9 @@ The result contains only the five NLP-owned fields: `sentiment`,
 FastAPI/Fake Risk service remains responsible for `reviewId`, contract metadata,
 risk scoring and the complete Backend Contract 1.0 response.
 
+This folder now also contains that standalone FastAPI/Fake Risk wrapper, so it
+can be run end to end while preserving the NLP boundary above.
+
 ## Current implementation
 
 `LexiconNLPBackend` is a deterministic, offline baseline. It is useful for local
@@ -53,6 +56,52 @@ result = await analyzer.analyze(review_text, timeout_seconds=5)
 The injected backend must expose `async analyze(review_text)` and return an
 `NLPResult` or a dictionary matching its five-field schema. Do not catch
 `asyncio.CancelledError` in an adapter unless it is immediately re-raised.
+
+## AI Review API
+
+Start the service on port 8001:
+
+```bash
+uvicorn ai_review_nlp.api:app --host 127.0.0.1 --port 8001
+```
+
+Configure the Node backend with the full endpoint URL:
+
+```dotenv
+REVIEW_ANALYSIS_ENABLED=true
+REVIEW_ANALYSIS_SERVICE_URL=http://127.0.0.1:8001/analyze
+```
+
+`POST /analyze` accepts Backend Contract 1.0 and echoes the same `reviewId`.
+It combines the five NLP fields with `fakeRiskScore`, `suspicious`, and
+`suspiciousReasons`. `GET /health` returns a lightweight readiness response.
+
+The Fake Risk V1 baseline uses only contract facts:
+
+- rating/sentiment conflict;
+- inconsistency between overall and detailed ratings;
+- new-reviewer and 24-hour provider-review counts;
+- an available very-fast-submission signal;
+- short, repetitive, or strongly promotional text.
+
+The risk score is a screening signal, not proof of fraud. The service threshold
+controls only its reported `suspicious` Boolean. The Node backend remains the
+authoritative decision maker using `REVIEW_ANALYSIS_RISK_THRESHOLD` and stores
+the service Boolean only for comparison.
+
+Environment variables:
+
+| Name | Default | Purpose |
+| --- | ---: | --- |
+| `AI_REVIEW_NLP_TIMEOUT_SECONDS` | `8` | Internal NLP timeout, greater than zero |
+| `AI_REVIEW_RISK_THRESHOLD` | `0.7` | Service-reported suspicious threshold in `[0, 1]` |
+
+For a containerized local run:
+
+```bash
+docker build -t workshop-ai-review .
+docker run --rm -p 8001:8001 workshop-ai-review
+```
 
 ## Tests
 
