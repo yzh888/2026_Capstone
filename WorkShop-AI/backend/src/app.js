@@ -29,6 +29,8 @@ const { portfolioRouter } = require('./routes/portfolio.routes');
 const { providerAlternativeRouter } = require('./routes/provider-alternative.routes');
 const { providerRouter } = require('./routes/provider.routes');
 const { requestAttachmentRouter } = require('./routes/request-attachment.routes');
+const { reviewAnalysisRouter } = require('./routes/review-analysis.routes');
+const { aiV3Router } = require('./ai-v3');
 const { searchRouter } = require('./routes/search.routes');
 const {
   bookingSupportRouter,
@@ -39,6 +41,11 @@ const {
   providerSupportRouter,
 } = require('./routes/support.routes');
 const { userRouter } = require('./routes/user.routes');
+const {
+  bookingStripeRouter,
+  stripePaymentRouter,
+  stripeWebhookHandler,
+} = require('./routes/stripe-payment.routes');
 const { bookingRouter, quoteRouter, serviceRequestRouter } = require('./routes/workflow.routes');
 
 const { referenceRequestRouter, serviceRequestReferenceRouter } = require('./routes/reference-request.routes');
@@ -53,6 +60,9 @@ app.use(
     credentials: true,
   }),
 );
+// Stripe webhook needs the raw request body for signature checks, so it is
+// registered before the global JSON parser.
+app.post('/api/v1/payments/stripe/webhook', ...stripeWebhookHandler);
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
@@ -103,6 +113,7 @@ app.use('/api/v1/locations', locationRouter);
 app.use('/api/v1/search', searchRouter);
 // AI recommend
 app.use('/api/v1/recommendations', recommendationRouter);
+app.use('/api/v1/ai-v3', aiV3Router);
 
 app.use('/api/v1/provider-service-areas', serviceAreaRouter);
 app.use('/api/v1/availability', availabilityRouter);
@@ -113,10 +124,13 @@ app.use('/api/v1/quotes', quoteRouter);
 app.use('/api/v1/reference-requests', referenceRequestRouter);
 app.use('/api/v1/bookings', bookingRouter);
 app.use('/api/v1/bookings', bookingSupportRouter);
+app.use('/api/v1/bookings', bookingStripeRouter);
 app.use('/api/v1/favorites', favoriteRouter);
 app.use('/api/v1/conversations', conversationRouter);
 app.use('/api/v1/payments', paymentRouter);
+app.use('/api/v1/payments', stripePaymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
+app.use('/api/v1/review-analyses', reviewAnalysisRouter);
 app.use('/api/v1/providers', providerMarketplaceRouter);
 app.use('/api/v1/providers', providerSupportRouter);
 app.use('/api/v1/providers', portfolioRouter);
