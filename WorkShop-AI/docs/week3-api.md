@@ -115,10 +115,12 @@ Service statuses are `draft`, `active`, `inactive`, and `archived`. Active servi
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/locations` | Customer, provider, or admin | Create a structured location without external geocoding. |
-| `GET` | `/locations` | Public | Paginated locations; filters: `countryCode`, `city`. |
-| `GET` | `/locations/:id` | Public | Location detail. |
-| `PATCH` | `/locations/:id` | Admin | Update shared location data. |
+| `GET` | `/location-suggestions` | Public | Search Geoapify autocomplete candidates. Each result includes an opaque short-lived `selectionToken`; no database row is created yet. |
+| `POST` | `/locations` | Provider or admin | Create a shared public location without external geocoding, primarily for provider service areas. |
+| `POST` | `/locations/resolve` | Customer | Verify a Geoapify `selectionToken` and create or reuse a customer-owned private location. |
+| `GET` | `/locations` | Public | Paginated public locations only; filters: `countryCode`, `city`. Private customer addresses are excluded. |
+| `GET` | `/locations/:id` | Public | Public location detail. Private customer addresses are not exposed here. |
+| `PATCH` | `/locations/:id` | Admin | Update shared public location data. |
 | `POST` | `/providers/:providerId/service-areas` | Provider owner or admin | Add a location/radius coverage area. |
 | `GET` | `/providers/:providerId/service-areas` | Public | Paginated provider service areas. |
 | `PATCH` | `/provider-service-areas/:id` | Provider owner or admin | Update `radiusKm`. |
@@ -128,7 +130,34 @@ Service statuses are `draft`, `active`, `inactive`, and `archived`. Active servi
 | `PATCH` | `/availability/:id` | Provider owner or admin | Update an owned availability window. |
 | `DELETE` | `/availability/:id` | Provider owner or admin | Remove an availability window. |
 
-Location coordinates must be supplied as a latitude/longitude pair. Service-area radius must be positive. Creating availability requires an explicit IANA `timezone`; the provider UI starts with the device zone and lets the provider choose another zone. Weekly hours remain in the provider's selected zone, while dated availability and bookings may be rendered in the viewer's device zone. Overnight availability should be represented by two rows because `endTime` must be later than `startTime`.
+For a new customer service address, the frontend first calls `GET /location-suggestions?q=...`, lets the customer choose a candidate, and then sends only that candidate's `selectionToken` to `POST /locations/resolve`:
+
+```json
+{
+  "selectionToken": "v1.opaque-payload.opaque-signature"
+}
+```
+
+A newly persisted private location returns `201` with `created: true`. Resolving the same Geoapify place again for the same customer returns `200` with `created: false`. Both responses contain a normal `location` object whose `id` is submitted as `locationId` when creating the Service Request:
+
+```json
+{
+  "location": {
+    "id": "00000000-0000-0000-0000-000000000000",
+    "countryCode": "TR",
+    "city": "Istanbul",
+    "district": "Beyoglu",
+    "address": "Selected normalized address",
+    "latitude": 41.03,
+    "longitude": 28.97
+  },
+  "created": true
+}
+```
+
+The resolve endpoint does not accept client-supplied address fields or coordinates. The server verifies the signed token and persists the normalized Geoapify values. Private locations belong to the authenticated customer and are not returned by public location list/detail endpoints.
+
+Manually created public Location coordinates must be supplied as a latitude/longitude pair. Private Geoapify coordinates come from the verified selection token and cannot be overridden by the client. Service-area radius must be positive. Creating availability requires an explicit IANA `timezone`; the provider UI starts with the device zone and lets the provider choose another zone. Weekly hours remain in the provider's selected zone, while dated availability and bookings may be rendered in the viewer's device zone. Overnight availability should be represented by two rows because `endTime` must be later than `startTime`.
 
 ## Service requests and quotes
 
@@ -164,6 +193,13 @@ Create a service request:
 }
 ```
 
+`locationId` may identify an existing public location or a private location
+owned by the authenticated customer. Existing clients continue to submit
+`locationId` exactly as before. Service Request responses retain `locationId`
+and additionally include the resolved `location` object, so providers involved
+in the request do not need to query the public Location endpoint for a private
+address.
+
 No AI parsing is performed. Customer request transitions are intentionally limited. Pending quotes can be edited by their provider, withdrawn by their provider, or accepted/rejected by the request customer. Accepting a quote rejects other pending quotes for the request.
 
 When a quote includes a proposed time, `proposedStartAt` and `proposedEndAt` must be supplied together. The window must be fully covered by the provider's published availability and must not overlap a pending, confirmed, or in-progress booking. Providers without published availability may still quote, but existing booking conflicts are always checked. Updating either proposed time revalidates the final merged window.
@@ -177,7 +213,7 @@ When a quote includes a proposed time, `proposedStartAt` and `proposedEndAt` mus
 | `GET` | `/bookings/:id` | Customer, involved provider, or admin | Booking detail. |
 | `PATCH` | `/bookings/:id` | Customer, involved provider, or admin | Apply a safe status transition. |
 
-Booking creation accepts only `quoteId`, `locationId`, `startsAt`, and `endsAt`. Customer, provider, service, request, amount, and currency are derived from the accepted quote and checked by service logic plus Database V1 triggers.
+Booking creation accepts only `quoteId`, `locationId`, `startsAt`, and `endsAt`. The location may be public or privately owned by the booking customer; another customer's private location is rejected. Customer, provider, service, request, amount, and currency are derived from the accepted quote and checked by service logic plus Database V1 triggers. Booking responses retain `locationId` and additionally include the resolved `location` object.
 
 Provider transitions are `pending → confirmed → in_progress → completed`, with cancellation allowed from pending/confirmed. Customers may cancel pending or confirmed bookings.
 
@@ -283,6 +319,6 @@ npm audit
 npm start
 ```
 
-The PostgreSQL integration suites create uniquely named temporary schemas, install the same eight migrations and seed SQL, and drop only those schemas during cleanup. `provider-avatar.integration.test.js` and `credential.integration.test.js` provide 17 focused tests for provider-file behavior, including failed-upload cleanup and exact-file deletion.
+The PostgreSQL integration suites create uniquely named temporary schemas, install all ordered migrations and seed SQL, and drop only those schemas during cleanup. `provider-avatar.integration.test.js` and `credential.integration.test.js` provide 17 focused tests for provider-file behavior, including failed-upload cleanup and exact-file deletion.
 
-Latest complete backend verification for this change: 9 test suites passed, 98 tests passed, and 0 tests failed.
+Latest complete backend verification for the location-resolution change: 39 test suites passed, 787 tests passed, and 0 tests failed.

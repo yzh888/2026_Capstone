@@ -209,13 +209,168 @@ async function createLocation(location, client) {
   return mapLocation(result.rows[0]);
 }
 
+async function createOrFindPrivateLocation(
+  ownerUserId,
+  location,
+  client,
+) {
+  const database = queryable(client);
+
+  const insertion =
+    await database.query(
+      `
+        INSERT INTO locations (
+          country_code,
+          city,
+          district,
+          address,
+          latitude,
+          longitude,
+          geocoding_provider,
+          external_place_id,
+          visibility,
+          owner_user_id
+        )
+        VALUES (
+          $1,
+          $2,
+          $3,
+          $4,
+          $5,
+          $6,
+          $7,
+          $8,
+          'private',
+          $9
+        )
+        ON CONFLICT (
+          owner_user_id,
+          geocoding_provider,
+          external_place_id
+        )
+        WHERE visibility = 'private'
+          AND external_place_id IS NOT NULL
+        DO NOTHING
+        RETURNING *
+      `,
+      [
+        location.countryCode,
+        location.city,
+        location.district ?? null,
+        location.address,
+        location.latitude,
+        location.longitude,
+        location.geocodingProvider,
+        location.externalPlaceId,
+        ownerUserId,
+      ],
+    );
+
+  if (insertion.rows[0]) {
+    return {
+      location:
+        mapLocation(insertion.rows[0]),
+      created: true,
+    };
+  }
+
+  const existing =
+    await database.query(
+      `
+        SELECT *
+        FROM locations
+        WHERE owner_user_id = $1
+          AND geocoding_provider = $2
+          AND external_place_id = $3
+          AND visibility = 'private'
+        LIMIT 1
+      `,
+      [
+        ownerUserId,
+        location.geocodingProvider,
+        location.externalPlaceId,
+      ],
+    );
+
+  return {
+    location:
+      mapLocation(existing.rows[0]),
+    created: false,
+  };
+}
+
 async function findLocationById(id, client) {
-  const result = await queryable(client).query('SELECT * FROM locations WHERE id = $1', [id]);
+  const result = await queryable(client).query(
+    'SELECT * FROM locations WHERE id = $1',
+    [id],
+  );
+
+  return mapLocation(result.rows[0]);
+}
+
+async function findLocationsByIds(ids, client) {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return [];
+  }
+
+  const uniqueIds = [
+    ...new Set(
+      ids.filter(Boolean),
+    ),
+  ];
+
+  if (uniqueIds.length === 0) {
+    return [];
+  }
+
+  const result = await queryable(client).query(
+    `
+      SELECT *
+      FROM locations
+      WHERE id = ANY($1::uuid[])
+    `,
+    [uniqueIds],
+  );
+
+  return result.rows.map(mapLocation);
+}
+
+async function findPublicLocationById(id, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT *
+      FROM locations
+      WHERE id = $1
+        AND visibility = 'public'
+    `,
+    [id],
+  );
+
+  return mapLocation(result.rows[0]);
+}
+
+async function findLocationForUser(id, userId, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT *
+      FROM locations
+      WHERE id = $1
+        AND (
+          visibility = 'public'
+          OR (
+            visibility = 'private'
+            AND owner_user_id = $2
+          )
+        )
+    `,
+    [id, userId],
+  );
+
   return mapLocation(result.rows[0]);
 }
 
 async function listLocations(filters, client) {
-  const conditions = [];
+  const conditions = ["visibility = 'public'"];
   const values = [];
   if (filters.countryCode) {
     values.push(filters.countryCode);
@@ -400,6 +555,7 @@ async function deleteAvailability(id, client) {
 module.exports = {
   createAvailability,
   createLocation,
+  createOrFindPrivateLocation,
   createService,
   createServiceArea,
   deleteAvailability,
@@ -407,6 +563,9 @@ module.exports = {
   findAvailabilityById,
   findCategoryById,
   findLocationById,
+  findLocationsByIds,
+  findLocationForUser,
+  findPublicLocationById,
   findServiceAreaById,
   findServiceById,
   listAvailability,

@@ -74,6 +74,14 @@ bookingSupportRouter.post(
   validateRequest({ params: bookingReviewParamsSchema, body: createReviewBodySchema }),
   asyncHandler(supportController.createReview),
 );
+// Read the review of one booking. Open to the booking's customer, the
+// booking's provider and admins; the service layer enforces that.
+bookingSupportRouter.get(
+  '/:bookingId/reviews',
+  authenticate,
+  validateRequest({ params: bookingReviewParamsSchema }),
+  asyncHandler(supportController.getBookingReview),
+);
 bookingSupportRouter.post(
   '/:bookingId/payments',
   authenticate,
@@ -87,6 +95,13 @@ providerSupportRouter.get(
   '/:providerId/reviews',
   validateRequest({ params: providerReviewParamsSchema, query: reviewListQuerySchema }),
   asyncHandler(supportController.listProviderReviews),
+);
+// Public, like the review list: five-dimension averages, star distribution
+// and review count, computed live from the reviews table.
+providerSupportRouter.get(
+  '/:providerId/rating-summary',
+  validateRequest({ params: providerReviewParamsSchema }),
+  asyncHandler(supportController.getProviderRatingSummary),
 );
 
 const paymentRouter = express.Router();
