@@ -15,12 +15,14 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  if (!auth.isLoading && auth.user) return <Navigate to={dashboardPath(auth.user)} replace />;
+  const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
+  const requested = from?.pathname?.startsWith('/') && !from.pathname.startsWith('//') && from.pathname !== '/login'
+    ? `${from.pathname}${from.search || ''}${from.hash || ''}` : undefined;
+  if (!auth.isLoading && auth.user) return <Navigate to={requested || dashboardPath(auth.user)} replace />;
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(null); setBusy(true);
     try {
       const user = await auth.login({ email, password });
-      const requested = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
       navigate(requested || dashboardPath(user), { replace: true });
     } catch (caught) { setError(caught); }
     finally { setBusy(false); }
@@ -31,7 +33,7 @@ export function LoginPage() {
     <form onSubmit={submit}>
       <label>{t('login.email')}<input type="email" autoComplete="email" placeholder={t('login.emailPlaceholder')} value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
       <label>{t('login.password')}<input type="password" autoComplete="current-password" placeholder={t('login.passwordPlaceholder')} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-      <label className="remember-option"><input type="checkbox" /> <span>{t('login.rememberMe')}</span></label>
+      <p className="auth-session-note">{t('login.sessionNote')}</p>
       {error != null && <p className="error" role="alert">{messageForError(error)}</p>}
       <button className="primary" type="submit" disabled={busy}>{busy ? t('login.submitting') : t('login.submit')}</button>
     </form>

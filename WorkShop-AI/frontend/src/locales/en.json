@@ -25,7 +25,7 @@
     "emailPlaceholder": "you@example.com",
     "password": "Password",
     "passwordPlaceholder": "Enter your password",
-    "rememberMe": "Remember me",
+    "sessionNote": "You stay signed in within this tab. Other tabs can use a different account.",
     "submit": "Log in",
     "submitting": "Signing in…",
     "noAccount": "Don’t have an account yet?",

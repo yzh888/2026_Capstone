@@ -74,6 +74,23 @@ const createLocationBodySchema = z
   .object(locationFields)
   .strict()
   .refine(coordinatesArePaired, 'Latitude and longitude must be supplied together.');
+
+const resolveLocationSelectionBodySchema = z
+  .object({
+    selectionToken: z
+      .string()
+      .trim()
+      .min(
+        1,
+        'A location selection token is required.',
+      )
+      .max(
+        8192,
+        'The location selection token is too long.',
+      ),
+  })
+  .strict();
+
 const updateLocationBodySchema = z
   .object(Object.fromEntries(Object.entries(locationFields).map(([key, schema]) => [key, schema.optional()])))
   .strict()
@@ -119,7 +136,7 @@ function validDateWindow(value) {
   return !value.validFrom || !value.validUntil || value.validUntil >= value.validFrom;
 }
 const createAvailabilityBodySchema = z
-  .object(availabilityFields)
+  .object({ ...availabilityFields, timezone: timezoneSchema })
   .strict()
   .refine(validAvailabilityWindow, 'End time must be later than start time.')
   .refine(validDateWindow, 'Valid-until must not be earlier than valid-from.');
@@ -145,6 +162,7 @@ module.exports = {
   createServiceBodySchema,
   locationListQuerySchema,
   locationParamsSchema,
+  resolveLocationSelectionBodySchema,
   providerIdParamsSchema,
   serviceAreaListQuerySchema,
   serviceAreaParamsSchema,

@@ -69,11 +69,27 @@ async function createReview(request, response) {
   response.status(201).json({ review });
 }
 
+async function getBookingReview(request, response) {
+  const review = await supportService.getBookingReview(
+    request.validated.params.bookingId,
+    request.auth.userId,
+    request.auth.roles,
+  );
+  response.status(200).json({ review });
+}
+
 async function listProviderReviews(request, response) {
   response.status(200).json(await supportService.listProviderReviews(
     request.validated.params.providerId,
     request.validated.query,
   ));
+}
+
+async function getProviderRatingSummary(request, response) {
+  const ratingSummary = await supportService.getProviderRatingSummary(
+    request.validated.params.providerId,
+  );
+  response.status(200).json({ ratingSummary });
 }
 
 async function createMockPayment(request, response) {
@@ -82,6 +98,14 @@ async function createMockPayment(request, response) {
     request.auth.userId,
   );
   response.status(201).json({ payment, mode: 'mock_lifecycle_only' });
+}
+
+async function confirmMockPayment(request, response) {
+  const payment = await supportService.confirmMockPayment(
+    request.validated.params.paymentId,
+    request.auth.userId,
+  );
+  response.json({ payment, mode: 'mock_lifecycle_only' });
 }
 
 async function listPayments(request, response) {
@@ -113,8 +137,11 @@ module.exports = {
   createFavorite,
   createMessage,
   createMockPayment,
+  confirmMockPayment,
   createReview,
   deleteFavorite,
+  getBookingReview,
+  getProviderRatingSummary,
   listConversations,
   listFavorites,
   listMessages,

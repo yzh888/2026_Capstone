@@ -1,11 +1,11 @@
+import { loginStyles as styles } from '@/src/styles';
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, Text, View } from 'react-native';
 import { AuthInput } from '@/src/components/AuthInput';
 import { AuthScreen } from '@/src/components/AuthScreen';
 import { GoogleButton, PrimaryButton } from '@/src/components/Buttons';
 import { useAuth } from '@/src/context/AuthContext';
-import { colors, spacing } from '@/src/theme';
 import { obtainGoogleIdToken } from '@/src/auth/google';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -72,6 +72,3 @@ export default function LoginScreen() {
     <View style={styles.switchRow}><Text style={styles.switchText}>New to Workshop AI?</Text><Pressable accessibilityRole="link" onPress={() => router.push('/(auth)/role-selection' as Href)}><Text style={styles.link}>Create account</Text></Pressable></View>
   </AuthScreen>;
 }
-const styles = StyleSheet.create({
-  heading: { gap: spacing.xs, marginBottom: spacing.lg }, eyebrow: { color: colors.accent, fontSize: 12, fontWeight: '900', letterSpacing: 1.4 }, title: { color: colors.text, fontSize: 34, lineHeight: 40, fontWeight: '900', letterSpacing: -1.2 }, copy: { color: colors.muted, fontSize: 16, lineHeight: 24 }, form: { gap: spacing.md }, divider: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: 2 }, line: { flex: 1, height: 1, backgroundColor: colors.border }, or: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.7 }, error: { color: colors.error, backgroundColor: colors.errorSoft, borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 19 }, switchRow: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.lg }, switchText: { color: colors.muted, fontSize: 14 }, link: { color: colors.primary, fontSize: 14, fontWeight: '800' },
-});

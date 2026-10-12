@@ -4,7 +4,7 @@ import { providerApi } from "../api/provider";
 import type { ProviderProfile, Service } from "../types/api";
 import { messageForError } from "../utils/errors";
 import { formatMinorCurrency } from "../utils/currency";
-export function ProviderServicesPage() {
+export function ProviderServicesPage({ embedded = false }: { embedded?: boolean }) {
   const [provider, setProvider] = useState<ProviderProfile | null>(null),
     [services, setServices] = useState<Service[]>([]),
     [error, setError] = useState("");
@@ -34,7 +34,7 @@ export function ProviderServicesPage() {
     }
   };
   return (
-    <main className="business-page" lang="en">
+    <section className={embedded ? 'provider-account-section' : 'business-page'}>
       <div className="business-shell">
         <section className="page-title-row">
           <div>
@@ -103,6 +103,6 @@ export function ProviderServicesPage() {
           )}
         </section>
       </div>
-    </main>
+    </section>
   );
 }

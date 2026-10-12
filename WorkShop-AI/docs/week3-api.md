@@ -115,10 +115,12 @@ Service statuses are `draft`, `active`, `inactive`, and `archived`. Active servi
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/locations` | Customer, provider, or admin | Create a structured location without external geocoding. |
-| `GET` | `/locations` | Public | Paginated locations; filters: `countryCode`, `city`. |
-| `GET` | `/locations/:id` | Public | Location detail. |
-| `PATCH` | `/locations/:id` | Admin | Update shared location data. |
+| `GET` | `/location-suggestions` | Public | Search Geoapify autocomplete candidates. Each result includes an opaque short-lived `selectionToken`; no database row is created yet. |
+| `POST` | `/locations` | Provider or admin | Create a shared public location without external geocoding, primarily for provider service areas. |
+| `POST` | `/locations/resolve` | Customer | Verify a Geoapify `selectionToken` and create or reuse a customer-owned private location. |
+| `GET` | `/locations` | Public | Paginated public locations only; filters: `countryCode`, `city`. Private customer addresses are excluded. |
+| `GET` | `/locations/:id` | Public | Public location detail. Private customer addresses are not exposed here. |
+| `PATCH` | `/locations/:id` | Admin | Update shared public location data. |
 | `POST` | `/providers/:providerId/service-areas` | Provider owner or admin | Add a location/radius coverage area. |
 | `GET` | `/providers/:providerId/service-areas` | Public | Paginated provider service areas. |
 | `PATCH` | `/provider-service-areas/:id` | Provider owner or admin | Update `radiusKm`. |
@@ -128,7 +130,34 @@ Service statuses are `draft`, `active`, `inactive`, and `archived`. Active servi
 | `PATCH` | `/availability/:id` | Provider owner or admin | Update an owned availability window. |
 | `DELETE` | `/availability/:id` | Provider owner or admin | Remove an availability window. |
 
-Location coordinates must be supplied as a latitude/longitude pair. Service-area radius must be positive. Overnight availability should be represented by two rows because `endTime` must be later than `startTime`.
+For a new customer service address, the frontend first calls `GET /location-suggestions?q=...`, lets the customer choose a candidate, and then sends only that candidate's `selectionToken` to `POST /locations/resolve`:
+
+```json
+{
+  "selectionToken": "v1.opaque-payload.opaque-signature"
+}
+```
+
+A newly persisted private location returns `201` with `created: true`. Resolving the same Geoapify place again for the same customer returns `200` with `created: false`. Both responses contain a normal `location` object whose `id` is submitted as `locationId` when creating the Service Request:
+
+```json
+{
+  "location": {
+    "id": "00000000-0000-0000-0000-000000000000",
+    "countryCode": "TR",
+    "city": "Istanbul",
+    "district": "Beyoglu",
+    "address": "Selected normalized address",
+    "latitude": 41.03,
+    "longitude": 28.97
+  },
+  "created": true
+}
+```
+
+The resolve endpoint does not accept client-supplied address fields or coordinates. The server verifies the signed token and persists the normalized Geoapify values. Private locations belong to the authenticated customer and are not returned by public location list/detail endpoints.
+
+Manually created public Location coordinates must be supplied as a latitude/longitude pair. Private Geoapify coordinates come from the verified selection token and cannot be overridden by the client. Service-area radius must be positive. Creating availability requires an explicit IANA `timezone`; the provider UI starts with the device zone and lets the provider choose another zone. Weekly hours remain in the provider's selected zone, while dated availability and bookings may be rendered in the viewer's device zone. Overnight availability should be represented by two rows because `endTime` must be later than `startTime`.
 
 ## Service requests and quotes
 
@@ -164,6 +193,13 @@ Create a service request:
 }
 ```
 
+`locationId` may identify an existing public location or a private location
+owned by the authenticated customer. Existing clients continue to submit
+`locationId` exactly as before. Service Request responses retain `locationId`
+and additionally include the resolved `location` object, so providers involved
+in the request do not need to query the public Location endpoint for a private
+address.
+
 No AI parsing is performed. Customer request transitions are intentionally limited. Pending quotes can be edited by their provider, withdrawn by their provider, or accepted/rejected by the request customer. Accepting a quote rejects other pending quotes for the request.
 
 When a quote includes a proposed time, `proposedStartAt` and `proposedEndAt` must be supplied together. The window must be fully covered by the provider's published availability and must not overlap a pending, confirmed, or in-progress booking. Providers without published availability may still quote, but existing booking conflicts are always checked. Updating either proposed time revalidates the final merged window.
@@ -177,7 +213,7 @@ When a quote includes a proposed time, `proposedStartAt` and `proposedEndAt` mus
 | `GET` | `/bookings/:id` | Customer, involved provider, or admin | Booking detail. |
 | `PATCH` | `/bookings/:id` | Customer, involved provider, or admin | Apply a safe status transition. |
 
-Booking creation accepts only `quoteId`, `locationId`, `startsAt`, and `endsAt`. Customer, provider, service, request, amount, and currency are derived from the accepted quote and checked by service logic plus Database V1 triggers.
+Booking creation accepts only `quoteId`, `locationId`, `startsAt`, and `endsAt`. The location may be public or privately owned by the booking customer; another customer's private location is rejected. Customer, provider, service, request, amount, and currency are derived from the accepted quote and checked by service logic plus Database V1 triggers. Booking responses retain `locationId` and additionally include the resolved `location` object.
 
 Provider transitions are `pending → confirmed → in_progress → completed`, with cancellation allowed from pending/confirmed. Customers may cancel pending or confirmed bookings.
 
@@ -194,11 +230,13 @@ Provider transitions are `pending → confirmed → in_progress → completed`, 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `POST` | `/conversations` | Customer | Start a provider conversation, optionally linked to an owned request/booking. |
-| `GET` | `/conversations` | Authenticated participant | Paginated current-user conversations. |
+| `GET` | `/conversations` | Authenticated participant | Paginated current-user conversations; optional `sort=recent` (default) or `sort=created`. |
 | `GET` | `/conversations/:id/messages` | Participant or admin | Paginated REST message history. |
 | `POST` | `/conversations/:id/messages` | Participant | Send a message. |
 
-This is REST-only. There are no WebSockets, typing indicators, or real-time delivery services.
+`GET /conversations` accepts an optional `sort` parameter. `sort=recent` (the default) orders by `updated_at DESC, id DESC`, so a conversation moves towards the top whenever a message is saved; reading page after page in this order can skip a conversation that moved between two requests. `sort=created` orders by `created_at ASC, id ASC`; `created_at` never changes, so a client that reads every page in sequence does not skip conversations that already existed when it started. Creation order is not transaction commit order and successive pages are not one database snapshot: a conversation committed while pages are being read may be missed until the next pass, and an item on a page boundary can appear twice, so clients merge pages by id. Example recovery read: `GET /conversations?sort=created&limit=100&page=1`, then `page=2` and so on while `page < pagination.totalPages`. Ordering is the only difference; visibility rules and the response shape are unchanged.
+
+Messages are created and read through REST. After a message is committed, the API also pushes it live over Socket.IO on the same HTTP server: clients connect with `auth: { token: <accessToken> }`, subscribe with `conversation:subscribe { conversationId }` (same read access as message history), and receive `message:new { conversationId, message }` and `conversation:created { conversation }`. Every connection also receives messages addressed to its user in a personal room, without a subscription. This is live delivery only: history and anything missed while disconnected are read through `GET /conversations/:id/messages`; reconnect recovery and send-retry protection are later work. There are no typing indicators or online presence.
 
 ## Reviews
 
@@ -226,6 +264,24 @@ Every payment response includes `mode: "mock_lifecycle_only"`. No money is proce
 | `PATCH` | `/notifications/:id/read` | Authenticated owner | Idempotently mark an owned notification read. |
 
 Quote, booking, and message flows create in-database notifications. Push, email, and SMS delivery are not included.
+
+## Week 8 extension: customer references
+
+These endpoints extend the Week 3 API under `/api/v1`. All require a bearer token. The `:requestId` and `:id` path values must be UUIDs.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/service-requests/:requestId/reference-requests` | Owning customer | Request a previous-customer reference; body `{ "message": "..." }` is optional (nullable, 1–2000 characters when supplied). Returns `{ "referenceRequest": ... }` with `201`. |
+| `GET` | `/reference-requests?scope=sent\|received&status=pending\|accepted\|declined\|answered&page=1&limit=20` | Customer | List only the caller's sent or received requests. `scope` is required; `status` is optional; pagination defaults to page 1 and limit 20 (maximum 100). Returns `referenceRequests` and `pagination`. |
+| `GET` | `/reference-requests/:id` | Requester, previous customer, or admin | Return one permitted request as `{ "referenceRequest": ... }`; others receive `404`. |
+| `PATCH` | `/reference-requests/:id/decision` | Selected previous customer | Body `{ "decision": "accepted" }` or `{ "decision": "declined" }`; only a `pending` request may change. Returns the updated request with `200`. |
+| `POST` | `/reference-requests/:id/response` | Selected previous customer | Body `{ "responseText": "..." }` (1–5000 characters); only an `accepted` request may be answered once. Returns the updated request with `200`. |
+
+The server selects the previous customer; the caller never supplies a previous-customer or booking ID. Eligibility requires an active previous customer with a completed booking for the same provider, different from the requester and not already selected for this service request. The service request must belong to the caller, target a provider, and be `open` or `quoted`. At most three reference requests may be created for one service request. If no eligible previous customer exists, creation returns `409`.
+
+The status paths are `pending → accepted → answered` and `pending → declined`. Responses expose `id`, `providerId`, `requestMessage`, `responseText`, `status`, `decisionAt`, `answeredAt`, `createdAt`, and `updatedAt`; `serviceRequestId` is exposed only to the requester or admin. The previous customer's identity and booking are never in the response. A provider cannot read a reference merely because it concerns their business.
+
+Each successful transition writes a notification in the same database transaction, using one of `reference_request_received`, `reference_request_accepted`, `reference_request_declined`, or `reference_response_received`. Each reference notification's metadata is `{ "referenceRequestId": "uuid", "providerId": "uuid" }`, with no customer identity or booking ID. The notification deduplication key is `<type>:<referenceRequestId>`. The existing `GET /notifications` and `PATCH /notifications/:id/read` endpoints support polling and read state; this feature does not add WebSocket delivery.
 
 ## Internal interaction logging
 
@@ -263,6 +319,6 @@ npm audit
 npm start
 ```
 
-The PostgreSQL integration suites create uniquely named temporary schemas, install the same eight migrations and seed SQL, and drop only those schemas during cleanup. `provider-avatar.integration.test.js` and `credential.integration.test.js` provide 17 focused tests for provider-file behavior, including failed-upload cleanup and exact-file deletion.
+The PostgreSQL integration suites create uniquely named temporary schemas, install all ordered migrations and seed SQL, and drop only those schemas during cleanup. `provider-avatar.integration.test.js` and `credential.integration.test.js` provide 17 focused tests for provider-file behavior, including failed-upload cleanup and exact-file deletion.
 
-Latest complete backend verification for this change: 9 test suites passed, 98 tests passed, and 0 tests failed.
+Latest complete backend verification for the location-resolution change: 39 test suites passed, 787 tests passed, and 0 tests failed.

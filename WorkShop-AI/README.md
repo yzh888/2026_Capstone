@@ -2,11 +2,11 @@
 
 WorkShop AI is a university project for a local-service marketplace that connects customers with service providers. Week 3 now includes the Node.js/Express Backend API V1, Database V1, password authentication, JWT sessions, customer/provider accounts, marketplace catalog and request flows, provider avatar and credential-document management, and REST foundations for support modules.
 
-AI functionality, OAuth flows, real payment gateways, WebSocket messaging, and notification delivery providers are intentionally deferred. The payment API in this milestone stores internal mock-lifecycle records only and never processes money.
+AI functionality, OAuth flows, real payment gateways, and notification delivery providers are intentionally deferred. Saved chat messages are also pushed live over Socket.IO (see [Live chat delivery](#live-chat-delivery)); reconnect recovery and send-retry protection are later work. The payment API in this milestone stores internal mock-lifecycle records only and never processes money.
 
 ## Prerequisites
 
-- Node.js 20 or newer
+- Node.js 22 or newer (required by `openai` and `google-auth-library`)
 - npm 10 or newer
 - PostgreSQL 16 or newer, either installed locally or run with Docker
 - Docker Desktop and Docker Compose are optional
@@ -16,10 +16,10 @@ AI functionality, OAuth flows, real payment gateways, WebSocket messaging, and n
 From the repository root, create the environment file used by both Docker Compose and the backend:
 
 ```powershell
-Copy-Item backend/.env.example .env
+Copy-Item backend/.env.example backend/.env
 ```
 
-Edit `.env` and replace the local database password and both JWT placeholders. The access and refresh secrets must be different random values of at least 32 characters. Google and Apple values may remain empty because those integrations are pending external credentials.
+Edit `backend/.env` and replace the database password, both JWT secret placeholders, `GEOAPIFY_API_KEY`, and `LOCATION_SELECTION_TOKEN_SECRET`. The access-token, refresh-token, and location-selection secrets should be separate random values of at least 32 characters.
 
 One PowerShell option for generating each JWT secret is:
 
@@ -38,10 +38,11 @@ Set-Location ..
 For a fresh Docker-based setup, the complete command sequence from the repository root is:
 
 ```powershell
-Copy-Item backend/.env.example .env
-# Edit .env and replace DB_PASSWORD and both JWT secret placeholders.
-docker compose up -d
-cd backend
+Copy-Item backend/.env.example backend/.env
+# Edit backend/.env and configure DB_PASSWORD, both JWT secrets,
+# GEOAPIFY_API_KEY, and LOCATION_SELECTION_TOKEN_SECRET.
+Set-Location backend
+docker compose up -d db
 npm install
 npm run db:validate
 npm run db:migrate
@@ -50,16 +51,11 @@ npm run db:status
 npm run dev
 ```
 
-npm.cmd run db:migrate
-npm.cmd run db:seed
-npm.cmd run db:status
-npm.cmd run dev
-
 Use a second terminal in `backend/` to run `npm test` while the development server is running.
 
 ## Start PostgreSQL with Docker
 
-Run this from the repository root after creating `.env`:
+Run this from `backend/` after creating `backend/.env`:
 
 ```powershell
 docker compose up -d
@@ -354,17 +350,20 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Provider credentials | `GET/POST /providers/:providerId/credentials`, `GET .../:credentialId/file`, `PATCH/DELETE .../:credentialId` | Filtered public listing; provider-owner/admin management and private download. |
 | Categories | `GET /categories`, `GET /categories/:id` | Public. |
 | Services | `POST/GET /services`, `GET/PATCH/DELETE /services/:id` | Active reads are public; unpublished reads and writes are provider-owner/admin scoped; delete deactivates. |
-| Locations | `POST/GET /locations`, `GET/PATCH /locations/:id` | Public reads; authenticated creation; admin update. |
+| Locations | `GET /location-suggestions`, `POST/GET /locations`, `POST /locations/resolve`, `GET/PATCH /locations/:id` | Geoapify suggestions are public; resolving a signed selection into a private location requires the customer role; manual public-location creation requires provider/admin; public list/detail endpoints exclude private customer addresses; updates require admin. |
 | Service areas | `POST/GET /providers/:providerId/service-areas`, `PATCH/DELETE /provider-service-areas/:id` | Public list; provider-owner/admin writes. |
 | Availability | `POST/GET /providers/:providerId/availability`, `PATCH/DELETE /availability/:id` | Public list; provider-owner/admin writes. |
 | Service requests | `POST/GET /service-requests`, `GET/PATCH /service-requests/:id`, `PATCH /service-requests/:id/provider-response` | Authenticated, with customer ownership, addressed-provider access, provider decline, and disclosure rules. |
 | Quotes | `GET /quotes`, `POST/GET /service-requests/:requestId/quotes`, `GET/PATCH /quotes/:id` | Providers list their own quotes; request customers, quoting providers, or admins access request-specific quotes as appropriate. |
 | Bookings | `POST/GET /bookings`, `GET/PATCH /bookings/:id` | Booking participants/admin. |
 | Favorites | `POST/DELETE /favorites/:providerId`, `GET /favorites` | Authenticated customer. |
-| Messages | `POST/GET /conversations`, `GET/POST /conversations/:id/messages` | Conversation participants/admin. REST only. |
+| Messages | `POST/GET /conversations`, `GET/POST /conversations/:id/messages` | Conversation participants/admin. `GET /conversations` accepts `sort=recent` (default) or `sort=created` (stable order for reading every page; see [docs/week3-api.md](docs/week3-api.md)). Saved messages are also pushed live over Socket.IO (see [Live chat delivery](#live-chat-delivery)). |
 | Reviews | `POST /bookings/:bookingId/reviews`, `GET /providers/:providerId/reviews` | Booking customer writes; public reads. |
 | Payments | `POST /bookings/:bookingId/payments`, `GET /payments` | Booking participants/admin; mock lifecycle only. |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Authenticated owner only. |
+
+For a new Service Request address, the client calls `GET /location-suggestions?q=...`, sends the selected candidate's opaque `selectionToken` to `POST /locations/resolve`, and then submits the returned `location.id` through the existing Service Request `locationId` field. Existing clients that already have a valid public `locationId` remain compatible. Service Request and Booking responses retain `locationId` and also
+include resolved `location` data.
 
 All routes above are under `/api/v1`. Growing list endpoints use `?page=1&limit=20` pagination and controlled module-specific filters.
 
@@ -393,6 +392,15 @@ Invoke-RestMethod -Method Post `
 Google OAuth is implemented for Web and Android development builds.
 Apple Sign-In remains pending. Android Google Sign-In has been tested. iOS Google Sign-In configuration and testing remain pending.
 
+## Live chat delivery
+
+After a message is committed, the API also pushes it over Socket.IO on the same HTTP server (default path `/socket.io/`). This is live delivery only: message history, and anything missed while disconnected, is still read through `GET /conversations/:id/messages`. The `chat-client/` package combines both for a client application: it subscribes over the socket and verifies the history it holds against the totals of the REST endpoints (see [chat-client/README.md](chat-client/README.md)). Send-retry protection is later work.
+
+- Connect with the access token in the handshake: `io(apiOrigin, { auth: { token: accessToken } })`. Identity comes only from the verified token. An invalid or expired token is refused with `INVALID_ACCESS_TOKEN`, and a connected socket is disconnected when its token expires, so the client reconnects with a refreshed token.
+- Every connection joins the personal room of its user, so messages addressed to that user arrive without a subscription.
+- `conversation:subscribe { conversationId }` is acknowledged with `{ ok: true, conversationId }` or `{ ok: false, error: { code } }`. It requires the same read access as message history (participants and administrators). `conversation:unsubscribe` leaves only the conversation room. Conversation ids may be sent in any letter case; acknowledgements and events always carry the lowercase form. If a newer subscribe or unsubscribe for the same conversation arrives while authorization is still pending, the older request is acknowledged with `SUBSCRIPTION_SUPERSEDED` and does not change the subscription. Sending stays on `POST /conversations/:id/messages` with its participant-only rule.
+- Server events: `message:new { conversationId, message }` for chat messages and for provider information requests, and `conversation:created { conversation }` when an information request starts a new conversation. A `message:new` whose `conversationId` the client does not know means the client should refresh its conversation list.
+
 ## Backend conventions
 
 These hold across the whole backend. Each one is enforced somewhere, so ignoring them surfaces as a confusing failure rather than a review comment.
@@ -413,7 +421,7 @@ From `backend/`:
 npm test
 ```
 
-PostgreSQL integration suites run against uniquely named temporary schemas, apply the real 12 migrations and seed SQL, and drop only those schemas after the suite. They do not modify normal development data. File-upload suites also remove only files created during their own run.
+PostgreSQL integration suites run against uniquely named temporary schemas, apply all numbered migrations and the seed SQL, and drop only those schemas after the suite. They do not modify normal development data. File-upload suites also remove only files created during their own run.
 
 Run the focused provider-file suites with:
 
@@ -457,6 +465,10 @@ backend/
     server.js
   tests/
   .env.example
+  package.json
+chat-client/
+  src/
+  README.md
   package.json
 docs/
   WEEK3_COMPLETION_CHECKLIST.md

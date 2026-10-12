@@ -25,7 +25,7 @@
     "emailPlaceholder": "ornek@eposta.com",
     "password": "Şifre",
     "passwordPlaceholder": "Şifrenizi girin",
-    "rememberMe": "Beni hatırla",
+    "sessionNote": "Bu sekmede oturumunuz açık kalır. Diğer sekmelerde farklı bir hesap kullanılabilir.",
     "submit": "Giriş yap",
     "submitting": "Giriş yapılıyor…",
     "noAccount": "Henüz hesabınız yok mu?",

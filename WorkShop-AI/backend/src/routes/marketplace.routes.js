@@ -15,6 +15,7 @@ const {
   createServiceBodySchema,
   locationListQuerySchema,
   locationParamsSchema,
+  resolveLocationSelectionBodySchema,
   providerIdParamsSchema,
   serviceAreaListQuerySchema,
   serviceAreaParamsSchema,
@@ -77,9 +78,29 @@ const locationRouter = express.Router();
 locationRouter.post(
   '/',
   authenticate,
-  requireRole('customer', 'provider', 'admin'),
-  validateRequest({ body: createLocationBodySchema }),
-  asyncHandler(marketplaceController.createLocation),
+  requireRole(
+    'provider',
+    'admin',
+  ),
+  validateRequest({
+    body: createLocationBodySchema,
+  }),
+  asyncHandler(
+    marketplaceController.createLocation,
+  ),
+);
+locationRouter.post(
+  '/resolve',
+  authenticate,
+  requireRole('customer'),
+  validateRequest({
+    body:
+      resolveLocationSelectionBodySchema,
+  }),
+  asyncHandler(
+    marketplaceController
+      .resolveLocationSelection,
+  ),
 );
 locationRouter.get(
   '/',

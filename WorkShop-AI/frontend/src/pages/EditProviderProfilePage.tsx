@@ -26,7 +26,7 @@ function uploadValidationMessage(file: File, kind: "avatar" | "credential" | "po
   return "";
 }
 
-export function EditProviderProfilePage({ accountMode = false }: { accountMode?: boolean }) {
+export function EditProviderProfilePage({ accountMode = false, embedded = false, onProviderLoaded }: { accountMode?: boolean; embedded?: boolean; onProviderLoaded?: (provider: ProviderProfile) => void }) {
   const auth = useAuth();
   const [provider, setProvider] = useState<ProviderProfile | null>(null);
   const [form, setForm] = useState({
@@ -53,6 +53,7 @@ export function EditProviderProfilePage({ accountMode = false }: { accountMode?:
       .getCurrent()
       .then(async ({ provider: p }) => {
         setProvider(p);
+        onProviderLoaded?.(p);
         setForm({
           businessName: p.businessName,
           description: p.profileDescription || "",
@@ -209,14 +210,14 @@ export function EditProviderProfilePage({ accountMode = false }: { accountMode?:
   };
   if (!provider)
     return (
-      <main className="business-page" lang="en">
+      <main className="business-page">
         <p>{error || "Loading professional profile…"}</p>
       </main>
     );
   return (
-    <main className="business-page" lang="en">
+    <section className={embedded ? 'provider-account-section' : 'business-page'}>
       <div className="business-shell">
-        <section className="page-title-row">
+        {!accountMode && <section className="page-title-row">
           <div>
             <p className="business-kicker">{accountMode ? "Account" : "Business profile"}</p>
             <h1>{accountMode ? "Account & professional profile" : "Edit professional profile"}</h1>
@@ -225,7 +226,7 @@ export function EditProviderProfilePage({ accountMode = false }: { accountMode?:
           <Link className="secondary-action" to={`/providers/${provider.id}`}>
             Preview public profile
           </Link>
-        </section>
+        </section>}
         {error && <p className="error">{error}</p>}
         {message && <p className="success">{message}</p>}
         <form className="profile-editor" onSubmit={submit}>
@@ -454,6 +455,6 @@ export function EditProviderProfilePage({ accountMode = false }: { accountMode?:
           </div>
         </form>
       </div>
-    </main>
+    </section>
   );
 }

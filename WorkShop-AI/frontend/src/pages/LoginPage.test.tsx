@@ -1,29 +1,38 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
-import * as authModule from '../auth/AuthContext';
+import { useAuth } from '../auth/AuthContext';
 import i18n from '../i18n';
 import { LoginPage } from './LoginPage';
 
+vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
+
 const login = vi.fn();
-const authValue = { user: null, accessToken: null, isAuthenticated: false, isLoading: false, login, register: vi.fn(), logout: vi.fn(), refresh: vi.fn(), loadCurrentUser: vi.fn(), updateUser: vi.fn() };
+const signedOut = { user: null, accessToken: null, isAuthenticated: false, isLoading: false, login, register: vi.fn(), logout: vi.fn(), refresh: vi.fn(), loadCurrentUser: vi.fn(), updateUser: vi.fn() };
 const wrongPassword = new ApiError('Email or password is incorrect.', 401, 'INVALID_CREDENTIALS', undefined);
 
-beforeEach(async () => {
-  await i18n.changeLanguage('tr');
-  localStorage.clear();
-  vi.spyOn(authModule, 'useAuth').mockReturnValue(authValue);
-});
-
-afterEach(() => {
+afterEach(async () => {
   cleanup();
-  vi.restoreAllMocks();
   login.mockReset();
+  localStorage.clear();
+  await i18n.changeLanguage('en');
 });
 
-describe('LoginPage', () => {
+it('preserves the booking quote query when authentication rerenders the login page', async () => {
+  vi.mocked(useAuth).mockReturnValue({ isLoading: false, user: { roles: ['customer'] } } as ReturnType<typeof useAuth>);
+  function Target() { const l = useLocation(); return <p>{l.pathname}{l.search}</p>; }
+  render(<MemoryRouter initialEntries={[{ pathname: '/login', state: { from: { pathname: '/customer/bookings/new', search: '?quoteId=accepted-quote' } } }]}><Routes><Route path="/login" element={<LoginPage />} /><Route path="*" element={<Target />} /></Routes></MemoryRouter>);
+  expect(await screen.findByText('/customer/bookings/new?quoteId=accepted-quote')).toBeInTheDocument();
+});
+
+describe('LoginPage in Turkish', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('tr');
+    vi.mocked(useAuth).mockReturnValue(signedOut as unknown as ReturnType<typeof useAuth>);
+  });
+
   it('shows Turkish when selected and sends the typed credentials unchanged', async () => {
     login.mockRejectedValue(wrongPassword);
     render(<MemoryRouter><LoginPage /></MemoryRouter>);
@@ -37,7 +46,7 @@ describe('LoginPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('E-posta adresi veya şifre hatalı.');
   });
 
-  it('switching to English updates the page and the error already on screen', async () => {
+  it('switching to English keeps typed values and updates the error already on screen', async () => {
     login.mockRejectedValue(wrongPassword);
     render(<MemoryRouter><LoginPage /></MemoryRouter>);
     await userEvent.type(screen.getByLabelText('E-posta adresi'), 'ayse@example.com');
@@ -48,6 +57,7 @@ describe('LoginPage', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Dil' }), 'en');
 
     expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Email address')).toHaveValue('ayse@example.com');
     expect(screen.getByRole('alert')).toHaveTextContent('Email or password is incorrect.');
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
     expect(localStorage.getItem('workshop-ai.language')).toBe('en');
