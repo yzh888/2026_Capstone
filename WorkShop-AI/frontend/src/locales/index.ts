@@ -1,0 +1,23 @@
+import enCommon from './en/common.json';
+import enErrors from './en/errors.json';
+import enSearch from './en/search.json';
+import enServiceDetail from './en/serviceDetail.json';
+import enRequests from './en/requests.json';
+import enBookings from './en/bookings.json';
+import enMessages from './en/messages.json';
+import enAssistant from './en/assistant.json';
+import enProviderWorkspace from './en/providerWorkspace.json';
+import enProfile from './en/profile.json';
+import trCommon from './tr/common.json';
+import trErrors from './tr/errors.json';
+import trSearch from './tr/search.json';
+import trServiceDetail from './tr/serviceDetail.json';
+import trRequests from './tr/requests.json';
+import trBookings from './tr/bookings.json';
+import trMessages from './tr/messages.json';
+import trAssistant from './tr/assistant.json';
+import trProviderWorkspace from './tr/providerWorkspace.json';
+import trProfile from './tr/profile.json';
+
+export const en = { ...enCommon, errors: enErrors, search: enSearch, serviceDetail: enServiceDetail, requests: enRequests, bookings: enBookings, messages: enMessages, assistant: enAssistant, providerWorkspace: enProviderWorkspace, profile: enProfile };
+export const tr = { ...trCommon, errors: trErrors, search: trSearch, serviceDetail: trServiceDetail, requests: trRequests, bookings: trBookings, messages: trMessages, assistant: trAssistant, providerWorkspace: trProviderWorkspace, profile: trProfile };

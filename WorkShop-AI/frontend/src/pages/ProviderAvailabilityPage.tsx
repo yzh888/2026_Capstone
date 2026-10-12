@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatLocale } from "../i18n";
 import { providerApi } from "../api/provider";
 import type { Availability, ProviderProfile } from "../types/api";
 import { messageForError } from "../utils/errors";
@@ -7,16 +9,12 @@ import {
   deviceTimezone,
   formatTimeRangeInZone,
   providerTimezoneOptions,
+  weekdayName,
 } from "../utils/timezone";
-const days = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
+// Index matches Date#getDay and the API's dayOfWeek (0 = Sunday).
+const days = [0, 1, 2, 3, 4, 5, 6];
+// Calendar columns start on Monday.
+const calendarWeekdays = [1, 2, 3, 4, 5, 6, 0];
 type Row = { enabled: boolean; start: string; end: string; id?: string };
 
 const toDateKey = (date: Date) => {
@@ -27,7 +25,7 @@ const toDateKey = (date: Date) => {
 };
 
 const formatDate = (dateKey: string) =>
-  new Intl.DateTimeFormat("en-GB", {
+  new Intl.DateTimeFormat(formatLocale(), {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -35,6 +33,7 @@ const formatDate = (dateKey: string) =>
   }).format(new Date(`${dateKey}T12:00:00`));
 
 export function ProviderAvailabilityPage({ embedded = false }: { embedded?: boolean }) {
+  const { t } = useTranslation();
   const [provider, setProvider] = useState<ProviderProfile | null>(null),
     [rows, setRows] = useState<Row[]>(
       days.map(() => ({ enabled: false, start: "09:00", end: "17:00" })),
@@ -170,7 +169,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
           return !saved || row.enabled !== saved.enabled || row.start !== saved.start || row.end !== saved.end || (timezoneChanged && !!row.id);
         });
       if (!changedRows.length && !timezoneChanged) {
-        setMessage("Working hours are already up to date.");
+        setMessage(t("providerWorkspace.availability.upToDate"));
         return;
       }
       const saved = await Promise.all(
@@ -214,7 +213,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
         current.map((item) => ({ ...item, timezone: scheduleTimezone })),
       );
       setSavedTimezone(scheduleTimezone);
-      setMessage("Working hours and time zone saved.");
+      setMessage(t("providerWorkspace.availability.saved"));
     } catch (e) {
       setError(messageForError(e));
     } finally {
@@ -225,15 +224,15 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
     setRows(rows.map((r, x) => (x === i ? { ...r, ...p } : r)));
   const addException = async () => {
     if (!provider || !exceptionForm.date) {
-      setError("Choose a date for this availability exception.");
+      setError(t("providerWorkspace.availability.chooseDate"));
       return;
     }
     if (scheduleTimezone !== savedTimezone) {
-      setError("Save the schedule time zone before adding a date-specific rule.");
+      setError(t("providerWorkspace.availability.saveTimezoneFirst"));
       return;
     }
     if (exceptionForm.end <= exceptionForm.start) {
-      setError("End time must be later than start time.");
+      setError(t("providerWorkspace.availability.endAfterStart"));
       return;
     }
     setBusy(true);
@@ -251,7 +250,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
       setExceptions((current) => [...current, availability].sort((a, b) =>
         (a.validFrom || "").localeCompare(b.validFrom || ""),
       ));
-      setMessage("Date-specific availability added.");
+      setMessage(t("providerWorkspace.availability.exceptionAdded"));
       setExceptionForm({
         date: "",
         start: "09:00",
@@ -270,7 +269,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
     try {
       await providerApi.deleteAvailability(id);
       setExceptions((current) => current.filter((item) => item.id !== id));
-      setMessage("Availability exception removed.");
+      setMessage(t("providerWorkspace.availability.exceptionRemoved"));
     } catch (e) {
       setError(messageForError(e));
     } finally {
@@ -285,15 +284,12 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
       <div className="business-shell">
         <section className="page-title-row">
           <div>
-            <p className="business-kicker">Schedule</p>
-            <h1>Working hours &amp; availability</h1>
-            <p>
-              Set your regular weekly hours and show customers when you are
-              available.
-            </p>
+            <p className="business-kicker">{t("providerWorkspace.availability.kicker")}</p>
+            <h1>{t("providerWorkspace.availability.title")}</h1>
+            <p>{t("providerWorkspace.availability.intro")}</p>
           </div>
           <button className="primary" onClick={save} disabled={busy}>
-            {busy ? "Saving…" : "Save schedule"}
+            {busy ? t("providerWorkspace.common.saving") : t("providerWorkspace.availability.save")}
           </button>
         </section>
         {error && <p className="error">{error}</p>}
@@ -301,13 +297,13 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
         <section className="business-card">
           <div className="card-heading">
             <div>
-              <h2>Regular working hours</h2>
-              <p>These repeat every week in {scheduleTimezone} time.</p>
+              <h2>{t("providerWorkspace.availability.regularTitle")}</h2>
+              <p>{t("providerWorkspace.availability.regularIntro", { timezone: scheduleTimezone })}</p>
             </div>
             <label className="timezone-field">
-              <span>Schedule time zone</span>
+              <span>{t("providerWorkspace.availability.timezoneLabel")}</span>
               <select
-                aria-label="Schedule time zone"
+                aria-label={t("providerWorkspace.availability.timezoneLabel")}
                 value={scheduleTimezone}
                 disabled={busy}
                 onChange={(event) => setScheduleTimezone(event.target.value)}
@@ -316,7 +312,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                   <option key={timezone} value={timezone}>{timezone}</option>
                 ))}
               </select>
-              <small>Existing weekly hours and date-specific rules use this zone.</small>
+              <small>{t("providerWorkspace.availability.timezoneHint")}</small>
             </label>
           </div>
           <div className="hours-list">
@@ -328,26 +324,26 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                     checked={r.enabled}
                     onChange={(e) => update(i, { enabled: e.target.checked })}
                   />
-                  <strong>{days[i]}</strong>
+                  <strong>{weekdayName(days[i], "long")}</strong>
                 </label>
                 {r.enabled ? (
                   <div className="time-range">
                     <input
-                      aria-label={`${days[i]} start`}
+                      aria-label={t("providerWorkspace.availability.dayStart", { day: weekdayName(days[i], "long") })}
                       type="time"
                       value={r.start}
                       onChange={(e) => update(i, { start: e.target.value })}
                     />
-                    <span>to</span>
+                    <span>{t("providerWorkspace.availability.to")}</span>
                     <input
-                      aria-label={`${days[i]} end`}
+                      aria-label={t("providerWorkspace.availability.dayEnd", { day: weekdayName(days[i], "long") })}
                       type="time"
                       value={r.end}
                       onChange={(e) => update(i, { end: e.target.value })}
                     />
                   </div>
                 ) : (
-                  <span className="unavailable">Unavailable</span>
+                  <span className="unavailable">{t("providerWorkspace.common.unavailable")}</span>
                 )}
               </div>
             ))}
@@ -356,15 +352,13 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
         <section className="business-card">
           <div className="card-heading availability-heading">
             <div>
-              <p className="business-kicker">Calendar</p>
-              <h2>Availability by date</h2>
-              <p>
-                Select a date to see whether customers can request a booking.
-              </p>
+              <p className="business-kicker">{t("providerWorkspace.availability.calendarKicker")}</p>
+              <h2>{t("providerWorkspace.availability.calendarTitle")}</h2>
+              <p>{t("providerWorkspace.availability.calendarIntro")}</p>
             </div>
-            <div className="calendar-legend" aria-label="Calendar legend">
-              <span><i className="available" />Available</span>
-              <span><i className="unavailable" />Unavailable</span>
+            <div className="calendar-legend" aria-label={t("providerWorkspace.availability.legendLabel")}>
+              <span><i className="available" />{t("providerWorkspace.common.available")}</span>
+              <span><i className="unavailable" />{t("providerWorkspace.common.unavailable")}</span>
             </div>
           </div>
           <div className="availability-calendar-layout">
@@ -373,7 +367,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                 <button
                   type="button"
                   className="calendar-arrow"
-                  aria-label="Previous month"
+                  aria-label={t("providerWorkspace.availability.previousMonth")}
                   onClick={() =>
                     setCalendarMonth(
                       new Date(
@@ -387,7 +381,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                   ←
                 </button>
                 <strong>
-                  {calendarMonth.toLocaleDateString("en-GB", {
+                  {calendarMonth.toLocaleDateString(formatLocale(), {
                     month: "long",
                     year: "numeric",
                   })}
@@ -395,7 +389,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                 <button
                   type="button"
                   className="calendar-arrow"
-                  aria-label="Next month"
+                  aria-label={t("providerWorkspace.availability.nextMonth")}
                   onClick={() =>
                     setCalendarMonth(
                       new Date(
@@ -410,8 +404,8 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                 </button>
               </div>
               <div className="calendar-weekdays" aria-hidden="true">
-                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
-                  <span key={day}>{day}</span>
+                {calendarWeekdays.map((day) => (
+                  <span key={day}>{weekdayName(day, "short")}</span>
                 ))}
               </div>
               <div className="calendar-grid">
@@ -424,7 +418,12 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                       key={key}
                       className={`${date.getMonth() !== calendarMonth.getMonth() ? "outside-month" : ""} ${key === selectedDate ? "selected" : ""}`}
                       onClick={() => setSelectedDate(key)}
-                      aria-label={`${formatDate(key)}, ${status}`}
+                      aria-label={t("providerWorkspace.availability.dateStatus", {
+                        date: formatDate(key),
+                        status: status === "available"
+                          ? t("providerWorkspace.availability.statusAvailable")
+                          : t("providerWorkspace.availability.statusUnavailable"),
+                      })}
                       aria-pressed={key === selectedDate}
                     >
                       <span>{date.getDate()}</span>
@@ -435,7 +434,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
               </div>
             </div>
             <aside className="selected-day-panel">
-              <p className="business-kicker">Selected date</p>
+              <p className="business-kicker">{t("providerWorkspace.availability.selectedDate")}</p>
               <h3>{formatDate(selectedDate)}</h3>
               {selectedSchedule.length ? (
                 <ul>
@@ -443,10 +442,10 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                     <li key={slot.id}>
                       <div>
                         <strong>{slot.start}–{slot.end}</strong>
-                        <span>{slot.exception ? "Date-specific rule" : "Regular hours"} · {scheduleTimezone}</span>
+                        <span>{slot.exception ? t("providerWorkspace.availability.dateRule") : t("providerWorkspace.availability.regularHours")} · {scheduleTimezone}</span>
                         {viewingTimezone !== scheduleTimezone && (
                           <span className="device-time">
-                            Your device time · {formatTimeRangeInZone(
+                            {t("providerWorkspace.availability.deviceTime")} · {formatTimeRangeInZone(
                               selectedDate,
                               slot.start,
                               slot.end,
@@ -457,15 +456,15 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                         )}
                       </div>
                       <b className={slot.available ? "available" : "unavailable"}>
-                        {slot.available ? "Available" : "Unavailable"}
+                        {slot.available ? t("providerWorkspace.common.available") : t("providerWorkspace.common.unavailable")}
                       </b>
                     </li>
                   ))}
                 </ul>
               ) : (
                 <div className="selected-day-empty">
-                  <strong>Unavailable</strong>
-                  <span>No working hours are set for this date.</span>
+                  <strong>{t("providerWorkspace.common.unavailable")}</strong>
+                  <span>{t("providerWorkspace.availability.noHoursForDate")}</span>
                 </div>
               )}
               <button
@@ -476,26 +475,23 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                   document.getElementById("availability-exceptions")?.scrollIntoView({ behavior: "smooth" });
                 }}
               >
-                Edit this date
+                {t("providerWorkspace.availability.editDate")}
               </button>
-              <p className="booking-note">
-                Confirmed bookings will appear as Booked after the booking
-                system is connected.
-              </p>
+              <p className="booking-note">{t("providerWorkspace.availability.bookingNote")}</p>
             </aside>
           </div>
         </section>
         <section className="business-card" id="availability-exceptions">
           <div className="card-heading">
             <div>
-              <p className="business-kicker">Specific dates</p>
-              <h2>Availability exceptions</h2>
-              <p>Override your regular hours for a specific date.</p>
+              <p className="business-kicker">{t("providerWorkspace.availability.exceptionsKicker")}</p>
+              <h2>{t("providerWorkspace.availability.exceptionsTitle")}</h2>
+              <p>{t("providerWorkspace.availability.exceptionsIntro")}</p>
             </div>
           </div>
           <div className="exception-form">
             <label>
-              Date
+              {t("providerWorkspace.availability.date")}
               <input
                 type="date"
                 value={exceptionForm.date}
@@ -508,7 +504,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
               />
             </label>
             <label>
-              Start
+              {t("providerWorkspace.availability.start")}
               <input
                 type="time"
                 value={exceptionForm.start}
@@ -521,7 +517,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
               />
             </label>
             <label>
-              End
+              {t("providerWorkspace.availability.end")}
               <input
                 type="time"
                 value={exceptionForm.end}
@@ -531,7 +527,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
               />
             </label>
             <label>
-              Status
+              {t("providerWorkspace.availability.status")}
               <select
                 value={exceptionForm.isAvailable}
                 onChange={(e) =>
@@ -541,8 +537,8 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                   })
                 }
               >
-                <option value="false">Unavailable</option>
-                <option value="true">Available</option>
+                <option value="false">{t("providerWorkspace.common.unavailable")}</option>
+                <option value="true">{t("providerWorkspace.common.available")}</option>
               </select>
             </label>
             <button
@@ -551,7 +547,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
               onClick={addException}
               disabled={busy}
             >
-              ＋ Add exception
+              {t("providerWorkspace.availability.addException")}
             </button>
           </div>
           {exceptions.length ? (
@@ -564,7 +560,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                       {item.endTime.slice(0, 5)}
                     </strong>
                     <span>
-                      {item.isAvailable ? "Available" : "Unavailable"}
+                      {item.isAvailable ? t("providerWorkspace.common.available") : t("providerWorkspace.common.unavailable")}
                     </span>
                   </div>
                   <button
@@ -573,13 +569,13 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
                     onClick={() => removeException(item.id)}
                     disabled={busy}
                   >
-                    Remove
+                    {t("providerWorkspace.common.remove")}
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="empty-copy">No date-specific exceptions added.</p>
+            <p className="empty-copy">{t("providerWorkspace.availability.noExceptions")}</p>
           )}
         </section>
       </div>

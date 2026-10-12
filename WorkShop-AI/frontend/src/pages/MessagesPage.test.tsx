@@ -12,7 +12,7 @@ import { MessagesPage, mergeMessages } from './MessagesPage';
 import type { Conversation, Message, ProviderProfile, ServiceRequest } from '../types/api';
 const socket = vi.hoisted(() => ({ connected: false, on: vi.fn(), off: vi.fn(), emit: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }));
 vi.mock('socket.io-client', () => ({ io: () => socket }));
-vi.mock('../api/support', () => ({ supportApi: { list: vi.fn(), listAll: vi.fn(), get: vi.fn(), messages: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), unreadMessageNotifications: vi.fn(), markNotificationRead: vi.fn() } }));
+vi.mock('../api/support', () => ({ supportApi: { list: vi.fn(), listAll: vi.fn(), get: vi.fn(), messages: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), unreadMessageNotifications: vi.fn(), markNotificationRead: vi.fn(), customerActivityNotifications: vi.fn(async () => []), providerActivityNotifications: vi.fn(async () => ({ requests: [], bookings: [] })), providerUnreadMessageNotifications: vi.fn(async () => []) } }));
 vi.mock('../api/provider', () => ({ providerApi: { getPublic: vi.fn(), getCurrent: vi.fn() } }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { provider: vi.fn(), request: vi.fn() } }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));

@@ -9,6 +9,8 @@ import { useAuth } from '../auth/AuthContext';
 import type { Conversation, Message, Notification } from '../types/api';
 import type { LayoutOutletContext } from '../components/Layout';
 import { messageForError } from '../utils/errors';
+import { useTranslation } from 'react-i18next';
+import i18n, { formatLocale } from '../i18n';
 import '../messages.css';
 
 import { io, type Socket } from 'socket.io-client';
@@ -20,11 +22,11 @@ export function mergeMessages(current: Message[], incoming: Message[]) {
     .sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.id.localeCompare(b.id));
 }
 interface ConversationView extends Conversation { providerName?: string; requestSummary?: string; canViewRequest?: boolean }
-const time = (value: string) => new Date(value).toLocaleString();
+const time = (value: string) => new Date(value).toLocaleString(formatLocale());
 function partner(c: ConversationView, userId: string) {
   return c.customerId === userId
-    ? c.providerName || 'Service provider'
-    : c.customerDisplayName || 'Customer';
+    ? c.providerName || i18n.t('messages.partner.provider')
+    : c.customerDisplayName || i18n.t('messages.partner.customer');
 }
 
 // function identity(c: Conversation, userId: string) {
@@ -80,6 +82,7 @@ export function MessagesPage() {
 function MessagesWorkspace({ userId, canStart, workspace, conversationId, providerId, requestId, isNew }: {
   userId: string; canStart: boolean; workspace: 'customer' | 'provider'; conversationId?: string; providerId?: string; requestId?: string; isNew: boolean;
 }) {
+  const { t } = useTranslation();
   const [conversations, setConversations] = useState<ConversationView[]>([]);
   const [pages, setPages] = useState(1);
   const [ownProviderId, setOwnProviderId] = useState<string>();
@@ -245,18 +248,18 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
     notification.metadata?.conversationId ? [notification.metadata.conversationId.toLowerCase()] : [])), [scopedUnreadNotifications]);
   useEffect(() => setPages(1), [view]);
   return <main className={`messages-page ${conversationId || isNew ? 'messages-page--detail' : ''}`}>
-    <aside className="messages-sidebar" aria-label="Conversations"><h1>Messages</h1>
-      <p>{view === 'provider' ? 'Receive and reply to customers contacting your business.' : 'Your enquiries to service providers and their replies.'}</p>
-      {!loaded && !error && <p role="status">Loading conversations…</p>}
-      {error && <div role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>Retry conversations</button></div>}
-      {loaded && !error && !scoped.length && <p>{view === 'provider' ? 'No customer messages yet. Conversations will appear here when customers contact your business.' : 'No enquiries yet. Contact a provider from a service page.'}</p>}
+    <aside className="messages-sidebar" aria-label={t('messages.list.ariaLabel')}><h1>{t('messages.list.title')}</h1>
+      <p>{view === 'provider' ? t('messages.list.providerIntro') : t('messages.list.customerIntro')}</p>
+      {!loaded && !error && <p role="status">{t('messages.list.loading')}</p>}
+      {error && <div role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>{t('messages.list.retry')}</button></div>}
+      {loaded && !error && !scoped.length && <p>{view === 'provider' ? t('messages.list.providerEmpty') : t('messages.list.customerEmpty')}</p>}
       <nav>{visible.map((c) => <Link key={c.id} className={`conversation-link ${c.id === conversationId ? 'selected' : ''}`} to={`/${workspace}/messages/${c.id}`} aria-current={c.id === conversationId ? 'page' : undefined}>
         <span className="conversation-link-heading"><strong>{partner(c, userId)}</strong>{unreadConversationIds.has(c.id.toLowerCase()) && <span className="message-unread-dot" aria-hidden="true" />}</span>
-        <span title={c.requestSummary}>{c.requestSummary || (c.serviceRequestId ? 'Request conversation' : c.bookingId ? 'Booking conversation' : 'General enquiry')}</span>
-        <small title={c.id}>Conversation ref · {c.id.slice(0, 8)}</small>
-        <time dateTime={c.updatedAt}>Updated {time(c.updatedAt)}</time>
+        <span title={c.requestSummary}>{c.requestSummary || (c.serviceRequestId ? t('messages.list.requestConversation') : c.bookingId ? t('messages.list.bookingConversation') : t('messages.list.generalEnquiry'))}</span>
+        <small title={c.id}>{t('messages.list.reference', { ref: c.id.slice(0, 8) })}</small>
+        <time dateTime={c.updatedAt}>{t('messages.list.updated', { time: time(c.updatedAt) })}</time>
       </Link>)}</nav>
-      {hasMore && <button onClick={() => setPages((n) => n + 1)}>Load more conversations</button>}
+      {hasMore && <button onClick={() => setPages((n) => n + 1)}>{t('messages.list.loadMore')}</button>}
     </aside>
     {/* {conversationId || isNew ? <ConversationPanel key={`${userId}:${conversationId || `${providerId}:${requestId}`}`}
       workspace={workspace} userId={userId} canStart={canStart} conversationId={conversationId} providerId={providerId} requestId={requestId}
@@ -275,8 +278,8 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
       />
     ) : (
       <section className="messages-empty">
-        <h2>Select a conversation</h2>
-        <p>Your messages and replies are saved here.</p>
+        <h2>{t('messages.empty.title')}</h2>
+        <p>{t('messages.empty.body')}</p>
       </section>
     )}
   </main>;
@@ -285,6 +288,7 @@ function MessagesWorkspace({ userId, canStart, workspace, conversationId, provid
 function ConversationPanel({ socket, workspace, userId, canStart, conversationId, providerId, requestId, onSent }: {
   socket: Socket; workspace: 'customer' | 'provider'; userId: string; canStart: boolean; conversationId?: string; providerId?: string; requestId?: string; onSent: () => void;
 }) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [conversation, setConversation] = useState<ConversationView | null>(null);
   const { user } = useAuth();
@@ -363,7 +367,7 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
   const refresh = useCallback(async (signal: AbortSignal) => {
     try {
       if (!conversationId) {
-        if (!canStart || !providerId) throw new Error('Choose a provider from a service page to start a conversation.');
+        if (!canStart || !providerId) throw new Error(i18n.t('messages.conversation.chooseProvider'));
         if (!initialized.current) {
           initialized.current = true;
           const available = await supportApi.listAll(signal, true);
@@ -388,7 +392,7 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
         if (workspace === 'provider') {
           const current = await providerApi.getCurrent();
           if (signal.aborted) return;
-          if (current.provider.id !== details.providerId) throw new Error('This conversation is not available in your provider workspace.');
+          if (current.provider.id !== details.providerId) throw new Error(i18n.t('messages.conversation.notInProviderWorkspace'));
         }
         if (details.customerId === userId) {
           const provider = await providerApi.getPublic(details.providerId);
@@ -449,7 +453,7 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
     } catch (caught) {
       if (alive.current) {
         const uncertain = caught instanceof ApiError && (caught.status === null || (caught.status ?? 0) >= 500);
-        setSendError(uncertain ? 'Delivery could not be confirmed. Your text is saved below. Refresh messages and check before choosing to send again.' : messageForError(caught));
+        setSendError(uncertain ? t('messages.conversation.uncertainDelivery') : messageForError(caught));
         setRevision((n) => n + 1);
       }
     } finally { sending.current = false; if (alive.current) setBusy(false); }
@@ -458,29 +462,29 @@ function ConversationPanel({ socket, workspace, userId, canStart, conversationId
   const canView = conversation ? conversation.canViewRequest : Boolean(requestSummary);
   const customerSide = !conversation || conversation.customerId === userId;
   if (otherWorkspace) return <section className="conversation-panel"><div className="message-notice" role="status">
-    <h2>This conversation belongs to your {otherWorkspace} workspace</h2>
-    <p>Switch workspace to read and reply using the correct identity.</p>
-    {user?.roles.includes(otherWorkspace) && <Link to={`/${otherWorkspace}/messages/${conversationId}`}>Switch to {otherWorkspace === 'customer' ? 'Customer' : 'Provider'} and open conversation</Link>}
-    <p><Link to={`/${workspace}/messages`}>Back to messages</Link></p>
+    <h2>{otherWorkspace === 'customer' ? t('messages.conversation.belongsToCustomer') : t('messages.conversation.belongsToProvider')}</h2>
+    <p>{t('messages.conversation.switchHint')}</p>
+    {user?.roles.includes(otherWorkspace) && <Link to={`/${otherWorkspace}/messages/${conversationId}`}>{otherWorkspace === 'customer' ? t('messages.conversation.switchToCustomer') : t('messages.conversation.switchToProvider')}</Link>}
+    <p><Link to={`/${workspace}/messages`}>{t('messages.conversation.backToMessages')}</Link></p>
   </div></section>;
-  return <section className="conversation-panel" aria-label="Conversation">
-    <header><Link className="messages-back" to={`/${workspace}/messages`}>← {customerSide ? 'My enquiries' : 'Customer messages'}</Link><h2>{conversation ? partner(conversation, userId) : 'Opening conversation'}</h2>
-      <small>{linkedRequest ? 'Request conversation' : 'General enquiry'}</small>
-      {linkedRequest && canView && <div className="message-request"><strong>{conversation?.requestSummary || requestSummary}</strong><Link to={`/${customerSide ? 'customer' : 'provider'}/requests/${linkedRequest}`}>View request</Link></div>}
+  return <section className="conversation-panel" aria-label={t('messages.conversation.ariaLabel')}>
+    <header><Link className="messages-back" to={`/${workspace}/messages`}>{customerSide ? t('messages.conversation.myEnquiries') : t('messages.conversation.customerMessages')}</Link><h2>{conversation ? partner(conversation, userId) : t('messages.conversation.opening')}</h2>
+      <small>{linkedRequest ? t('messages.conversation.requestConversation') : t('messages.conversation.generalEnquiry')}</small>
+      {linkedRequest && canView && <div className="message-request"><strong>{conversation?.requestSummary || requestSummary}</strong><Link to={`/${customerSide ? 'customer' : 'provider'}/requests/${linkedRequest}`}>{t('messages.conversation.viewRequest')}</Link></div>}
     </header>
-    {error && <div className="message-notice" role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>Retry messages</button></div>}
+    {error && <div className="message-notice" role="alert"><p>{error}</p><button onClick={() => setRevision((n) => n + 1)}>{t('messages.conversation.retry')}</button></div>}
     <div className="message-history" ref={scroll} onScroll={() => { const el = scroll.current; if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
-      {!ready && !error && <p role="status">Loading conversation…</p>}
-      {hasEarlier && <button disabled={historyBusy} onClick={() => void earlier()}>{historyBusy ? 'Loading…' : 'Load earlier messages'}</button>}
-      {ready && !messages.length && <p>No messages yet.</p>}
-      <ol>{messages.map((m) => <li className={m.senderId === userId ? 'message-own' : 'message-other'} key={m.id}><span>{m.senderId === userId ? 'You' : conversation ? partner(conversation, userId) : 'Service provider'}</span><p>{m.body}</p><time dateTime={m.sentAt}>{time(m.sentAt)}</time></li>)}</ol>
+      {!ready && !error && <p role="status">{t('messages.conversation.loading')}</p>}
+      {hasEarlier && <button disabled={historyBusy} onClick={() => void earlier()}>{historyBusy ? t('messages.conversation.loadingEarlier') : t('messages.conversation.loadEarlier')}</button>}
+      {ready && !messages.length && <p>{t('messages.conversation.noMessages')}</p>}
+      <ol>{messages.map((m) => <li className={m.senderId === userId ? 'message-own' : 'message-other'} key={m.id}><span>{m.senderId === userId ? t('messages.conversation.you') : conversation ? partner(conversation, userId) : t('messages.partner.provider')}</span><p>{m.body}</p><time dateTime={m.sentAt}>{time(m.sentAt)}</time></li>)}</ol>
     </div>
     <form className="message-compose" onSubmit={send}>
       {sendError && <p role="alert">{sendError}</p>}
-      <label htmlFor="message-body">Your message</label><textarea id="message-body" rows={3} maxLength={5000} value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy || !ready || !conversationId} />
-      <div><small>{draft.length} / 5,000</small>
+      <label htmlFor="message-body">{t('messages.conversation.yourMessage')}</label><textarea id="message-body" rows={3} maxLength={5000} value={draft} onChange={(event) => setDraft(event.target.value)} disabled={busy || !ready || !conversationId} />
+      <div><small>{t('messages.conversation.characterCount', { length: draft.length })}</small>
         {/* <button type="button" onClick={() => setRevision((n) => n + 1)}>Refresh messages</button> */}
-        <button type="submit" disabled={!conversationId || !ready || busy || !draft.trim()}>{busy ? 'Sending…' : 'Send message'}</button></div>
+        <button type="submit" disabled={!conversationId || !ready || busy || !draft.trim()}>{busy ? t('messages.conversation.sending') : t('messages.conversation.send')}</button></div>
     </form>
   </section>;
 }

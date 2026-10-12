@@ -6,13 +6,22 @@ import { Layout } from './Layout';
 import { useAuth } from '../auth/AuthContext';
 import { RoleGuard } from '../routes/RoleGuard';
 import { supportApi } from '../api/support';
+import i18n from '../i18n';
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
-vi.mock('../api/support', () => ({ supportApi: { unreadMessageNotifications: vi.fn() } }));
+vi.mock('../api/support', () => ({ supportApi: {
+  unreadMessageNotifications: vi.fn(),
+  customerActivityNotifications: vi.fn(async () => []),
+  providerUnreadMessageNotifications: vi.fn(async () => []),
+  providerActivityNotifications: vi.fn(async () => ({ requests: [], bookings: [] })),
+} }));
 beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ user: { id: 'dual', roles: ['customer', 'provider'] } } as ReturnType<typeof useAuth>);
   vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([]);
 });
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await i18n.changeLanguage('en');
+});
 function mount(path: string) {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
     <Route element={<RoleGuard allowed={['customer']} />}><Route element={<Layout workspace="customer" />}><Route path="/customer/*" element={<p>Customer content</p>} /></Route></Route>
@@ -84,4 +93,19 @@ it('shows a Messages dot when an unread message notification exists', async () =
   mount('/customer');
   const messages = screen.getByRole('link', { name: 'Messages' });
   await waitFor(() => expect(messages.querySelector('.message-unread-dot')).toBeInTheDocument());
+});
+it('switches the customer navigation to Turkish without leaving the page', async () => {
+  vi.mocked(useAuth).mockReturnValue({ user: { id: 'customer', roles: ['customer'] } } as ReturnType<typeof useAuth>);
+  mount('/customer/requests');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'tr');
+  expect(screen.getByRole('link', { name: 'Etkinliklerim' })).toHaveClass('active');
+  expect(screen.getByRole('button', { name: 'Çıkış yap' })).toBeInTheDocument();
+  expect(screen.getByText('Customer content')).toBeInTheDocument();
+});
+it('offers the language selector in the provider sidebar', async () => {
+  vi.mocked(useAuth).mockReturnValue({ user: { id: 'provider', roles: ['provider'] } } as ReturnType<typeof useAuth>);
+  mount('/provider');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'tr');
+  expect(screen.getByText('Hizmet veren çalışma alanı')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Hesap' })).toHaveAttribute('href', '/provider/account');
 });

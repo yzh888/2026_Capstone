@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthContext';
 import { aiV3Api } from '../api/aiV3';
 import { ApiError } from '../api/client';
 import { AiV3ProtocolError } from '../api/aiV3Protocol';
+import i18n, { formatLocale } from '../i18n';
 import type { AiContext, AiConversation, AiMessage, ConversationPage, CreateConversationInput, PublicResponse, SubmitMessageInput, TurnResult } from '../types/aiV3';
 
 type Phase = 'empty' | 'loading' | 'idle' | 'sending' | 'processing' | 'uncertain' | 'error';
@@ -14,8 +15,6 @@ interface View {
 const empty = (owner?: string): View => ({ owner, conversation: null, messages: [], phase: 'empty', draft: '', notice: '', errorCode: '', turn: null, cooldownUntil: 0 });
 const POLL_LIMIT = 30;
 const POLL_DELAY = 2000;
-const RECOVERY_SUCCEEDED = 'This conversation changed. Saved state has been reloaded. Review it before sending again.';
-const RECOVERY_FAILED = 'Could not refresh the latest conversation state. Retry recovery before sending another message.';
 function orderedMessages(previous: AiMessage[], incoming: AiMessage[]) {
   const byId = new Map(previous.map(m => [m.id, m]));
   incoming.forEach(m => byId.set(m.id, m));
@@ -31,22 +30,13 @@ function waitForPoll(signal: AbortSignal) {
 }
 function safeError(error: unknown) {
   if (error instanceof AiV3ProtocolError) return { code: 'FRONTEND_PROTOCOL_ERROR', message: error.message, turnId: undefined, retryAfterMs: 0 };
-  if (!(error instanceof ApiError)) return { code: 'NETWORK_ERROR', message: 'The result could not be confirmed. Reload saved conversation state before retrying.', turnId: undefined, retryAfterMs: 0 };
+  if (!(error instanceof ApiError)) return { code: 'NETWORK_ERROR', message: i18n.t('assistant.errors.network'), turnId: undefined, retryAfterMs: 0 };
   const details: unknown = error.details?.details;
   const turnId = details && typeof details === 'object' && 'turn_id' in details && typeof details.turn_id === 'string' ? details.turn_id : undefined;
-  const messages: Record<string, string> = {
-    STATE_CONFLICT: 'This conversation changed. Refresh saved state before sending again.',
-    IDEMPOTENCY_CONFLICT: 'This request ID conflicts with earlier input. Reload saved state and start a new message explicitly.',
-    TURN_IN_PROGRESS: 'A turn is already processing. Wait for the saved result before sending again.',
-    AI_RATE_LIMITED: 'AI request limit reached. Please wait, or start a new conversation if the turn limit was reached.',
-    RATE_LIMITED: 'Too many requests. Please wait before trying again.',
-    AI_V3_DISABLED: 'AI assistance is currently disabled. You can browse services manually.',
-    AI_V3_UNAVAILABLE: 'AI assistance is unavailable. Reload saved state to check whether your turn was received.',
-    AI_V3_NOT_READY: 'AI assistance is not ready. You can browse services manually.',
-    AI_V3_TIMEOUT: 'The AI turn timed out. Reload saved state to check its final status.',
-    AI_CONVERSATION_NOT_FOUND: 'This AI conversation could not be found for your account.',
-  };
-  return { code: error.code, message: messages[error.code] || (error.status === 429 ? messages.RATE_LIMITED : 'AI request failed. Reload saved state or browse services manually.'), turnId, retryAfterMs: error.retryAfterMs };
+  const knownCodes = ['STATE_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'TURN_IN_PROGRESS', 'AI_RATE_LIMITED', 'RATE_LIMITED', 'AI_V3_DISABLED', 'AI_V3_UNAVAILABLE', 'AI_V3_NOT_READY', 'AI_V3_TIMEOUT', 'AI_CONVERSATION_NOT_FOUND'] as const;
+  const known = knownCodes.find(code => code === error.code);
+  const message = known ? i18n.t(`assistant.errors.${known}`) : error.status === 429 ? i18n.t('assistant.errors.RATE_LIMITED') : i18n.t('assistant.errors.generic');
+  return { code: error.code, message, turnId, retryAfterMs: error.retryAfterMs };
 }
 
 /** Server-owned history/revisions; pending request bodies are immutable retry receipts. */
@@ -96,7 +86,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     update({ phase: origin.status === 'completed' ? 'idle' : 'error',
       draft: origin.status === 'completed' && acknowledgedTurn.current === turnId ? '' : current.current.draft,
       turn: { conversation_id: page.id, turn_id: turnId, status: origin.status!, error_code: origin.error_code, response: assistant?.response ?? null },
-      notice: origin.status === 'completed' ? '' : 'This saved turn did not complete. It will not be automatically resent. You may send a new message explicitly.',
+      notice: origin.status === 'completed' ? '' : i18n.t('assistant.notices.turnNotCompleted'),
       errorCode: origin.error_code ?? '' });
     return true;
   }
@@ -112,7 +102,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
         return;
       }
     }
-    update({ phase: 'uncertain', notice: 'Processing is taking longer than expected. Reload saved state; your message will not be sent again automatically.' });
+    update({ phase: 'uncertain', notice: i18n.t('assistant.notices.slowProcessing') });
   }
   async function recover(id: string, signal: AbortSignal, turnId?: string) {
     const page = await read(id, signal);
@@ -163,7 +153,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     if (text !== undefined) acknowledgedTurn.current = null;
     try {
       if (!localId.current) {
-        creation.current ??= { client_request_id: crypto.randomUUID(), locale: navigator.language || null, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null };
+        creation.current ??= { client_request_id: crypto.randomUUID(), locale: formatLocale(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null };
         // Preserve the first user action even if the create response is lost.
         if (!pending.current) pending.current = { client_request_id: crypto.randomUUID(), expected_revision: 0, text: text!.trim(), context: structuredClone(context ?? null) };
         const conversation = await aiV3Api.create(creation.current, signal);
@@ -185,7 +175,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
       } else {
         const page = await read(result.conversation_id, signal);
         if (!finish(page, result.turn_id)) {
-          update({ phase: 'uncertain', notice: 'Reload saved state to confirm this turn before continuing.' });
+          update({ phase: 'uncertain', notice: i18n.t('assistant.notices.confirmTurn') });
         }
       }
     } catch (error) {
@@ -202,10 +192,10 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
       if (localId.current) {
         try {
           await recover(localId.current, signal, e.turnId ?? current.current.turn?.turn_id);
-          if (live(signal) && conflict && unadmittedConflict && current.current.phase === 'idle') update({ notice: RECOVERY_SUCCEEDED, errorCode: '' });
+          if (live(signal) && conflict && unadmittedConflict && current.current.phase === 'idle') update({ notice: i18n.t('assistant.notices.recoverySucceeded'), errorCode: '' });
         } catch (recoveryError) {
           if (live(signal)) update({ phase: pending.current ? 'uncertain' : 'error',
-            ...(conflict ? { freshness: 'unconfirmed' as const, notice: RECOVERY_FAILED } : recoveryError instanceof AiV3ProtocolError ? { notice: recoveryError.message, errorCode: 'FRONTEND_PROTOCOL_ERROR' } : {}) });
+            ...(conflict ? { freshness: 'unconfirmed' as const, notice: i18n.t('assistant.notices.recoveryFailed') } : recoveryError instanceof AiV3ProtocolError ? { notice: recoveryError.message, errorCode: 'FRONTEND_PROTOCOL_ERROR' } : {}) });
         }
       }
     } finally { if (live(signal)) busy.current = false; }
@@ -217,8 +207,8 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     update({ phase: 'loading' });
     try {
       await recover(localId.current, signal, current.current.turn?.turn_id);
-      if (live(signal) && required && current.current.phase === 'idle') update({ notice: RECOVERY_SUCCEEDED, errorCode: '' });
-    } catch (error) { if (live(signal)) { const e = safeError(error); update({ phase: pending.current ? 'uncertain' : 'error', notice: required ? RECOVERY_FAILED : e.message, errorCode: e.code,
+      if (live(signal) && required && current.current.phase === 'idle') update({ notice: i18n.t('assistant.notices.recoverySucceeded'), errorCode: '' });
+    } catch (error) { if (live(signal)) { const e = safeError(error); update({ phase: pending.current ? 'uncertain' : 'error', notice: required ? i18n.t('assistant.notices.recoveryFailed') : e.message, errorCode: e.code,
       ...(required ? { freshness: 'unconfirmed' as const } : {}) }); } }
     finally { if (live(signal)) busy.current = false; }
   }

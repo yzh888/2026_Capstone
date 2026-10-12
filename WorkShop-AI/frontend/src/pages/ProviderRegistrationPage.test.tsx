@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 describe('ProviderRegistrationPage', () => {
-  it('shows Turkish when selected, sends the typed profile unchanged and re-translates the error on switch', async () => {
+  it('shows Turkish when selected, sends the typed profile unchanged and shows the API message after switching to English', async () => {
     vi.mocked(providerApi.createProfile).mockRejectedValue(new ApiError('This user already has a provider profile.', 409, 'PROVIDER_PROFILE_EXISTS', undefined));
     render(<MemoryRouter><ProviderRegistrationPage /></MemoryRouter>);
     expect(screen.getByRole('heading', { name: 'Bize hizmetlerinizden bahsedin' })).toBeInTheDocument();
@@ -45,6 +45,6 @@ describe('ProviderRegistrationPage', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Dil' }), 'en');
 
     expect(screen.getByRole('heading', { name: 'Tell us about your services' })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('This account already has a provider profile.');
+    expect(screen.getByRole('alert')).toHaveTextContent('This user already has a provider profile.');
   });
 });

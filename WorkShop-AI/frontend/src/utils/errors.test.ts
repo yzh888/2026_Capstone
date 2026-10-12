@@ -25,9 +25,15 @@ describe('messageForError', () => {
     expect(messageForError(error)).toBe('An unexpected error occurred.');
   });
 
-  it('keeps the backend message for a code without a translation', () => {
-    const error = new ApiError('Provider profile was not found.', 404, 'PROVIDER_NOT_FOUND', undefined);
-    expect(messageForError(error)).toBe('Provider profile was not found.');
+  it('uses a Turkish status fallback for a code without a translation', () => {
+    const error = new ApiError('Something unusual happened.', 404, 'SOME_UNKNOWN_CODE', undefined);
+    expect(messageForError(error)).toBe(i18n.t('errors.http.404'));
+  });
+
+  it('shows the API message unchanged in English', async () => {
+    await i18n.changeLanguage('en');
+    const error = new ApiError('Network unavailable', null, 'NETWORK_ERROR', undefined);
+    expect(messageForError(error)).toBe('Network unavailable');
   });
 
   it('follows the current language', async () => {

@@ -1,0 +1,190 @@
+{
+  "status": {
+    "pending": "Sağlayıcı onayı bekleniyor",
+    "confirmed": "Onaylandı",
+    "in_progress": "Devam ediyor",
+    "completed": "Tamamlandı",
+    "cancelled": "İptal edildi"
+  },
+  "requestStatus": {
+    "draft": "taslak",
+    "open": "açık",
+    "matched": "eşleşti",
+    "quoted": "teklif alındı",
+    "booked": "rezerve edildi",
+    "cancelled": "iptal edildi",
+    "closed": "kapatıldı"
+  },
+  "quoteStatus": {
+    "pending": "beklemede",
+    "accepted": "kabul edildi",
+    "rejected": "reddedildi",
+    "withdrawn": "geri çekildi",
+    "expired": "süresi doldu"
+  },
+  "errors": {
+    "QUOTE_NOT_ACCEPTED": "Bu teklif artık kabul edilmiş durumda değil. Rezervasyon yapmadan önce talebinizi gözden geçirin.",
+    "BOOKING_EXISTS": "Bu talep veya teklif için zaten bir rezervasyon var. Devam etmeden önce rezervasyonlarınızı kontrol edin.",
+    "PROVIDER_UNAVAILABLE": "Sağlayıcı bu saatte müsait değil. Başka bir saat seçin.",
+    "BOOKING_CONFLICT": "Bu saat artık müsait değil. Başka bir saat seçin.",
+    "INVALID_STATUS_TRANSITION": "Rezervasyon durumu değişti veya bu işlem artık kullanılamıyor. En güncel durum yüklenecek.",
+    "FORBIDDEN": "Bu çalışma alanında bu rezervasyona erişim izniniz yok.",
+    "BOOKING_NOT_FOUND": "Bu rezervasyon bulunamadı.",
+    "QUOTE_NOT_FOUND": "Bu teklif bulunamadı.",
+    "INVALID_LOCATION": "Geçerli bir hizmet konumu seçin.",
+    "SESSION_CHANGED": "Hesabınız değişti. Bu sayfayı yeniden yükleyin.",
+    "tooManyRequests": "Çok fazla istek gönderildi. Yenilemeden veya tekrar denemeden önce birkaç dakika bekleyin.",
+    "sessionExpired": "Oturumunuzun süresi doldu. Tekrar giriş yapın.",
+    "forbidden": "Bu bilgilere erişim izniniz yok.",
+    "notFound": "Bu bilgiler artık mevcut değil.",
+    "generic": "Bu istek tamamlanamadı. Bağlantınızı kontrol edip tekrar deneyin."
+  },
+  "validation": {
+    "invalidTimes": "Geçerli başlangıç ve bitiş saatleri girin.",
+    "startInPast": "Başlangıç saati gelecekte olmalıdır.",
+    "endBeforeStart": "Bitiş saati başlangıç saatinden sonra olmalıdır.",
+    "chooseLocation": "Geçerli bir hizmet konumu seçin."
+  },
+  "list": {
+    "title": "Rezervasyonlar",
+    "statusFilter": "Durum",
+    "allStatuses": "Tüm durumlar",
+    "loading": "Rezervasyonlar yükleniyor…",
+    "noMatchTitle": "Bu durumla eşleşen rezervasyon yok",
+    "noBookingsTitle": "Henüz rezervasyon yok",
+    "noMatchText": "Rezervasyonlarınızı görmek için başka bir durum seçin.",
+    "noBookingsText": "Kabul edilen bir teklif rezerve edildiğinde rezervasyonlar burada görünür.",
+    "pagesLabel": "Rezervasyon sayfaları",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "pageSummary": "Sayfa {{current}} / {{pages}} · {{total}} rezervasyon"
+  },
+  "shell": {
+    "allBookings": "← Tüm rezervasyonlar",
+    "customerWorkspace": "müşteri çalışma alanı",
+    "providerWorkspace": "sağlayıcı çalışma alanı",
+    "tryAgain": "Tekrar dene"
+  },
+  "facts": {
+    "status": "Durum",
+    "agreedAmount": "Anlaşılan tutar",
+    "start": "Başlangıç · {{timeZone}}",
+    "end": "Bitiş · {{timeZone}}",
+    "requestRef": "Talep ref.",
+    "requestRefValue": "Talep ref. · {{ref}}",
+    "bookingRef": "Rezervasyon ref.",
+    "bookingRefValue": "Rezervasyon ref. · {{ref}}"
+  },
+  "card": {
+    "serviceProvider": "Hizmet sağlayıcı",
+    "customer": "Müşteri",
+    "serviceBooking": "Hizmet rezervasyonu",
+    "when": "Zaman",
+    "amount": "Tutar",
+    "viewBooking": "Rezervasyonu görüntüle"
+  },
+  "upcoming": {
+    "viewAll": "Tüm rezervasyonları görüntüle",
+    "none": "Yaklaşan rezervasyon yok."
+  },
+  "contact": {
+    "titleProvider": "Sağlayıcıyla iletişime geç",
+    "titleCustomer": "Müşteriyle iletişime geç",
+    "find": "Bağlantılı konuşmayı bul",
+    "checking": "Bağlantılı konuşmalar kontrol ediliyor…",
+    "open": "Konuşmayı aç · {{ref}}",
+    "none": "Bu talep veya rezervasyonla bağlantılı bir konuşma yok. Bağlantılı konuşma başlatma henüz kullanılamıyor.",
+    "note": "Mesajlar rezervasyonu onaylamaz, iptal etmez veya değiştirmez."
+  },
+  "actions": {
+    "confirmed": "Rezervasyonu onayla",
+    "cancelled": "Rezervasyonu iptal et",
+    "in_progress": "Hizmeti başlat",
+    "completed": "Hizmeti tamamla"
+  },
+  "actionQuestion": {
+    "confirmed": "Rezervasyon onaylansın mı?",
+    "cancelled": "Rezervasyon iptal edilsin mi?",
+    "in_progress": "Hizmet başlatılsın mı?",
+    "completed": "Hizmet tamamlansın mı?"
+  },
+  "actionYes": {
+    "confirmed": "Evet, rezervasyonu onayla",
+    "cancelled": "Evet, rezervasyonu iptal et",
+    "in_progress": "Evet, hizmeti başlat",
+    "completed": "Evet, hizmeti tamamla"
+  },
+  "detail": {
+    "title": "Rezervasyon ayrıntıları",
+    "paymentTitle": "Ödeme",
+    "loading": "Rezervasyon yükleniyor…",
+    "notAvailable": "Bu rezervasyon mevcut çalışma alanınızda kullanılamıyor.",
+    "rebookingCheckFailed": "Yeniden rezervasyon uygunluğu kontrol edilemedi. Ek bilgileri yeniden deneyin.",
+    "extrasFailed": "Bazı ek bilgiler yüklenemedi. Rezervasyon bilgileri ve izin verilen işlemler kullanılmaya devam ediyor.",
+    "actionFailed": "{{error}} Tekrar denemeden önce yenilenen durumu kontrol edin.",
+    "location": "Konum: {{location}}",
+    "locationUnavailable": "Konum bilgisi yok",
+    "quoteDescription": "Teklif açıklaması: {{message}}",
+    "noDescription": "Ek açıklama yok.",
+    "customerNameUnavailable": "Müşterinin görünen adı mevcut rezervasyon ve konuşma API yanıtlarında bulunmuyor.",
+    "viewRequest": "Talebi görüntüle",
+    "retryExtras": "Ek bilgileri yeniden dene",
+    "onlinePayments": "Çevrim içi ödemeler · Yakında",
+    "paymentNote": "Bu sayfada ödeme alınmaz. İadeler henüz kullanılamıyor.",
+    "paymentNotConfirmed": "Ödeme girişi onaylanmış rezervasyonlar için kullanılabilir. Bu rezervasyon şu anda onaylanmış değil.",
+    "returnToDetails": "Rezervasyon ayrıntılarına dön",
+    "awaitingConfirmation": "Sağlayıcı onayı bekleniyor. Rezervasyon göndermek onu onaylamaz.",
+    "manageTitle": "Rezervasyonu yönet",
+    "refreshStatus": "Durumu yenile",
+    "keepStatus": "Mevcut durumu koru",
+    "saving": "Kaydediliyor…",
+    "cancelWarning": "İptal edilen rezervasyon geçmişinizde kalır. Yeniden rezervasyon yapmak için yeni bir müsaitlik kontrolü ve sağlayıcı onayı gerekir.",
+    "statusChangeWarning": "Bu işlem rezervasyon durumunu her iki taraf için de değiştirir.",
+    "bookAgainTitle": "Yeniden rezervasyon yap",
+    "bookAgainText": "Yeni bir saat ve konum seçip onaylayın. Bu işlem yeni bir rezervasyon oluşturur; tarih değişikliği değildir.",
+    "rebookingUnknown": "Yeniden rezervasyon uygunluğu burada doğrulanamıyor. Devam etmeden önce kabul edilen teklifi ve talebi gözden geçirin.",
+    "paymentLink": "Ödeme · Yakında",
+    "reschedule": "Tarih değişikliği iste · Yakında",
+    "review": "Hizmeti değerlendir · Yakında"
+  },
+  "quoteLink": {
+    "retry": "Rezervasyon aramasını yeniden dene",
+    "checking": "Rezervasyonlar kontrol ediliyor…",
+    "viewBooking": "Rezervasyonu görüntüle",
+    "requestClosed": "Bu talebin durumu: {{status}}. Yeni bir rezervasyon oluşturulamaz.",
+    "continue": "Rezervasyona devam et"
+  },
+  "newBooking": {
+    "noQuote": "Taleplerim sayfasından kabul edilmiş bir teklif seçin.",
+    "notYourQuote": "Bu teklif müşteri hesabınıza ait değil.",
+    "noExistingFound": "Mevcut bir rezervasyon bulunamadı. Tekrar göndermeden önce ayrıntıları gözden geçirin.",
+    "notEligible": "Bu talep artık rezervasyon için uygun değil.",
+    "uncertain": "Gönderimin sonucu belirsiz. Tekrar denemeden önce rezervasyon durumunu kontrol edin.",
+    "checking": "Rezervasyon bilgileri kontrol ediliyor…",
+    "acceptedQuote": "Kabul edilen teklif",
+    "serviceRequest": "Hizmet talebi",
+    "existsTitle": "Zaten bir rezervasyon var",
+    "existsText": "Bu talep veya teklif için iptal edilmemiş bir rezervasyon var (tamamlanmış rezervasyonlar dahil).",
+    "viewBooking": "Rezervasyonu görüntüle",
+    "ineligible": "Yalnızca uygun bir talepteki kabul edilmiş teklif rezerve edilebilir. Talebin durumu: {{requestStatus}}, teklifin durumu: {{quoteStatus}}.",
+    "previousPending": "Tekrar göndermeden önce önceki gönderimin kontrol edilmesi gerekiyor.",
+    "checkStatus": "Rezervasyon durumunu kontrol et"
+  },
+  "confirmModal": {
+    "title": "Rezervasyonunuzu gözden geçirin",
+    "description": "Ayrıntıları gözden geçirip rezervasyonunuzu gönderin.",
+    "cancel": "İptal",
+    "submitting": "Gönderiliyor…",
+    "submit": "Rezervasyonu Gönder",
+    "location": "Hizmet konumu",
+    "chooseLocation": "Bir konum seçin",
+    "startTime": "Başlangıç saati",
+    "endTime": "Bitiş saati",
+    "timeZone": "Saatler cihazınızın saat diliminde gösterilir: {{timeZone}}",
+    "pendingNote": "Gönderdikten sonra rezervasyonunuz sağlayıcı onayını bekleyecek.",
+    "availabilityNote": "Müsaitlik, gönderim ve onay sırasında kontrol edilir. Canlı müsaitlik takvimi · Yakında."
+  },
+  "modal": {
+    "closeDialog": "Pencereyi kapat"
+  }
+}

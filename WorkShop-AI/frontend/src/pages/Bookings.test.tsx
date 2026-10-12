@@ -13,7 +13,7 @@ import { UpcomingBookings } from '../components/bookings/BookingShared';
 import type { Booking, Location, ProviderProfile, Quote, ServiceRequest } from '../types/api';
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { all: vi.fn(), get: vi.fn(), quote: vi.fn(), request: vi.fn(), provider: vi.fn(), ownProvider: vi.fn(), locations: vi.fn(), create: vi.fn(), update: vi.fn() } }));
-vi.mock('../api/support', () => ({ supportApi: { listAll: vi.fn() } }));
+vi.mock('../api/support', () => ({ supportApi: { listAll: vi.fn(), customerActivityNotifications: vi.fn(async () => []), providerActivityNotifications: vi.fn(async () => ({ requests: [], bookings: [] })), providerUnreadMessageNotifications: vi.fn(async () => []) } }));
 const booking: Booking = { id: 'b1', customerId: 'c', providerId: 'p', quoteId: 'q', serviceRequestId: 'r', serviceId: null, locationId: 'l', startsAt: '2035-01-10T00:00:00Z', endsAt: '2035-01-10T01:00:00Z', agreedPriceMinor: 18000, currency: 'AUD', status: 'pending', createdAt: '', updatedAt: '' };
 const quote = { id: 'q', serviceRequestId: 'r', providerId: 'p', serviceId: null, amountMinor: 18000, currency: 'AUD', status: 'accepted', message: 'Repair circuit', proposedStartAt: null, proposedEndAt: null } as Quote;
 const request = { id: 'r', customerId: 'c', rawQuery: 'Electrical work', status: 'quoted', locationId: 'l', preferredStartAt: booking.startsAt, preferredEndAt: booking.endsAt } as ServiceRequest;

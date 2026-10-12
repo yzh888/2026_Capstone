@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { supportApi } from '../../api/support';
+import i18n from '../../i18n';
 import type { SearchResult } from '../../types/api';
 import { ServiceDetailModal } from './ServiceDetailModal';
 
@@ -13,8 +14,9 @@ vi.mock('../../api/support', () => ({
   },
 }));
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await i18n.changeLanguage('en');
   vi.clearAllMocks();
 });
 
@@ -49,5 +51,12 @@ describe('ServiceDetailModal', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/customer/messages/new?providerId=provider-1');
     expect(supportApi.createConversation).not.toHaveBeenCalled();
     expect(supportApi.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('shows the dialog in Turkish when Turkish is selected', async () => {
+    await i18n.changeLanguage('tr');
+    render(<MemoryRouter><ServiceDetailModal service={service} locations={[]} locationsStatus="success" onClose={vi.fn()} /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: 'Teklif İste' })).toBeInTheDocument();
+    expect(screen.getByText('Henüz değerlendirme yok')).toBeInTheDocument();
   });
 });
