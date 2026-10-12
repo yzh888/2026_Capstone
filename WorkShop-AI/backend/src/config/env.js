@@ -178,6 +178,39 @@ function isGeoapifyConfigured() {
   );
 }
 
+// Stripe sandbox. All three keys are optional: without STRIPE_SECRET_KEY the
+// Stripe endpoints answer 503 STRIPE_NOT_CONFIGURED and the mock payment flow
+// keeps working. Never commit real keys; use sk_test_/pk_test_ values only.
+const stripeEnvSchema = z.object({
+  STRIPE_SECRET_KEY: z
+    .string()
+    .regex(/^sk_(test|live)_/, 'Must start with sk_test_ or sk_live_.'),
+  STRIPE_PUBLISHABLE_KEY: z
+    .string()
+    .regex(/^pk_(test|live)_/, 'Must start with pk_test_ or pk_live_.')
+    .optional()
+    .or(z.literal('')),
+  STRIPE_WEBHOOK_SECRET: z
+    .string()
+    .regex(/^whsec_/, 'Must start with whsec_.')
+    .optional()
+    .or(z.literal('')),
+});
+
+function isStripeConfigured() {
+  return Boolean(process.env.STRIPE_SECRET_KEY);
+}
+
+function getStripeConfig() {
+  const parsed = parseOrThrow(stripeEnvSchema, process.env, 'Stripe');
+  return {
+    secretKey: parsed.STRIPE_SECRET_KEY,
+    publishableKey: parsed.STRIPE_PUBLISHABLE_KEY || null,
+    webhookSecret: parsed.STRIPE_WEBHOOK_SECRET || null,
+    testMode: parsed.STRIPE_SECRET_KEY.startsWith('sk_test_'),
+  };
+}
+
 function isGoogleConfigured() {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
@@ -255,8 +288,9 @@ module.exports = {
   isGeoapifyConfigured,
   getGoogleConfig,
   getReviewAnalysisConfig,
+  getStripeConfig,
   isGoogleConfigured,
   isReviewAnalysisEnabled,
+  isStripeConfigured,
   serverConfig,
 };
-

@@ -6,7 +6,7 @@ AI functionality, OAuth flows, real payment gateways, and notification delivery 
 
 ## Prerequisites
 
-- Node.js 20 or newer
+- Node.js 22 or newer (required by `openai` and `google-auth-library`)
 - npm 10 or newer
 - PostgreSQL 16 or newer, either installed locally or run with Docker
 - Docker Desktop and Docker Compose are optional
@@ -421,7 +421,7 @@ From `backend/`:
 npm test
 ```
 
-PostgreSQL integration suites run against uniquely named temporary schemas, apply the real 12 migrations and seed SQL, and drop only those schemas after the suite. They do not modify normal development data. File-upload suites also remove only files created during their own run.
+PostgreSQL integration suites run against uniquely named temporary schemas, apply all numbered migrations and the seed SQL, and drop only those schemas after the suite. They do not modify normal development data. File-upload suites also remove only files created during their own run.
 
 Run the focused provider-file suites with:
 
