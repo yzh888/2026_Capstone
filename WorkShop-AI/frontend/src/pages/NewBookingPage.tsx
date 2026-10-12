@@ -7,6 +7,7 @@ import { BookingFailure } from '../components/bookings/BookingShared';
 import type { Booking, Location, ProviderProfile, Quote, ServiceRequest } from '../types/api';
 import { activeBooking, bookingError, BookingTimeError, bookingTimes, localInput, uncertain } from '../utils/booking';
 import { formatMinorCurrency } from '../utils/currency';
+import { TranslatableError, userMessageText, type UserMessage } from '../utils/errors';
 import { BookingConfirmationModal, type BookingDraft } from '../components/bookings/BookingConfirmationModal';
 
 export function NewBookingPage() {
@@ -18,11 +19,11 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
   const navigate = useNavigate();
   const route = useLocation();
   const draft = (route.state as { bookingDraft?: BookingDraft } | null)?.bookingDraft;
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, UserMessage>>({});
   const [data, setData] = useState<{ quote: Quote; request: ServiceRequest; provider: ProviderProfile; locations: Location[] }>();
   const [existing, setExisting] = useState<Booking>();
   const [start, setStart] = useState(''), [end, setEnd] = useState(''), [locationId, setLocationId] = useState('');
-  const [error, setError] = useState(''), [formError, setFormError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null), [formError, setFormError] = useState<UserMessage | null>(null);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
   const marker = `workshop-ai.booking-attempt:${userId}:${quoteId}`;
   const [unresolved, setUnresolved] = useState(() => { try { return !!sessionStorage.getItem(marker); } catch { return false; } });
@@ -33,17 +34,17 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
     try { if (value) sessionStorage.setItem(marker, 'pending'); else sessionStorage.removeItem(marker); } catch { /* In-memory guard still applies. */ }
   }
   useEffect(() => {
-    const controller = new AbortController(); setLoading(true); setError('');
+    const controller = new AbortController(); setLoading(true); setError(null);
     void (async () => {
       try {
-        if (!quoteId) throw new Error(t('bookings.newBooking.noQuote'));
+        if (!quoteId) throw new TranslatableError('bookings.newBooking.noQuote');
         const { quote } = await bookingsApi.quote(quoteId, controller.signal);
         const [requestResult, providerResult, locations, all] = await Promise.all([
           bookingsApi.request(quote.serviceRequestId, controller.signal), bookingsApi.provider(quote.providerId, controller.signal), bookingsApi.locations(controller.signal), bookingsApi.all(controller.signal),
         ]);
         if (controller.signal.aborted) return;
         const request = requestResult.serviceRequest;
-        if (request.customerId !== userId) throw new Error(t('bookings.newBooking.notYourQuote'));
+        if (request.customerId !== userId) throw new TranslatableError('bookings.newBooking.notYourQuote');
         setExisting(activeBooking(all, userId, request.id, quote.id));
         setData({ quote, request, provider: providerResult.provider, locations });
         if (!initialized.current) {
@@ -53,20 +54,20 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
           setEnd(saved?.end ?? localInput(proposed ? quote.proposedEndAt : request.preferredEndAt));
           setLocationId(saved?.locationId ?? request.locationId); initialized.current = true;
         }
-      } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error && !(e instanceof TypeError) && e.name !== 'ApiError' ? e.message : bookingError(e)); }
+      } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error && !(e instanceof TypeError) && e.name !== 'ApiError' ? { error: e } : bookingError(e)); }
       finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => controller.abort();
   }, [quoteId, userId, revision]);
   async function reconcile() {
     if (locked.current || !data) return;
-    locked.current = true; setBusy(true); setFormError('');
+    locked.current = true; setBusy(true); setFormError(null);
     try {
       const all = await bookingsApi.all(undefined, true);
       if (!alive.current) return;
       const match = activeBooking(all, userId, data.request.id, quoteId);
       if (match) { attemptPending(false); navigate(`/customer/bookings/${match.id}`, { replace: true }); }
-      else { attemptPending(false); setFormError(t('bookings.newBooking.noExistingFound')); }
+      else { attemptPending(false); setFormError({ key: 'bookings.newBooking.noExistingFound' }); }
     } catch (e) { if (alive.current) setFormError(bookingError(e)); }
     finally { locked.current = false; if (alive.current) setBusy(false); }
   }
@@ -77,15 +78,14 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
     try {
       setFieldErrors({});
       times = bookingTimes(start, end);
-      if (!data.locations.some(l => l.id === locationId)) throw new Error(t('bookings.validation.chooseLocation'));
+      if (!data.locations.some(l => l.id === locationId)) throw new TranslatableError('bookings.validation.chooseLocation');
     } catch (e) {
-      const message = (e as Error).message;
       const validStart = !!start && Number.isFinite(new Date(start).getTime()) && localInput(new Date(start).toISOString()) === start;
       const reason = e instanceof BookingTimeError ? e.reason : 'location';
       const field = reason === 'location' ? 'location' : reason === 'order' || (reason === 'invalid' && validStart) ? 'end' : 'start';
-      setFieldErrors({ [field]: message }); setFormError(''); return;
+      setFieldErrors({ [field]: { error: e } }); setFormError(null); return;
     }
-    locked.current = true; setBusy(true); setFormError('');
+    locked.current = true; setBusy(true); setFormError(null);
     let sent = false;
     try {
       // Recheck current quote/request and every booking page immediately before
@@ -96,7 +96,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
       if (match) { setExisting(match); return; }
       if (r.serviceRequest.customerId !== userId || q.quote.status !== 'accepted' || ['closed', 'cancelled'].includes(r.serviceRequest.status)) {
         setData({ ...data, quote: q.quote, request: r.serviceRequest });
-        setFormError(t('bookings.newBooking.notEligible')); return;
+        setFormError({ key: 'bookings.newBooking.notEligible' }); return;
       }
       times = bookingTimes(start, end);
       attemptPending(true); sent = true;
@@ -106,7 +106,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
     } catch (e) {
       if (!alive.current) return;
       if (sent && uncertain(e)) {
-        setFormError(t('bookings.newBooking.uncertain'));
+        setFormError({ key: 'bookings.newBooking.uncertain' });
         try {
           const all = await bookingsApi.all(undefined, true);
           if (!alive.current) return;
@@ -115,7 +115,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
         } catch { /* Leave the pending marker and require an explicit check. */ }
       } else {
         if (sent) attemptPending(false);
-        setFormError(e instanceof Error && e.name === 'Error' ? e.message : bookingError(e));
+        setFormError(e instanceof Error && e.name === 'Error' ? { error: e } : bookingError(e));
         if (e && typeof e === 'object' && 'code' in e && e.code === 'INVALID_LOCATION') setFieldErrors({ location: bookingError(e) });
         setRevision(n => n + 1);
       }
@@ -137,7 +137,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
       <section className="booking-quote-summary" aria-label={t('bookings.newBooking.acceptedQuote')}><div><h3>{data.request.rawQuery || t('bookings.newBooking.serviceRequest')}</h3><p>{data.provider.businessName}</p></div><strong>{formatMinorCurrency(data.quote.amountMinor, data.quote.currency)} {data.quote.currency}</strong>{(data.quote.message || data.request.description) && <p className="booking-quote-note">{data.quote.message || data.request.description}</p>}</section>
       {existing ? <section><h3>{t('bookings.newBooking.existsTitle')}</h3><p>{t('bookings.newBooking.existsText')}</p><Link className="primary-action" to={`/customer/bookings/${existing.id}`}>{t('bookings.newBooking.viewBooking')}</Link></section> : !eligible ? <p role="alert">{t('bookings.newBooking.ineligible', { requestStatus: t(`bookings.requestStatus.${data.request.status}`), quoteStatus: t(`bookings.quoteStatus.${data.quote.status}`) })}</p> : null}
     </>}
-    {formError && <p className="error" role="alert">{formError}</p>}
+    {formError && <p className="error" role="alert">{userMessageText(formError)}</p>}
     {unresolved && <div role="status"><p>{t('bookings.newBooking.previousPending')}</p><button type="button" disabled={busy} onClick={() => void reconcile()}>{t('bookings.newBooking.checkStatus')}</button></div>}
   </BookingConfirmationModal>;
 }

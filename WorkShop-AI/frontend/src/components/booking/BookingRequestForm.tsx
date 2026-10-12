@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import i18n, { formatLocale } from '../../i18n';
+import { formatLocale } from '../../i18n';
 import type { Location } from '../../types/api';
 import type { ServicePresentation } from '../../types/servicePresentation';
 import type { LocationsStatus } from '../../hooks/useLocations';
@@ -9,6 +9,7 @@ import { formatLocationLabel } from '../../utils/location';
 import { categoryLabel } from '../../utils/category';
 import { currencyFractionDigits, localDateTimeToIso, majorToMinorUnits } from '../../utils/quoteRequest';
 import type { ServiceRequestUrgency } from '../../types/api';
+import { userMessageText, type UserMessage } from '../../utils/errors';
 
 export interface BookingRequestDraft {
   serviceId: string;
@@ -28,15 +29,15 @@ export interface BookingRequestDraft {
 }
 
 export interface BookingRequestErrors {
-  service?: string;
-  rawQuery?: string;
-  preferredDate?: string;
-  preferredStartTime?: string;
-  preferredEndTime?: string;
-  locationId?: string;
-  description?: string;
-  budgetMin?: string;
-  budgetMax?: string;
+  service?: UserMessage;
+  rawQuery?: UserMessage;
+  preferredDate?: UserMessage;
+  preferredStartTime?: UserMessage;
+  preferredEndTime?: UserMessage;
+  locationId?: UserMessage;
+  description?: UserMessage;
+  budgetMin?: UserMessage;
+  budgetMax?: UserMessage;
 }
 
 interface BookingRequestFormProps {
@@ -69,52 +70,52 @@ export function validateQuoteRequestDraft(
   const errors: BookingRequestErrors = {};
 
   if (!draft.serviceId || !draft.providerId) {
-    errors.service = i18n.t('serviceDetail.validation.serviceMissing');
+    errors.service = { key: 'serviceDetail.validation.serviceMissing' };
   }
 
   if (!draft.rawQuery.trim()) {
-    errors.rawQuery = i18n.t('serviceDetail.validation.rawQueryRequired');
+    errors.rawQuery = { key: 'serviceDetail.validation.rawQueryRequired' };
   } else if (draft.rawQuery.length > 4000) {
-    errors.rawQuery = i18n.t('serviceDetail.validation.rawQueryTooLong');
+    errors.rawQuery = { key: 'serviceDetail.validation.rawQueryTooLong' };
   }
 
   if (!draft.preferredDate) {
-    errors.preferredDate = i18n.t('serviceDetail.validation.dateRequired');
+    errors.preferredDate = { key: 'serviceDetail.validation.dateRequired' };
   } else if (draft.preferredDate < localDateValue()) {
-    errors.preferredDate = i18n.t('serviceDetail.validation.datePast');
+    errors.preferredDate = { key: 'serviceDetail.validation.datePast' };
   }
 
   if (!draft.preferredStartTime) {
-    errors.preferredStartTime = i18n.t('serviceDetail.validation.startRequired');
+    errors.preferredStartTime = { key: 'serviceDetail.validation.startRequired' };
   }
 
   if (!draft.preferredEndTime) {
-    errors.preferredEndTime = i18n.t('serviceDetail.validation.endRequired');
+    errors.preferredEndTime = { key: 'serviceDetail.validation.endRequired' };
   }
 
   const preferredStartAt = localDateTimeToIso(draft.preferredDate, draft.preferredStartTime);
   const preferredEndAt = localDateTimeToIso(draft.preferredDate, draft.preferredEndTime);
 
   if (draft.preferredDate && draft.preferredStartTime && !preferredStartAt) {
-    errors.preferredStartTime = i18n.t('serviceDetail.validation.startInvalid');
+    errors.preferredStartTime = { key: 'serviceDetail.validation.startInvalid' };
   }
   if (draft.preferredDate && draft.preferredEndTime && !preferredEndAt) {
-    errors.preferredEndTime = i18n.t('serviceDetail.validation.endInvalid');
+    errors.preferredEndTime = { key: 'serviceDetail.validation.endInvalid' };
   }
   if (preferredStartAt && preferredEndAt && preferredEndAt <= preferredStartAt) {
-    errors.preferredEndTime = i18n.t('serviceDetail.validation.endBeforeStart');
+    errors.preferredEndTime = { key: 'serviceDetail.validation.endBeforeStart' };
   }
 
   if (!draft.locationId) {
-    errors.locationId = i18n.t('serviceDetail.validation.locationRequired');
+    errors.locationId = { key: 'serviceDetail.validation.locationRequired' };
   } else if (
     !locations.some((location) => location.id === draft.locationId)
   ) {
-    errors.locationId = i18n.t('serviceDetail.validation.locationInvalid');
+    errors.locationId = { key: 'serviceDetail.validation.locationInvalid' };
   }
 
   if (draft.description.length > 5000) {
-    errors.description = i18n.t('serviceDetail.validation.descriptionTooLong');
+    errors.description = { key: 'serviceDetail.validation.descriptionTooLong' };
   }
 
   const fractionDigits = currencyFractionDigits(currency);
@@ -129,14 +130,14 @@ export function validateQuoteRequestDraft(
     Boolean(draft.budgetMin) &&
     (minimumBudget === null || minimumBudget <= 0)
   ) {
-    errors.budgetMin = i18n.t('serviceDetail.validation.budgetAmount', { digits: fractionDigits });
+    errors.budgetMin = { key: 'serviceDetail.validation.budgetAmount', values: { digits: fractionDigits ?? 2 } };
   }
 
   if (
     Boolean(draft.budgetMax) &&
     (maximumBudget === null || maximumBudget <= 0)
   ) {
-    errors.budgetMax = i18n.t('serviceDetail.validation.budgetAmount', { digits: fractionDigits });
+    errors.budgetMax = { key: 'serviceDetail.validation.budgetAmount', values: { digits: fractionDigits ?? 2 } };
   }
 
   if (
@@ -144,7 +145,7 @@ export function validateQuoteRequestDraft(
     maximumBudget !== null &&
     maximumBudget < minimumBudget
   ) {
-    errors.budgetMax = i18n.t('serviceDetail.validation.budgetMaxBelowMin');
+    errors.budgetMax = { key: 'serviceDetail.validation.budgetMaxBelowMin' };
   }
 
   return errors;
@@ -173,10 +174,10 @@ export function BookingRequestForm({
     const accepted = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']);
     const selected = Array.from(next ?? []);
     const invalid = selected.find((file) => !accepted.has(file.type) || file.size > 5 * 1024 * 1024);
-    if (invalid) { setErrors((current) => ({ ...current, service: t('serviceDetail.validation.attachmentsInvalid') })); return; }
+    if (invalid) { setErrors((current) => ({ ...current, service: { key: 'serviceDetail.validation.attachmentsInvalid' } })); return; }
     const unique = [...files];
     selected.forEach((file) => { if (!unique.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) unique.push(file); });
-    if (unique.length > 10) { setErrors((current) => ({ ...current, service: t('serviceDetail.validation.attachmentsTooMany') })); return; }
+    if (unique.length > 10) { setErrors((current) => ({ ...current, service: { key: 'serviceDetail.validation.attachmentsTooMany' } })); return; }
     onDraftChange({ ...draft, attachments: unique }); setErrors((current) => ({ ...current, service: undefined }));
   };
 
@@ -209,7 +210,7 @@ export function BookingRequestForm({
         </div>
         <div className="booking-request-listed-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{listedPrice}</strong></div>
       </section>
-      {errors.service ? <p className="booking-request-error booking-request-service-error" role="alert">{errors.service}</p> : null}
+      {errors.service ? <p className="booking-request-error booking-request-service-error" role="alert">{userMessageText(errors.service)}</p> : null}
 
       <section
         className="booking-request-section"
@@ -256,7 +257,7 @@ export function BookingRequestForm({
               className="booking-request-error"
               id="quote-request-summary-error"
             >
-              {errors.rawQuery}
+              {userMessageText(errors.rawQuery)}
             </small>
           ) : null}
         </label>
@@ -293,7 +294,7 @@ export function BookingRequestForm({
               aria-invalid={Boolean(errors.preferredDate)}
               aria-describedby={errors.preferredDate ? 'booking-preferred-date-error' : undefined}
             />
-            {errors.preferredDate ? <small className="booking-request-error" id="booking-preferred-date-error">{errors.preferredDate}</small> : null}
+            {errors.preferredDate ? <small className="booking-request-error" id="booking-preferred-date-error">{userMessageText(errors.preferredDate)}</small> : null}
           </label>
 
           <label className="booking-request-field" htmlFor="booking-preferred-start-time">
@@ -307,7 +308,7 @@ export function BookingRequestForm({
               aria-invalid={Boolean(errors.preferredStartTime)}
               aria-describedby={errors.preferredStartTime ? 'booking-preferred-start-time-error' : undefined}
             />
-            {errors.preferredStartTime ? <small className="booking-request-error" id="booking-preferred-start-time-error">{errors.preferredStartTime}</small> : null}
+            {errors.preferredStartTime ? <small className="booking-request-error" id="booking-preferred-start-time-error">{userMessageText(errors.preferredStartTime)}</small> : null}
           </label>
 
           <label className="booking-request-field" htmlFor="booking-preferred-end-time">
@@ -321,7 +322,7 @@ export function BookingRequestForm({
               aria-invalid={Boolean(errors.preferredEndTime)}
               aria-describedby={errors.preferredEndTime ? 'booking-preferred-end-time-error' : undefined}
             />
-            {errors.preferredEndTime ? <small className="booking-request-error" id="booking-preferred-end-time-error">{errors.preferredEndTime}</small> : null}
+            {errors.preferredEndTime ? <small className="booking-request-error" id="booking-preferred-end-time-error">{userMessageText(errors.preferredEndTime)}</small> : null}
           </label>
         </div>
       </section>
@@ -354,7 +355,7 @@ export function BookingRequestForm({
           </select>
           <small className="booking-request-hint" id="booking-location-hint">{t('serviceDetail.form.locationHint')}</small>
           {locationsStatus === 'error' ? <small className="booking-request-error">{t('serviceDetail.form.locationsError')}</small> : null}
-          {errors.locationId ? <small className="booking-request-error" id="booking-location-error">{errors.locationId}</small> : null}
+          {errors.locationId ? <small className="booking-request-error" id="booking-location-error">{userMessageText(errors.locationId)}</small> : null}
         </label>
       </section>
       <section className="booking-request-section" aria-label={t('serviceDetail.form.attachmentsHeading')}>
@@ -416,7 +417,7 @@ export function BookingRequestForm({
 
       {errors.budgetMin ? (
         <small className="booking-request-error">
-          {errors.budgetMin}
+          {userMessageText(errors.budgetMin)}
         </small>
       ) : null}
     </label>
@@ -443,7 +444,7 @@ export function BookingRequestForm({
 
       {errors.budgetMax ? (
         <small className="booking-request-error">
-          {errors.budgetMax}
+          {userMessageText(errors.budgetMax)}
         </small>
       ) : null}
     </label>
@@ -468,7 +469,7 @@ export function BookingRequestForm({
             aria-describedby="booking-notes-count"
           />
           <small className="booking-request-count" id="booking-notes-count">{draft.description.length.toLocaleString(formatLocale())} / {(5000).toLocaleString(formatLocale())}</small>
-          {errors.description ? <small className="booking-request-error">{errors.description}</small> : null}
+          {errors.description ? <small className="booking-request-error">{userMessageText(errors.description)}</small> : null}
         </label>
       </section>
     </div>

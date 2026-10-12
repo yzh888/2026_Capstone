@@ -12,6 +12,7 @@ import { recommendationApi } from '../api/recommendations';
 import type { AssistantGuidanceResponse, Category, RecommendationResponse, SearchLocation, SearchResponse, SearchResult, SemanticPreviewResponse } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
 import { cacheSearchResponse, cachedSearchResponse, comparisonSelectionIds, setComparisonSelection } from '../utils/searchComparison';
+import { userMessageText, type UserMessage } from '../utils/errors';
 
 function optionalNumber(params: URLSearchParams, key: string) {
   const value = params.get(key);
@@ -79,7 +80,7 @@ export function SearchResultsPage() {
   const [selectedService, setSelectedService] = useState<SearchResult | null>(null);
   const [selectedServiceStep, setSelectedServiceStep] = useState<'detail' | 'booking'>('detail');
   const [comparisonIds, setComparisonIds] = useState<string[]>(() => comparisonSelectionIds(searchParams.toString()));
-  const [comparisonMessage, setComparisonMessage] = useState('');
+  const [comparisonMessage, setComparisonMessage] = useState<UserMessage | null>(null);
   const serviceDetailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
   const { locations: bookingLocations, status: locationsStatus } = useLocations();
@@ -90,7 +91,7 @@ export function SearchResultsPage() {
 
   useEffect(() => {
     setComparisonIds(comparisonSelectionIds(serializedParams));
-    setComparisonMessage('');
+    setComparisonMessage(null);
   }, [serializedParams]);
 
   useEffect(() => {
@@ -335,7 +336,7 @@ export function SearchResultsPage() {
   const toggleComparison = (service: SearchResult) => {
     const isSelected = comparisonIds.includes(service.serviceId);
     if (!isSelected && comparisonIds.length >= 3) {
-      setComparisonMessage(t('search.results.compareLimit'));
+      setComparisonMessage({ key: 'search.results.compareLimit' });
       return;
     }
     const next = isSelected
@@ -343,12 +344,12 @@ export function SearchResultsPage() {
       : [...comparisonIds, service.serviceId];
     setComparisonIds(next);
     setComparisonSelection(serializedParams, next);
-    setComparisonMessage('');
+    setComparisonMessage(null);
   };
 
   const openComparison = () => {
     if (comparisonIds.length < 2) {
-      setComparisonMessage(t('search.results.compareMinimum'));
+      setComparisonMessage({ key: 'search.results.compareMinimum' });
       return;
     }
     navigate(`/customer/search/compare${location.search}`);
@@ -441,7 +442,7 @@ export function SearchResultsPage() {
               </label>
               {results.length ? <div className="search-compare-control"><span>{t('search.results.compareSelected', { selected: comparisonIds.length })}</span><button type="button" onClick={openComparison}>{t('search.common.compare')}</button></div> : null}
             </div> : null}
-            {comparisonMessage ? <p className="search-error" role="status">{comparisonMessage}</p> : null}
+            {comparisonMessage ? <p className="search-error" role="status">{userMessageText(comparisonMessage)}</p> : null}
 
             {status === 'loading' ? <SearchResultsSkeleton /> : null}
             {status === 'error' ? <SearchErrorState onRetry={() => setRetryCount((count) => count + 1)} /> : null}

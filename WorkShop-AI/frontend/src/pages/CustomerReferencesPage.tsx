@@ -6,7 +6,7 @@ import { providerApi } from '../api/provider';
 import { serviceRequestsApi } from '../api/serviceRequests';
 import { CustomerActivityHeader } from '../components/CustomerActivityHeader';
 import type { Pagination, ReferenceRequest } from '../types/api';
-import { messageForError } from '../utils/errors';
+import { userMessageText, type UserMessage } from '../utils/errors';
 
 type ReferenceScope = 'sent' | 'received';
 
@@ -23,7 +23,7 @@ export function CustomerReferencesPage() {
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null);
 
   useEffect(() => {
     setPage(1);
@@ -33,7 +33,7 @@ export function CustomerReferencesPage() {
   useEffect(() => {
     let active = true;
     setStatus('loading');
-    setError('');
+    setError(null);
     void serviceRequestsApi.listReferenceRequests(scope, page, 20)
       .then(async (result) => {
         const providerIds = [...new Set(result.referenceRequests.map((item) => item.providerId))];
@@ -53,7 +53,7 @@ export function CustomerReferencesPage() {
       })
       .catch((caught) => {
         if (!active) return;
-        setError(messageForError(caught));
+        setError({ error: caught });
         setStatus('error');
       });
     return () => { active = false; };
@@ -66,13 +66,13 @@ export function CustomerReferencesPage() {
   const decide = async (reference: ReferenceRequest, decision: 'accepted' | 'declined') => {
     if (busyId) return;
     setBusyId(reference.id);
-    setError('');
+    setError(null);
     try {
       const result = await serviceRequestsApi.decideReferenceRequest(reference.id, decision);
       replaceReference(result.referenceRequest);
       setSelectedId(reference.id);
     } catch (caught) {
-      setError(messageForError(caught));
+      setError({ error: caught });
     } finally {
       setBusyId(null);
     }
@@ -82,13 +82,13 @@ export function CustomerReferencesPage() {
     const responseText = replyDrafts[reference.id]?.trim();
     if (!responseText || busyId) return;
     setBusyId(reference.id);
-    setError('');
+    setError(null);
     try {
       const result = await serviceRequestsApi.respondReferenceRequest(reference.id, responseText);
       replaceReference(result.referenceRequest);
       setReplyDrafts((current) => ({ ...current, [reference.id]: '' }));
     } catch (caught) {
-      setError(messageForError(caught));
+      setError({ error: caught });
     } finally {
       setBusyId(null);
     }
@@ -105,7 +105,7 @@ export function CustomerReferencesPage() {
       <button type="button" role="tab" aria-selected={scope === 'received'} onClick={() => changeScope('received')}>{t('requests.references.received')}</button>
     </div>
 
-    {error ? <p className="error" role="alert">{error}</p> : null}
+    {error ? <p className="error" role="alert">{userMessageText(error)}</p> : null}
     {status === 'loading' ? <section className="request-state" aria-live="polite">{t('requests.references.loading')}</section> : null}
     {status === 'error' ? <section className="request-state request-state--error"><h2>{t('requests.references.unavailableTitle')}</h2><p>{t('requests.references.unavailableBody')}</p></section> : null}
     {status === 'ready' && references.length === 0 ? <section className="request-state">

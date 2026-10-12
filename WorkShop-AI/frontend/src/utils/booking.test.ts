@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { activeBooking, bookingActions, bookingConversations, bookingError, bookingLabel, BookingTimeError, bookingTimes, localInput, ownsBooking } from './booking';
 import i18n from '../i18n';
 import { ApiError } from '../api/client';
+import { userMessageText } from './errors';
 import type { Booking, Conversation } from '../types/api';
 const b = { id: 'b', customerId: 'c', providerId: 'p', quoteId: 'q', serviceRequestId: 'r', status: 'pending' } as Booking;
 it('separates dual roles using participant IDs', () => {
@@ -40,15 +41,15 @@ describe('local time inputs', () => {
   });
 });
 it('never exposes conflict identifiers from server messages or details', () => {
-  expect(bookingError(new ApiError('Conflict with private-booking-id', 409, 'BOOKING_CONFLICT', undefined))).not.toContain('private-booking-id');
-  expect(bookingError(new Error('sensitive detail'))).not.toContain('sensitive');
+  expect(userMessageText(bookingError(new ApiError('Conflict with private-booking-id', 409, 'BOOKING_CONFLICT', undefined)))).not.toContain('private-booking-id');
+  expect(userMessageText(bookingError(new Error('sensitive detail')))).not.toContain('sensitive');
 });
 describe('Turkish booking text', () => {
   afterEach(async () => { await i18n.changeLanguage('en'); });
   it('translates status labels, errors and time validation', async () => {
     await i18n.changeLanguage('tr');
     expect(bookingLabel('cancelled')).toBe('İptal edildi');
-    expect(bookingError(new ApiError('Conflict', 409, 'BOOKING_CONFLICT', undefined))).toBe('Bu saat artık müsait değil. Başka bir saat seçin.');
+    expect(userMessageText(bookingError(new ApiError('Conflict', 409, 'BOOKING_CONFLICT', undefined)))).toBe('Bu saat artık müsait değil. Başka bir saat seçin.');
     expect(() => bookingTimes('2035-01-01T12:00', '2035-01-01T11:00')).toThrow('Bitiş saati başlangıç saatinden sonra olmalıdır.');
     try { bookingTimes('2000-01-01T10:00', '2000-01-01T11:00'); } catch (e) { expect((e as BookingTimeError).reason).toBe('past'); }
   });

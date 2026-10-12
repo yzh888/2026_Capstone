@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import i18n, { formatLocale } from '../i18n';
+import { formatLocale } from '../i18n';
 import { userApi } from '../api/user';
 import { useAuth } from '../auth/AuthContext';
-import { messageForError } from '../utils/errors';
+import { userMessageText, type UserMessage } from '../utils/errors';
 import { EditProviderProfilePage } from './EditProviderProfilePage';
 import { ProviderServicesPage } from './ProviderServicesPage';
 import { ProviderAvailabilityPage } from './ProviderAvailabilityPage';
@@ -23,10 +23,10 @@ function Initials({ name }: { name: string }) {
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
-function avatarValidationMessage(file: File) {
-  if (!AVATAR_TYPES.includes(file.type)) return i18n.t('profile.upload.imageType');
-  if (file.size > AVATAR_MAX_BYTES) return i18n.t('profile.upload.imageTooLarge');
-  return '';
+function avatarValidationMessage(file: File): UserMessage | null {
+  if (!AVATAR_TYPES.includes(file.type)) return { key: 'profile.upload.imageType' };
+  if (file.size > AVATAR_MAX_BYTES) return { key: 'profile.upload.imageTooLarge' };
+  return null;
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
@@ -60,10 +60,10 @@ function CustomerAccountPage() {
   const [form, setForm] = useState({ displayName: '', phone: '' });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null);
+  const [success, setSuccess] = useState<UserMessage | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
-  const [avatarError, setAvatarError] = useState('');
+  const [avatarError, setAvatarError] = useState<UserMessage | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -71,7 +71,7 @@ function CustomerAccountPage() {
       if (!active) return;
       auth.updateUser(user);
       setForm({ displayName: user.displayName, phone: user.phone || '' });
-    }).catch((caught) => { if (active) setError(messageForError(caught)); }).finally(() => { if (active) setLoading(false); });
+    }).catch((caught) => { if (active) setError({ error: caught }); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
 
@@ -86,12 +86,12 @@ function CustomerAccountPage() {
   }, [isEditing, busy]);
 
   const submit = async (event: FormEvent) => {
-    event.preventDefault(); setError(''); setSuccess(''); setBusy(true);
+    event.preventDefault(); setError(null); setSuccess(null); setBusy(true);
     try {
       const { user } = await userApi.updateProfile({ displayName: form.displayName, phone: form.phone.trim() || null });
-      auth.updateUser(user); setForm({ displayName: user.displayName, phone: user.phone || '' }); setSuccess(t('profile.customer.saved')); setIsEditing(false);
+      auth.updateUser(user); setForm({ displayName: user.displayName, phone: user.phone || '' }); setSuccess({ key: 'profile.customer.saved' }); setIsEditing(false);
     } catch (caught) {
-      setError(messageForError(caught));
+      setError({ error: caught });
     } finally { setBusy(false); }
   };
 
@@ -107,27 +107,27 @@ function CustomerAccountPage() {
       const { user } = await userApi.uploadAvatar(file);
       auth.updateUser(user);
     } catch (caught) {
-      setAvatarError(messageForError(caught));
+      setAvatarError({ error: caught });
     } finally { setAvatarBusy(false); }
   };
 
   const removeAvatar = async () => {
-    setAvatarError(''); setAvatarBusy(true);
+    setAvatarError(null); setAvatarBusy(true);
     try {
       const { user } = await userApi.removeAvatar();
       auth.updateUser(user);
     } catch (caught) {
-      setAvatarError(messageForError(caught));
+      setAvatarError({ error: caught });
     } finally { setAvatarBusy(false); }
   };
 
   const startEditing = () => {
-    setSuccess('');
+    setSuccess(null);
     setIsEditing(true);
   };
 
   if (loading) return <main className="profile-page"><div className="profile-loading"><span className="spinner" /><p aria-live="polite">{t('profile.customer.loading')}</p></div></main>;
-  if (error && !auth.user) return <main className="profile-page"><p className="error" role="alert">{error}</p></main>;
+  if (error && !auth.user) return <main className="profile-page"><p className="error" role="alert">{userMessageText(error)}</p></main>;
 
   const user = auth.user!;
   const joined = new Intl.DateTimeFormat(formatLocale(), { month: 'long', year: 'numeric' }).format(new Date(user.createdAt));
@@ -147,7 +147,7 @@ function CustomerAccountPage() {
             </label>
             {user.profileImageUrl && <button className="text-danger" type="button" onClick={removeAvatar} disabled={avatarBusy}>{t('profile.customer.remove')}</button>}
           </div>
-          {avatarError ? <small className="profile-avatar-error" role="alert">{avatarError}</small> : <small>{t('profile.customer.photoHint')}</small>}
+          {avatarError ? <small className="profile-avatar-error" role="alert">{userMessageText(avatarError)}</small> : <small>{t('profile.customer.photoHint')}</small>}
         </div>
         <div className="profile-identity">
           <p className="profile-kicker">{t('profile.customer.kicker')}</p>
@@ -183,7 +183,7 @@ function CustomerAccountPage() {
             <label>{t('profile.customer.email')} <span className="hint">{t('profile.customer.readOnly')}</span><input value={user.email} disabled /></label>
             <label>{t('profile.customer.phone')} <span className="hint">{t('profile.customer.optional')}</span><input type="tel" minLength={7} maxLength={32} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder={t('profile.customer.phonePlaceholder')} /></label>
             <div className="profile-form-actions">
-              <div>{error && <p className="error" role="alert">{error}</p>}{success && <p className="success" role="status">{success}</p>}</div>
+              <div>{error && <p className="error" role="alert">{userMessageText(error)}</p>}{success && <p className="success" role="status">{userMessageText(success)}</p>}</div>
               <div className="profile-modal-actions"><button className="secondary" type="button" onClick={() => setIsEditing(false)} disabled={busy}>{t('profile.customer.cancel')}</button><button className="primary" type="submit" disabled={busy}>{busy ? t('profile.customer.saving') : t('profile.customer.saveProfile')}</button></div>
             </div>
           </form>

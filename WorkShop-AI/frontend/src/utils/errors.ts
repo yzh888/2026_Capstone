@@ -18,7 +18,15 @@ function translatedApiError(error: ApiError) {
   return i18n.t(`errors.${error.code}`, { defaultValue: statusFallback(error.status) });
 }
 
+// A frontend error whose text is looked up when shown, so it follows the current language.
+export class TranslatableError extends Error {
+  constructor(readonly key: string, readonly values: Record<string, string | number> = {}) {
+    super(i18n.t(key as never, values) as string);
+  }
+}
+
 export function messageForError(error: unknown): string {
+  if (error instanceof TranslatableError) return i18n.t(error.key as never, error.values) as string;
   if (typeof error === 'string') return i18n.t(`errors.${error}`, { defaultValue: i18n.t('errors.generic') });
   if (error instanceof ApiError) {
     if (i18n.language !== API_MESSAGE_LANGUAGE) return translatedApiError(error);
@@ -26,4 +34,13 @@ export function messageForError(error: unknown): string {
     return detail || error.message;
   }
   return error instanceof Error ? error.message : i18n.t('errors.generic');
+}
+
+// A message kept in React state. Storing the key (or the original error) instead of
+// translated text lets it follow a language switch without re-running the action.
+export type UserMessage = { key: string; values?: Record<string, string | number> } | { error: unknown };
+
+export function userMessageText(message: UserMessage): string {
+  if ('error' in message) return messageForError(message.error);
+  return i18n.t(message.key as never, message.values ?? {}) as string;
 }

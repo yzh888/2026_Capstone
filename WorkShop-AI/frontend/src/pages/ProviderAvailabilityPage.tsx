@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { formatLocale } from "../i18n";
 import { providerApi } from "../api/provider";
 import type { Availability, ProviderProfile } from "../types/api";
-import { messageForError } from "../utils/errors";
+import { userMessageText, type UserMessage } from "../utils/errors";
 import {
   availabilityTimezone,
   deviceTimezone,
@@ -39,8 +39,8 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
       days.map(() => ({ enabled: false, start: "09:00", end: "17:00" })),
     ),
     [busy, setBusy] = useState(false),
-    [message, setMessage] = useState(""),
-    [error, setError] = useState("");
+    [message, setMessage] = useState<UserMessage | null>(null),
+    [error, setError] = useState<UserMessage | null>(null);
   const [savedRows, setSavedRows] = useState<Row[]>(
     days.map(() => ({ enabled: false, start: "09:00", end: "17:00" })),
   );
@@ -152,14 +152,14 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
         setScheduleTimezone(loadedTimezone);
         setSavedTimezone(loadedTimezone);
       })
-      .catch((e) => setError(messageForError(e)));
+      .catch((e) => setError({ error: e }));
   useEffect(() => {
     void load();
   }, []);
   const save = async () => {
     if (!provider) return;
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const timezoneChanged = scheduleTimezone !== savedTimezone;
       const changedRows = rows
@@ -169,7 +169,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
           return !saved || row.enabled !== saved.enabled || row.start !== saved.start || row.end !== saved.end || (timezoneChanged && !!row.id);
         });
       if (!changedRows.length && !timezoneChanged) {
-        setMessage(t("providerWorkspace.availability.upToDate"));
+        setMessage({ key: "providerWorkspace.availability.upToDate" });
         return;
       }
       const saved = await Promise.all(
@@ -213,9 +213,9 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
         current.map((item) => ({ ...item, timezone: scheduleTimezone })),
       );
       setSavedTimezone(scheduleTimezone);
-      setMessage(t("providerWorkspace.availability.saved"));
+      setMessage({ key: "providerWorkspace.availability.saved" });
     } catch (e) {
-      setError(messageForError(e));
+      setError({ error: e });
     } finally {
       setBusy(false);
     }
@@ -224,19 +224,19 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
     setRows(rows.map((r, x) => (x === i ? { ...r, ...p } : r)));
   const addException = async () => {
     if (!provider || !exceptionForm.date) {
-      setError(t("providerWorkspace.availability.chooseDate"));
+      setError({ key: "providerWorkspace.availability.chooseDate" });
       return;
     }
     if (scheduleTimezone !== savedTimezone) {
-      setError(t("providerWorkspace.availability.saveTimezoneFirst"));
+      setError({ key: "providerWorkspace.availability.saveTimezoneFirst" });
       return;
     }
     if (exceptionForm.end <= exceptionForm.start) {
-      setError(t("providerWorkspace.availability.endAfterStart"));
+      setError({ key: "providerWorkspace.availability.endAfterStart" });
       return;
     }
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       const { availability } = await providerApi.createAvailability(provider.id, {
         dayOfWeek: new Date(`${exceptionForm.date}T12:00:00`).getDay(),
@@ -250,7 +250,7 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
       setExceptions((current) => [...current, availability].sort((a, b) =>
         (a.validFrom || "").localeCompare(b.validFrom || ""),
       ));
-      setMessage(t("providerWorkspace.availability.exceptionAdded"));
+      setMessage({ key: "providerWorkspace.availability.exceptionAdded" });
       setExceptionForm({
         date: "",
         start: "09:00",
@@ -258,20 +258,20 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
         isAvailable: "false",
       });
     } catch (e) {
-      setError(messageForError(e));
+      setError({ error: e });
     } finally {
       setBusy(false);
     }
   };
   const removeException = async (id: string) => {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await providerApi.deleteAvailability(id);
       setExceptions((current) => current.filter((item) => item.id !== id));
-      setMessage(t("providerWorkspace.availability.exceptionRemoved"));
+      setMessage({ key: "providerWorkspace.availability.exceptionRemoved" });
     } catch (e) {
-      setError(messageForError(e));
+      setError({ error: e });
     } finally {
       setBusy(false);
     }
@@ -292,8 +292,8 @@ export function ProviderAvailabilityPage({ embedded = false }: { embedded?: bool
             {busy ? t("providerWorkspace.common.saving") : t("providerWorkspace.availability.save")}
           </button>
         </section>
-        {error && <p className="error">{error}</p>}
-        {message && <p className="success">{message}</p>}
+        {error && <p className="error">{userMessageText(error)}</p>}
+        {message && <p className="success">{userMessageText(message)}</p>}
         <section className="business-card">
           <div className="card-heading">
             <div>

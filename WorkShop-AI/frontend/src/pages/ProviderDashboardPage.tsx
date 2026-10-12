@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { providerApi } from "../api/provider";
 import { useAuth } from "../auth/AuthContext";
 import type { Availability, ProviderProfile, Service } from "../types/api";
-import { messageForError } from "../utils/errors";
+import { userMessageText, type UserMessage } from "../utils/errors";
 import { availabilityTimezone, weekdayName } from "../utils/timezone";
 
 export function ProviderDashboardPage() {
@@ -14,7 +14,7 @@ export function ProviderDashboardPage() {
   const [provider, setProvider] = useState<ProviderProfile | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [availability, setAvailability] = useState<Availability[]>([]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<UserMessage | null>(null);
   useEffect(() => {
     providerApi
       .getCurrent()
@@ -27,13 +27,13 @@ export function ProviderDashboardPage() {
         setServices(serviceResult.services);
         setAvailability(availabilityResult.availability);
       })
-      .catch((caught) => setError(messageForError(caught)));
+      .catch((caught) => setError({ error: caught }));
   }, []);
   if (error)
     return (
       <main className="business-page">
         <p className="error" role="alert">
-          {error}
+          {userMessageText(error)}
         </p>
       </main>
     );

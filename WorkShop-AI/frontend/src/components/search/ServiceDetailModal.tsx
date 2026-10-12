@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
-import i18n, { formatLocale } from '../../i18n';
+import { formatLocale } from '../../i18n';
 import { serviceRequestsApi } from '../../api/serviceRequests';
 import type { LocationsStatus } from '../../hooks/useLocations';
 import type { Location } from '../../types/api';
@@ -51,7 +51,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
   const previousStepRef = useRef<ServiceModalStep>('detail');
   const [step, setStep] = useState<ServiceModalStep>(initialStep);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
-  const [submitError, setSubmitError] = useState('');
+  const [submitError, setSubmitError] = useState<{ error: unknown; attachmentsFailed: boolean } | null>(null);
   const [createdRequestId, setCreatedRequestId] = useState<string | null>(null);
   const uploadedFiles = useRef(new Set<string>());
 
@@ -157,7 +157,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
     if (submitStatus === 'submitting') return;
 
     setSubmitStatus('submitting');
-    setSubmitError('');
+    setSubmitError(null);
     try {
       const payload = buildServiceRequestPayload(service, draft);
       const { serviceRequest } = createdRequestId
@@ -174,11 +174,11 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
       setSubmitStatus('success');
       navigate(`/customer/requests/${serviceRequest.id}`, {
         replace: true,
-        state: { successMessage: i18n.t('serviceDetail.review.submitted') },
+        state: { successMessage: { key: 'serviceDetail.review.submitted' } },
       });
     } catch (error) {
       setSubmitStatus('error');
-      setSubmitError(createdRequestId ? i18n.t('serviceDetail.review.attachmentsFailed', { error: messageForError(error) }) : messageForError(error));
+      setSubmitError({ error, attachmentsFailed: Boolean(createdRequestId) });
     }
   };
 
@@ -304,7 +304,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
               </dl>
             </section>
             <p className="booking-review-disclosure">{t('serviceDetail.review.disclosure')}</p>
-            {submitError ? <p className="booking-request-error booking-submit-error" role="alert">{submitError}</p> : null}
+            {submitError ? <p className="booking-request-error booking-submit-error" role="alert">{submitError.attachmentsFailed ? t('serviceDetail.review.attachmentsFailed', { error: messageForError(submitError.error) }) : messageForError(submitError.error)}</p> : null}
           </div>
           <footer className="booking-request-actions">
             <button className="booking-request-secondary" type="button" onClick={() => setStep('booking')} disabled={submitStatus === 'submitting'}>{t('serviceDetail.review.backToEdit')}</button>

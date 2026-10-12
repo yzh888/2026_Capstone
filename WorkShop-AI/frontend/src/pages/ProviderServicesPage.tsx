@@ -3,13 +3,13 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { providerApi } from "../api/provider";
 import type { ProviderProfile, Service } from "../types/api";
-import { messageForError } from "../utils/errors";
+import { userMessageText, type UserMessage } from "../utils/errors";
 import { formatMinorCurrency } from "../utils/currency";
 export function ProviderServicesPage({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation();
   const [provider, setProvider] = useState<ProviderProfile | null>(null),
     [services, setServices] = useState<Service[]>([]),
-    [error, setError] = useState("");
+    [error, setError] = useState<UserMessage | null>(null);
   const load = () =>
     providerApi
       .getCurrent()
@@ -22,7 +22,7 @@ export function ProviderServicesPage({ embedded = false }: { embedded?: boolean 
         );
         setServices(groups.flatMap((g) => g.services));
       })
-      .catch((e) => setError(messageForError(e)));
+      .catch((e) => setError({ error: e }));
   useEffect(() => {
     void load();
   }, []);
@@ -32,7 +32,7 @@ export function ProviderServicesPage({ embedded = false }: { embedded?: boolean 
       const { service } = await providerApi.deactivateService(id);
       setServices((current) => current.map((item) => item.id === id ? service : item));
     } catch (caught) {
-      setError(messageForError(caught));
+      setError({ error: caught });
     }
   };
   return (
@@ -48,7 +48,7 @@ export function ProviderServicesPage({ embedded = false }: { embedded?: boolean 
             {t("providerWorkspace.services.addService")}
           </Link>
         </section>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error">{userMessageText(error)}</p>}
         <section className="business-card">
           {!provider ? (
             <p>{t("providerWorkspace.services.loading")}</p>
