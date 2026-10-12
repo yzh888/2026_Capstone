@@ -1,9 +1,10 @@
 import type { AiConversation, ConversationPage, PublicResponse, TurnResult } from '../types/aiV3';
+import i18n from '../i18n';
 
 type Operation = 'create' | 'read' | 'submit' | 'public_response';
 export class AiV3ProtocolError extends Error {
   constructor(public readonly operation: Operation) {
-    super('The AI response could not be displayed safely. Reload the saved conversation or try again.');
+    super(i18n.t('assistant.errors.protocol'));
     this.name = 'AiV3ProtocolError';
   }
 }

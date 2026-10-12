@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authApi } from '../api/auth';
 import { clearApiCache, configureTokenStore, refreshSession } from '../api/client';
@@ -43,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loadCurrentUser = useCallback(async () => {
     const revision = sessionRevision.current;
     const response = await authApi.me();
-    if (revision !== sessionRevision.current) throw new Error('The signed-in account changed.');
+    if (revision !== sessionRevision.current) throw new Error(i18n.t('auth.accountChanged'));
     currentUser.current = response.user;
     setUser(response.user);
     const latest = readTokens();
@@ -77,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clear();
       const revision = sessionRevision.current;
       const session = await authApi.login(payload);
-      if (revision !== sessionRevision.current) throw new Error('The sign-in attempt was superseded.');
+      if (revision !== sessionRevision.current) throw new Error(i18n.t('auth.signInSuperseded'));
       applySession(session);
       return session.user;
     }, [applySession, clear]
@@ -88,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clear();
       const revision = sessionRevision.current;
       const session = await authApi.register(payload);
-      if (revision !== sessionRevision.current) throw new Error('The sign-in attempt was superseded.');
+      if (revision !== sessionRevision.current) throw new Error(i18n.t('auth.signInSuperseded'));
       applySession(session);
       return session.user;
     },

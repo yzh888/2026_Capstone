@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { providerApi } from "../api/provider";
+import i18n from "../i18n";
 import type { Availability } from "../types/api";
 import { ProviderAvailabilityPage } from "./ProviderAvailabilityPage";
 
@@ -44,7 +45,8 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await i18n.changeLanguage("en");
   cleanup();
   vi.clearAllMocks();
 });
@@ -74,4 +76,19 @@ it("loads the provider zone and applies a changed zone to weekly hours and excep
       { timezone: "Europe/Istanbul" },
     );
   });
+});
+
+it("shows the schedule and weekday names in Turkish", async () => {
+  await i18n.changeLanguage("tr");
+  vi.mocked(providerApi.listAvailability).mockResolvedValue({
+    availability: [weekly],
+    pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+  });
+  render(<ProviderAvailabilityPage />);
+
+  expect(
+    await screen.findByRole("heading", { name: "Çalışma saatleri ve müsaitlik" }),
+  ).toBeInTheDocument();
+  expect(await screen.findByLabelText("Salı başlangıç")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Programı kaydet" })).toBeInTheDocument();
 });

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import i18n, { formatLocale } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { categoriesApi } from '../api/categories';
 import { locationsApi } from '../api/locations';
@@ -8,53 +10,47 @@ import type { Category, Location, Pagination, ServiceRequest, ServiceRequestStat
 import { formatMinorCurrency } from '../utils/currency';
 import { messageForError } from '../utils/errors';
 import { formatLocationLabel } from '../utils/location';
+import { categoryLabel } from '../utils/category';
 import { CustomerActivityHeader } from '../components/CustomerActivityHeader';
 import { ServiceThumbnail } from '../components/ServiceThumbnail';
 import { useServiceImages } from '../hooks/useServiceImages';
 
 const PAGE_SIZE = 10;
 const requestStatuses: ServiceRequestStatus[] = ['draft', 'open', 'matched', 'quoted', 'cancelled', 'closed'];
-const requestStatusLabels: Record<ServiceRequestStatus, string> = {
-  draft: 'Draft',
-  open: 'Open',
-  matched: 'Matched',
-  quoted: 'Quoted',
-  booked: 'Booked',
-  cancelled: 'Cancelled',
-  closed: 'Closed',
-};
 
 function formatBudget(request: ServiceRequest) {
-  if (request.budgetMinMinor == null && request.budgetMaxMinor == null) return 'Not specified';
+  if (request.budgetMinMinor == null && request.budgetMaxMinor == null) return i18n.t('requests.shared.notSpecified');
   if (request.budgetMinMinor != null && request.budgetMaxMinor != null) {
     return `${formatMinorCurrency(request.budgetMinMinor, request.currency)} – ${formatMinorCurrency(request.budgetMaxMinor, request.currency)}`;
   }
-  if (request.budgetMinMinor != null) return `From ${formatMinorCurrency(request.budgetMinMinor, request.currency)}`;
-  return `Up to ${formatMinorCurrency(request.budgetMaxMinor!, request.currency)}`;
+  if (request.budgetMinMinor != null) return i18n.t('requests.shared.budgetFrom', { amount: formatMinorCurrency(request.budgetMinMinor, request.currency) });
+  return i18n.t('requests.shared.budgetUpTo', { amount: formatMinorCurrency(request.budgetMaxMinor!, request.currency) });
 }
 
 function formatSchedule(request: ServiceRequest) {
-  if (!request.preferredStartAt) return 'Flexible';
+  if (!request.preferredStartAt) return i18n.t('requests.shared.flexible');
   const start = new Date(request.preferredStartAt);
-  const date = start.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-  const startTime = start.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const date = start.toLocaleDateString(formatLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+  const startTime = start.toLocaleTimeString(formatLocale(), { hour: '2-digit', minute: '2-digit' });
   if (!request.preferredEndAt) return `${date}, ${startTime}`;
-  const endTime = new Date(request.preferredEndAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const endTime = new Date(request.preferredEndAt).toLocaleTimeString(formatLocale(), { hour: '2-digit', minute: '2-digit' });
   return `${date}, ${startTime}–${endTime}`;
 }
 
 export function CustomerRequestsPage() {
   const { user } = useAuth();
+  const { t } = useTranslation();
   if (user?.roles.some((role) => role === 'provider' || role === 'admin')) {
     return <main className="request-page"><div className="request-shell"><CustomerActivityHeader />
-      <section className="request-state" role="status"><h2>Your request list is not available yet</h2>
-      <p>Listing your own requests while using a dual-role account is awaiting an update. Existing requests are preserved.</p>
-      <Link to="/customer/search">Find a service</Link></section></div></main>;
+      <section className="request-state" role="status"><h2>{t('requests.customerList.dualRoleTitle')}</h2>
+      <p>{t('requests.customerList.dualRoleBody')}</p>
+      <Link to="/customer/search">{t('requests.customerList.findService')}</Link></section></div></main>;
   }
   return <CustomerRequestList />;
 }
 
 function CustomerRequestList() {
+  const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [filterStatus, setFilterStatus] = useState<ServiceRequestStatus | ''>('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -88,30 +84,30 @@ function CustomerRequestList() {
     return () => { active = false; };
   }, [page, reloadKey, filterStatus]);
 
-  const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, category.name])), [categories]);
+  const categoryNames = useMemo(() => new Map(categories.map((category) => [category.id, categoryLabel(category.name, category.slug)])), [categories]);
   const locationNames = useMemo(() => new Map(locations.map((location) => [location.id, formatLocationLabel(location)])), [locations]);
   const serviceImages = useServiceImages(requests);
 
   return <main className="request-page">
     <div className="request-shell">
-      <CustomerActivityHeader action={<Link className="primary-action" to="/customer/search">Find a service</Link>} />
+      <CustomerActivityHeader action={<Link className="primary-action" to="/customer/search">{t('requests.customerList.findService')}</Link>} />
 
       <div className="booking-toolbar">
-        <label>Status<select value={filterStatus} onChange={(event) => { setFilterStatus(event.target.value as ServiceRequestStatus | ''); setPage(1); }}>
-          <option value="">All statuses</option>
-          {requestStatuses.map((requestStatus) => <option value={requestStatus} key={requestStatus}>{requestStatusLabels[requestStatus]}</option>)}
+        <label>{t('requests.customerList.status')}<select value={filterStatus} onChange={(event) => { setFilterStatus(event.target.value as ServiceRequestStatus | ''); setPage(1); }}>
+          <option value="">{t('requests.customerList.allStatuses')}</option>
+          {requestStatuses.map((requestStatus) => <option value={requestStatus} key={requestStatus}>{t(`requests.requestStatus.${requestStatus}`)}</option>)}
         </select></label>
       </div>
 
-      {status === 'loading' ? <section className="request-state" aria-live="polite">Loading your requests…</section> : null}
+      {status === 'loading' ? <section className="request-state" aria-live="polite">{t('requests.customerList.loading')}</section> : null}
       {status === 'error' ? <section className="request-state request-state--error" role="alert">
-        <h2>We couldn't load your requests</h2><p>{error}</p><button className="secondary-action" type="button" onClick={() => setReloadKey((current) => current + 1)}>Try again</button>
+        <h2>{t('requests.customerList.loadError')}</h2><p>{error}</p><button className="secondary-action" type="button" onClick={() => setReloadKey((current) => current + 1)}>{t('requests.shared.tryAgain')}</button>
       </section> : null}
       {status === 'ready' && requests.length === 0 ? <section className="request-state">
         <span className="request-state-icon" aria-hidden="true">Q</span>
-        <h2>{filterStatus ? 'No requests match this status' : 'No quote requests yet'}</h2>
-        <p>{filterStatus ? 'Choose another status to see your requests.' : 'Search for a service and submit your first request.'}</p>
-        {!filterStatus && <Link className="primary-action" to="/customer/search">Search services</Link>}
+        <h2>{filterStatus ? t('requests.customerList.noMatchTitle') : t('requests.customerList.emptyTitle')}</h2>
+        <p>{filterStatus ? t('requests.customerList.noMatchBody') : t('requests.customerList.emptyBody')}</p>
+        {!filterStatus && <Link className="primary-action" to="/customer/search">{t('requests.customerList.searchServices')}</Link>}
       </section> : null}
 
       {status === 'ready' && requests.length > 0 ? <>
@@ -120,24 +116,24 @@ function CustomerRequestList() {
             <ServiceThumbnail imageUrl={request.serviceId ? serviceImages.get(request.serviceId) : undefined} label={request.rawQuery} />
             <div className="service-card-content"><div className="request-card-top">
               <div>
-                <p>{request.categoryId ? categoryNames.get(request.categoryId) ?? 'Service request' : 'Service request'}</p>
+                <p>{request.categoryId ? categoryNames.get(request.categoryId) ?? t('requests.shared.serviceRequest') : t('requests.shared.serviceRequest')}</p>
                 <h2><Link to={`/customer/requests/${request.id}`}>{request.rawQuery}</Link></h2>
               </div>
-              <span className={`status-chip ${request.status}`}>{request.status}</span>
+              <span className={`status-chip ${request.status}`}>{t(`requests.requestStatus.${request.status}`)}</span>
             </div>
             <dl className="request-card-facts">
-              <div><dt>Location</dt><dd>{locationNames.get(request.locationId) ?? 'Location unavailable'}</dd></div>
-              <div><dt>Preferred time</dt><dd>{formatSchedule(request)}</dd></div>
-              <div><dt>Budget</dt><dd>{formatBudget(request)}</dd></div>
-              <div><dt>Urgency</dt><dd className="capitalize">{request.urgency}</dd></div>
+              <div><dt>{t('requests.shared.location')}</dt><dd>{locationNames.get(request.locationId) ?? t('requests.shared.locationUnavailable')}</dd></div>
+              <div><dt>{t('requests.shared.preferredTime')}</dt><dd>{formatSchedule(request)}</dd></div>
+              <div><dt>{t('requests.shared.budget')}</dt><dd>{formatBudget(request)}</dd></div>
+              <div><dt>{t('requests.shared.urgency')}</dt><dd className="capitalize">{t(`requests.urgency.${request.urgency}`)}</dd></div>
             </dl>
-            <footer><span>Created {new Date(request.createdAt).toLocaleDateString()}</span><Link to={`/customer/requests/${request.id}`}>View request →</Link></footer>
+            <footer><span>{t('requests.shared.created', { date: new Date(request.createdAt).toLocaleDateString(formatLocale()) })}</span><Link to={`/customer/requests/${request.id}`}>{t('requests.customerList.viewRequest')}</Link></footer>
             </div></div></article>)}
         </div>
-        {pagination && pagination.totalPages > 1 ? <nav className="request-pagination" aria-label="Request pages">
-          <button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button>
-          <span>Page {pagination.page} of {pagination.totalPages}</span>
-          <button type="button" disabled={page >= pagination.totalPages} onClick={() => setPage((current) => current + 1)}>Next</button>
+        {pagination && pagination.totalPages > 1 ? <nav className="request-pagination" aria-label={t('requests.shared.requestPages')}>
+          <button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>{t('requests.shared.previous')}</button>
+          <span>{t('requests.shared.pageOf', { page: pagination.page, total: pagination.totalPages })}</span>
+          <button type="button" disabled={page >= pagination.totalPages} onClick={() => setPage((current) => current + 1)}>{t('requests.shared.next')}</button>
         </nav> : null}
       </> : null}
     </div>

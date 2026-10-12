@@ -1,5 +1,7 @@
-import type { CreateServiceRequestPayload, SearchResult } from '../types/api';
+import type { CreateServiceRequestPayload } from '../types/api';
+import type { ServicePresentation } from '../types/servicePresentation';
 import type { BookingRequestDraft } from '../components/booking/BookingRequestForm';
+import i18n from '../i18n';
 
 export function currencyFractionDigits(currency: string) {
   try {
@@ -51,7 +53,7 @@ export function localDateTimeToIso(date: string, time: string): string | null {
 }
 
 export function buildServiceRequestPayload(
-  service: SearchResult,
+  service: ServicePresentation,
   draft: BookingRequestDraft,
 ): CreateServiceRequestPayload {
   const fractionDigits = currencyFractionDigits(service.currency);
@@ -59,7 +61,7 @@ export function buildServiceRequestPayload(
   const preferredEndAt = localDateTimeToIso(draft.preferredDate, draft.preferredEndTime);
 
   if (!preferredStartAt || !preferredEndAt) {
-    throw new Error('Enter a valid preferred date and time range.');
+    throw new Error(i18n.t('serviceDetail.validation.dateTimeRange'));
   }
 
   const budgetMinMinor = draft.budgetMin
@@ -70,7 +72,7 @@ export function buildServiceRequestPayload(
     : null;
 
   if ((draft.budgetMin && budgetMinMinor === null) || (draft.budgetMax && budgetMaxMinor === null)) {
-    throw new Error('Enter a valid budget.');
+    throw new Error(i18n.t('serviceDetail.validation.budget'));
   }
 
   return {

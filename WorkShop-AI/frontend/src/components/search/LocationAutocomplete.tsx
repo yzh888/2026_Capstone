@@ -1,4 +1,5 @@
 import {useEffect, useState, type ChangeEvent, type KeyboardEvent} from 'react';
+import { useTranslation } from 'react-i18next';
 import { locationSuggestionsApi } from '../../api/locationSuggestions';
 import type { LocationSuggestion, SearchLocation } from '../../types/api';
 
@@ -23,8 +24,9 @@ export function LocationAutocomplete({
   ariaLabel,
   value,
   onChange,
-  placeholder = 'Enter suburb, city or address',
+  placeholder,
 }: LocationAutocompleteProps) {
+  const { t } = useTranslation();
   const [input, setInput] = useState(value?.label ?? '',);
   const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
   const [status, setStatus] = useState<Status>('idle');
@@ -177,7 +179,7 @@ export function LocationAutocomplete({
           id={id}
           type="text"
           value={input}
-          placeholder={placeholder}
+          placeholder={placeholder ?? t('search.locationAutocomplete.placeholder')}
           autoComplete="off"
           role="combobox"
           aria-label={ariaLabel}
@@ -210,7 +212,7 @@ export function LocationAutocomplete({
           <button
             type="button"
             className="location-autocomplete-clear"
-            aria-label="Clear location"
+            aria-label={t('search.locationAutocomplete.clear')}
             onMouseDown={(event) =>
               event.preventDefault()
             }
@@ -223,7 +225,7 @@ export function LocationAutocomplete({
 
       {status === 'loading' ? (
         <p className="location-autocomplete-status">
-          Searching locations…
+          {t('search.locationAutocomplete.searching')}
         </p>
       ) : null}
 
@@ -232,7 +234,7 @@ export function LocationAutocomplete({
           className="location-autocomplete-status location-autocomplete-status--error"
           role="alert"
         >
-          Unable to load locations. Try again.
+          {t('search.locationAutocomplete.error')}
         </p>
       ) : null}
 
@@ -240,7 +242,7 @@ export function LocationAutocomplete({
       input.trim().length >= 3 &&
       suggestions.length === 0 ? (
         <p className="location-autocomplete-status">
-          No matching locations found.
+          {t('search.locationAutocomplete.noMatches')}
         </p>
       ) : null}
 
@@ -304,7 +306,7 @@ export function LocationAutocomplete({
               target="_blank"
               rel="noreferrer"
             >
-              Powered by Geoapify
+              {t('search.locationAutocomplete.poweredBy')}
             </a>
 
             <span aria-hidden="true">
@@ -316,7 +318,7 @@ export function LocationAutocomplete({
               target="_blank"
               rel="noreferrer"
             >
-              © OpenStreetMap contributors
+              {t('search.locationAutocomplete.osm')}
             </a>
           </div>
         </div>

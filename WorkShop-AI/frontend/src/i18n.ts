@@ -1,13 +1,14 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import en from './locales/en.json';
-import tr from './locales/tr.json';
+import { en, tr } from './locales';
 
+// `locale` is used for dates and numbers shown in that language.
 export const LANGUAGES = [
-  { code: 'tr', label: 'Türkçe' },
-  { code: 'en', label: 'English' },
+  { code: 'en', label: 'English', locale: 'en-GB' },
+  { code: 'tr', label: 'Türkçe', locale: 'tr-TR' },
 ];
-const DEFAULT_LANGUAGE = 'en';
+// Change this to 'tr' to make Turkish the default for new visitors.
+export const DEFAULT_LANGUAGE = 'en';
 const STORAGE_KEY = 'workshop-ai.language';
 
 export function initialLanguage() {
@@ -17,6 +18,11 @@ export function initialLanguage() {
   } catch {
     return DEFAULT_LANGUAGE;
   }
+}
+
+export function formatLocale() {
+  const current = LANGUAGES.find((language) => language.code === i18n.language);
+  return current?.locale ?? LANGUAGES.find((language) => language.code === DEFAULT_LANGUAGE)!.locale;
 }
 
 i18n.on('languageChanged', (language) => {

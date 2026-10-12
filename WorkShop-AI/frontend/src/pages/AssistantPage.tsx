@@ -8,10 +8,12 @@ import { toServicePresentation } from '../components/assistant/AiV3Recommendatio
 import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import type { AiRecommendation } from '../types/aiV3';
 import type { SearchLocation } from '../types/api';
+import { useTranslation } from 'react-i18next';
 import '../search.css';
 import '../assistant.css';
 
 function AssistantWorkspace() {
+  const { t } = useTranslation();
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -23,9 +25,9 @@ function AssistantWorkspace() {
   const { locations, status } = useLocations();
   useEffect(() => { if (!conversationId && initial?.assistantDraft) c.setDraft(initial.assistantDraft.slice(0, 2000)); }, []);
   useEffect(() => { setSelected(previous => previous && previous.conversationId !== c.conversation?.id ? null : previous); }, [c.conversation?.id]);
-  return <main className="assistant-page"><header className="assistant-header"><div><p className="search-eyebrow">Local service help</p><h1>AI Assistant</h1></div>
-    <Link to="/customer/assistant" onClick={() => c.startNew()}>New AI conversation</Link>
-    {c.conversation && <button type="button" disabled={['sending', 'processing', 'loading', 'uncertain'].includes(c.phase)} onClick={async () => { if (await c.remove()) navigate('/customer/assistant', { replace: true }); }}>Delete AI conversation</button>}
+  return <main className="assistant-page"><header className="assistant-header"><div><p className="search-eyebrow">{t('assistant.page.eyebrow')}</p><h1>{t('assistant.page.title')}</h1></div>
+    <Link to="/customer/assistant" onClick={() => c.startNew()}>{t('assistant.page.newConversation')}</Link>
+    {c.conversation && <button type="button" disabled={['sending', 'processing', 'loading', 'uncertain'].includes(c.phase)} onClick={async () => { if (await c.remove()) navigate('/customer/assistant', { replace: true }); }}>{t('assistant.page.deleteConversation')}</button>}
   </header>
     <ConversationAssistant key={c.conversation?.id ?? 'new'} controller={c} onDetails={r => { if (c.conversation) setSelected({ conversationId: c.conversation.id, recommendation: r }); }} initialLocation={initial?.assistantLocation ?? null} />
     {selected && selected.conversationId === c.conversation?.id && <ServiceDetailModal service={toServicePresentation(selected.recommendation)} locations={locations} locationsStatus={status} onClose={() => setSelected(null)} />}

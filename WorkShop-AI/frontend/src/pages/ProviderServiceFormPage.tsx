@@ -1,9 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { providerApi } from "../api/provider";
 import type { Category, ServiceStatus } from "../types/api";
+import { categoryLabel } from "../utils/category";
 import { messageForError } from "../utils/errors";
 export function ProviderServiceFormPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -65,18 +68,18 @@ export function ProviderServiceFormPage() {
     }
   };
   return (
-    <main className="business-page" lang="en">
+    <main className="business-page">
       <div className="narrow-shell">
         <Link className="back-link" to="/provider/services">
-          ← Back to services
+          {t("providerWorkspace.serviceForm.back")}
         </Link>
         <section className="business-card form-card">
-          <p className="business-kicker">Service listing</p>
-          <h1>{id ? "Edit service" : "Add a service"}</h1>
-          <p>Give customers a clear description and starting price.</p>
+          <p className="business-kicker">{t("providerWorkspace.serviceForm.kicker")}</p>
+          <h1>{id ? t("providerWorkspace.serviceForm.editTitle") : t("providerWorkspace.serviceForm.addTitle")}</h1>
+          <p>{t("providerWorkspace.serviceForm.intro")}</p>
           <form className="business-form" onSubmit={submit}>
             <label>
-              Category
+              {t("providerWorkspace.serviceForm.category")}
               <select
                 value={form.categoryId}
                 onChange={(e) =>
@@ -84,27 +87,27 @@ export function ProviderServiceFormPage() {
                 }
                 required
               >
-                <option value="">Select a category</option>
+                <option value="">{t("providerWorkspace.serviceForm.selectCategory")}</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {categoryLabel(c.name, c.slug)}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Service name
+              {t("providerWorkspace.serviceForm.serviceName")}
               <input
                 minLength={2}
                 maxLength={160}
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="e.g. Emergency electrician"
+                placeholder={t("providerWorkspace.serviceForm.serviceNamePlaceholder")}
                 required
               />
             </label>
             <label>
-              Description
+              {t("providerWorkspace.serviceForm.description")}
               <textarea
                 rows={5}
                 maxLength={5000}
@@ -116,46 +119,46 @@ export function ProviderServiceFormPage() {
               />
             </label>
             <label>
-              Price (TRY)
+              {t("providerWorkspace.serviceForm.price")}
               <input
                 type="number"
                 min="0"
                 step="0.01"
                 value={form.price}
                 onChange={(e) => setForm({ ...form, price: e.target.value })}
-                placeholder="e.g. 1500"
+                placeholder={t("providerWorkspace.serviceForm.pricePlaceholder")}
                 required
               />
-              <span className="hint">Prices are stored and displayed in Turkish lira (₺).</span>
+              <span className="hint">{t("providerWorkspace.serviceForm.priceHint")}</span>
             </label>
             <label>
-              Skills <span className="hint">Separate with commas</span>
+              {t("providerWorkspace.serviceForm.skills")} <span className="hint">{t("providerWorkspace.serviceForm.skillsHint")}</span>
               <input
                 value={form.skills}
                 onChange={(e) => setForm({ ...form, skills: e.target.value })}
-                placeholder="Repairs, Installation"
+                placeholder={t("providerWorkspace.serviceForm.skillsPlaceholder")}
               />
             </label>
             <label>
-              Listing status
+              {t("providerWorkspace.serviceForm.listingStatus")}
               <select
                 value={form.status}
                 onChange={(e) =>
                   setForm({ ...form, status: e.target.value as ServiceStatus })
                 }
               >
-                <option value="active">Active</option>
-                <option value="draft">Draft</option>
-                <option value="inactive">Inactive</option>
+                <option value="active">{t("providerWorkspace.serviceStatus.active")}</option>
+                <option value="draft">{t("providerWorkspace.serviceStatus.draft")}</option>
+                <option value="inactive">{t("providerWorkspace.serviceStatus.inactive")}</option>
               </select>
             </label>
             {error && <p className="error">{error}</p>}
             <div className="form-actions">
               <Link className="secondary-action" to="/provider/services">
-                Cancel
+                {t("providerWorkspace.serviceForm.cancel")}
               </Link>
               <button className="primary" disabled={busy}>
-                {busy ? "Saving…" : "Save service"}
+                {busy ? t("providerWorkspace.common.saving") : t("providerWorkspace.serviceForm.save")}
               </button>
             </div>
           </form>

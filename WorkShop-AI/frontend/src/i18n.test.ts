@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import i18n, { initialLanguage } from './i18n';
-import en from './locales/en.json';
-import tr from './locales/tr.json';
+import { en, tr } from './locales';
 
 function keys(value: object, prefix = ''): string[] {
   return Object.entries(value).flatMap(([key, child]) =>

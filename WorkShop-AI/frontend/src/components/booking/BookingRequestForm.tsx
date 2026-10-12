@@ -1,8 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import type { Location, SearchResult } from '../../types/api';
+import { useTranslation } from 'react-i18next';
+import i18n, { formatLocale } from '../../i18n';
+import type { Location } from '../../types/api';
+import type { ServicePresentation } from '../../types/servicePresentation';
 import type { LocationsStatus } from '../../hooks/useLocations';
-import { formatMinorCurrency } from '../../utils/currency';
+import { formatServicePrice } from '../../utils/currency';
 import { formatLocationLabel } from '../../utils/location';
+import { categoryLabel } from '../../utils/category';
 import { currencyFractionDigits, localDateTimeToIso, majorToMinorUnits } from '../../utils/quoteRequest';
 import type { ServiceRequestUrgency } from '../../types/api';
 
@@ -36,7 +40,7 @@ export interface BookingRequestErrors {
 }
 
 interface BookingRequestFormProps {
-  service: SearchResult;
+  service: ServicePresentation;
   locations: Location[];
   locationsStatus: LocationsStatus;
   draft: BookingRequestDraft;
@@ -44,6 +48,10 @@ interface BookingRequestFormProps {
   onDraftChange: (draft: BookingRequestDraft) => void;
   onBack: () => void;
   onContinue: () => void;
+}
+
+export function formatOneDecimal(value: number) {
+  return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(value);
 }
 
 function localDateValue(date = new Date()) {
@@ -61,55 +69,52 @@ export function validateQuoteRequestDraft(
   const errors: BookingRequestErrors = {};
 
   if (!draft.serviceId || !draft.providerId) {
-    errors.service =
-      'This service is missing information required to continue.';
+    errors.service = i18n.t('serviceDetail.validation.serviceMissing');
   }
 
   if (!draft.rawQuery.trim()) {
-    errors.rawQuery = 'Describe the service you need.';
+    errors.rawQuery = i18n.t('serviceDetail.validation.rawQueryRequired');
   } else if (draft.rawQuery.length > 4000) {
-    errors.rawQuery =
-      'Service request must be 4,000 characters or fewer.';
+    errors.rawQuery = i18n.t('serviceDetail.validation.rawQueryTooLong');
   }
 
   if (!draft.preferredDate) {
-    errors.preferredDate = 'Choose a preferred date.';
+    errors.preferredDate = i18n.t('serviceDetail.validation.dateRequired');
   } else if (draft.preferredDate < localDateValue()) {
-    errors.preferredDate = 'Preferred date cannot be in the past.';
+    errors.preferredDate = i18n.t('serviceDetail.validation.datePast');
   }
 
   if (!draft.preferredStartTime) {
-    errors.preferredStartTime = 'Choose a preferred start time.';
+    errors.preferredStartTime = i18n.t('serviceDetail.validation.startRequired');
   }
 
   if (!draft.preferredEndTime) {
-    errors.preferredEndTime = 'Choose a preferred end time.';
+    errors.preferredEndTime = i18n.t('serviceDetail.validation.endRequired');
   }
 
   const preferredStartAt = localDateTimeToIso(draft.preferredDate, draft.preferredStartTime);
   const preferredEndAt = localDateTimeToIso(draft.preferredDate, draft.preferredEndTime);
 
   if (draft.preferredDate && draft.preferredStartTime && !preferredStartAt) {
-    errors.preferredStartTime = 'Enter a valid preferred start time.';
+    errors.preferredStartTime = i18n.t('serviceDetail.validation.startInvalid');
   }
   if (draft.preferredDate && draft.preferredEndTime && !preferredEndAt) {
-    errors.preferredEndTime = 'Enter a valid preferred end time.';
+    errors.preferredEndTime = i18n.t('serviceDetail.validation.endInvalid');
   }
   if (preferredStartAt && preferredEndAt && preferredEndAt <= preferredStartAt) {
-    errors.preferredEndTime = 'End time must be later than start time.';
+    errors.preferredEndTime = i18n.t('serviceDetail.validation.endBeforeStart');
   }
 
   if (!draft.locationId) {
-    errors.locationId = 'Choose a service location.';
+    errors.locationId = i18n.t('serviceDetail.validation.locationRequired');
   } else if (
     !locations.some((location) => location.id === draft.locationId)
   ) {
-    errors.locationId = 'Choose a valid service location.';
+    errors.locationId = i18n.t('serviceDetail.validation.locationInvalid');
   }
 
   if (draft.description.length > 5000) {
-    errors.description =
-      'Additional details must be 5,000 characters or fewer.';
+    errors.description = i18n.t('serviceDetail.validation.descriptionTooLong');
   }
 
   const fractionDigits = currencyFractionDigits(currency);
@@ -124,14 +129,14 @@ export function validateQuoteRequestDraft(
     Boolean(draft.budgetMin) &&
     (minimumBudget === null || minimumBudget <= 0)
   ) {
-    errors.budgetMin = `Enter a positive amount with no more than ${fractionDigits} decimal places.`;
+    errors.budgetMin = i18n.t('serviceDetail.validation.budgetAmount', { digits: fractionDigits });
   }
 
   if (
     Boolean(draft.budgetMax) &&
     (maximumBudget === null || maximumBudget <= 0)
   ) {
-    errors.budgetMax = `Enter a positive amount with no more than ${fractionDigits} decimal places.`;
+    errors.budgetMax = i18n.t('serviceDetail.validation.budgetAmount', { digits: fractionDigits });
   }
 
   if (
@@ -139,8 +144,7 @@ export function validateQuoteRequestDraft(
     maximumBudget !== null &&
     maximumBudget < minimumBudget
   ) {
-    errors.budgetMax =
-      'Maximum budget must be at least the minimum budget.';
+    errors.budgetMax = i18n.t('serviceDetail.validation.budgetMaxBelowMin');
   }
 
   return errors;
@@ -156,8 +160,9 @@ export function BookingRequestForm({
   onBack,
   onContinue,
 }: BookingRequestFormProps) {
+  const { t } = useTranslation();
   const [errors, setErrors] = useState<BookingRequestErrors>({});
-  const listedPrice = formatMinorCurrency(service.priceMinor, service.currency);
+  const listedPrice = formatServicePrice(service.priceMinor, service.currency);
 
   const update = <Key extends keyof BookingRequestDraft>(key: Key, value: BookingRequestDraft[Key]) => {
     onDraftChange({ ...draft, [key]: value });
@@ -168,10 +173,10 @@ export function BookingRequestForm({
     const accepted = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']);
     const selected = Array.from(next ?? []);
     const invalid = selected.find((file) => !accepted.has(file.type) || file.size > 5 * 1024 * 1024);
-    if (invalid) { setErrors((current) => ({ ...current, service: 'Attachments must be JPEG, PNG, WebP, or MP4 and no larger than 5 MiB.' })); return; }
+    if (invalid) { setErrors((current) => ({ ...current, service: t('serviceDetail.validation.attachmentsInvalid') })); return; }
     const unique = [...files];
     selected.forEach((file) => { if (!unique.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) unique.push(file); });
-    if (unique.length > 10) { setErrors((current) => ({ ...current, service: 'You can attach up to 10 files.' })); return; }
+    if (unique.length > 10) { setErrors((current) => ({ ...current, service: t('serviceDetail.validation.attachmentsTooMany') })); return; }
     onDraftChange({ ...draft, attachments: unique }); setErrors((current) => ({ ...current, service: undefined }));
   };
 
@@ -185,24 +190,24 @@ export function BookingRequestForm({
   return <form className="booking-request-form" onSubmit={submit} noValidate>
     <div className="booking-request-scroll">
       <header className="booking-request-header">
-        <button className="booking-request-back" type="button" onClick={onBack}><span aria-hidden="true">←</span> Back to service details</button>
-        <p className="search-eyebrow">Quote request</p>
-        <h2 id={headingId} data-service-modal-step-heading tabIndex={-1}>Request a quote</h2>
-        <p>Share the job details so providers can prepare a quote.</p>
+        <button className="booking-request-back" type="button" onClick={onBack}><span aria-hidden="true">←</span> {t('serviceDetail.form.backToDetails')}</button>
+        <p className="search-eyebrow">{t('serviceDetail.form.eyebrow')}</p>
+        <h2 id={headingId} data-service-modal-step-heading tabIndex={-1}>{t('serviceDetail.form.title')}</h2>
+        <p>{t('serviceDetail.form.intro')}</p>
         {/* request be visible to other eligible providers. */}
       </header>
 
-      <section className="booking-request-summary" aria-label="Selected service">
+      <section className="booking-request-summary" aria-label={t('serviceDetail.summary.selectedService')}>
         <div>
-          <span>{service.categoryName}</span>
+          <span>{categoryLabel(service.categoryName)}</span>
           <h3>{service.title}</h3>
           <p>{service.businessName}</p>
           <div className="booking-request-summary-meta">
-            {service.ratingCount > 0 ? <span><span aria-hidden="true">★</span> {service.ratingAverage.toFixed(1)} ({service.ratingCount})</span> : <span>No ratings yet</span>}
-            {service.verificationStatus === 'verified' ? <span><span aria-hidden="true">✓</span> Verified</span> : null}
+            {service.ratingCount > 0 && service.ratingAverage !== null ? <span><span aria-hidden="true">★</span> {formatOneDecimal(service.ratingAverage)} ({service.ratingCount})</span> : <span>{t('serviceDetail.summary.noRatings')}</span>}
+            {service.verificationStatus === 'verified' ? <span><span aria-hidden="true">✓</span> {t('serviceDetail.summary.verified')}</span> : null}
           </div>
         </div>
-        <div className="booking-request-listed-price"><span>Listed price</span><strong>{listedPrice}</strong></div>
+        <div className="booking-request-listed-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{listedPrice}</strong></div>
       </section>
       {errors.service ? <p className="booking-request-error booking-request-service-error" role="alert">{errors.service}</p> : null}
 
@@ -215,11 +220,11 @@ export function BookingRequestForm({
 
           <div>
             <h3 id="quote-request-service-heading">
-              What service do you need?
+              {t('serviceDetail.form.serviceHeading')}
             </h3>
 
             <p>
-              Describe the job providers should prepare a quote for.
+              {t('serviceDetail.form.serviceHelp')}
             </p>
           </div>
         </div>
@@ -228,7 +233,7 @@ export function BookingRequestForm({
           className="booking-request-field"
           htmlFor="quote-request-summary"
         >
-          <span>Service request</span>
+          <span>{t('serviceDetail.form.serviceRequest')}</span>
 
           <input
             id="quote-request-summary"
@@ -260,11 +265,11 @@ export function BookingRequestForm({
       <section className="booking-request-section" aria-labelledby="booking-preferences-heading">
         <div className="booking-request-section-heading">
           <span>02</span>
-          <div><h3 id="booking-preferences-heading">When would you prefer the service?</h3><p>Your provider will confirm the final schedule later.</p></div>
+          <div><h3 id="booking-preferences-heading">{t('serviceDetail.form.whenHeading')}</h3><p>{t('serviceDetail.form.whenHelp')}</p></div>
         </div>
         <div className="booking-request-field-grid booking-request-time-grid">
           <label className="booking-request-field" htmlFor="booking-preferred-date">
-            <span>Preferred date</span>
+            <span>{t('serviceDetail.form.preferredDate')}</span>
             <input
               id="booking-preferred-date"
               type="date"
@@ -292,7 +297,7 @@ export function BookingRequestForm({
           </label>
 
           <label className="booking-request-field" htmlFor="booking-preferred-start-time">
-            <span>Start time</span>
+            <span>{t('serviceDetail.form.startTime')}</span>
             <input
               id="booking-preferred-start-time"
               type="time"
@@ -306,7 +311,7 @@ export function BookingRequestForm({
           </label>
 
           <label className="booking-request-field" htmlFor="booking-preferred-end-time">
-            <span>End time</span>
+            <span>{t('serviceDetail.form.endTime')}</span>
             <input
               id="booking-preferred-end-time"
               type="time"
@@ -324,10 +329,10 @@ export function BookingRequestForm({
       <section className="booking-request-section" aria-labelledby="booking-location-heading">
         <div className="booking-request-section-heading">
           <span>03</span>
-          <div><h3 id="booking-location-heading">Choose where the service is needed.</h3></div>
+          <div><h3 id="booking-location-heading">{t('serviceDetail.form.locationHeading')}</h3></div>
         </div>
         <label className="booking-request-field" htmlFor="booking-location">
-          <span>Service location</span>
+          <span>{t('serviceDetail.form.serviceLocation')}</span>
           <select
             id="booking-location"
             value={draft.locationId}
@@ -338,38 +343,38 @@ export function BookingRequestForm({
           >
             <option value="">
               {locationsStatus === 'loading'
-                ? 'Loading locations...'
+                ? t('serviceDetail.form.loadingLocations')
                 : locationsStatus === 'error'
-                  ? 'Locations unavailable'
+                  ? t('serviceDetail.form.locationsUnavailable')
                   : locations.length === 0
-                    ? 'No locations available'
-                    : 'Choose a service location'}
+                    ? t('serviceDetail.form.noLocations')
+                    : t('serviceDetail.form.chooseLocation')}
             </option>
             {locations.map((location) => <option value={location.id} key={location.id}>{formatLocationLabel(location)}</option>)}
           </select>
-          <small className="booking-request-hint" id="booking-location-hint">This location will be included in the quote request.</small>
-          {locationsStatus === 'error' ? <small className="booking-request-error">We couldn't load service locations. Close and try again later.</small> : null}
+          <small className="booking-request-hint" id="booking-location-hint">{t('serviceDetail.form.locationHint')}</small>
+          {locationsStatus === 'error' ? <small className="booking-request-error">{t('serviceDetail.form.locationsError')}</small> : null}
           {errors.locationId ? <small className="booking-request-error" id="booking-location-error">{errors.locationId}</small> : null}
         </label>
       </section>
-      <section className="booking-request-section" aria-label="Site photos or video">
-        <div className="booking-request-section-heading"><span>04</span><div><h3>Site photos or video</h3><p>Optional. JPEG, PNG, WebP or MP4, up to 5 MiB each.</p></div></div>
-        <input aria-label="Choose site photos or video" type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple onChange={(event) => { addFiles(event.target.files); event.currentTarget.value = ''; }} />
-        {files.length ? <ul>{files.map((file, index) => <li key={`${file.name}-${file.lastModified}`}>{file.type.startsWith('image/') ? <img alt="Selected site" src={URL.createObjectURL(file)} style={{ width: 64, height: 48, objectFit: 'cover' }} /> : <span>Video</span>} {file.name} · {(file.size / 1024 / 1024).toFixed(1)} MiB <button type="button" onClick={() => onDraftChange({ ...draft, attachments: files.filter((_, itemIndex) => itemIndex !== index) })}>Remove</button></li>)}</ul> : null}
+      <section className="booking-request-section" aria-label={t('serviceDetail.form.attachmentsHeading')}>
+        <div className="booking-request-section-heading"><span>04</span><div><h3>{t('serviceDetail.form.attachmentsHeading')}</h3><p>{t('serviceDetail.form.attachmentsHelp')}</p></div></div>
+        <input aria-label={t('serviceDetail.form.chooseFiles')} type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple onChange={(event) => { addFiles(event.target.files); event.currentTarget.value = ''; }} />
+        {files.length ? <ul>{files.map((file, index) => <li key={`${file.name}-${file.lastModified}`}>{file.type.startsWith('image/') ? <img alt={t('serviceDetail.form.selectedImageAlt')} src={URL.createObjectURL(file)} style={{ width: 64, height: 48, objectFit: 'cover' }} /> : <span>{t('serviceDetail.form.video')}</span>} {file.name} · {t('serviceDetail.form.fileSize', { size: formatOneDecimal(file.size / 1024 / 1024) })} <button type="button" onClick={() => onDraftChange({ ...draft, attachments: files.filter((_, itemIndex) => itemIndex !== index) })}>{t('serviceDetail.form.remove')}</button></li>)}</ul> : null}
       </section>
 
       <section className="booking-request-section" aria-labelledby="booking-urgency-heading">
         <div className="booking-request-section-heading">
           <span>04</span>
-          <div><h3 id="booking-urgency-heading">How urgent is the request?</h3><p>This helps providers understand your preferred response time.</p></div>
+          <div><h3 id="booking-urgency-heading">{t('serviceDetail.form.urgencyHeading')}</h3><p>{t('serviceDetail.form.urgencyHelp')}</p></div>
         </div>
         <label className="booking-request-field" htmlFor="booking-urgency">
-          <span>Urgency</span>
+          <span>{t('serviceDetail.form.urgency')}</span>
           <select id="booking-urgency" value={draft.urgency} onChange={(event) => update('urgency', event.target.value as ServiceRequestUrgency)}>
-            <option value="low">Low</option>
-            <option value="normal">Normal</option>
-            <option value="high">High</option>
-            <option value="emergency">Emergency</option>
+            <option value="low">{t('serviceDetail.urgency.low')}</option>
+            <option value="normal">{t('serviceDetail.urgency.normal')}</option>
+            <option value="high">{t('serviceDetail.urgency.high')}</option>
+            <option value="emergency">{t('serviceDetail.urgency.emergency')}</option>
           </select>
         </label>
       </section>
@@ -383,7 +388,7 @@ export function BookingRequestForm({
 
     <div>
       <h3 id="quote-request-budget-heading">
-        What is your budget?
+        {t('serviceDetail.form.budgetHeading')}
       </h3>
     </div>
   </div>
@@ -394,7 +399,7 @@ export function BookingRequestForm({
       htmlFor="quote-budget-min"
     >
       <span>
-        Minimum budget <em>Optional</em>
+        {t('serviceDetail.form.minimumBudget')} <em>{t('serviceDetail.form.optional')}</em>
       </span>
 
       <input
@@ -421,7 +426,7 @@ export function BookingRequestForm({
       htmlFor="quote-budget-max"
     >
       <span>
-        Maximum budget <em>Optional</em>
+        {t('serviceDetail.form.maximumBudget')} <em>{t('serviceDetail.form.optional')}</em>
       </span>
 
       <input
@@ -448,29 +453,29 @@ export function BookingRequestForm({
       <section className="booking-request-section" aria-labelledby="booking-notes-heading">
         <div className="booking-request-section-heading">
           <span>06</span>
-          <div><h3 id="booking-notes-heading">Anything else the provider should know?</h3></div>
+          <div><h3 id="booking-notes-heading">{t('serviceDetail.form.notesHeading')}</h3></div>
         </div>
         <label className="booking-request-field" htmlFor="booking-notes">
-          <span>Additional details <em>Optional</em></span>
+          <span>{t('serviceDetail.form.additionalDetails')} <em>{t('serviceDetail.form.optional')}</em></span>
           <textarea
             id="booking-notes"
             value={draft.description}
             maxLength={5000}
             rows={5}
-            placeholder="Describe anything the provider should know about the job."
+            placeholder={t('serviceDetail.form.notesPlaceholder')}
             onChange={(event) => update('description', event.target.value)}
             aria-invalid={Boolean(errors.description)}
             aria-describedby="booking-notes-count"
           />
-          <small className="booking-request-count" id="booking-notes-count">{draft.description.length.toLocaleString()} / 5,000</small>
+          <small className="booking-request-count" id="booking-notes-count">{draft.description.length.toLocaleString(formatLocale())} / {(5000).toLocaleString(formatLocale())}</small>
           {errors.description ? <small className="booking-request-error">{errors.description}</small> : null}
         </label>
       </section>
     </div>
 
     <footer className="booking-request-actions">
-      <button className="booking-request-secondary" type="button" onClick={onBack}>Back</button>
-      <button className="booking-request-continue" type="submit">Continue to Review</button>
+      <button className="booking-request-secondary" type="button" onClick={onBack}>{t('serviceDetail.form.back')}</button>
+      <button className="booking-request-continue" type="submit">{t('serviceDetail.form.continue')}</button>
     </footer>
   </form>;
 }

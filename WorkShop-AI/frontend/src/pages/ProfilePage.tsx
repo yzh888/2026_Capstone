@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import i18n, { formatLocale } from '../i18n';
 import { userApi } from '../api/user';
 import { useAuth } from '../auth/AuthContext';
 import { messageForError } from '../utils/errors';
@@ -22,8 +24,8 @@ const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
 function avatarValidationMessage(file: File) {
-  if (!AVATAR_TYPES.includes(file.type)) return 'Choose a JPEG, PNG or WebP image.';
-  if (file.size > AVATAR_MAX_BYTES) return 'The selected image is larger than 5 MB.';
+  if (!AVATAR_TYPES.includes(file.type)) return i18n.t('profile.upload.imageType');
+  if (file.size > AVATAR_MAX_BYTES) return i18n.t('profile.upload.imageTooLarge');
   return '';
 }
 
@@ -32,6 +34,7 @@ function EmptyState({ children }: { children: ReactNode }) {
 }
 
 function CustomerBookingActivity() {
+  const { t } = useTranslation();
   const { items, loading, error, refresh } = useBookings('customer');
   const activity = items?.slice().sort((a, b) => {
     const activeA = !['completed', 'cancelled'].includes(a.status) && new Date(a.startsAt).getTime() >= Date.now();
@@ -40,16 +43,17 @@ function CustomerBookingActivity() {
     return b.updatedAt.localeCompare(a.updatedAt) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
   }).slice(0, 3);
   const metadata = useBookingMetadata(activity, 'customer');
-  return <ProfileSection title="Booking activity" className="customer-activity">
+  return <ProfileSection title={t('profile.customer.bookingActivity')} className="customer-activity">
     <BookingFailure message={error} retry={refresh} />
-    {!items && loading && <p role="status">Loading booking activity…</p>}
-    {items && !error && activity?.length === 0 && <EmptyState>No bookings yet. Bookings will appear here after you accept a quote.</EmptyState>}
+    {!items && loading && <p role="status">{t('profile.customer.loadingBookings')}</p>}
+    {items && !error && activity?.length === 0 && <EmptyState>{t('profile.customer.noBookings')}</EmptyState>}
     {activity?.map((booking) => <BookingCard key={booking.id} booking={booking} role="customer" metadata={metadata} />)}
-    {items && !error && <Link className="secondary-action" to="/customer/bookings">View all bookings</Link>}
+    {items && !error && <Link className="secondary-action" to="/customer/bookings">{t('profile.customer.viewAllBookings')}</Link>}
   </ProfileSection>;
 }
 
 function CustomerAccountPage() {
+  const { t } = useTranslation();
   const auth = useAuth();
   const nameRef = useRef<HTMLInputElement>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -85,7 +89,7 @@ function CustomerAccountPage() {
     event.preventDefault(); setError(''); setSuccess(''); setBusy(true);
     try {
       const { user } = await userApi.updateProfile({ displayName: form.displayName, phone: form.phone.trim() || null });
-      auth.updateUser(user); setForm({ displayName: user.displayName, phone: user.phone || '' }); setSuccess('Profile saved successfully.'); setIsEditing(false);
+      auth.updateUser(user); setForm({ displayName: user.displayName, phone: user.phone || '' }); setSuccess(t('profile.customer.saved')); setIsEditing(false);
     } catch (caught) {
       setError(messageForError(caught));
     } finally { setBusy(false); }
@@ -122,50 +126,50 @@ function CustomerAccountPage() {
     setIsEditing(true);
   };
 
-  if (loading) return <main className="profile-page"><div className="profile-loading"><span className="spinner" /><p aria-live="polite">Loading your profile…</p></div></main>;
+  if (loading) return <main className="profile-page"><div className="profile-loading"><span className="spinner" /><p aria-live="polite">{t('profile.customer.loading')}</p></div></main>;
   if (error && !auth.user) return <main className="profile-page"><p className="error" role="alert">{error}</p></main>;
 
   const user = auth.user!;
-  const joined = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(user.createdAt));
-  const accountLabel = user.accountStatus.replace(/_/g, ' ');
+  const joined = new Intl.DateTimeFormat(formatLocale(), { month: 'long', year: 'numeric' }).format(new Date(user.createdAt));
+  const accountLabel = t(`profile.accountStatus.${user.accountStatus}`, { defaultValue: user.accountStatus.replace(/_/g, ' ') });
 
   return <main className="profile-page customer-profile">
     <div className="profile-shell">
       <section className="profile-hero">
         <div className="profile-avatar-state">
           {user.profileImageUrl
-            ? <img className="profile-avatar profile-avatar-image" src={user.profileImageUrl} alt="Your profile photo" />
+            ? <img className="profile-avatar profile-avatar-image" src={user.profileImageUrl} alt={t('profile.customer.photoAlt')} />
             : <Initials name={user.displayName} />}
           <div className="profile-avatar-actions">
             <label className={`upload-button${avatarBusy ? ' is-busy' : ''}`}>
-              {avatarBusy ? 'Uploading…' : user.profileImageUrl ? 'Change photo' : 'Add photo'}
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={changeAvatar} disabled={avatarBusy} aria-label="Upload profile photo" />
+              {avatarBusy ? t('profile.customer.uploading') : user.profileImageUrl ? t('profile.customer.changePhoto') : t('profile.customer.addPhoto')}
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={changeAvatar} disabled={avatarBusy} aria-label={t('profile.customer.uploadPhotoLabel')} />
             </label>
-            {user.profileImageUrl && <button className="text-danger" type="button" onClick={removeAvatar} disabled={avatarBusy}>Remove</button>}
+            {user.profileImageUrl && <button className="text-danger" type="button" onClick={removeAvatar} disabled={avatarBusy}>{t('profile.customer.remove')}</button>}
           </div>
-          {avatarError ? <small className="profile-avatar-error" role="alert">{avatarError}</small> : <small>JPEG, PNG or WebP, up to 5 MB</small>}
+          {avatarError ? <small className="profile-avatar-error" role="alert">{avatarError}</small> : <small>{t('profile.customer.photoHint')}</small>}
         </div>
         <div className="profile-identity">
-          <p className="profile-kicker">Customer account</p>
+          <p className="profile-kicker">{t('profile.customer.kicker')}</p>
           <h1>{user.displayName}</h1>
-          <div className="profile-status-line"><span className="status-badge">{accountLabel}</span><span>Customer</span></div>
-          <p className="profile-meta"><span>{user.email}</span><span>Member since {joined}</span></p>
+          <div className="profile-status-line"><span className="status-badge">{accountLabel}</span><span>{t('profile.customer.roleCustomer')}</span></div>
+          <p className="profile-meta"><span>{user.email}</span><span>{t('profile.customer.memberSince', { date: joined })}</span></p>
         </div>
-        <div className="profile-actions"><button className="primary" type="button" onClick={startEditing}>Edit profile</button></div>
+        <div className="profile-actions"><button className="primary" type="button" onClick={startEditing}>{t('profile.customer.editProfile')}</button></div>
       </section>
 
       <div className="profile-grid customer-grid">
-        <ProfileSection title="Personal information" className="customer-details">
+        <ProfileSection title={t('profile.customer.personalInformation')} className="customer-details">
           <dl className="profile-details">
-            <div><dt>Name</dt><dd>{user.displayName}</dd></div>
-            <div><dt>Email</dt><dd>{user.email}</dd></div>
-            <div><dt>Phone</dt><dd>{user.phone || 'Not added'}</dd></div>
-            <div><dt>Account status</dt><dd>{accountLabel}</dd></div>
+            <div><dt>{t('profile.customer.name')}</dt><dd>{user.displayName}</dd></div>
+            <div><dt>{t('profile.customer.email')}</dt><dd>{user.email}</dd></div>
+            <div><dt>{t('profile.customer.phone')}</dt><dd>{user.phone || t('profile.customer.notAdded')}</dd></div>
+            <div><dt>{t('profile.customer.accountStatus')}</dt><dd>{accountLabel}</dd></div>
           </dl>
         </ProfileSection>
-        <ProfileSection title="Account overview" className="customer-overview">
-          <div className="overview-item"><span className="overview-icon" aria-hidden="true">✓</span><div><strong>Account active</strong><p>Your profile is ready to use.</p></div></div>
-          <div className="overview-item"><span className="overview-icon muted-icon" aria-hidden="true">○</span><div><strong>Contact details</strong><p>{user.phone ? 'Phone number added.' : 'Add a phone number to complete your contact details.'}</p></div></div>
+        <ProfileSection title={t('profile.customer.accountOverview')} className="customer-overview">
+          <div className="overview-item"><span className="overview-icon" aria-hidden="true">✓</span><div><strong>{t('profile.customer.accountActive')}</strong><p>{t('profile.customer.profileReady')}</p></div></div>
+          <div className="overview-item"><span className="overview-icon muted-icon" aria-hidden="true">○</span><div><strong>{t('profile.customer.contactDetails')}</strong><p>{user.phone ? t('profile.customer.phoneAdded') : t('profile.customer.addPhonePrompt')}</p></div></div>
         </ProfileSection>
         <CustomerBookingActivity />
       </div>
@@ -173,14 +177,14 @@ function CustomerAccountPage() {
       {isEditing && <div className="profile-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setIsEditing(false); }}>
         <div className="profile-modal" role="dialog" aria-modal="true">
           <button className="profile-modal-close" type="button" onClick={() => setIsEditing(false)} disabled={busy}>×</button>
-          <div className="section-heading"><div><p className="profile-kicker">Account details</p><h2 id="edit-profile-title">Edit profile</h2></div><p>Keep your contact information current.</p></div>
+          <div className="section-heading"><div><p className="profile-kicker">{t('profile.customer.accountDetails')}</p><h2 id="edit-profile-title">{t('profile.customer.editProfile')}</h2></div><p>{t('profile.customer.keepCurrent')}</p></div>
           <form className="profile-form" onSubmit={submit}>
-            <label>Display name<input ref={nameRef} minLength={2} maxLength={120} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} required /></label>
-            <label>Email <span className="hint">Read only</span><input value={user.email} disabled /></label>
-            <label>Phone <span className="hint">Optional</span><input type="tel" minLength={7} maxLength={32} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Add a phone number" /></label>
+            <label>{t('profile.customer.displayName')}<input ref={nameRef} minLength={2} maxLength={120} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} required /></label>
+            <label>{t('profile.customer.email')} <span className="hint">{t('profile.customer.readOnly')}</span><input value={user.email} disabled /></label>
+            <label>{t('profile.customer.phone')} <span className="hint">{t('profile.customer.optional')}</span><input type="tel" minLength={7} maxLength={32} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder={t('profile.customer.phonePlaceholder')} /></label>
             <div className="profile-form-actions">
               <div>{error && <p className="error" role="alert">{error}</p>}{success && <p className="success" role="status">{success}</p>}</div>
-              <div className="profile-modal-actions"><button className="secondary" type="button" onClick={() => setIsEditing(false)} disabled={busy}>Cancel</button><button className="primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button></div>
+              <div className="profile-modal-actions"><button className="secondary" type="button" onClick={() => setIsEditing(false)} disabled={busy}>{t('profile.customer.cancel')}</button><button className="primary" type="submit" disabled={busy}>{busy ? t('profile.customer.saving') : t('profile.customer.saveProfile')}</button></div>
             </div>
           </form>
         </div>
@@ -197,6 +201,7 @@ export function ProfilePage({ workspace = 'customer' }: { workspace?: 'customer'
 }
 
 function ProviderAccountPage() {
+  const { t } = useTranslation();
   const sectionFromHash = () => window.location.hash === '#availability' ? 'availability' : window.location.hash === '#services' ? 'services' : 'profile';
   const [section, setSection] = useState(sectionFromHash);
   const [provider, setProvider] = useState<ProviderProfile | null>(null);
@@ -212,16 +217,16 @@ function ProviderAccountPage() {
   return <main className="provider-account-page">
     <header className="provider-account-header">
       <div>
-        <p className="business-kicker">Provider workspace</p>
-        <h1>Account &amp; professional profile</h1>
-        <p>Manage your account details and the information customers use to choose your service.</p>
+        <p className="business-kicker">{t('profile.providerAccount.kicker')}</p>
+        <h1>{t('profile.providerAccount.title')}</h1>
+        <p>{t('profile.providerAccount.intro')}</p>
       </div>
-      {provider && <Link className="secondary-action" to={`/providers/${provider.id}`}>Preview public profile</Link>}
+      {provider && <Link className="secondary-action" to={`/providers/${provider.id}`}>{t('profile.providerAccount.previewPublic')}</Link>}
     </header>
-    <div className="provider-account-tabs" role="tablist" aria-label="Provider account sections">
-      <button type="button" role="tab" aria-selected={section === 'profile'} onClick={() => select('profile')}>Profile & account</button>
-      <button type="button" role="tab" aria-selected={section === 'services'} onClick={() => select('services')}>Services</button>
-      <button type="button" role="tab" aria-selected={section === 'availability'} onClick={() => select('availability')}>Working hours</button>
+    <div className="provider-account-tabs" role="tablist" aria-label={t('profile.providerAccount.tabsLabel')}>
+      <button type="button" role="tab" aria-selected={section === 'profile'} onClick={() => select('profile')}>{t('profile.providerAccount.tabProfile')}</button>
+      <button type="button" role="tab" aria-selected={section === 'services'} onClick={() => select('services')}>{t('profile.providerAccount.tabServices')}</button>
+      <button type="button" role="tab" aria-selected={section === 'availability'} onClick={() => select('availability')}>{t('profile.providerAccount.tabHours')}</button>
     </div>
     {section === 'profile' && <EditProviderProfilePage accountMode embedded onProviderLoaded={setProvider} />}
     {section === 'services' && <ProviderServicesPage embedded />}

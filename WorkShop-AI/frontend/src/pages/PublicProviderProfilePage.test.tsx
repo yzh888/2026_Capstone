@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { providerApi } from '../api/provider';
+import i18n from '../i18n';
 import { PublicProviderProfilePage } from './PublicProviderProfilePage';
 
 vi.mock('../api/provider', () => ({ providerApi: {
@@ -21,7 +22,10 @@ vi.mock('../utils/timezone', async (importOriginal) => {
   return { ...actual, deviceTimezone: () => 'Europe/Istanbul' };
 });
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await i18n.changeLanguage('en');
+});
 
 function Destination() {
   const location = useLocation();
@@ -56,4 +60,14 @@ it('shows dated availability in provider and device time zones', async () => {
 
   expect(await screen.findByText('Provider time · Australia/Sydney')).toBeInTheDocument();
   expect(screen.getByText(/Your time .*Europe\/Istanbul/)).toBeInTheDocument();
+});
+
+it('shows the public profile in Turkish', async () => {
+  await i18n.changeLanguage('tr');
+  render(<MemoryRouter initialEntries={['/providers/provider-42']}><Routes>
+    <Route path="/providers/:id" element={<PublicProviderProfilePage />} />
+  </Routes></MemoryRouter>);
+  expect(await screen.findByRole('heading', { name: 'Profesyonel tanıtım' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Teklif iste' })).toBeInTheDocument();
+  expect(screen.getByText('0 müşteri değerlendirmesi')).toBeInTheDocument();
 });

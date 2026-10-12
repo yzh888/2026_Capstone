@@ -7,6 +7,7 @@ import { categoriesApi } from '../api/categories';
 import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
 import { CustomerRequestsPage } from './CustomerRequestsPage';
+import i18n from '../i18n';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/categories', () => ({ categoriesApi: { list: vi.fn() } }));
@@ -21,7 +22,10 @@ beforeEach(() => {
   vi.mocked(serviceRequestsApi.list).mockResolvedValue({ serviceRequests: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0 } });
 });
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await i18n.changeLanguage('en');
+});
 
 it('filters the complete request list by the existing backend status query', async () => {
   const user = userEvent.setup();
@@ -32,4 +36,13 @@ it('filters the complete request list by the existing backend status query', asy
   await waitFor(() => expect(serviceRequestsApi.list).toHaveBeenLastCalledWith(1, 10, 'quoted'));
   expect(screen.getByRole('option', { name: 'Quoted' })).toBeInTheDocument();
   expect(await screen.findByRole('heading', { name: 'No requests match this status' })).toBeInTheDocument();
+});
+
+it('shows request statuses and the empty state in Turkish', async () => {
+  await i18n.changeLanguage('tr');
+  render(<MemoryRouter initialEntries={['/customer/requests']}><CustomerRequestsPage /></MemoryRouter>);
+
+  expect(await screen.findByRole('heading', { name: 'Henüz teklif talebi yok' })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'Teklif verildi' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Durum')).toBeInTheDocument();
 });

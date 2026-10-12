@@ -1,4 +1,6 @@
+import { useTranslation } from 'react-i18next';
 import type { SearchResult } from '../../types/api';
+import { categoryLabel } from '../../utils/category';
 import { formatMinorCurrency } from '../../utils/currency';
 
 const categoryStyles: Record<string, string> = {
@@ -21,8 +23,9 @@ function categoryMark(categoryName: string) {
 }
 
 function Rating({ average, count }: { average: number; count: number }) {
-  if (count === 0) return <span className="search-result-rating search-result-rating--empty">No ratings yet</span>;
-  return <span className="search-result-rating" aria-label={`Rated ${average.toFixed(1)} out of 5 from ${count} ratings`}><span aria-hidden="true">★</span> {average.toFixed(1)} ({count})</span>;
+  const { t } = useTranslation();
+  if (count === 0) return <span className="search-result-rating search-result-rating--empty">{t('search.card.noRatings')}</span>;
+  return <span className="search-result-rating" aria-label={t('search.card.ratedAria', { average: average.toFixed(1), total: count })}><span aria-hidden="true">★</span> {average.toFixed(1)} ({count})</span>;
 }
 
 interface SearchResultCardProps {
@@ -34,6 +37,8 @@ interface SearchResultCardProps {
 }
 
 export function SearchResultCard({ result, onViewDetails, compared = false, compareDisabled = false, onToggleCompare }: SearchResultCardProps) {
+  const { t } = useTranslation();
+  const categoryName = categoryLabel(result.categoryName, result.categorySlug);
   const tone = categoryStyles[result.categoryName] ?? 'sage';
   const aiTopRank =
     typeof result.rank === 'number' &&
@@ -45,13 +50,13 @@ export function SearchResultCard({ result, onViewDetails, compared = false, comp
   return <article className={['search-result-card', aiTopRank ? `search-result-card--ai-${aiTopRank}` : '',].filter(Boolean).join(' ')}>
     <div className={`search-result-visual search-result-visual--${tone}`} aria-hidden="true">
       <span>{categoryMark(result.categoryName)}</span>
-      <small>{result.categoryName}</small>
+      <small>{categoryName}</small>
     </div>
 
     <div className="search-result-content">
       <div className="search-result-heading">
         <div>
-          <p className="search-result-category">{result.categoryName}</p>
+          <p className="search-result-category">{categoryName}</p>
           <h2 className="search-result-title">{result.title}</h2>
           <p className="search-result-business">{result.businessName}</p>
         </div>
@@ -61,13 +66,13 @@ export function SearchResultCard({ result, onViewDetails, compared = false, comp
             <span
               className={`search-result-ai-badge search-result-ai-badge--${aiTopRank}`}
             >
-              AI recommendation #{aiTopRank}
+              {t('search.card.aiBadge', { rank: aiTopRank })}
             </span>
           ) : null}
 
           {result.verificationStatus === 'verified' ? (
             <span className="search-result-verified">
-              <span aria-hidden="true">✓</span> Verified
+              <span aria-hidden="true">✓</span> {t('search.common.verified')}
             </span>
           ) : null}
         </div>
@@ -76,14 +81,14 @@ export function SearchResultCard({ result, onViewDetails, compared = false, comp
 
       <div className="search-result-meta">
         <Rating average={result.ratingAverage} count={result.ratingCount} />
-        {result.distanceKm !== null ? <span className="search-result-distance">{result.distanceKm.toFixed(1)} km away</span> : null}
+        {result.distanceKm !== null ? <span className="search-result-distance">{t('search.card.kmAway', { distance: result.distanceKm.toFixed(1) })}</span> : null}
       </div>
 
       {result.description ? <p className="search-result-description">{result.description}</p> : null}
 
       {aiTopRank && result.rankingReasons?.length ? (
         <div className="search-result-ai-reasons">
-          <strong>Why AI recommends this service</strong>
+          <strong>{t('search.card.whyAi')}</strong>
 
           <ul>
             {result.rankingReasons.map((reason, index) => (
@@ -96,10 +101,10 @@ export function SearchResultCard({ result, onViewDetails, compared = false, comp
       ) : null}
 
       <div className="search-result-footer">
-        <div className="search-result-price"><span>Listed price</span><strong>{formatMinorCurrency(result.priceMinor, result.currency)}</strong></div>
+        <div className="search-result-price"><span>{t('search.card.listedPrice')}</span><strong>{formatMinorCurrency(result.priceMinor, result.currency)}</strong></div>
         <div className="search-result-actions">
-          <button type="button" onClick={(event) => onViewDetails(result, event.currentTarget)}>View details</button>
-          {onToggleCompare ? <button type="button" disabled={compareDisabled && !compared} onClick={() => onToggleCompare(result)}>{compared ? 'Remove comparison' : 'Compare'}</button> : null}
+          <button type="button" onClick={(event) => onViewDetails(result, event.currentTarget)}>{t('search.card.viewDetails')}</button>
+          {onToggleCompare ? <button type="button" disabled={compareDisabled && !compared} onClick={() => onToggleCompare(result)}>{compared ? t('search.card.removeComparison') : t('search.common.compare')}</button> : null}
         </div>
       </div>
     </div>

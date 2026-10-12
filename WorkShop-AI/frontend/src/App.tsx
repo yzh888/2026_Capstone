@@ -3,6 +3,7 @@ import { BookingsPage } from './pages/BookingsPage';
 import { NewBookingPage } from './pages/NewBookingPage';
 import { BookingDetailPage } from './pages/BookingDetailPage';
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "./auth/AuthContext";
 import { dashboardPath, effectiveWorkspace } from "./auth/role";
 import { Layout } from "./components/Layout";
@@ -32,6 +33,11 @@ import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { RoleGuard, WorkspaceGuard } from "./routes/RoleGuard";
 
 import { MessagesPage } from "./pages/MessagesPage";
+
+function BookingNotFound() {
+  const { t } = useTranslation();
+  return <main className="page"><h1>{t('app.bookingNotFound')}</h1></main>;
+}
 
 function HomeRedirect() {
   const auth = useAuth();
@@ -82,7 +88,7 @@ export default function App() {
             <Route path="/customer/bookings/new" element={<NewBookingPage />} />
             <Route path="/customer/bookings/:id/payment" element={<BookingDetailPage role="customer" payment />} />
             <Route path="/customer/bookings/:id" element={<BookingDetailPage role="customer" />} />
-            <Route path="/customer/bookings/*" element={<main className="page"><h1>Booking page not found</h1></main>} />
+            <Route path="/customer/bookings/*" element={<BookingNotFound />} />
             <Route path="/customer/messages" element={<MessagesPage />} />
             <Route path="/customer/messages/new" element={<MessagesPage />} />
             <Route path="/customer/messages/:conversationId" element={<MessagesPage />} />
@@ -100,7 +106,7 @@ export default function App() {
             <Route path="/provider/profile/edit" element={<Navigate to="/provider/account" replace />} />
             <Route path="/provider/bookings" element={<BookingsPage role="provider" />} />
             <Route path="/provider/bookings/:id" element={<BookingDetailPage role="provider" />} />
-            <Route path="/provider/bookings/*" element={<main className="page"><h1>Booking page not found</h1></main>} />
+            <Route path="/provider/bookings/*" element={<BookingNotFound />} />
             <Route path="/provider/messages" element={<MessagesPage />} />
             <Route path="/provider/messages/:conversationId" element={<MessagesPage />} />
             <Route path="/provider/services" element={<Navigate to="/provider/account#services" replace />} />
