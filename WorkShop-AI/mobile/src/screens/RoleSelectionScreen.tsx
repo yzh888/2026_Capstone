@@ -1,8 +1,9 @@
+import { roleSelectionStyles as styles } from '@/src/styles';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, type Href } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { AuthScreen } from '@/src/components/AuthScreen';
-import { colors, radius, spacing } from '@/src/theme';
+import { colors } from '@/src/theme';
 
 function RoleCard({ icon, title, copy, role }: { icon: keyof typeof MaterialIcons.glyphMap; title: string; copy: string; role: 'customer' | 'provider' }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={`Register as ${title}`} onPress={() => router.push(`/(auth)/register?role=${role}` as Href)} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
@@ -16,6 +17,3 @@ export default function RoleSelectionScreen() {
     <Pressable accessibilityRole="link" onPress={() => router.replace('/(auth)/login' as Href)}><Text style={styles.login}>Already registered? <Text style={styles.loginStrong}>Log in</Text></Text></Pressable>
   </AuthScreen>;
 }
-const styles = StyleSheet.create({
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.lg }, eyebrow: { color: colors.accent, fontSize: 12, fontWeight: '900', letterSpacing: 1.4 }, title: { maxWidth: 330, color: colors.text, fontSize: 31, lineHeight: 37, fontWeight: '900', letterSpacing: -1, marginTop: spacing.xs }, intro: { color: colors.muted, fontSize: 15, lineHeight: 23, marginTop: spacing.sm }, cards: { gap: spacing.md, marginTop: spacing.xl }, card: { minHeight: 118, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, backgroundColor: colors.surface }, cardPressed: { borderColor: colors.primary, backgroundColor: colors.primarySoft }, icon: { width: 50, height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: colors.primarySoft }, cardCopy: { flex: 1, gap: 4 }, cardTitle: { color: colors.text, fontSize: 18, fontWeight: '800' }, copy: { color: colors.muted, fontSize: 14, lineHeight: 20 }, login: { color: colors.muted, textAlign: 'center', marginTop: spacing.xl }, loginStrong: { color: colors.primary, fontWeight: '800' },
-});

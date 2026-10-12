@@ -3,6 +3,8 @@ import type { Location, SearchResult } from '../../types/api';
 import type { LocationsStatus } from '../../hooks/useLocations';
 import { formatMinorCurrency } from '../../utils/currency';
 import { formatLocationLabel } from '../../utils/location';
+import { currencyFractionDigits, localDateTimeToIso, majorToMinorUnits } from '../../utils/quoteRequest';
+import type { ServiceRequestUrgency } from '../../types/api';
 
 export interface BookingRequestDraft {
   serviceId: string;
@@ -10,19 +12,23 @@ export interface BookingRequestDraft {
 
   rawQuery: string;
   preferredDate: string;
-  preferredTime: string;
+  preferredStartTime: string;
+  preferredEndTime: string;
   locationId: string;
   description: string;
+  urgency: ServiceRequestUrgency;
 
   budgetMin: string;
   budgetMax: string;
+  attachments?: File[];
 }
 
-interface BookingRequestErrors {
+export interface BookingRequestErrors {
   service?: string;
   rawQuery?: string;
   preferredDate?: string;
-  preferredTime?: string;
+  preferredStartTime?: string;
+  preferredEndTime?: string;
   locationId?: string;
   description?: string;
   budgetMin?: string;
@@ -47,10 +53,10 @@ function localDateValue(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-//
-function validateDraft(
+export function validateQuoteRequestDraft(
   draft: BookingRequestDraft,
   locations: Location[],
+  currency = 'TRY',
 ): BookingRequestErrors {
   const errors: BookingRequestErrors = {};
 
@@ -72,8 +78,25 @@ function validateDraft(
     errors.preferredDate = 'Preferred date cannot be in the past.';
   }
 
-  if (!draft.preferredTime) {
-    errors.preferredTime = 'Choose a preferred time.';
+  if (!draft.preferredStartTime) {
+    errors.preferredStartTime = 'Choose a preferred start time.';
+  }
+
+  if (!draft.preferredEndTime) {
+    errors.preferredEndTime = 'Choose a preferred end time.';
+  }
+
+  const preferredStartAt = localDateTimeToIso(draft.preferredDate, draft.preferredStartTime);
+  const preferredEndAt = localDateTimeToIso(draft.preferredDate, draft.preferredEndTime);
+
+  if (draft.preferredDate && draft.preferredStartTime && !preferredStartAt) {
+    errors.preferredStartTime = 'Enter a valid preferred start time.';
+  }
+  if (draft.preferredDate && draft.preferredEndTime && !preferredEndAt) {
+    errors.preferredEndTime = 'Enter a valid preferred end time.';
+  }
+  if (preferredStartAt && preferredEndAt && preferredEndAt <= preferredStartAt) {
+    errors.preferredEndTime = 'End time must be later than start time.';
   }
 
   if (!draft.locationId) {
@@ -89,33 +112,31 @@ function validateDraft(
       'Additional details must be 5,000 characters or fewer.';
   }
 
+  const fractionDigits = currencyFractionDigits(currency);
   const minimumBudget = draft.budgetMin
-    ? Number(draft.budgetMin)
+    ? majorToMinorUnits(draft.budgetMin, fractionDigits)
     : null;
-
   const maximumBudget = draft.budgetMax
-    ? Number(draft.budgetMax)
+    ? majorToMinorUnits(draft.budgetMax, fractionDigits)
     : null;
 
   if (
-    minimumBudget !== null &&
-    (!Number.isFinite(minimumBudget) || minimumBudget < 0)
+    Boolean(draft.budgetMin) &&
+    (minimumBudget === null || minimumBudget <= 0)
   ) {
-    errors.budgetMin = 'Enter a valid minimum budget.';
+    errors.budgetMin = `Enter a positive amount with no more than ${fractionDigits} decimal places.`;
   }
 
   if (
-    maximumBudget !== null &&
-    (!Number.isFinite(maximumBudget) || maximumBudget < 0)
+    Boolean(draft.budgetMax) &&
+    (maximumBudget === null || maximumBudget <= 0)
   ) {
-    errors.budgetMax = 'Enter a valid maximum budget.';
+    errors.budgetMax = `Enter a positive amount with no more than ${fractionDigits} decimal places.`;
   }
 
   if (
     minimumBudget !== null &&
     maximumBudget !== null &&
-    Number.isFinite(minimumBudget) &&
-    Number.isFinite(maximumBudget) &&
     maximumBudget < minimumBudget
   ) {
     errors.budgetMax =
@@ -142,10 +163,21 @@ export function BookingRequestForm({
     onDraftChange({ ...draft, [key]: value });
     setErrors((current) => ({ ...current, [key]: undefined }));
   };
+  const files = draft.attachments ?? [];
+  const addFiles = (next: FileList | null) => {
+    const accepted = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']);
+    const selected = Array.from(next ?? []);
+    const invalid = selected.find((file) => !accepted.has(file.type) || file.size > 5 * 1024 * 1024);
+    if (invalid) { setErrors((current) => ({ ...current, service: 'Attachments must be JPEG, PNG, WebP, or MP4 and no larger than 5 MiB.' })); return; }
+    const unique = [...files];
+    selected.forEach((file) => { if (!unique.some((item) => item.name === file.name && item.size === file.size && item.lastModified === file.lastModified)) unique.push(file); });
+    if (unique.length > 10) { setErrors((current) => ({ ...current, service: 'You can attach up to 10 files.' })); return; }
+    onDraftChange({ ...draft, attachments: unique }); setErrors((current) => ({ ...current, service: undefined }));
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextErrors = validateDraft(draft, locations);
+    const nextErrors = validateQuoteRequestDraft(draft, locations, service.currency);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length === 0) onContinue();
   };
@@ -230,7 +262,7 @@ export function BookingRequestForm({
           <span>02</span>
           <div><h3 id="booking-preferences-heading">When would you prefer the service?</h3><p>Your provider will confirm the final schedule later.</p></div>
         </div>
-        <div className="booking-request-field-grid">
+        <div className="booking-request-field-grid booking-request-time-grid">
           <label className="booking-request-field" htmlFor="booking-preferred-date">
             <span>Preferred date</span>
             <input
@@ -240,8 +272,18 @@ export function BookingRequestForm({
               value={draft.preferredDate}
               onChange={(event) => {
                 const preferredDate = event.target.value;
-                onDraftChange({ ...draft, preferredDate, preferredTime: preferredDate ? draft.preferredTime : '' });
-                setErrors((current) => ({ ...current, preferredDate: undefined, preferredTime: preferredDate ? current.preferredTime : undefined }));
+                onDraftChange({
+                  ...draft,
+                  preferredDate,
+                  preferredStartTime: preferredDate ? draft.preferredStartTime : '',
+                  preferredEndTime: preferredDate ? draft.preferredEndTime : '',
+                });
+                setErrors((current) => ({
+                  ...current,
+                  preferredDate: undefined,
+                  preferredStartTime: preferredDate ? current.preferredStartTime : undefined,
+                  preferredEndTime: preferredDate ? current.preferredEndTime : undefined,
+                }));
               }}
               aria-invalid={Boolean(errors.preferredDate)}
               aria-describedby={errors.preferredDate ? 'booking-preferred-date-error' : undefined}
@@ -249,19 +291,32 @@ export function BookingRequestForm({
             {errors.preferredDate ? <small className="booking-request-error" id="booking-preferred-date-error">{errors.preferredDate}</small> : null}
           </label>
 
-          <label className="booking-request-field" htmlFor="booking-preferred-time">
-            <span>Preferred time</span>
+          <label className="booking-request-field" htmlFor="booking-preferred-start-time">
+            <span>Start time</span>
             <input
-              id="booking-preferred-time"
+              id="booking-preferred-start-time"
               type="time"
-              value={draft.preferredTime}
+              value={draft.preferredStartTime}
               disabled={!draft.preferredDate}
-              onChange={(event) => update('preferredTime', event.target.value)}
-              aria-invalid={Boolean(errors.preferredTime)}
-              aria-describedby={errors.preferredTime ? 'booking-preferred-time-error' : 'booking-preferred-time-hint'}
+              onChange={(event) => update('preferredStartTime', event.target.value)}
+              aria-invalid={Boolean(errors.preferredStartTime)}
+              aria-describedby={errors.preferredStartTime ? 'booking-preferred-start-time-error' : undefined}
             />
+            {errors.preferredStartTime ? <small className="booking-request-error" id="booking-preferred-start-time-error">{errors.preferredStartTime}</small> : null}
+          </label>
 
-            {errors.preferredTime ? <small className="booking-request-error" id="booking-preferred-time-error">{errors.preferredTime}</small> : null}
+          <label className="booking-request-field" htmlFor="booking-preferred-end-time">
+            <span>End time</span>
+            <input
+              id="booking-preferred-end-time"
+              type="time"
+              value={draft.preferredEndTime}
+              disabled={!draft.preferredDate}
+              onChange={(event) => update('preferredEndTime', event.target.value)}
+              aria-invalid={Boolean(errors.preferredEndTime)}
+              aria-describedby={errors.preferredEndTime ? 'booking-preferred-end-time-error' : undefined}
+            />
+            {errors.preferredEndTime ? <small className="booking-request-error" id="booking-preferred-end-time-error">{errors.preferredEndTime}</small> : null}
           </label>
         </div>
       </section>
@@ -297,13 +352,34 @@ export function BookingRequestForm({
           {errors.locationId ? <small className="booking-request-error" id="booking-location-error">{errors.locationId}</small> : null}
         </label>
       </section>
+      <section className="booking-request-section" aria-label="Site photos or video">
+        <div className="booking-request-section-heading"><span>04</span><div><h3>Site photos or video</h3><p>Optional. JPEG, PNG, WebP or MP4, up to 5 MiB each.</p></div></div>
+        <input aria-label="Choose site photos or video" type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple onChange={(event) => { addFiles(event.target.files); event.currentTarget.value = ''; }} />
+        {files.length ? <ul>{files.map((file, index) => <li key={`${file.name}-${file.lastModified}`}>{file.type.startsWith('image/') ? <img alt="Selected site" src={URL.createObjectURL(file)} style={{ width: 64, height: 48, objectFit: 'cover' }} /> : <span>Video</span>} {file.name} · {(file.size / 1024 / 1024).toFixed(1)} MiB <button type="button" onClick={() => onDraftChange({ ...draft, attachments: files.filter((_, itemIndex) => itemIndex !== index) })}>Remove</button></li>)}</ul> : null}
+      </section>
+
+      <section className="booking-request-section" aria-labelledby="booking-urgency-heading">
+        <div className="booking-request-section-heading">
+          <span>04</span>
+          <div><h3 id="booking-urgency-heading">How urgent is the request?</h3><p>This helps providers understand your preferred response time.</p></div>
+        </div>
+        <label className="booking-request-field" htmlFor="booking-urgency">
+          <span>Urgency</span>
+          <select id="booking-urgency" value={draft.urgency} onChange={(event) => update('urgency', event.target.value as ServiceRequestUrgency)}>
+            <option value="low">Low</option>
+            <option value="normal">Normal</option>
+            <option value="high">High</option>
+            <option value="emergency">Emergency</option>
+          </select>
+        </label>
+      </section>
 
       <section
   className="booking-request-section"
   aria-labelledby="quote-request-budget-heading"
 >
   <div className="booking-request-section-heading">
-    <span>04</span>
+    <span>05</span>
 
     <div>
       <h3 id="quote-request-budget-heading">
@@ -371,7 +447,7 @@ export function BookingRequestForm({
 
       <section className="booking-request-section" aria-labelledby="booking-notes-heading">
         <div className="booking-request-section-heading">
-          <span>05</span>
+          <span>06</span>
           <div><h3 id="booking-notes-heading">Anything else the provider should know?</h3></div>
         </div>
         <label className="booking-request-field" htmlFor="booking-notes">

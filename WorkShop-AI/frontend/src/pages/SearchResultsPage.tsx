@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { categoriesApi } from '../api/categories';
 import { searchApi, type SearchQuery } from '../api/search';
 import { SearchActiveFilters, SearchFiltersSidebar, type SearchFilterUpdates } from '../components/search/SearchFilters';
@@ -8,8 +8,9 @@ import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import { SearchEmptyState, SearchErrorState, SearchResultsSkeleton } from '../components/search/SearchResultsStates';
 import { useLocations } from '../hooks/useLocations';
 import { recommendationApi } from '../api/recommendations';
-import type { Category, RecommendationResponse, SearchLocation, SearchResponse, SearchResult } from '../types/api';
+import type { AssistantGuidanceResponse, Category, RecommendationResponse, SearchLocation, SearchResponse, SearchResult, SemanticPreviewResponse } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
+import { cacheSearchResponse, cachedSearchResponse, comparisonSelectionIds, setComparisonSelection } from '../utils/searchComparison';
 
 function optionalNumber(params: URLSearchParams, key: string) {
   const value = params.get(key);
@@ -61,23 +62,33 @@ export function searchQueryFromParams(params: URLSearchParams): SearchQuery {
 
 export function SearchResultsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const serializedParams = searchParams.toString();
   const [queryInput, setQueryInput] = useState(() => searchParams.get('q') ?? '');
   const [queryError, setQueryError] = useState('');
 
-  const [response, setResponse] = useState<SearchResponse | RecommendationResponse | null>(null);
+  const [response, setResponse] = useState<SearchResponse | RecommendationResponse | SemanticPreviewResponse | AssistantGuidanceResponse | null>(() => cachedSearchResponse(searchParams.toString()));
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesStatus, setCategoriesStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [retryCount, setRetryCount] = useState(0);
   const [selectedService, setSelectedService] = useState<SearchResult | null>(null);
+  const [selectedServiceStep, setSelectedServiceStep] = useState<'detail' | 'booking'>('detail');
+  const [comparisonIds, setComparisonIds] = useState<string[]>(() => comparisonSelectionIds(searchParams.toString()));
+  const [comparisonMessage, setComparisonMessage] = useState('');
   const serviceDetailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
   const { locations: bookingLocations, status: locationsStatus } = useLocations();
 
   useEffect(() => {
     setQueryInput(new URLSearchParams(serializedParams).get('q') ?? '');
+  }, [serializedParams]);
+
+  useEffect(() => {
+    setComparisonIds(comparisonSelectionIds(serializedParams));
+    setComparisonMessage('');
   }, [serializedParams]);
 
   useEffect(() => {
@@ -100,6 +111,13 @@ export function SearchResultsPage() {
     let active = true;
     const currentParams = new URLSearchParams(serializedParams);
     const currentQuery = searchQueryFromParams(currentParams);
+
+    const cached = cachedSearchResponse(serializedParams);
+    if (cached) {
+      setResponse(cached);
+      setStatus('success');
+      return () => { active = false; };
+    }
 
     setStatus('loading');
 
@@ -134,7 +152,15 @@ export function SearchResultsPage() {
         selectedCategory !== undefined
       );
 
-    const request = canUseAi
+    const canUsePreview = Boolean(currentQuery.q) &&
+      !hasCoordinates &&
+      !hasUnsupportedAiFilters &&
+      currentQuery.categoryId === undefined &&
+      currentQuery.minPrice === undefined &&
+      currentQuery.maxPrice === undefined &&
+      currentQuery.availableOn === undefined;
+
+    const serviceRequest = (): Promise<SearchResponse | RecommendationResponse | SemanticPreviewResponse> => canUseAi
       ? recommendationApi.recommend({
         text: aiText,
         categorySlug: selectedCategory?.slug,
@@ -162,12 +188,33 @@ export function SearchResultsPage() {
           currentQuery,
         );
       })
-      : searchApi.search(currentQuery);
+      : canUsePreview
+        ? recommendationApi.preview(currentQuery.q!)
+          .catch((error: unknown) => {
+            console.warn('Semantic preview unavailable; falling back to database search.', error);
+            return searchApi.search(currentQuery);
+          })
+        : searchApi.search(currentQuery);
+
+    const request = currentQuery.q
+      ? recommendationApi.guide(currentQuery.q)
+        .catch(() => ({
+          intent: 'service_request' as const,
+          message: null,
+          suggestedQueries: [],
+        }))
+        .then<SearchResponse | RecommendationResponse | SemanticPreviewResponse | AssistantGuidanceResponse>((guidance) => guidance.intent === 'service_request'
+          ? serviceRequest()
+          : guidance)
+      : serviceRequest();
       
     request
       .then((nextResponse) => {
         if (!active) return;
         setResponse(nextResponse);
+        if ('results' in nextResponse && 'pagination' in nextResponse) {
+          cacheSearchResponse(serializedParams, nextResponse);
+        }
         setStatus('success');
       })
       .catch((error: unknown) => {
@@ -273,6 +320,38 @@ export function SearchResultsPage() {
     setSelectedService(service);
   };
 
+  useEffect(() => {
+    const action = (location.state as { compareAction?: { serviceId?: string; step?: 'detail' | 'booking' } } | null)?.compareAction;
+    if (!action?.serviceId || !response || !('results' in response)) return;
+    const service = response.results.find((result) => result.serviceId === action.serviceId);
+    if (service) {
+      setSelectedServiceStep(action.step === 'booking' ? 'booking' : 'detail');
+      setSelectedService(service);
+    }
+  }, [location.state, response]);
+
+  const toggleComparison = (service: SearchResult) => {
+    const isSelected = comparisonIds.includes(service.serviceId);
+    if (!isSelected && comparisonIds.length >= 3) {
+      setComparisonMessage('You can compare up to 3 services.');
+      return;
+    }
+    const next = isSelected
+      ? comparisonIds.filter((id) => id !== service.serviceId)
+      : [...comparisonIds, service.serviceId];
+    setComparisonIds(next);
+    setComparisonSelection(serializedParams, next);
+    setComparisonMessage('');
+  };
+
+  const openComparison = () => {
+    if (comparisonIds.length < 2) {
+      setComparisonMessage('Choose at least 2 services to compare.');
+      return;
+    }
+    navigate(`/customer/search/compare${location.search}`);
+  };
+
   const closeServiceDetails = useCallback(() => {
     setSelectedService(null);
     window.requestAnimationFrame(() => serviceDetailTriggerRef.current?.focus());
@@ -285,10 +364,14 @@ export function SearchResultsPage() {
   const selectedSearchLocation = searchLocationFromParams(searchParams);
   const locationLabel = selectedSearchLocation?.label || (hasCoordinates ? 'Selected location' : '');
   const sort = optionalSort(searchParams, hasCoordinates) ?? 'newest';
-  const pagination = response?.pagination;
-  const results = response?.results ?? [];
+  const isGuidance = response !== null && 'intent' in response;
+  const guidanceResponse = isGuidance ? response as AssistantGuidanceResponse : null;
+  const pagination = response !== null && 'pagination' in response ? response.pagination : null;
+  const results = response !== null && 'results' in response ? response.results : [];
 
   const isAiResults = response !== null && 'recommendationMethod' in response && response.recommendationMethod === 'ai_v2';
+  const isSemanticPreview = response !== null && 'recommendationMethod' in response && response.recommendationMethod === 'semantic_preview';
+  const previewResponse = isSemanticPreview ? response as SemanticPreviewResponse : null;
   const aiResponse = isAiResults ? response as RecommendationResponse : null;
   const showAiClarification = Boolean(
     status === 'success' &&
@@ -298,7 +381,7 @@ export function SearchResultsPage() {
 
   return <><main className="search-results-page" lang="en">
     <div className="search-results-shell">
-      <div className="search-results-breadcrumb"><Link to={`/search${serializedParams ? `?${serializedParams}` : ''}`}>← Search Home</Link></div>
+      <div className="search-results-breadcrumb"><Link to={`/customer/search${serializedParams ? `?${serializedParams}` : ''}`}>← Search Home</Link></div>
 
       <section className="search-results-toolbar" aria-label="Update service search">
         <form onSubmit={submitSearch} noValidate>
@@ -317,15 +400,15 @@ export function SearchResultsPage() {
         <header className="search-results-summary">
           <div>
             <p className="search-eyebrow">Local service discovery</p>
-            <h1>{query ? <>Results for “{query}”</> : 'Available services'}</h1>
+            <h1>{guidanceResponse ? 'How can we help?' : query ? <>Results for “{query}”</> : 'Available services'}</h1>
           </div>
           {status === 'success' && pagination ? <p><strong>{pagination.total}</strong> {pagination.total === 1 ? 'service' : 'services'} found</p> : null}
         </header>
 
-        <SearchActiveFilters params={searchParams} categories={categories}  hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} />
+        {!guidanceResponse ? <SearchActiveFilters params={searchParams} categories={categories}  hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} /> : null}
 
-        <div className="search-results-layout">
-          <SearchFiltersSidebar
+        <div className={`search-results-layout${guidanceResponse ? ' search-results-layout-guidance' : ''}`}>
+          {!guidanceResponse ? <SearchFiltersSidebar
             params={searchParams}
             categories={categories}
             categoriesStatus={categoriesStatus}
@@ -334,15 +417,16 @@ export function SearchResultsPage() {
             onLocationChange={changeLocation}
             onChange={changeFilters}
             onClear={clearFilters}
-          />
+          /> : null}
 
           <section className="search-results-content" aria-label="Search results">
-            <div className="search-results-controls">
+            {!guidanceResponse ? <div className="search-results-controls">
               {isAiResults ? (
                 <span className="search-ai-status">
                   ⭐ Results ranked by AI-recommendation
                 </span>
               ) : null}
+              {isSemanticPreview ? <span className="search-ai-status">Semantic matches · not filtered by location</span> : null}
 
               <label className="search-sort" htmlFor="search-sort-select"><span>Sort by</span>
                 <select id="search-sort-select" value={sort} onChange={(event) => changeFilters({ sort: event.target.value === 'newest' ? null : event.target.value })}>
@@ -353,10 +437,30 @@ export function SearchResultsPage() {
                   <option value="distance_asc" disabled={!hasCoordinates}>Distance</option>
                 </select>
               </label>
-            </div>
+              {results.length ? <div className="search-compare-control"><span>{comparisonIds.length}/3 selected</span><button type="button" onClick={openComparison}>Compare</button></div> : null}
+            </div> : null}
+            {comparisonMessage ? <p className="search-error" role="status">{comparisonMessage}</p> : null}
 
             {status === 'loading' ? <SearchResultsSkeleton /> : null}
             {status === 'error' ? <SearchErrorState onRetry={() => setRetryCount((count) => count + 1)} /> : null}
+            {status === 'success' && guidanceResponse ? (
+              <section className="search-ai-clarification" aria-live="polite">
+                <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
+                <p className="search-eyebrow">Service search assistant</p>
+                <h2>{guidanceResponse.message}</h2>
+                <div className="search-ai-suggestions" aria-label="Suggested searches">
+                  {guidanceResponse.suggestedQueries.map((suggestion) => (
+                    <button
+                      type="button"
+                      onClick={() => applySuggestedQuery(suggestion.query)}
+                      key={suggestion.label}
+                    >
+                      {suggestion.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : null}
             {showAiClarification && aiResponse ? (
               <section className="search-ai-clarification" aria-live="polite">
                 <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
@@ -376,9 +480,12 @@ export function SearchResultsPage() {
                 </div>
               </section>
             ) : null}
-            {status === 'success' && results.length === 0 && !showAiClarification ? <SearchEmptyState onClear={clearFilters} /> : null}
+            {status === 'success' && previewResponse ? (
+              <p role="status">{previewResponse.message}</p>
+            ) : null}
+            {status === 'success' && results.length === 0 && !showAiClarification && !guidanceResponse && !previewResponse ? <SearchEmptyState onClear={clearFilters} /> : null}
             {status === 'success' && results.length > 0 ? <div className="search-results-list">
-              {results.map((result) => <SearchResultCard result={result} onViewDetails={openServiceDetails} key={result.serviceId} />)}
+              {results.map((result) => <SearchResultCard result={result} onViewDetails={openServiceDetails} onToggleCompare={toggleComparison} compared={comparisonIds.includes(result.serviceId)} compareDisabled={comparisonIds.length >= 3} key={result.serviceId} />)}
             </div> : null}
 
             {status === 'success' && pagination && pagination.totalPages > 1 ? <nav className="search-pagination" aria-label="Search results pages">
@@ -391,6 +498,6 @@ export function SearchResultsPage() {
       </div>
     </div>
   </main>
-    {selectedService ? <ServiceDetailModal key={selectedService.serviceId} service={selectedService} locations={bookingLocations} locationsStatus={locationsStatus} onClose={closeServiceDetails} /> : null}
+    {selectedService ? <ServiceDetailModal key={`${selectedService.serviceId}-${selectedServiceStep}`} initialStep={selectedServiceStep} service={selectedService} locations={bookingLocations} locationsStatus={locationsStatus} onClose={closeServiceDetails} /> : null}
   </>;
 }

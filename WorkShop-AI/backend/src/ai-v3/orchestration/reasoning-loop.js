@@ -1,0 +1,274 @@
+const { AppError } = require('../../utils/app-error');
+const { registry } = require('../tools/registry');
+const { validateToolResult } = require('../schemas/tool-results.schemas');
+const { projectModelObservation } = require('../llm/model-observation');
+const { decisionSchema, responsesSchema, AI_V3_DECISION_SCHEMA_VERSION } = require('../schemas/decision.schema');
+const { nativeTools } = require('../llm/context-builder');
+const { systemInstructions, AI_V3_PROMPT_VERSION } = require('../llm/system-instructions');
+const { requestHash } = require('./conversation-state');
+const { assertAiV3RuntimeConfig } = require('../config/env');
+const { PROVIDER_CAPABILITIES } = require('../config/models');
+const { recommendationDecisionSchema, PHASE4_DECISION_VERSION } = require('../schemas/recommendation-decision.schema');
+
+function createReasoningLoop({ client, dispatcher, getContext, validateDecision, config, emit = () => {} }) {
+  config = assertAiV3RuntimeConfig(config);
+  const capability = PROVIDER_CAPABILITIES[config.provider];
+  const tools = nativeTools(), outputSchema = responsesSchema(recommendationDecisionSchema);
+  return async function runTurn({ scope, deadline, signal, onMetadata = async () => {} }) {
+    const started = Date.now(), input = [], seenIds = new Set(), repeated = new Map();
+    let rounds = 0, calls = 0, repairs = 0, factualReplans = 0, unchangedUpdates = 0, multiCallCorrections = 0;
+    let mode = 'tool';
+    let semanticRepairPending = false, semanticRepairUsed = false, clarificationRepairUsed = false;
+    const resolvedLocationIds = new Set();
+    let repairableLocation = false;
+    const metadata = { model: null, prompt_version: null, decision_schema_version: null,
+      input_tokens: null, output_tokens: null, tool_rounds: 0, attempted_tool_calls: 0 };
+    const trace = { conversation_id: scope.conversation_id, turn_id: scope.turn_id };
+    const stop = code => { throw new AppError(code === 'AI_V3_TIMEOUT' ? 504 : 503, code, 'AI turn could not complete safely.'); };
+    const check = () => { if (signal.aborted || Date.now() >= deadline.getTime()) stop('AI_V3_TIMEOUT'); };
+    const context = async () => { check(); const value = await getContext(scope); check(); return value; };
+    let current;
+    emit('turn_started', trace);
+    try {
+      current = await context();
+      input.push({ role: 'user', content: JSON.stringify({ server_context: current.modelContext }) });
+      while (true) {
+        check();
+        if (Buffer.byteLength(JSON.stringify(input)) > 786432) stop('CONTEXT_LIMIT');
+        Object.assign(metadata, { model: config.model, prompt_version: AI_V3_PROMPT_VERSION,
+          decision_schema_version: PHASE4_DECISION_VERSION, tool_rounds: rounds, attempted_tool_calls: calls });
+        const abort = new AbortController();
+        const stopRequest = () => abort.abort();
+        signal.addEventListener('abort', stopRequest, { once: true });
+        const remainingMs = deadline.getTime() - Date.now();
+        let timer;
+        const response = await Promise.race([
+          Promise.resolve().then(() => {
+            check();
+            const request = client.createResponse({ input: structuredClone(input), ...(mode === 'tool' ? { tools } : {}), outputSchema,
+              instructions: systemInstructions, signal: abort.signal, remainingMs, mode });
+            // Record versions only after a model invocation was actually attempted.
+            return Promise.all([request, onMetadata(metadata)]).then(([value]) => value);
+          }),
+          new Promise((_, reject) => { timer = setTimeout(() => {
+            abort.abort(); reject(new AppError(504,'AI_V3_TIMEOUT','AI turn deadline exceeded.'));
+          }, Math.max(1,remainingMs)); }),
+        ]).finally(() => { clearTimeout(timer); signal.removeEventListener('abort',stopRequest); });
+        check();
+        if (response?.status !== 'completed' || response.error) stop(response?.status === 'incomplete' ? 'MODEL_INCOMPLETE' : 'MODEL_RESPONSE_FAILED');
+        if (!Array.isArray(response.output) || !response.output.length || Buffer.byteLength(JSON.stringify(response.output)) > 262144) stop('MODEL_OUTPUT_INVALID');
+        const executable = [], texts = [];
+        for (const item of response.output) {
+          if (!item || typeof item !== 'object') stop('MODEL_OUTPUT_INVALID');
+          if (item.type === 'reasoning') continue; // Opaque continuation only; never interpret/log/persist.
+          if (item.type === 'function_call') {
+            if (item.status && item.status !== 'completed') stop('MODEL_INCOMPLETE');
+            if (!/^[a-zA-Z0-9_-]{1,140}$/.test(item.call_id || '') || typeof item.name !== 'string') stop('MODEL_OUTPUT_INVALID');
+            executable.push(item); continue;
+          }
+          if (item.type !== 'message' || item.role !== 'assistant' || item.status !== 'completed' || !Array.isArray(item.content)) stop('UNSUPPORTED_MODEL_ITEM');
+          for (const content of item.content) {
+            if (content.type === 'refusal') stop('MODEL_REFUSAL');
+            if (content.type !== 'output_text' || typeof content.text !== 'string') stop('UNSUPPORTED_MODEL_ITEM');
+            texts.push(content.text);
+          }
+        }
+        for (const field of ['input_tokens','output_tokens']) {
+          const count = response.usage?.[field];
+          if (Number.isSafeInteger(count) && count >= 0) metadata[field] = (metadata[field] || 0) + count;
+        }
+        emit('response_completed', { ...trace, model: config.model, prompt_version: AI_V3_PROMPT_VERSION,
+          decision_schema_version: PHASE4_DECISION_VERSION, round: rounds,
+          ...(metadata.input_tokens !== null ? { input_tokens: metadata.input_tokens, output_tokens: metadata.output_tokens || 0 } : {}) });
+        if (mode === 'terminal' && executable.length) stop(repairs ? 'INVALID_MODEL_DECISION' : 'UNSUPPORTED_MODEL_ITEM');
+        if (executable.length > 1) {
+          // Rejected calls are never dispatched or replayed as unanswered calls.
+          // The single per-turn correction constrains count, not tool selection.
+          if (capability.trustsParallelToolCalls || multiCallCorrections++) stop('PARALLEL_TOOL_CALLS_REJECTED');
+          input.push({ role: 'user', content: 'Only one tool call may be issued in this response. Choose the single most appropriate next factual action.' });
+          continue;
+        }
+        // Replay every accepted relevant item unchanged, including opaque reasoning.
+        input.push(...response.output);
+        if (executable.length) {
+          if (rounds >= config.maxToolRounds) stop('TOOL_ROUND_LIMIT');
+          if (calls >= Math.min(20,config.maxToolCalls)) stop('TOOL_CALL_LIMIT');
+          const item = executable[0];
+          if (seenIds.has(item.call_id)) stop('REUSED_TOOL_CALL_ID');
+          seenIds.add(item.call_id); calls++; rounds++;
+          Object.assign(metadata, { tool_rounds: rounds, attempted_tool_calls: calls });
+          let args, observation, result, preBindingRecovery = false;
+          const known = Object.hasOwn(registry,item.name);
+          if (known) emit('tool_started', { ...trace, tool_name: item.name, round: rounds, call: calls });
+          const revisionBefore = current.state.metadata.revision;
+          const semanticRepairAttempt = item.name === 'update_task_state' && semanticRepairPending;
+          if (semanticRepairAttempt) { semanticRepairPending = false; semanticRepairUsed = true; }
+          try {
+            if (!known) throw new AppError(409,'UNKNOWN_TOOL','Unknown native tool.');
+            if (typeof item.arguments !== 'string' || Buffer.byteLength(item.arguments) > 65536) throw new AppError(400,'INVALID_TOOL_ARGUMENTS','Invalid tool arguments.');
+            try { args = JSON.parse(item.arguments); } catch { throw new AppError(400,'INVALID_TOOL_ARGUMENTS','Invalid tool arguments.'); }
+            // Arguments stay unchanged. Server scope always uses the real current revision.
+            result = validateToolResult(await dispatcher.dispatch(item.name,args,
+              { ...scope, task_revision: revisionBefore, call_id: item.call_id }));
+            check();
+            observation = projectModelObservation(result,args);
+            if (known) emit(result.status === 'error' ? 'tool_failed' : 'tool_completed',
+              { ...trace,tool_name:item.name,round:rounds,call:calls,evidence_count:result.evidence.length,
+                ...(result.error ? {code:result.error.code} : {}) });
+          } catch (error) {
+            check();
+            const code = error instanceof AppError && ['UNKNOWN_TOOL','STALE_TASK_REVISION','TOOL_CALL_CONFLICT','TOOL_CALL_LIMIT',
+              'TURN_NOT_ACTIVE','INVALID_TOOL_ARGUMENTS','CANDIDATE_REQUIRED','INVALID_REFERENCE'].includes(error.code) ? error.code : 'INVALID_TOOL_ARGUMENTS';
+            observation = { type:'tool_request_rejected',status:'error',error_code:code,current_task_revision:revisionBefore };
+            if (known) emit('tool_failed',{...trace,tool_name:item.name,round:rounds,call:calls,code});
+            if (item.name === 'update_task_state' && error instanceof AppError
+              && code === 'CANDIDATE_REQUIRED' && error.semanticDiagnostic?.stage === 'before_dispatch') {
+              preBindingRecovery = error.semanticDiagnostic.preserveLocation === true;
+              emit('semantic_proposal_failed', { ...trace, tool_name: item.name, code, stage: 'before_dispatch',
+                invalid_fields: ['location_selection'], semantic_repair_attempt: semanticRepairAttempt ? 1 : 0 });
+            }
+          }
+          check();
+          current = await context();
+          input.push({ type:'function_call_output',call_id:item.call_id,output:JSON.stringify(observation) });
+          input.push({ role:'user',content:JSON.stringify({ server_context:current.modelContext }) });
+          if (item.name === 'resolve_location' && result?.status === 'ok' && !result.data.ambiguous && result.data.matches.length === 1) {
+            resolvedLocationIds.add(result.data.matches[0].location_id);
+          }
+          if (item.name === 'update_task_state') {
+            const rejected = result?.status !== 'error' && result?.data?.accepted === false;
+            if (result?.status === 'error') emit('semantic_proposal_failed', { ...trace, tool_name: item.name, code: result.error.code,
+              stage: 'after_dispatch', invalid_fields: [], semantic_repair_attempt: semanticRepairAttempt ? 1 : 0 });
+            if (rejected) emit('semantic_proposal_failed', { ...trace, tool_name: item.name, code: 'SEMANTIC_PROPOSAL_REJECTED',
+              stage: 'after_dispatch', invalid_fields: result.data.invalid_fields, semantic_repair_attempt: semanticRepairAttempt ? 1 : 0 });
+            if ((rejected || preBindingRecovery) && !semanticRepairUsed) {
+              semanticRepairPending = true;
+              repairableLocation = preBindingRecovery || (resolvedLocationIds.has(args?.task?.location_selection)
+                && !result.data.invalid_fields.includes('location_ref'));
+              // A bounded correction instruction, never a server-authored proposal,
+              // forced tool choice, state write or relaxation of binder authority.
+              input.push({ role: 'user', content: JSON.stringify({ type: 'semantic_task_repair',
+                attempts_remaining: 1, current_task_revision: current.state.metadata.revision,
+                invalid_fields: preBindingRecovery ? ['location_selection'] : observation.data.invalid_fields,
+                missing_fields: preBindingRecovery ? current.modelContext.missing_fields || [] : observation.data.missing_fields,
+                instruction: preBindingRecovery
+                  ? 'The selector failed before dispatch. Preserve the already-authoritative confirmed location with location_selection=null; do not re-select it or invent a candidate/reference. Correct other fields only from eligible sources. One total semantic correction is allowed; binder validation is unchanged.'
+                  : 'The atomic proposal was rejected. If correction is possible, correct only unsupported proposals using existing eligible sources; null/empty preserves known values. Retain valid selections already observed in this turn. Do not invent facts or repeat an already-answerable clarification. You may instead clarify genuinely unresolved information.' }) });
+            } else if (rejected || preBindingRecovery || (semanticRepairAttempt && result?.data?.accepted !== true)) {
+              // The single correction was consumed, including an invalid tool request.
+              // Terminal mode removes all tools and rejects any further function call.
+              mode = 'terminal';
+              input.push({ role: 'user', content: JSON.stringify({ type: 'semantic_task_repair_exhausted',
+                attempts_remaining: 0, current_task_revision: current.state.metadata.revision,
+                instruction: 'No further tool attempts are allowed. Return a truthful clarification for unresolved information or unavailable; no rejected facts were committed.' }) });
+            }
+            unchangedUpdates = current.state.metadata.revision === revisionBefore ? unchangedUpdates + 1 : 0;
+            if (!unchangedUpdates) repeated.clear();
+            if (unchangedUpdates >= 3) stop('NO_PROGRESS');
+          } else {
+            const key = requestHash({name:item.name,args:args || item.arguments,revision:revisionBefore});
+            repeated.set(key,(repeated.get(key)||0)+1);
+            if (repeated.get(key)>=3) stop('NO_PROGRESS');
+          }
+          continue;
+        }
+        if (capability.requiresSplitToolAndTerminalMode && mode === 'tool') {
+          // No Tool Mode prose becomes a public decision or a persisted message.
+          current = await context();
+          input.push({ role: 'user', content: JSON.stringify({ server_context: current.modelContext }) });
+          mode = 'terminal';
+          continue;
+        }
+        let decision, grounded, rawDecision;
+        try {
+          const raw=rawDecision=JSON.parse(texts.join(''));
+          // Historical Phase 3 mocked/recorded decisions remain accepted only for
+          // their original statuses, with no new selection/citation authority.
+          decision=raw.recommendations===undefined?decisionSchema.parse(raw):recommendationDecisionSchema.parse(raw);
+          if(!['recommendations','no_match'].includes(decision.status))decision=decisionSchema.parse({status:decision.status,clarification:decision.clarification});
+        } catch {
+          if (capability.requiresSplitToolAndTerminalMode) stop('INVALID_MODEL_DECISION');
+          if (repairs++ >= 1) stop('INVALID_MODEL_DECISION');
+          input.push({role:'user',content:JSON.stringify({type:'decision_repair',issues:[{code:'DECISION_STRUCTURE_INVALID',path:[]}]})});
+          if(['recommendations','no_match'].includes(rawDecision?.status))emit('recommendation_repair_requested',trace);
+          mode='terminal';
+          continue;
+        }
+        // Do not publish the already-answerable location question in place of the
+        // offered correction. The model still chooses its proposal/tools; declining
+        // that correction fails safely rather than claiming the location is missing.
+        if (semanticRepairPending && repairableLocation && decision.status === 'clarification'
+          && decision.clarification.missing_fields.includes('location_ref')) stop('SEMANTIC_TASK_REPAIR_REQUIRED');
+        const pending = current.state.metadata.pending_clarification;
+        if (decision.status === 'clarification' && pending?.missing_fields.includes('needs')
+          && /^yes[.!]?$/i.test(current.turn?.body.trim() || '')
+          && decision.clarification.question === pending.question) {
+          if (clarificationRepairUsed) stop('CLARIFICATION_NO_PROGRESS');
+          clarificationRepairUsed = true;
+          input.push({ role: 'user', content: JSON.stringify({ type: 'clarification_repair', attempts_remaining: 1,
+            instruction: 'The user acknowledged requirements but supplied no details. Ask for the actual requirement details using the task question library, without repeating the unchanged yes/no question or inventing requirements.' }) });
+          emit('clarification_repair_requested', trace);
+          mode = 'terminal'; continue;
+        }
+        if(['recommendations','no_match'].includes(decision.status)){
+          emit('recommendation_decision_received',{...trace,selected_count:decision.recommendations.length});
+          try{
+            if(typeof validateDecision!=='function')stop('RECOMMENDATION_GROUNDING_FAILED');
+            emit('recommendation_grounding_started',trace);
+            grounded=await validateDecision(decision,{...scope,task_revision:current.state.metadata.revision});check();
+            emit('recommendation_grounding_completed',{...trace,selected_count:grounded.selected.length,
+              candidate_count:grounded.candidateCount,search_complete:grounded.searchComplete});
+          }catch(error){
+            check();
+            emit('recommendation_grounding_failed',{...trace,code:'RECOMMENDATION_GROUNDING_FAILED'});
+            if(decision.status==='recommendations'&&error instanceof AppError&&error.code==='RECOMMENDATION_GROUNDING_FAILED'
+              &&error.issues?.length>0&&error.issues.every(issue=>issue.code==='AVAILABILITY_EVIDENCE_REQUIRED'
+                &&Array.isArray(issue.path)&&issue.path.length===2&&issue.path[0]==='recommendations'
+                &&Number.isInteger(issue.path[1])&&issue.path[1]>=0&&issue.path[1]<decision.recommendations.length)){
+              // Share the existing one-per-turn factual replan budget. The model
+              // chooses its investigation and selection; the server issues no tool.
+              if(factualReplans)stop('SCHEDULE_EVIDENCE_REPLAN_EXHAUSTED');
+              factualReplans++;
+              const issues=error.issues.map(issue=>({code:'AVAILABILITY_EVIDENCE_REQUIRED',path:issue.path}));
+              input.push({role:'user',content:JSON.stringify({type:'factual_replan',issues,
+                instruction:'The selected recommendation cannot yet be grounded because current availability evidence for the confirmed task interval is missing. Gather the factual evidence needed for any providers you still intend to recommend, then reconsider the final decision. Provider selection and order remain yours; unknown or no_overlap may be truthful optional-schedule fallbacks, but cannot satisfy hard overlap.'})});
+              emit('recommendation_replan_requested',{...trace,code:'AVAILABILITY_EVIDENCE_REQUIRED'});
+              mode='tool';continue;
+            }
+            if(decision.status==='no_match'){
+              // Additional retrieval is a separate one-time factual replan, not
+              // a selection repair or a backend-issued business/tool action.
+              if(factualReplans)stop('NO_MATCH_EVIDENCE_REPLAN_EXHAUSTED');
+              if(error instanceof AppError&&error.code==='RECOMMENDATION_GROUNDING_FAILED'
+                &&error.issues?.length===1&&error.issues[0].code==='BASE_SEARCH_REQUIRED'){
+                factualReplans++;
+                input.push({role:'user',content:JSON.stringify({type:'factual_replan',issues:[{code:'BASE_SEARCH_REQUIRED',path:[]}]})});
+                emit('no_match_replan_requested',{...trace,code:'BASE_SEARCH_REQUIRED'});
+                mode='tool';continue;
+              }
+            }
+            if(repairs++>=1)stop('RECOMMENDATION_GROUNDING_FAILED');
+            const issues=Array.isArray(error.issues)?error.issues:[{code:'GROUNDING_UNAVAILABLE',path:[]}];
+            input.push({role:'user',content:JSON.stringify({type:'decision_repair',issues})});
+            emit('recommendation_repair_requested',trace);
+            mode='terminal';continue;
+          }
+        }
+        check();
+        metadata.duration_ms = Date.now()-started;
+        await onMetadata(metadata); check();
+        if (decision.status==='clarification') emit('clarification_requested',trace);
+        emit('turn_completed',{...trace,duration_ms:metadata.duration_ms});
+        return { decision, grounded, state:current.state, metadata };
+      }
+    } catch (error) {
+      const code = error instanceof AppError ? error.code : 'AI_V3_UNAVAILABLE';
+      metadata.stop_code = /^[A-Z][A-Z0-9_]{0,79}$/.test(code) ? code : 'AI_V3_UNAVAILABLE';
+      metadata.duration_ms=Date.now()-started;
+      await onMetadata(metadata).catch(()=>{});
+      emit('turn_failed',{...trace,code:metadata.stop_code,duration_ms:metadata.duration_ms});
+      throw new AppError(code === 'AI_V3_TIMEOUT' ? 504 : 503,metadata.stop_code,'AI turn could not complete safely.');
+    } finally { input.length=0; } // Opaque continuation is not retained across turns.
+  };
+}
+module.exports = { createReasoningLoop };

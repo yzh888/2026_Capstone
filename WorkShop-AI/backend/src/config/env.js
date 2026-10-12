@@ -87,7 +87,59 @@ const geoapifyEnvSchema = z.object({
       'Use comma-separated two-letter country codes.',
     )
     .default(''),
+
+  LOCATION_SELECTION_TOKEN_SECRET: z
+    .string()
+    .min(
+      32,
+      'Location selection token secret must contain at least 32 characters.',
+    )
+    .refine(
+      (value) => !value.startsWith('replace_'),
+      'Replace the example placeholder.',
+    ),
+
+  LOCATION_SELECTION_TOKEN_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(3600)
+    .default(900),
 });
+
+// Only read when REVIEW_ANALYSIS_ENABLED=true. Endpoint, threshold and policy
+// version have no defaults on purpose.
+const reviewAnalysisEnvSchema = z
+  .object({
+    REVIEW_ANALYSIS_SERVICE_URL: z.string().url({ protocol: /^https?$/, error: 'Use an http or https URL.' }),
+    REVIEW_ANALYSIS_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(10_000),
+    REVIEW_ANALYSIS_RISK_THRESHOLD: z.string().trim().min(1).pipe(z.coerce.number().min(0).max(1)),
+    REVIEW_ANALYSIS_RISK_POLICY_VERSION: z.string().trim().min(1).max(50),
+    REVIEW_ANALYSIS_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(3_600_000).default(30_000),
+    REVIEW_ANALYSIS_BATCH_SIZE: z.coerce.number().int().min(1).max(20).default(5),
+    REVIEW_ANALYSIS_LEASE_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(120_000),
+  })
+  .refine(
+    (values) => values.REVIEW_ANALYSIS_LEASE_MS >= values.REVIEW_ANALYSIS_TIMEOUT_MS + 5000,
+    { path: ['REVIEW_ANALYSIS_LEASE_MS'], message: 'Must be at least the timeout plus 5000 ms.' },
+  );
+
+function isReviewAnalysisEnabled() {
+  return process.env.REVIEW_ANALYSIS_ENABLED === 'true';
+}
+
+function getReviewAnalysisConfig() {
+  const parsed = parseOrThrow(reviewAnalysisEnvSchema, process.env, 'Review analysis');
+  return {
+    serviceUrl: parsed.REVIEW_ANALYSIS_SERVICE_URL,
+    timeoutMs: parsed.REVIEW_ANALYSIS_TIMEOUT_MS,
+    riskThreshold: parsed.REVIEW_ANALYSIS_RISK_THRESHOLD,
+    riskPolicyVersion: parsed.REVIEW_ANALYSIS_RISK_POLICY_VERSION,
+    pollIntervalMs: parsed.REVIEW_ANALYSIS_POLL_INTERVAL_MS,
+    batchSize: parsed.REVIEW_ANALYSIS_BATCH_SIZE,
+    leaseMs: parsed.REVIEW_ANALYSIS_LEASE_MS,
+  };
+}
 
 function getGoogleConfig() {
   const parsed = parseOrThrow(googleEnvSchema, process.env, 'Google OAuth');
@@ -112,13 +164,51 @@ function getGeoapifyConfig() {
     countryCodes:
       parsed.GEOAPIFY_COUNTRY_CODES
         .toLowerCase(),
+    selectionTokenSecret:
+      parsed.LOCATION_SELECTION_TOKEN_SECRET,
+    selectionTokenTtlSeconds:
+      parsed.LOCATION_SELECTION_TOKEN_TTL_SECONDS,
   };
 }
 
 function isGeoapifyConfigured() {
   return Boolean(
-    process.env.GEOAPIFY_API_KEY,
+    process.env.GEOAPIFY_API_KEY
+    && process.env.LOCATION_SELECTION_TOKEN_SECRET,
   );
+}
+
+// Stripe sandbox. All three keys are optional: without STRIPE_SECRET_KEY the
+// Stripe endpoints answer 503 STRIPE_NOT_CONFIGURED and the mock payment flow
+// keeps working. Never commit real keys; use sk_test_/pk_test_ values only.
+const stripeEnvSchema = z.object({
+  STRIPE_SECRET_KEY: z
+    .string()
+    .regex(/^sk_(test|live)_/, 'Must start with sk_test_ or sk_live_.'),
+  STRIPE_PUBLISHABLE_KEY: z
+    .string()
+    .regex(/^pk_(test|live)_/, 'Must start with pk_test_ or pk_live_.')
+    .optional()
+    .or(z.literal('')),
+  STRIPE_WEBHOOK_SECRET: z
+    .string()
+    .regex(/^whsec_/, 'Must start with whsec_.')
+    .optional()
+    .or(z.literal('')),
+});
+
+function isStripeConfigured() {
+  return Boolean(process.env.STRIPE_SECRET_KEY);
+}
+
+function getStripeConfig() {
+  const parsed = parseOrThrow(stripeEnvSchema, process.env, 'Stripe');
+  return {
+    secretKey: parsed.STRIPE_SECRET_KEY,
+    publishableKey: parsed.STRIPE_PUBLISHABLE_KEY || null,
+    webhookSecret: parsed.STRIPE_WEBHOOK_SECRET || null,
+    testMode: parsed.STRIPE_SECRET_KEY.startsWith('sk_test_'),
+  };
 }
 
 function isGoogleConfigured() {
@@ -197,7 +287,10 @@ module.exports = {
   getGeoapifyConfig,
   isGeoapifyConfigured,
   getGoogleConfig,
+  getReviewAnalysisConfig,
+  getStripeConfig,
   isGoogleConfigured,
+  isReviewAnalysisEnabled,
+  isStripeConfigured,
   serverConfig,
 };
-

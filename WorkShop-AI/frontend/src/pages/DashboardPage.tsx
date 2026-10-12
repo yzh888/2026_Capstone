@@ -1,3 +1,4 @@
+import { UpcomingBookings } from '../components/bookings/BookingShared';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { UserRole } from '../types/api';
@@ -25,12 +26,12 @@ function AccountCard({ status }: { status: string }) {
   return <aside className="dashboard-side-card">
     <p className="dashboard-label">Your account</p>
     <div className="dashboard-account-status"><span aria-hidden="true">✓</span><div><strong>Account ready</strong><p>Status: {status.replace(/_/g, ' ')}</p></div></div>
-    <Link className="dashboard-text-link" to="/profile">View account <ArrowIcon /></Link>
+    <Link className="dashboard-text-link" to="/customer/account">View account <ArrowIcon /></Link>
   </aside>;
 }
 
 function CustomerDashboard({ name, status }: { name: string; status: string }) {
-  return <main className="dashboard-page customer-dashboard" lang="en">
+  return <main className="dashboard-page customer-dashboard">
     <div className="dashboard-shell">
       <section className="dashboard-hero">
         <div className="dashboard-hero-copy">
@@ -38,7 +39,7 @@ function CustomerDashboard({ name, status }: { name: string; status: string }) {
           <h1>Welcome back, {name}</h1>
           <p>Find trusted local help and keep your service journey moving.</p>
         </div>
-        <Link className="dashboard-search-preview search-dashboard-entry" to="/search" aria-label="Open service search">
+        <Link className="dashboard-search-preview search-dashboard-entry" to="/customer/search" aria-label="Open service search">
           <SearchIcon /><div><strong>What service do you need today?</strong><span>Search by service or describe the job in your own words.</span></div>
           <span className="search-dashboard-entry-action">Explore <ArrowIcon /></span>
         </Link>
@@ -60,7 +61,7 @@ function CustomerDashboard({ name, status }: { name: string; status: string }) {
           </section>
           <section className="dashboard-section dashboard-booking-section">
             <div className="dashboard-section-heading"><div><p className="dashboard-label">Schedule</p><h2>Upcoming bookings</h2></div></div>
-            <EmptyDashboardSection icon="calendar" title="No upcoming bookings to show" copy="Your next confirmed service will be easy to find here." />
+            <UpcomingBookings role="customer" />
           </section>
         </div>
         <div className="dashboard-side-column">
@@ -75,14 +76,14 @@ function CustomerDashboard({ name, status }: { name: string; status: string }) {
 }
 
 function ProviderDashboard({ name, status }: { name: string; status: string }) {
-  return <main className="dashboard-page provider-dashboard" lang="en">
+  return <main className="dashboard-page provider-dashboard">
     <div className="dashboard-shell">
       <section className="dashboard-hero provider-dashboard-hero">
         <div className="dashboard-hero-copy">
           <p className="dashboard-label">Provider workspace</p>
           <h1>Welcome back, {name}</h1>
           <p>Stay ready for new opportunities and keep upcoming work organised.</p>
-          <Link className="dashboard-primary-link" to="/profile">Review your profile <ArrowIcon /></Link>
+          <Link className="dashboard-primary-link" to="/customer/account">Review your profile <ArrowIcon /></Link>
         </div>
         <div className="dashboard-hero-mark" aria-hidden="true"><span /><span /><span /></div>
       </section>
@@ -95,7 +96,7 @@ function ProviderDashboard({ name, status }: { name: string; status: string }) {
           </section>
           <section className="dashboard-section dashboard-booking-section">
             <div className="dashboard-section-heading"><div><p className="dashboard-label">Schedule</p><h2>Upcoming work</h2></div></div>
-            <EmptyDashboardSection icon="calendar" title="No upcoming jobs to show" copy="Confirmed bookings and their scheduled times will appear here." />
+            <UpcomingBookings role="provider" />
           </section>
         </div>
         <div className="dashboard-side-column">
@@ -107,7 +108,7 @@ function ProviderDashboard({ name, status }: { name: string; status: string }) {
               <li><span>○</span><div><strong>Availability</strong><small>Not connected here</small></div></li>
               <li><span>○</span><div><strong>Verification</strong><small>Not connected here</small></div></li>
             </ul>
-            <Link className="dashboard-text-link" to="/profile">Review profile <ArrowIcon /></Link>
+            <Link className="dashboard-text-link" to="/customer/account">Review profile <ArrowIcon /></Link>
           </aside>
           <AccountCard status={status} />
         </div>
@@ -124,5 +125,5 @@ export function DashboardPage({ role }: { role: UserRole }) {
   if (role === 'customer') return <CustomerDashboard name={name} status={status} />;
   if (role === 'provider') return <ProviderDashboard name={name} status={status} />;
 
-  return <main className="page" lang="en"><section className="hero-card"><p className="eyebrow">Authenticated workspace</p><h1>Admin Dashboard</h1><p>Welcome, {name}.</p><Link className="button-link" to="/profile">View profile</Link></section></main>;
+  return <main className="page"><section className="hero-card"><p className="eyebrow">Authenticated workspace</p><h1>Admin Dashboard</h1><p>Welcome, {name}.</p><Link className="button-link" to="/customer/account">View profile</Link></section></main>;
 }

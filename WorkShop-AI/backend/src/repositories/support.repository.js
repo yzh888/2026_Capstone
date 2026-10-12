@@ -25,6 +25,7 @@ function mapConversation(row) {
   return {
     id: row.id,
     customerId: row.customer_id,
+    customerDisplayName: row.customer_display_name,
     providerId: row.provider_id,
     serviceRequestId: row.service_request_id,
     bookingId: row.booking_id,
@@ -44,11 +45,30 @@ function mapMessage(row) {
   };
 }
 
+// Full review shape: only for participants/admins (create response,
+// GET /bookings/:bookingId/reviews).
 function mapReview(row) {
   return {
     id: row.id,
     bookingId: row.booking_id,
     customerId: row.customer_id,
+    providerId: row.provider_id,
+    overallRating: row.overall_rating,
+    serviceQualityRating: row.service_quality_rating,
+    communicationRating: row.communication_rating,
+    priceSatisfactionRating: row.price_satisfaction_rating,
+    punctualityRating: row.punctuality_rating,
+    reviewText: row.review_text,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// Public review shape: GET /providers/:providerId/reviews is anonymous, so it
+// must not expose who wrote the review or which booking it belongs to.
+function mapPublicReview(row) {
+  return {
+    id: row.id,
     providerId: row.provider_id,
     overallRating: row.overall_rating,
     serviceQualityRating: row.service_quality_rating,
@@ -84,6 +104,7 @@ function mapNotification(row) {
     title: row.title,
     body: row.body,
     metadata: row.metadata,
+    dedupeKey: row.dedupe_key,
     readAt: row.read_at,
     createdAt: row.created_at,
   };
@@ -207,24 +228,42 @@ async function findConversationById(id, client) {
   return mapConversation(result.rows[0]);
 }
 
-async function listConversations(scope, { page, limit }, client) {
+// The ORDER BY text is taken from this map, never from request input.
+// "created" is a stable order for clients that read every page in sequence:
+// updated_at changes whenever a message is saved, created_at does not.
+const conversationOrderings = {
+  recent: 'conversations.updated_at DESC, conversations.id DESC',
+  created: 'conversations.created_at ASC, conversations.id ASC',
+};
+
+async function listConversations(scope, { page, limit, sort = 'recent' }, client) {
+  const orderBy = conversationOrderings[sort];
+  if (!orderBy) {
+    throw new Error(`Unsupported conversation sort: ${sort}`);
+  }
   const participantConditions = [];
   const values = [];
   if (scope.customerId) {
     values.push(scope.customerId);
-    participantConditions.push(`customer_id = $${values.length}`);
+    participantConditions.push(`conversations.customer_id = $${values.length}`);
   }
+
   if (scope.providerId) {
     values.push(scope.providerId);
-    participantConditions.push(`provider_id = $${values.length}`);
+    participantConditions.push(`conversations.provider_id = $${values.length}`);
   }
   values.push(limit, (page - 1) * limit);
   const result = await queryable(client).query(
     `
-      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      SELECT
+        conversations.*,
+        customer.display_name AS customer_display_name,
+        COUNT(*) OVER()::INTEGER AS total_count
       FROM conversations
+      JOIN users AS customer
+        ON customer.id = conversations.customer_id
       WHERE ${participantConditions.join(' OR ')}
-      ORDER BY updated_at DESC, id DESC
+      ORDER BY ${orderBy}
       LIMIT $${values.length - 1} OFFSET $${values.length}
     `,
     values,
@@ -293,20 +332,86 @@ async function createReview(booking, review, client) {
   return mapReview(result.rows[0]);
 }
 
+// Public list. The total comes from its own COUNT query: with COUNT(*) OVER()
+// a page past the end returns no rows, so the total read from rows[0] fell
+// back to 0 and totalPages became 0 as well.
 async function listProviderReviews(providerId, { page, limit }, client) {
+  const database = queryable(client);
+  const [countResult, pageResult] = await Promise.all([
+    database.query(
+      'SELECT COUNT(*)::INTEGER AS total_count FROM reviews WHERE provider_id = $1',
+      [providerId],
+    ),
+    database.query(
+      `
+        SELECT *
+        FROM reviews
+        WHERE provider_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT $2 OFFSET $3
+      `,
+      [providerId, limit, (page - 1) * limit],
+    ),
+  ]);
+  return {
+    items: pageResult.rows.map(mapPublicReview),
+    total: countResult.rows[0].total_count,
+  };
+}
+
+async function findReviewByBookingId(bookingId, client) {
+  const result = await queryable(client).query(
+    'SELECT * FROM reviews WHERE booking_id = $1',
+    [bookingId],
+  );
+  return result.rows[0] ? mapReview(result.rows[0]) : null;
+}
+
+// Two decimals for averages; NULL (no reviews) stays null instead of 0.
+function roundAverage(value) {
+  return value === null || value === undefined ? null : Math.round(Number(value) * 100) / 100;
+}
+
+async function getProviderRatingSummary(providerId, client) {
   const result = await queryable(client).query(
     `
-      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
+      SELECT
+        COUNT(*)::INTEGER                     AS review_count,
+        AVG(overall_rating)                   AS overall_avg,
+        AVG(service_quality_rating)           AS service_quality_avg,
+        AVG(communication_rating)             AS communication_avg,
+        AVG(price_satisfaction_rating)        AS price_satisfaction_avg,
+        AVG(punctuality_rating)               AS punctuality_avg,
+        COUNT(*) FILTER (WHERE overall_rating = 5)::INTEGER AS stars_5,
+        COUNT(*) FILTER (WHERE overall_rating = 4)::INTEGER AS stars_4,
+        COUNT(*) FILTER (WHERE overall_rating = 3)::INTEGER AS stars_3,
+        COUNT(*) FILTER (WHERE overall_rating = 2)::INTEGER AS stars_2,
+        COUNT(*) FILTER (WHERE overall_rating = 1)::INTEGER AS stars_1,
+        MAX(created_at)                       AS last_reviewed_at
       FROM reviews
       WHERE provider_id = $1
-      ORDER BY created_at DESC, id DESC
-      LIMIT $2 OFFSET $3
     `,
-    [providerId, limit, (page - 1) * limit],
+    [providerId],
   );
+  const row = result.rows[0];
   return {
-    items: result.rows.map(mapReview),
-    total: result.rows[0]?.total_count || 0,
+    providerId,
+    reviewCount: row.review_count,
+    averages: {
+      overall: roundAverage(row.overall_avg),
+      serviceQuality: roundAverage(row.service_quality_avg),
+      communication: roundAverage(row.communication_avg),
+      priceSatisfaction: roundAverage(row.price_satisfaction_avg),
+      punctuality: roundAverage(row.punctuality_avg),
+    },
+    distribution: {
+      5: row.stars_5,
+      4: row.stars_4,
+      3: row.stars_3,
+      2: row.stars_2,
+      1: row.stars_1,
+    },
+    lastReviewedAt: row.last_reviewed_at,
   };
 }
 
@@ -320,6 +425,33 @@ async function createMockPayment(booking, payerId, client) {
     [booking.id, payerId, booking.agreedPriceMinor, booking.currency],
   );
   return mapPayment(result.rows[0]);
+}
+
+async function markMockPaymentSucceeded(paymentId, payerId, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE payments p
+      SET status = 'succeeded', paid_at = NOW()
+      FROM bookings b
+      JOIN providers pr ON pr.id = b.provider_id
+      WHERE p.id = $1
+        AND p.payer_id = $2
+        AND p.booking_id = b.id
+        AND p.status IN ('pending', 'authorized')
+        -- The mock confirm endpoint must never mark a real (Stripe) payment
+        -- as paid; those follow the Stripe PaymentIntent instead.
+        AND p.processor = 'workshop_ai_mock'
+      RETURNING p.*, b.customer_id AS booking_customer_id, pr.user_id AS provider_user_id
+    `,
+    [paymentId, payerId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    payment: mapPayment(row),
+    customerUserId: row.booking_customer_id,
+    providerUserId: row.provider_user_id,
+  };
 }
 
 async function listPayments(filters, scope, client) {
@@ -362,8 +494,9 @@ async function listPayments(filters, scope, client) {
 async function createNotification(userId, notification, client) {
   const result = await queryable(client).query(
     `
-      INSERT INTO notifications (user_id, type, title, body, metadata)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO notifications (user_id, type, title, body, metadata, dedupe_key)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
       RETURNING *
     `,
     [
@@ -372,8 +505,11 @@ async function createNotification(userId, notification, client) {
       notification.title,
       notification.body,
       notification.metadata || null,
+      notification.dedupeKey || null,
     ],
   );
+  // Duplicate (same user + dedupe_key) -> nothing inserted.
+  if (!result.rows[0]) return null;
   return mapNotification(result.rows[0]);
 }
 
@@ -438,10 +574,13 @@ module.exports = {
   createInteraction,
   createMessage,
   createMockPayment,
+  markMockPaymentSucceeded,
   createNotification,
   createReview,
   deleteFavorite,
   findConversationById,
+  findReviewByBookingId,
+  getProviderRatingSummary,
   listConversations,
   listFavorites,
   listMessages,
