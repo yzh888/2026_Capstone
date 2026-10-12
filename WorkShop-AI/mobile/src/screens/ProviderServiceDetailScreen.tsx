@@ -394,6 +394,17 @@ export default function ProviderServiceDetailScreen() {
           <Text numberOfLines={1} style={styles.ctaService}>{selectedService?.title ?? 'No service selected'}</Text>
         </View>
         <Pressable
+          accessibilityLabel="Message provider"
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/messages', params: { providerId: provider.id } })}
+          style={({ pressed }) => [
+            styles.ctaButton,
+            { width: 48, paddingHorizontal: 0, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary },
+            pressed && { opacity: 0.7 },
+          ]}>
+          <MaterialIcons color={colors.primary} name="chat-bubble-outline" size={20} />
+        </Pressable>
+        <Pressable
           accessibilityRole="button"
           disabled={!selectedService}
           onPress={() => {

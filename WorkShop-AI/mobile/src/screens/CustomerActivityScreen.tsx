@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
 import CustomerBookingsScreen from '@/src/screens/CustomerBookingsScreen';
 import CustomerRequestsScreen from '@/src/screens/CustomerRequestsScreen';
+import CustomerReferencesScreen from '@/src/screens/CustomerReferencesScreen';
+import { NotificationBell } from '@/src/screens/NotificationsScreen';
 import { customerActivityStyles as styles } from '@/src/styles';
 
 interface CustomerActivityScreenProps {
   bottomContentInset?: number;
 }
 
-type ActivityTab = 'requests' | 'bookings';
+type ActivityTab = 'requests' | 'bookings' | 'references';
 
 function ActivityHeader({
   selected,
@@ -20,13 +23,12 @@ function ActivityHeader({
 }) {
   return (
     <View style={styles.header}>
-      <Text style={styles.eyebrow}>YOUR ACTIVITY</Text>
-      <Text style={styles.title}>My Activity</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>YOUR ACTIVITY</Text><Text style={styles.title}>My Activity</Text></View><NotificationBell /></View>
       <Text style={styles.subtitle}>
         Track your service requests and confirmed bookings.
       </Text>
       <View accessibilityRole="tablist" style={styles.segmentedControl}>
-        {(['requests', 'bookings'] as const).map((tab) => {
+        {(['requests', 'bookings', 'references'] as const).map((tab) => {
           const active = selected === tab;
           return (
             <Pressable
@@ -40,7 +42,7 @@ function ActivityHeader({
                 pressed && styles.segmentPressed,
               ]}>
               <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                {tab === 'requests' ? 'Requests' : 'Bookings'}
+                {tab === 'requests' ? 'Requests' : tab === 'bookings' ? 'Bookings' : 'References'}
               </Text>
             </Pressable>
           );
@@ -53,12 +55,17 @@ function ActivityHeader({
 export default function CustomerActivityScreen({
   bottomContentInset = 0,
 }: CustomerActivityScreenProps) {
-  const [selected, setSelected] = useState<ActivityTab>('requests');
+  const params = useLocalSearchParams<{ tab?: string | string[] }>();
+  const requested = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  const [selected, setSelected] = useState<ActivityTab>(requested === 'references' ? 'references' : requested === 'bookings' ? 'bookings' : 'requests');
+  useEffect(() => { setSelected(requested === 'references' ? 'references' : requested === 'bookings' ? 'bookings' : 'requests'); }, [requested]);
   const header = <ActivityHeader selected={selected} onSelect={setSelected} />;
 
   return selected === 'requests' ? (
     <CustomerRequestsScreen bottomContentInset={bottomContentInset} header={header} />
-  ) : (
+  ) : selected === 'bookings' ? (
     <CustomerBookingsScreen bottomContentInset={bottomContentInset} header={header} />
+  ) : (
+    <CustomerReferencesScreen bottomContentInset={bottomContentInset} header={header} />
   );
 }

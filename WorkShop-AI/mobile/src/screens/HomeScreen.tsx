@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { searchApi } from '@/src/api/search';
 import { useAuth } from '@/src/context/AuthContext';
+import { NotificationBell } from '@/src/screens/NotificationsScreen';
 import { homeStyles as styles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
 import type { Category, SearchResult } from '@/src/types/search';
@@ -155,13 +156,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
             <Text style={styles.greeting}>Hi, {firstName}</Text>
             <Text style={styles.subtitle}>What service do you need today?</Text>
           </View>
-          <View style={styles.headerIcon}>
-            <MaterialIcons
-              color={colors.primary}
-              name="home-repair-service"
-              size={28}
-            />
-          </View>
+          <NotificationBell />
         </View>
 
         <Pressable
