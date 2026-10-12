@@ -112,6 +112,7 @@ Indexes will be confirmed against real query shapes before implementation; dupli
 9. `001_roles_and_categories.sql`: repeatable baseline roles and service categories.
 10. Migrations `008` through `017`: incremental provider-profile, booking, service-request, notification, review-analysis, and profile-image extensions.
 11. `018_location_external_identity_and_privacy.sql`: external geocoding identity, public/private visibility, customer ownership, and address deduplication indexes.
+12. `019_ai_v3_foundation.sql`: AI Reasoning V3 conversations, turns and tool events.
 
 Each migration is a numbered, forward-only SQL file. The runner applies one file per transaction and refuses changed or missing applied migrations by comparing SHA-256 checksums.
 
@@ -124,8 +125,9 @@ checks. A unique `review_id` prevents duplicate tasks and cascades on review
 deletion. Two partial indexes support pending tasks and expired leases; the
 shared trigger maintains `updated_at`.
 
-The feature stays off until migrations are applied, Member A connects review
-creation and the model contract/configuration are confirmed. Tests apply the
+Member A has connected review creation to the analysis task. The feature
+stays off until migrations are applied and the model contract/configuration are
+confirmed. Tests apply the
 migrations only in temporary schemas.
 
 ## Location identity and privacy extension
@@ -133,6 +135,16 @@ migrations only in temporary schemas.
 Migration `018_location_external_identity_and_privacy.sql` extends the existing `locations` table instead of introducing a second address model. Public rows continue to support provider service areas and existing clients. A Geoapify selection resolved by a customer is stored as a private row owned by that customer.
 
 The application verifies the signed selection token before persistence, uses the provider/place identity for idempotent creation, and returns the resulting location UUID. Service requests and bookings therefore continue to use their existing `location_id` foreign keys. Public list/detail APIs exclude private rows, while authorized workflow responses may embed the corresponding location data for the customer and involved provider.
+
+## AI Reasoning V3 extension
+
+Migration `019_ai_v3_foundation.sql` adds `ai_conversations`, `ai_messages` and
+`ai_tool_events`. A conversation belongs to one customer and cascades on user
+deletion. User turns carry the idempotency key, request hash, input revision and
+processing status; assistant replies and tool events point to their user turn in
+the same conversation through composite foreign keys and a constraint trigger.
+Partial unique indexes allow one processing turn and one assistant reply per
+turn. The module stays off (`AI_V3_ENABLED=false`) until it is configured.
 
 ## Later pgvector path (not Week 3)
 
