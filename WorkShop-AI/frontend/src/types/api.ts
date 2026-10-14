@@ -453,3 +453,47 @@ export interface Booking {
   createdAt: string;
   updatedAt: string;
 }
+
+export type PaymentStatus = 'pending' | 'authorized' | 'succeeded' | 'failed' | 'refunded' | 'cancelled';
+
+export interface Payment {
+  id: string;
+  bookingId: string;
+  payerId: string;
+  processor: string;
+  externalPaymentId: string | null;
+  amountMinor: number;
+  currency: string;
+  status: PaymentStatus;
+  paidAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StripePaymentDetails {
+  paymentIntentId: string;
+  status: string;
+  card?: {
+    brand: string;
+    last4: string;
+    expMonth: number;
+    expYear: number;
+  } | null;
+  decline?: {
+    code: string | null;
+    message: string | null;
+  } | null;
+}
+
+export interface CreateStripePaymentResponse {
+  payment: Payment;
+  stripe: StripePaymentDetails & {
+    clientSecret: string;
+    publishableKey: string;
+  };
+}
+
+export interface SyncStripePaymentResponse {
+  payment: Payment;
+  stripe: StripePaymentDetails;
+}

@@ -10,6 +10,7 @@ const { assertProviderSlot } = require('./booking-availability.service');
 const { paginationMeta } = require('../validators/common.validators');
 const { recordInteraction } = require('./interaction.service');
 const { publishConversationCreated, publishMessageCreated } = require('../realtime/publisher');
+const { createNotification, NOTIFICATION_TYPES } = require('./notification.service');
 
 async function getProviderForUser(userId, client) {
   return providerRepository.findProviderByUserId(userId, client);
@@ -46,9 +47,9 @@ async function attachLocation(record, client) {
   }
 
   const [recordWithLocation] = await attachLocations(
-      [record],
-      client,
-    );
+    [record],
+    client,
+  );
 
   return recordWithLocation;
 }
@@ -160,10 +161,10 @@ function fingerprintSubmission(request) {
 
 async function findSubmissionReplay(customerId, submissionId, fingerprint) {
   const stored = await workflowRepository
-      .findServiceRequestSubmission(
-        customerId,
-        submissionId,
-      );
+    .findServiceRequestSubmission(
+      customerId,
+      submissionId,
+    );
 
   if (!stored) {
     return null;
@@ -178,8 +179,8 @@ async function findSubmissionReplay(customerId, submissionId, fingerprint) {
   }
 
   const serviceRequest = await attachLocation(
-      stored.serviceRequest,
-    );
+    stored.serviceRequest,
+  );
 
   return {
     serviceRequest,
@@ -200,15 +201,30 @@ async function createServiceRequest(userId, request) {
 
   try {
     const created = await workflowRepository
-        .createServiceRequest(
-          userId,
-          {
-            ...request,
-            submissionFingerprint,
-          },
-        );
+      .createServiceRequest(
+        userId,
+        {
+          ...request,
+          submissionFingerprint,
+        },
+      );
 
     const serviceRequest = await attachLocation(created);
+    const provider = await providerRepository.findProviderById(
+      serviceRequest.providerId,
+    );
+
+    await createNotification(
+      provider.userId,
+      NOTIFICATION_TYPES.SERVICE_REQUEST_RECEIVED,
+      {
+        metadata: {
+          requestId: serviceRequest.id,
+          providerId: serviceRequest.providerId,
+        },
+        dedupeKey: `service_request_received:${serviceRequest.id}`,
+      },
+    );
 
     return {
       serviceRequest,
@@ -232,31 +248,31 @@ async function listServiceRequests(userId, roles, query) {
   const isAdmin = roles.includes('admin');
 
   const provider = roles.includes('provider')
-      ? await getProviderForUser(userId)
-      : null;
+    ? await getProviderForUser(userId)
+    : null;
 
   const scope = isAdmin
-      ? {}
-      : { customerId: userId, providerId: provider?.id };
+    ? {}
+    : { customerId: userId, providerId: provider?.id };
 
   const result = await workflowRepository
-      .listServiceRequests(
-        query,
-        scope,
-      );
+    .listServiceRequests(
+      query,
+      scope,
+    );
 
   // A dual-role account sees its own requests in full and requests addressed to
   // it as a provider with the customer identity removed.
   const visibleRequests = result.items.map((item) => (
-      isAdmin
+    isAdmin
       || item.customerId === userId
-        ? item
-        : withoutCustomerId(item)
-    ));
+      ? item
+      : withoutCustomerId(item)
+  ));
 
   const serviceRequests = await attachLocations(
-      visibleRequests,
-    );
+    visibleRequests,
+  );
 
   return {
     serviceRequests,
@@ -270,7 +286,7 @@ async function listServiceRequests(userId, roles, query) {
 
 async function getServiceRequest(id, userId, roles) {
   const serviceRequest = await workflowRepository
-      .findServiceRequestById(id);
+    .findServiceRequestById(id);
 
   if (!serviceRequest) {
     throw serviceRequestNotFound();
@@ -281,8 +297,8 @@ async function getServiceRequest(id, userId, roles) {
   }
 
   const provider = roles.includes('provider')
-      ? await getProviderForUser(userId)
-      : null;
+    ? await getProviderForUser(userId)
+    : null;
 
   if (provider) {
     if (
@@ -349,7 +365,7 @@ async function updateServiceRequest(id, userId, changes) {
       merged,
       userId,
     );
-}
+  }
 
   const updated = await workflowRepository.updateServiceRequest(id, changes);
   return attachLocation(updated);
@@ -366,7 +382,7 @@ async function createQuote(requestId, userId, quote) {
     );
   }
   if (quote.serviceId) {
-    const service = await marketplaceRepository.findServiceById( quote.serviceId,);
+    const service = await marketplaceRepository.findServiceById(quote.serviceId,);
     if (!service || service.providerId !== provider.id || service.status !== 'active') {
       throw new AppError(
         400,
@@ -406,7 +422,7 @@ async function createQuote(requestId, userId, quote) {
         );
       }
 
-      if (!providerIsAddressed( serviceRequest, provider.id)) {
+      if (!providerIsAddressed(serviceRequest, provider.id)) {
         throw serviceRequestNotFound();
       }
 
@@ -427,22 +443,22 @@ async function createQuote(requestId, userId, quote) {
       }
 
       const result = await workflowRepository.createQuote(
-          requestId,
-          provider.id,
-          {
-            ...quote,
-            currency:
-              quote.currency || serviceRequest.currency,
-          },
-          client,
-        );
+        requestId,
+        provider.id,
+        {
+          ...quote,
+          currency:
+            quote.currency || serviceRequest.currency,
+        },
+        client,
+      );
 
       if (serviceRequest.providerResponseStatus === 'needs_information') {
         await workflowRepository.resetProviderResponseToPending(
-            requestId,
-            provider.id,
-            client,
-          );
+          requestId,
+          provider.id,
+          client,
+        );
       }
 
       if (serviceRequest.status === 'open' || serviceRequest.status === 'matched') {
@@ -677,19 +693,19 @@ async function updateQuote(id, userId, roles, changes) {
         }
 
         const updated = await workflowRepository.updateQuote(
-            id,
-            {
-              status: 'accepted',
-            },
-            client,
-          );
+          id,
+          {
+            status: 'accepted',
+          },
+          client,
+        );
 
         const automaticallyRejected = await workflowRepository
-            .rejectOtherPendingQuotes(
-              locked.serviceRequestId,
-              id,
-              client,
-            );
+          .rejectOtherPendingQuotes(
+            locked.serviceRequestId,
+            id,
+            client,
+          );
 
         await workflowRepository
           .setServiceRequestStatus(
@@ -699,9 +715,9 @@ async function updateQuote(id, userId, roles, changes) {
           );
 
         const acceptedProvider = await providerRepository.findProviderById(
-            locked.providerId,
-            client,
-          );
+          locked.providerId,
+          client,
+        );
 
         await supportRepository.createNotification(
           acceptedProvider.userId,
@@ -721,28 +737,28 @@ async function updateQuote(id, userId, roles, changes) {
 
         for (const rejectedQuote of automaticallyRejected) {
           const rejectedProvider = await providerRepository.findProviderById(
-              rejectedQuote.providerId,
-              client,
-            );
+            rejectedQuote.providerId,
+            client,
+          );
           await supportRepository.createNotification(
-              rejectedProvider.userId,
-              {
-                type: 'quote_rejected',
-                title: 'Quote not selected',
-                body:
-                  'Another quote was accepted for this service request.',
-                metadata: {
-                  quoteId: rejectedQuote.id,
-                  requestId:
-                    rejectedQuote.serviceRequestId,
-                  status: 'rejected',
-                  reason:
-                    'another_quote_accepted',
-                  acceptedQuoteId: id,
-                },
+            rejectedProvider.userId,
+            {
+              type: 'quote_rejected',
+              title: 'Quote not selected',
+              body:
+                'Another quote was accepted for this service request.',
+              metadata: {
+                quoteId: rejectedQuote.id,
+                requestId:
+                  rejectedQuote.serviceRequestId,
+                status: 'rejected',
+                reason:
+                  'another_quote_accepted',
+                acceptedQuoteId: id,
               },
-              client,
-            );
+            },
+            client,
+          );
         }
 
         return updated;
@@ -763,10 +779,10 @@ async function updateQuote(id, userId, roles, changes) {
   if (changes.status === 'rejected') {
     return withTransaction(async (client) => {
       const locked = await workflowRepository.findQuoteById(
-          id,
-          client,
-          true,
-        );
+        id,
+        client,
+        true,
+      );
 
       if (!locked || locked.status !== 'pending') {
         throw new AppError(
@@ -777,15 +793,15 @@ async function updateQuote(id, userId, roles, changes) {
       }
 
       const updated = await workflowRepository.updateQuote(
-          id,
-          changes,
-          client,
-        );
+        id,
+        changes,
+        client,
+      );
 
       const provider = await providerRepository.findProviderById(
-          locked.providerId,
-          client,
-        );
+        locked.providerId,
+        client,
+      );
 
       await supportRepository.createNotification(
         provider.userId,
@@ -826,10 +842,10 @@ async function updateQuote(id, userId, roles, changes) {
       }
 
       const serviceRequest = await workflowRepository
-          .findServiceRequestById(
-            locked.serviceRequestId,
-            client,
-          );
+        .findServiceRequestById(
+          locked.serviceRequestId,
+          client,
+        );
 
       if (!serviceRequest) {
         throw new AppError(
@@ -840,10 +856,10 @@ async function updateQuote(id, userId, roles, changes) {
       }
 
       const updated = await workflowRepository.updateQuote(
-          id,
-          changes,
-          client,
-        );
+        id,
+        changes,
+        client,
+      );
 
       await supportRepository.createNotification(
         serviceRequest.customerId,
@@ -867,7 +883,7 @@ async function updateQuote(id, userId, roles, changes) {
     });
   }
 
-  return workflowRepository.updateQuote( id, changes);
+  return workflowRepository.updateQuote(id, changes);
 }
 
 async function createBooking(userId, bookingInput) {
@@ -1114,10 +1130,10 @@ async function requestInformation(serviceRequestId, userId, messageBody) {
     }
 
     const current = await workflowRepository.findServiceRequestById(
-        serviceRequestId,
-        client,
-        true,
-      );
+      serviceRequestId,
+      client,
+      true,
+    );
 
     if (!current || current.providerId !== provider.id) {
       throw serviceRequestNotFound();
@@ -1140,14 +1156,14 @@ async function requestInformation(serviceRequestId, userId, messageBody) {
     }
 
     const conversationResult = await supportRepository.findOrCreateRequestConversation(
-        current.customerId,
-        {
-          providerId: provider.id,
-          serviceRequestId: current.id,
-          bookingId: null,
-        },
-        client,
-      );
+      current.customerId,
+      {
+        providerId: provider.id,
+        serviceRequestId: current.id,
+        bookingId: null,
+      },
+      client,
+    );
 
     const conversation = conversationResult.conversation;
 
@@ -1159,10 +1175,10 @@ async function requestInformation(serviceRequestId, userId, messageBody) {
     );
 
     const updated = await workflowRepository.markProviderNeedsInformation(
-        current.id,
-        provider.id,
-        client,
-      );
+      current.id,
+      provider.id,
+      client,
+    );
 
     if (!updated) {
       throw new AppError(
@@ -1275,7 +1291,7 @@ async function updateProviderResponse(serviceRequestId, userId, providerResponse
         );
       }
 
-      if ( current.providerResponseStatus !== 'needs_information') {
+      if (current.providerResponseStatus !== 'needs_information') {
         throw new AppError(
           409,
           'INVALID_PROVIDER_RESPONSE_TRANSITION',
@@ -1284,10 +1300,10 @@ async function updateProviderResponse(serviceRequestId, userId, providerResponse
       }
 
       const updated = await workflowRepository.resetProviderResponseToPending(
-          serviceRequestId,
-          provider.id,
-          client,
-        );
+        serviceRequestId,
+        provider.id,
+        client,
+      );
 
       if (!updated) {
         throw new AppError(
@@ -1319,11 +1335,11 @@ async function updateProviderResponse(serviceRequestId, userId, providerResponse
     }
 
     const updated = await workflowRepository.updateProviderResponse(
-        serviceRequestId,
-        provider.id,
-        providerResponse,
-        client,
-      );
+      serviceRequestId,
+      provider.id,
+      providerResponse,
+      client,
+    );
 
     if (!updated) {
       throw serviceRequestNotFound();
