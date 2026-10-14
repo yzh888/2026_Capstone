@@ -31,7 +31,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
   const [hasUnreadProviderRequests, setHasUnreadProviderRequests] = useState(false);
   const [hasUnreadProviderBookings, setHasUnreadProviderBookings] = useState(false);
   useEffect(() => {
-    if (!user) {
+    if (!user || activeRole === 'admin') {
       setHasUnreadConversations(false);
       return;
     }
@@ -98,8 +98,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
   };
   return (
     <div
-      className={`workspace-layout ${activeRole === "customer" ? "workspace-layout--customer" : ""
-        }`}
+      className={`workspace-layout workspace-layout--${activeRole}`}
     >
       {activeRole === "customer" ? (
         <header className="customer-navbar">
@@ -191,6 +190,14 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
                   </div>
                 </div>
               )}
+
+              {activeRole === "admin" && <>
+                <NavLink to="/admin" end>Overview</NavLink>
+                <NavLink to="/admin/providers">Providers</NavLink>
+                <NavLink to="/admin/services">Service Listings</NavLink>
+                <NavLink to="/admin/credentials">Provider Credentials</NavLink>
+                <NavLink to="/admin/payments">Payment Records</NavLink>
+              </>}
             </nav>
 
             <div className="workspace-sidebar-footer">
@@ -198,7 +205,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
                 to={`${home}/account`}
                 onClick={() => setMenuOpen(false)}
               >
-                Account
+                {activeRole === 'admin' ? 'My Account' : 'Account'}
               </NavLink>
 
               <button

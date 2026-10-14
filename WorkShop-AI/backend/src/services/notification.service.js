@@ -11,6 +11,7 @@ const NOTIFICATION_TYPES = Object.freeze({
     QUOTE_REJECTED: 'quote_rejected',
     QUOTE_WITHDRAWN: 'quote_withdrawn',
     MESSAGE_RECEIVED: 'message_received',
+    SERVICE_REQUEST_RECEIVED: 'service_request_received',
     // requests
     REQUEST_INFORMATION_REQUESTED: 'request_information_requested',
     REQUEST_DECLINED: 'request_declined',
@@ -68,6 +69,10 @@ const TEMPLATES = {
     message_received: (p) => ({
         title: 'New message',
         body: `${p.senderName || 'You'} received a new marketplace message.`.replace('You received', 'You received'),
+    }),
+    service_request_received: () => ({
+        title: 'New service request',
+        body: 'A customer sent you a new service request.',
     }),
     request_information_requested: (p) => ({
         title: 'More information requested',
