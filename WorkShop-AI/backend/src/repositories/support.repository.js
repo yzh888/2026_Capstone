@@ -123,19 +123,37 @@ async function listFavorites(customerId, { page, limit }, client) {
     `
       SELECT
         favorites.*,
-        providers.business_name,
+        CASE
+          WHEN approved.submission_id IS NOT NULL
+            THEN approved.business_name
+          ELSE providers.business_name
+        END AS business_name,
         providers.verification_status,
         providers.rating_average,
         providers.rating_count,
         COUNT(*) OVER()::INTEGER AS total_count
       FROM favorites
-      JOIN providers ON providers.id = favorites.provider_id
+      JOIN providers
+        ON providers.id = favorites.provider_id
+      LEFT JOIN LATERAL (
+        SELECT
+          snapshot.submission_id,
+          snapshot.business_name
+        FROM provider_verification_submissions submission
+        JOIN provider_verification_snapshots snapshot
+          ON snapshot.submission_id = submission.id
+        WHERE submission.provider_id = providers.id
+          AND submission.status = 'verified'
+        ORDER BY submission.submitted_at DESC, submission.id DESC
+        LIMIT 1
+      ) approved ON TRUE
       WHERE favorites.customer_id = $1
       ORDER BY favorites.created_at DESC, favorites.id
       LIMIT $2 OFFSET $3
     `,
     [customerId, limit, (page - 1) * limit],
   );
+
   return {
     items: result.rows.map(mapFavorite),
     total: result.rows[0]?.total_count || 0,

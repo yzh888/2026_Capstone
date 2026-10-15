@@ -45,10 +45,15 @@ tags:
       404 REVIEW_ANALYSIS_DISABLED.
   - name: Credentials
     description: >
-      Provider credentials and certificates. Credential documents are stored
-      privately and are served only through an authenticated owner/admin
-      download endpoint. Anonymous listings contain only verified credentials
-      explicitly marked public and omit sensitive fields.
+      Provider credentials and certificates. Uploading a credential does not
+      verify its provider. Documents remain private and require an authorized
+      owner or admin download. Public listings require a verified provider,
+      a verified public credential, and no approved replacement.
+  - name: Provider Verification
+    description: >
+      Provider business details, verification submissions, and administrator
+      decisions. Submission details contain private information and require
+      the appropriate provider or administrator role.
   - name: AI Assistant V3
     description: >
       Customer conversations with the AI Reasoning V3 assistant. All endpoints
@@ -149,7 +154,9 @@ components:
         businessName: { type: string }
         profileDescription: { type: string, nullable: true }
         experienceYears: { type: integer }
-        verificationStatus: { type: string }
+        verificationStatus:
+          type: string
+          enum: [unverified, pending, verified, rejected, suspended]
         ratingAverage: { type: number, nullable: true }
         ratingCount: { type: integer }
         profileImageUrl:
@@ -223,6 +230,163 @@ components:
             originalFilename: { type: string, nullable: true }
             mimeType: { type: string, nullable: true }
             sizeBytes: { type: integer, format: int64, nullable: true }
+
+    ProviderBusinessDetailsInput:
+      type: object
+      additionalProperties: false
+      required:
+        - entityType
+        - commercialStatus
+        - legalName
+        - tradeName
+        - registeredBrandName
+        - taxOffice
+        - taxNumber
+        - mersisNumber
+        - kepAddress
+        - registeredLocationId
+      properties:
+        entityType: { type: string, enum: [individual, legal_entity] }
+        commercialStatus: { type: string, enum: [non_merchant, esnaf, tacir] }
+        legalName: { type: string, minLength: 1, maxLength: 200, nullable: true }
+        tradeName: { type: string, minLength: 1, maxLength: 200, nullable: true }
+        registeredBrandName: { type: string, minLength: 1, maxLength: 200, nullable: true }
+        taxOffice: { type: string, minLength: 1, maxLength: 160, nullable: true }
+        taxNumber: { type: string, minLength: 1, maxLength: 32, nullable: true }
+        mersisNumber:
+          type: string
+          pattern: '^[0-9]{16}$'
+          nullable: true
+        kepAddress: { type: string, minLength: 1, maxLength: 320, nullable: true }
+        registeredLocationId: { type: string, format: uuid, nullable: true }
+      description: >
+        Every field is required in the PUT body; nullable fields must be sent
+        as null when absent. Completeness for a particular commercialStatus
+        is checked again when a verification submission is created.
+
+    ProviderBusinessDetails:
+      type: object
+      properties:
+        entityType: { type: string, enum: [individual, legal_entity] }
+        commercialStatus: { type: string, enum: [non_merchant, esnaf, tacir] }
+        legalName: { type: string, nullable: true }
+        tradeName: { type: string, nullable: true }
+        registeredBrandName: { type: string, nullable: true }
+        taxOffice: { type: string, nullable: true }
+        taxNumber: { type: string, nullable: true }
+        mersisNumber: { type: string, nullable: true }
+        kepAddress: { type: string, nullable: true }
+        registeredLocationId: { type: string, format: uuid, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      description: >
+        Private business information returned only through the provider's own
+        endpoint or an authorized administrator's submission detail.
+
+    VerificationSubmissionProvider:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        ownerDisplayName: { type: string }
+        ownerEmail: { type: string, format: email }
+        businessName: { type: string }
+        profileDescription: { type: string, nullable: true }
+        experienceYears: { type: integer }
+        verificationStatus:
+          type: string
+          enum: [unverified, pending, verified, rejected, suspended]
+          description: Current overall Provider status at read time.
+      description: >
+        Business name, description and experience come from this submission's
+        snapshot when available. Owner identity and overall verification status
+        reflect the current records.
+
+    VerificationSubmission:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        status: { type: string, enum: [pending, verified, rejected] }
+        submittedAt: { type: string, format: date-time }
+        reviewedByUserId: { type: string, format: uuid, nullable: true }
+        reviewedAt: { type: string, format: date-time, nullable: true }
+        reviewNote: { type: string, nullable: true }
+        rejectionReason: { type: string, nullable: true }
+        reviewerDisplayName: { type: string, nullable: true }
+        provider:
+          $ref: '#/components/schemas/VerificationSubmissionProvider'
+
+    VerificationSubmissionCredential:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid, nullable: true }
+        credentialTypeCode: { type: string }
+        credentialName: { type: string, nullable: true }
+        issuer: { type: string, nullable: true }
+        credentialNumber: { type: string, nullable: true }
+        issueDate: { type: string, format: date, nullable: true }
+        expiryDate: { type: string, format: date, nullable: true }
+        verificationStatus:
+          type: string
+          enum: [pending, verified, rejected, expired]
+        verifiedAt: { type: string, format: date-time, nullable: true }
+        rejectionReason: { type: string, nullable: true }
+        originalFilename: { type: string, nullable: true }
+        mimeType: { type: string, nullable: true }
+        sizeBytes: { type: integer, format: int64, nullable: true }
+        createdAt: { type: string, format: date-time }
+        replacesCredential:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            credentialTypeCode: { type: string }
+            credentialName: { type: string, nullable: true }
+            verificationStatus:
+              type: string
+              enum: [pending, verified, rejected, expired]
+            originalFilename: { type: string, nullable: true }
+      description: >
+        Private submission evidence. No document storage key or public
+        document URL is returned. Use the authorized credential file endpoint.
+
+    VerificationSubmissionDetail:
+      allOf:
+        - $ref: '#/components/schemas/VerificationSubmission'
+        - type: object
+          properties:
+            businessDetails:
+              nullable: true
+              allOf:
+                - $ref: '#/components/schemas/ProviderBusinessDetails'
+            businessDetailsSource:
+              type: string
+              enum: [submission_snapshot, current_legacy]
+            snapshotCapturedAt:
+              type: string
+              format: date-time
+              nullable: true
+            credentials:
+              type: array
+              items:
+                $ref: '#/components/schemas/VerificationSubmissionCredential'
+      description: >
+        Administrator detail and decision response. A business-only
+        submission has an empty credentials array. Older submissions created
+        before snapshot migration 021 may use current_legacy.
+
+    VerificationSubmissionList:
+      type: object
+      properties:
+        submissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationSubmission'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
 
     Category:
       type: object
@@ -905,6 +1069,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    VerificationSubmissionId:
+      name: submissionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     RequestId:
       name: requestId
       in: path
@@ -934,6 +1103,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     ValidationError:
       description: Request validation failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Business state conflict. Inspect error.code for the cause.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1440,9 +1614,11 @@ paths:
       tags: [Providers]
       summary: Update the current provider profile
       description: >
-        Updates the provider profile associated with the authenticated user's
-        ID. Verification status and rating fields are system-managed and cannot
-        be modified through this endpoint.
+        Updates the current Provider's business name, description or
+        experience. Verification status and ratings are system-managed.
+        Changes are blocked while an application is pending. For a verified
+        Provider, public reads retain the last approved snapshot until a new
+        application is approved.
       security:
         - bearerAuth: []
       requestBody:
@@ -1489,6 +1665,250 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /providers/me/business-details:
+    get:
+      tags: [Provider Verification]
+      summary: Get the current provider's private business details
+      description: >
+        Requires an active Provider account. Returns null before business
+        details are first saved. This endpoint is not public.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current private business details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  businessDetails:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/ProviderBusinessDetails'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Provider Verification]
+      summary: Save the current provider's private business details
+      description: >
+        Requires an active Provider account and a location accessible to
+        that account. All request fields must be supplied, including nullable
+        fields. Changes are blocked while a verification submission is
+        pending. Saving details does not approve the Provider.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderBusinessDetailsInput'
+      responses:
+        '200':
+          description: Business details saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  businessDetails:
+                    $ref: '#/components/schemas/ProviderBusinessDetails'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /providers/me/verification-submissions:
+    get:
+      tags: [Provider Verification]
+      summary: List the current provider's verification applications
+      description: >
+        Requires an active Provider account. Returns application status,
+        rejection reason, reviewer and review time where applicable.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, verified, rejected] }
+      responses:
+        '200':
+          description: Provider's own application history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationSubmissionList'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Provider Verification]
+      summary: Submit a provider verification application
+      description: >
+        Requires an active Provider account and complete business details.
+        Credentials must be newly uploaded, pending, owned by this Provider,
+        and backed by available private files. At most one application can
+        remain pending. An initial application needs credentials. An empty
+        array is allowed for a changed business-only review after a prior
+        approval, including correction after a rejected business-only review.
+        A verified Provider remains verified while a replacement or business
+        review is pending. Submission captures immutable business details.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credentials]
+              additionalProperties: false
+              properties:
+                credentials:
+                  type: array
+                  maxItems: 20
+                  description: >
+                    No duplicate credential IDs or replacement targets.
+                    An empty array requires a prior approval and changed
+                    business information.
+                  items:
+                    type: object
+                    required: [credentialId]
+                    additionalProperties: false
+                    properties:
+                      credentialId: { type: string, format: uuid }
+                      replacesCredentialId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Application created with pending status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/VerificationSubmissionDetail'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/provider-verifications:
+    get:
+      tags: [Provider Verification]
+      summary: List provider verification applications for administrators
+      description: >
+        Requires an active administrator role checked by the backend against
+        the current database role assignment. Supports pending, approved
+        (verified), and rejected application history.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, verified, rejected] }
+        - name: providerId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Matching applications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationSubmissionList'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/provider-verifications/{submissionId}:
+    get:
+      tags: [Provider Verification]
+      summary: Get an application and its private review evidence
+      description: >
+        Requires an active administrator. Includes submission-time business
+        details and submitted Credential metadata. Document bytes are fetched
+        separately through the authorized credential file endpoint.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/VerificationSubmissionId'
+      responses:
+        '200':
+          description: Application detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/VerificationSubmissionDetail'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/provider-verifications/{submissionId}/decision:
+    post:
+      tags: [Provider Verification]
+      summary: Approve or reject a pending application
+      description: >
+        Requires an active administrator, checked again in the decision
+        transaction. The backend writes the application decision, reviewer,
+        review time, submitted Credential states and Provider state together.
+        Repeated or concurrent decisions cannot overwrite a completed review.
+        Approval cannot restore a suspended Provider.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/VerificationSubmissionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [decision]
+                  additionalProperties: false
+                  properties:
+                    decision: { type: string, enum: [approve] }
+                    reviewNote:
+                      type: string
+                      minLength: 1
+                      maxLength: 2000
+                - type: object
+                  required: [decision, rejectionReason]
+                  additionalProperties: false
+                  properties:
+                    decision: { type: string, enum: [reject] }
+                    rejectionReason:
+                      type: string
+                      minLength: 1
+                      maxLength: 2000
+                    reviewNote:
+                      type: string
+                      minLength: 1
+                      maxLength: 2000
+      responses:
+        '200':
+          description: Review decision recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/VerificationSubmissionDetail'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /providers/{id}:
     get:
@@ -1530,6 +1950,7 @@ paths:
           description: Provider profile updated
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /providers/{id}/trust-score:
     get:
@@ -2368,11 +2789,12 @@ paths:
       tags: [Credentials]
       summary: List a provider's credentials
       description: >
-        Authentication is optional. The provider owner and admins receive all
-        credentials with owner-visible metadata. Anonymous and unrelated callers
-        receive only credentials that are both verified and marked public, with
-        credential numbers, file metadata, rejection reasons and storage keys
-        omitted. A supplied invalid bearer token returns 401.
+        Authentication is optional. Active Provider owners and admins receive
+        owner-visible Credential metadata. Other callers receive only public,
+        verified Credentials while the Provider's overall state is verified.
+        Credentials replaced by an approved application are excluded. Public
+        results omit numbers, file metadata, rejection reasons and storage keys.
+        An invalid supplied bearer token returns 401.
       security:
         - {}
         - bearerAuth: []
@@ -2402,11 +2824,12 @@ paths:
       tags: [Credentials]
       summary: Upload a provider credential
       description: >
-        Requires provider ownership or the admin role. Accepts JPEG, PNG, WebP
-        or PDF up to the configured upload limit (5 MiB by default). The new
-        credential has pending verification status. The document is private and
-        no storage key or public file URL is returned. Failed requests remove any
-        file already written to disk.
+        Requires Provider ownership or the admin role. Accepts JPEG, PNG,
+        WebP or PDF up to the configured upload limit (5 MiB by default).
+        Upload creates a pending Credential and stores its document privately;
+        it does not create a verification application or verify the Provider.
+        No storage key or public document URL is returned. Failed requests
+        remove a file already written to disk.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -2511,9 +2934,10 @@ paths:
       tags: [Credentials]
       summary: Update credential metadata
       description: >
-        Requires provider ownership or the admin role. Credential type,
-        verification fields, file metadata and the internal storage key cannot
-        be modified through this endpoint.
+        Requires Provider ownership or the admin role. Only an unsubmitted,
+        pending Credential can be changed. A Credential linked to any review
+        application, or referenced as a replacement target, is locked.
+        Verification fields, file metadata and storage keys are system-managed.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -2555,12 +2979,15 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
     delete:
       tags: [Credentials]
       summary: Delete a provider credential
       description: >
-        Requires provider ownership or the admin role. Deletes both the database
-        record and its private stored document.
+        Requires Provider ownership or the admin role. Only an unsubmitted,
+        pending Credential can be deleted. A Credential linked to any review
+        application or replacement relation is retained as audit evidence.
+        Successful deletion removes its database record and private file.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -2572,6 +2999,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /providers/{providerId}/service-areas:
     post:
