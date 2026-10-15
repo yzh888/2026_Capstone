@@ -977,8 +977,8 @@ it('hides historical verified credentials when the provider is rejected or suspe
         )
         .set('Authorization', `Bearer ${ownerToken}`);
 
-      expect(denied.status).toBe(403);
-      expect(denied.body.error.code).toBe('FORBIDDEN');
+      expect(denied.status).toBe(401);
+      expect(denied.body.error.code).toBe('ACCOUNT_NOT_AVAILABLE');
     } finally {
       await getPool().query(
         `

@@ -10,6 +10,7 @@ const { rateLimit } = require('express-rate-limit');
 const { serverConfig } = require('./config/env');
 const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
+const { adminCustomerRouter } = require('./routes/admin-customer.routes');
 const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
 const { credentialRouter } = require('./routes/credential.routes');
@@ -125,6 +126,7 @@ app.use('/api/v1/conversations', conversationRouter);
 app.use('/api/v1/payments', paymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
 app.use('/api/v1/review-analyses', reviewAnalysisRouter);
+app.use('/api/v1/admin/customers', adminCustomerRouter);
 app.use(
   '/api/v1/admin/provider-verifications',
   adminProviderVerificationRouter,

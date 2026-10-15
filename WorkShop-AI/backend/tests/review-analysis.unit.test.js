@@ -900,9 +900,10 @@ describe('analysis endpoints - access control', () => {
   }
 
   beforeEach(() => {
-    jest.spyOn(userRepository, 'findUserById').mockResolvedValue({
+    jest.spyOn(userRepository, 'findAuthStateById').mockResolvedValue({
       id: OTHER_ID,
       accountStatus: 'active',
+      authVersion: 0,
       roles: ['admin'],
     });
   });

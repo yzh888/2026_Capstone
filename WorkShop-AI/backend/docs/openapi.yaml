@@ -64,6 +64,10 @@ tags:
       endpoint returns 503 AI_V3_DISABLED, and invalid configuration or failed
       startup recovery returns 503 AI_V3_UNAVAILABLE. Contract details are in
       docs/ai-v3-api.md.
+  - name: Admin Customers
+    description: >
+      Administrator-only Customer account lookup and account-status management.
+      Responses expose only the fields needed for Customer Management.
 
 components:
   securitySchemes:
@@ -96,6 +100,45 @@ components:
         limit: { type: integer, example: 20 }
         total: { type: integer }
         totalPages: { type: integer }
+
+    AdminCustomerListItem:
+      type: object
+      required: [id, displayName, accountStatus, roles, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        accountStatus:
+          type: string
+          enum: [pending, active, suspended, closed]
+        roles:
+          type: array
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    AdminCustomerDetail:
+      type: object
+      required: [id, displayName, accountStatus, roles, createdAt, email, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        accountStatus:
+          type: string
+          enum: [pending, active, suspended, closed]
+        roles:
+          type: array
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+        email: { type: string, format: email }
+        updatedAt: { type: string, format: date-time }
+
+    AdminCustomerList:
+      type: object
+      required: [customers, pagination]
+      properties:
+        customers:
+          type: array
+          items: { $ref: '#/components/schemas/AdminCustomerListItem' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
 
     User:
       type: object
@@ -1792,6 +1835,117 @@ paths:
                 properties:
                   submission:
                     $ref: '#/components/schemas/VerificationSubmissionDetail'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/customers:
+    get:
+      tags: [Admin Customers]
+      summary: List Customer accounts for administrators
+      description: >
+        Requires an active administrator. Includes accounts with the customer
+        role, including Customer and Provider dual-role accounts, but excludes
+        accounts with the admin role. Search matches a case-insensitive part
+        of display name or email. Results are ordered by creation time and ID
+        descending. The list does not expose email, phone, credentials,
+        tokens, addresses, payment details or booking counts.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, active, suspended, closed]
+        - name: q
+          in: query
+          description: Trimmed name or email search text; whitespace-only text is invalid.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Matching Customer accounts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCustomerList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/customers/{customerId}:
+    get:
+      tags: [Admin Customers]
+      summary: Get limited Customer management details
+      description: >
+        Requires an active administrator. A missing account, an account without
+        the customer role, or an account with the admin role returns
+        CUSTOMER_NOT_FOUND. Detail includes email but excludes phone,
+        credentials, tokens, addresses, chats and payment information.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Customer management details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customer]
+                properties:
+                  customer: { $ref: '#/components/schemas/AdminCustomerDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/customers/{customerId}/status:
+    patch:
+      tags: [Admin Customers]
+      summary: Suspend or reactivate a Customer account
+      description: >
+        Requires an active administrator. Only active to suspended and
+        suspended to active transitions are supported; repeating either
+        current status succeeds without changing it. Pending and closed
+        accounts return INVALID_STATUS_TRANSITION. Suspension applies to the
+        whole user account, including any Provider role: refresh tokens are
+        revoked, existing access tokens remain invalid after reactivation,
+        and connected sockets are disconnected. Reactivation requires a new
+        login. Historical Booking and Review records are retained.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountStatus]
+              additionalProperties: false
+              properties:
+                accountStatus:
+                  type: string
+                  enum: [active, suspended]
+      responses:
+        '200':
+          description: Current Customer management details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customer]
+                properties:
+                  customer: { $ref: '#/components/schemas/AdminCustomerDetail' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

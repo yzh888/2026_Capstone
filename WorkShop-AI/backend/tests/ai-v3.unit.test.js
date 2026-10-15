@@ -83,10 +83,17 @@ describe('AI V3 routes in the main app', () => {
   });
 
   test('reject provider and admin accounts', async () => {
-    const lookup = jest.spyOn(userRepository, 'findUserById')
-      .mockResolvedValue({
+    const authLookup = jest.spyOn(userRepository, 'findAuthStateById')
+      .mockResolvedValueOnce({
         id: TEST_USER_ID,
         accountStatus: 'active',
+        authVersion: 0,
+        roles: ['provider'],
+      })
+      .mockResolvedValueOnce({
+        id: TEST_USER_ID,
+        accountStatus: 'active',
+        authVersion: 0,
         roles: ['admin'],
       });
 
@@ -100,20 +107,36 @@ describe('AI V3 routes in the main app', () => {
         expect(response.body.error.code).toBe('FORBIDDEN');
       }
 
-      expect(lookup).toHaveBeenCalledTimes(1);
-      expect(lookup).toHaveBeenCalledWith(TEST_USER_ID);
+      expect(authLookup).toHaveBeenCalledTimes(2);
+      expect(authLookup).toHaveBeenCalledWith(TEST_USER_ID);
     } finally {
-      lookup.mockRestore();
+      authLookup.mockRestore();
     }
   });
 
   test('return AI_V3_DISABLED to a customer while the module is off', async () => {
-    const response = await request(app)
-      .post('/api/v1/ai-v3/conversations')
-      .set(authHeader(['customer']))
-      .send({ client_request_id: '5f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a' });
-    expect(response.status).toBe(503);
-    expect(response.body).toEqual({ error: { code: 'AI_V3_DISABLED', message: 'AI V3 is disabled.' } });
+    const authLookup = jest.spyOn(userRepository, 'findAuthStateById')
+      .mockResolvedValue({
+        id: TEST_USER_ID,
+        accountStatus: 'active',
+        authVersion: 0,
+        roles: ['customer'],
+      });
+
+    try {
+      const response = await request(app)
+        .post('/api/v1/ai-v3/conversations')
+        .set(authHeader(['customer']))
+        .send({ client_request_id: '5f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a' });
+
+      expect(response.status).toBe(503);
+      expect(response.body).toEqual({
+        error: { code: 'AI_V3_DISABLED', message: 'AI V3 is disabled.' },
+      });
+      expect(authLookup).toHaveBeenCalledWith(TEST_USER_ID);
+    } finally {
+      authLookup.mockRestore();
+    }
   });
 
   test('leave the other API routes unchanged', async () => {
