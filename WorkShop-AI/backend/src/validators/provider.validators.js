@@ -1,5 +1,6 @@
 const { z } = require('zod');
-const { paginatedQuery } = require('./common.validators');
+const { paginatedQuery, uuidSchema } = require('./common.validators');
+
 const profileDescriptionSchema = z.string().trim().min(1).max(2000).nullable();
 
 const createProviderBodySchema = z
@@ -38,10 +39,38 @@ const providerListQuerySchema = paginatedQuery({
   minRating: z.coerce.number().min(0).max(5).optional(),
 });
 
+const nullableBusinessText = (maxLength) =>
+  z.string().trim().min(1).max(maxLength).nullable();
+
+const putProviderBusinessDetailsBodySchema = z
+  .object({
+    entityType: z.enum([
+      'individual',
+      'legal_entity',
+    ]),
+    commercialStatus: z.enum([
+      'non_merchant',
+      'esnaf',
+      'tacir',
+    ]),
+    legalName: nullableBusinessText(200),
+    tradeName: nullableBusinessText(200),
+    registeredBrandName: nullableBusinessText(200),
+    taxOffice: nullableBusinessText(160),
+    taxNumber: nullableBusinessText(32),
+    mersisNumber: z
+      .string()
+      .regex(/^[0-9]{16}$/, 'MERSIS number must contain 16 digits.')
+      .nullable(),
+    kepAddress: nullableBusinessText(320),
+    registeredLocationId: uuidSchema.nullable(),
+  })
+  .strict();
+
 module.exports = {
   createProviderBodySchema,
   providerListQuerySchema,
   providerParamsSchema,
+  putProviderBusinessDetailsBodySchema,
   updateProviderBodySchema,
 };
-

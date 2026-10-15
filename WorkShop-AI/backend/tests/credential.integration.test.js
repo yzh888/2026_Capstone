@@ -247,18 +247,27 @@ describe('provider credentials', () => {
     );
 
     await getPool().query(
-      `
-        UPDATE provider_credentials
-        SET
-          verification_status = 'verified',
-          verified_at = NOW()
-        WHERE id = $1
-      `,
-      [verified.body.credential.id],
-    );
+  `
+    UPDATE provider_credentials
+    SET
+      verification_status = 'verified',
+      verified_at = NOW()
+    WHERE id = $1
+  `,
+  [verified.body.credential.id],
+);
 
-    const response = await request(app)
-      .get(`/api/v1/providers/${providerId}/credentials`);
+await getPool().query(
+  `
+    UPDATE providers
+    SET verification_status = 'verified'
+    WHERE id = $1
+  `,
+  [providerId],
+);
+
+const response = await request(app)
+  .get(`/api/v1/providers/${providerId}/credentials`);
 
     expect(response.status).toBe(200);
 
@@ -503,5 +512,482 @@ describe('provider credentials', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('FILE_REQUIRED');
+  });
+
+  it('does not change or delete a credential linked to a submission', async () => {
+  const linkedProvider = await createProviderAccount(
+    'credential-linked@example.test',
+    'Linked Credential Co',
+  );
+
+  const linkedProviderId = linkedProvider.providerId;
+  const linkedToken = linkedProvider.token;
+
+  const created = await uploadCredential(
+    linkedProviderId,
+    linkedToken,
+    {
+      credentialName: 'Submitted Licence',
+      filename: 'submitted-licence.png',
+    },
+  );
+
+  expect(created.status).toBe(201);
+
+  const credentialId = created.body.credential.id;
+
+  const stored = await getPool().query(
+    `
+      SELECT document_storage_key
+      FROM provider_credentials
+      WHERE id = $1
+    `,
+    [credentialId],
+  );
+
+  const credentialPath = absolutePathFor(
+    stored.rows[0].document_storage_key,
+  );
+
+  const submission = await getPool().query(
+    `
+      INSERT INTO provider_verification_submissions (
+        provider_id
+      )
+      VALUES ($1)
+      RETURNING id
+    `,
+    [linkedProviderId],
+  );
+
+  await getPool().query(
+    `
+      INSERT INTO provider_verification_submission_credentials (
+        submission_id,
+        provider_id,
+        credential_id
+      )
+      VALUES ($1, $2, $3)
+    `,
+    [
+      submission.rows[0].id,
+      linkedProviderId,
+      credentialId,
+    ],
+  );
+
+  const updated = await request(app)
+    .patch(
+      `/api/v1/providers/${linkedProviderId}/credentials/${credentialId}`,
+    )
+    .set('Authorization', `Bearer ${linkedToken}`)
+    .send({
+      credentialName: 'Changed After Submission',
+    });
+
+  expect(updated.status).toBe(409);
+  expect(updated.body.error.code).toBe('CREDENTIAL_LOCKED');
+
+  const deleted = await request(app)
+    .delete(
+      `/api/v1/providers/${linkedProviderId}/credentials/${credentialId}`,
+    )
+    .set('Authorization', `Bearer ${linkedToken}`);
+
+  expect(deleted.status).toBe(409);
+  expect(deleted.body.error.code).toBe('CREDENTIAL_LOCKED');
+
+  const unchanged = await getPool().query(
+    `
+      SELECT credential_name
+      FROM provider_credentials
+      WHERE id = $1
+    `,
+    [credentialId],
+  );
+
+  expect(unchanged.rows[0].credential_name)
+    .toBe('Submitted Licence');
+  expect(fs.existsSync(credentialPath)).toBe(true);
+});
+
+it('hides historical verified credentials when the provider is rejected or suspended', async () => {
+  const created = await uploadCredential(
+    providerId,
+    ownerToken,
+    {
+      filename: 'historical-licence.png',
+    },
+  );
+
+  expect(created.status).toBe(201);
+
+  const credentialId = created.body.credential.id;
+
+  await getPool().query(
+    `
+      UPDATE provider_credentials
+      SET
+        verification_status = 'verified',
+        verified_at = NOW()
+      WHERE id = $1
+    `,
+    [credentialId],
+  );
+
+  try {
+    await getPool().query(
+      `
+        UPDATE providers
+        SET verification_status = 'verified'
+        WHERE id = $1
+      `,
+      [providerId],
+    );
+
+    const whileVerified = await request(app)
+      .get(`/api/v1/providers/${providerId}/credentials`);
+
+    expect(whileVerified.status).toBe(200);
+    expect(
+      whileVerified.body.credentials.map((item) => item.id),
+    ).toContain(credentialId);
+
+    for (const status of ['rejected', 'suspended']) {
+      await getPool().query(
+        `
+          UPDATE providers
+          SET verification_status = $2
+          WHERE id = $1
+        `,
+        [providerId, status],
+      );
+
+      const hidden = await request(app)
+        .get(`/api/v1/providers/${providerId}/credentials`);
+
+      expect(hidden.status).toBe(200);
+      expect(
+        hidden.body.credentials.map((item) => item.id),
+      ).not.toContain(credentialId);
+    }
+  } finally {
+    await getPool().query(
+      `
+        UPDATE providers
+        SET verification_status = 'verified'
+        WHERE id = $1
+      `,
+      [providerId],
+    );
+  }
+});
+
+  it('keeps the old credential public while replacement is pending, then hides it after approval', async () => {
+    const oldUpload = await uploadCredential(
+      providerId,
+      ownerToken,
+      {
+        filename: 'old-licence.png',
+      },
+    );
+
+    const newUpload = await uploadCredential(
+      providerId,
+      ownerToken,
+      {
+        filename: 'replacement-licence.png',
+      },
+    );
+
+    expect(oldUpload.status).toBe(201);
+    expect(newUpload.status).toBe(201);
+
+    const oldId = oldUpload.body.credential.id;
+    const newId = newUpload.body.credential.id;
+
+    await getPool().query(
+      `
+      UPDATE provider_credentials
+      SET
+        verification_status = 'verified',
+        verified_at = NOW()
+      WHERE id = $1
+    `,
+      [oldId],
+    );
+
+    await getPool().query(
+      `
+      UPDATE providers
+      SET verification_status = 'verified'
+      WHERE id = $1
+    `,
+      [providerId],
+    );
+
+    const submission = await getPool().query(
+      `
+      INSERT INTO provider_verification_submissions (
+        provider_id
+      )
+      VALUES ($1)
+      RETURNING id
+    `,
+      [providerId],
+    );
+
+    const submissionId = submission.rows[0].id;
+
+    await getPool().query(
+      `
+      INSERT INTO provider_verification_submission_credentials (
+        submission_id,
+        provider_id,
+        credential_id,
+        replaces_credential_id
+      )
+      VALUES ($1, $2, $3, $4)
+    `,
+      [
+        submissionId,
+        providerId,
+        newId,
+        oldId,
+      ],
+    );
+
+    const pendingResponse = await request(app)
+      .get(`/api/v1/providers/${providerId}/credentials`);
+
+    expect(pendingResponse.status).toBe(200);
+
+    const pendingIds = pendingResponse.body.credentials.map(
+      (item) => item.id,
+    );
+
+    expect(pendingIds).toContain(oldId);
+    expect(pendingIds).not.toContain(newId);
+
+    const reviewer = await getPool().query(
+      `
+      INSERT INTO users (
+        email,
+        display_name
+      )
+      VALUES ($1, $2)
+      RETURNING id
+    `,
+      [
+        'credential-reviewer@example.test',
+        'Credential Reviewer',
+      ],
+    );
+
+    await getPool().query(
+      `
+      INSERT INTO user_roles (
+        user_id,
+        role_id
+      )
+      SELECT $1, id
+      FROM roles
+      WHERE code = 'admin'
+    `,
+      [reviewer.rows[0].id],
+    );
+
+    await getPool().query(
+      `
+      UPDATE provider_verification_submissions
+      SET
+        status = 'verified',
+        reviewed_by_user_id = $2,
+        reviewed_at = GREATEST(NOW(), submitted_at)
+      WHERE id = $1
+    `,
+      [
+        submissionId,
+        reviewer.rows[0].id,
+      ],
+    );
+
+    await getPool().query(
+      `
+      UPDATE provider_credentials
+      SET
+        verification_status = 'verified',
+        verified_at = NOW()
+      WHERE id = $1
+    `,
+      [newId],
+    );
+
+    const approvedResponse = await request(app)
+      .get(`/api/v1/providers/${providerId}/credentials`);
+
+    expect(approvedResponse.status).toBe(200);
+
+    const approvedIds = approvedResponse.body.credentials.map(
+      (item) => item.id,
+    );
+
+    expect(approvedIds).not.toContain(oldId);
+    expect(approvedIds).toContain(newId);
+
+    const oldCredential = await getPool().query(
+      `
+      SELECT
+        verification_status,
+        document_storage_key
+      FROM provider_credentials
+      WHERE id = $1
+    `,
+      [oldId],
+    );
+
+    expect(oldCredential.rows[0].verification_status)
+      .toBe('verified');
+    expect(
+      fs.existsSync(
+        absolutePathFor(
+          oldCredential.rows[0].document_storage_key,
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('denies private download after the admin role is revoked', async () => {
+    const created = await uploadCredential(
+      providerId,
+      ownerToken,
+      {
+        filename: 'private-admin-check.png',
+      },
+    );
+
+    expect(created.status).toBe(201);
+
+    const credentialId = created.body.credential.id;
+
+    const registered = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        name: 'Temporary Credential Admin',
+        email: 'temporary-credential-admin@example.test',
+        password: PASSWORD,
+      });
+
+    expect(registered.status).toBe(201);
+
+    const adminUserId = registered.body.user.id;
+
+    await getPool().query(
+      `
+      INSERT INTO user_roles (
+        user_id,
+        role_id
+      )
+      SELECT $1, id
+      FROM roles
+      WHERE code = 'admin'
+    `,
+      [adminUserId],
+    );
+
+    const refreshed = await request(app)
+      .post('/api/v1/auth/refresh')
+      .send({
+        refreshToken:
+          registered.body.tokens.refreshToken,
+      });
+
+    expect(refreshed.status).toBe(200);
+
+    const adminToken =
+      refreshed.body.tokens.accessToken;
+
+    const allowed = await request(app)
+      .get(
+        `/api/v1/providers/${providerId}/credentials/${credentialId}/file`,
+      )
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(allowed.status).toBe(200);
+
+    await getPool().query(
+      `
+      DELETE FROM user_roles
+      WHERE user_id = $1
+        AND role_id = (
+          SELECT id
+          FROM roles
+          WHERE code = 'admin'
+        )
+    `,
+      [adminUserId],
+    );
+
+    const denied = await request(app)
+      .get(
+        `/api/v1/providers/${providerId}/credentials/${credentialId}/file`,
+      )
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(denied.status).toBe(403);
+    expect(denied.body.error.code).toBe('FORBIDDEN');
+  });
+
+  it('denies private download when the owner account is suspended', async () => {
+    const created = await uploadCredential(
+      providerId,
+      ownerToken,
+      {
+        filename: 'private-owner-check.png',
+      },
+    );
+
+    expect(created.status).toBe(201);
+
+    const owner = await getPool().query(
+      `
+      SELECT user_id
+      FROM providers
+      WHERE id = $1
+    `,
+      [providerId],
+    );
+
+    const ownerUserId = owner.rows[0].user_id;
+    const credentialId = created.body.credential.id;
+
+    try {
+      await getPool().query(
+        `
+        UPDATE users
+        SET account_status = 'suspended'
+        WHERE id = $1
+      `,
+        [ownerUserId],
+      );
+
+      const denied = await request(app)
+        .get(
+          `/api/v1/providers/${providerId}/credentials/${credentialId}/file`,
+        )
+        .set('Authorization', `Bearer ${ownerToken}`);
+
+      expect(denied.status).toBe(403);
+      expect(denied.body.error.code).toBe('FORBIDDEN');
+    } finally {
+      await getPool().query(
+        `
+        UPDATE users
+        SET account_status = 'active'
+        WHERE id = $1
+      `,
+        [ownerUserId],
+      );
+    }
   });
 });

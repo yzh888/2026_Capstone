@@ -11,7 +11,9 @@ const { getAiV3RuntimeConfig } = require('../src/ai-v3/config/env');
 const { createResponsesClient } = require('../src/ai-v3/llm/responses-client');
 const { createConversationService } = require('../src/ai-v3/services/conversation.service');
 const { createTokenPair } = require('../src/services/token.service');
+const userRepository = require('../src/repositories/user.repository');
 
+const TEST_USER_ID = '7d0c5a1e-4b2f-4c3d-9e8f-0a1b2c3d4e5f';
 const REFERENCE_SECRET = 'ab'.repeat(32);
 const enabledValues = {
   AI_V3_ENABLED: 'true',
@@ -21,7 +23,7 @@ const enabledValues = {
 };
 
 function authHeader(roles) {
-  const { accessToken } = createTokenPair({ id: '7d0c5a1e-4b2f-4c3d-9e8f-0a1b2c3d4e5f', roles }).response;
+  const { accessToken } = createTokenPair({ id: TEST_USER_ID, roles }).response;
   return { Authorization: `Bearer ${accessToken}` };
 }
 
@@ -81,12 +83,27 @@ describe('AI V3 routes in the main app', () => {
   });
 
   test('reject provider and admin accounts', async () => {
-    for (const roles of [['provider'], ['admin']]) {
-      const response = await request(app)
-        .get('/api/v1/ai-v3/conversations/7d0c5a1e-4b2f-4c3d-9e8f-0a1b2c3d4e5f')
-        .set(authHeader(roles));
-      expect(response.status).toBe(403);
-      expect(response.body.error.code).toBe('FORBIDDEN');
+    const lookup = jest.spyOn(userRepository, 'findUserById')
+      .mockResolvedValue({
+        id: TEST_USER_ID,
+        accountStatus: 'active',
+        roles: ['admin'],
+      });
+
+    try {
+      for (const roles of [['provider'], ['admin']]) {
+        const response = await request(app)
+          .get(`/api/v1/ai-v3/conversations/${TEST_USER_ID}`)
+          .set(authHeader(roles));
+
+        expect(response.status).toBe(403);
+        expect(response.body.error.code).toBe('FORBIDDEN');
+      }
+
+      expect(lookup).toHaveBeenCalledTimes(1);
+      expect(lookup).toHaveBeenCalledWith(TEST_USER_ID);
+    } finally {
+      lookup.mockRestore();
     }
   });
 

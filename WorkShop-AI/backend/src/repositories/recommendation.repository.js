@@ -57,9 +57,21 @@ async function findRecommendationCandidates(
       s.currency,
       s.created_at,
 
-      p.business_name,
-      p.profile_description,
-      p.experience_years,
+      CASE
+        WHEN approved.submission_id IS NOT NULL
+          THEN approved.business_name
+        ELSE p.business_name
+      END AS business_name,
+      CASE
+        WHEN approved.submission_id IS NOT NULL
+          THEN approved.profile_description
+        ELSE p.profile_description
+      END AS profile_description,
+      CASE
+        WHEN approved.submission_id IS NOT NULL
+          THEN approved.experience_years
+        ELSE p.experience_years
+      END AS experience_years,
       p.verification_status,
       p.rating_average,
       p.rating_count,
@@ -114,6 +126,25 @@ async function findRecommendationCandidates(
 
     JOIN categories c
       ON c.id = s.category_id
+
+    LEFT JOIN LATERAL (
+      SELECT
+        snapshot.submission_id,
+        snapshot.business_name,
+        snapshot.profile_description,
+        snapshot.experience_years
+      FROM provider_verification_submissions submission
+      JOIN provider_verification_snapshots snapshot
+        ON snapshot.submission_id = submission.id
+      WHERE
+        submission.provider_id = p.id
+        AND submission.status = 'verified'
+      ORDER BY
+        submission.submitted_at DESC,
+        submission.id DESC
+      LIMIT 1
+    ) approved
+      ON TRUE
 
     JOIN LATERAL (
       SELECT

@@ -155,6 +155,15 @@ beforeAll(async () => {
   provider = await addProvider('Liam Brown', 'Brown Plumbing');
   otherProvider = await addProvider('Olivia Taylor', 'Taylor Electrical');
   const adminId = await addUser('Sophie Martin');
+  const assignedRole = await db.query(
+    `INSERT INTO ${schema}.user_roles (user_id, role_id)
+     SELECT $1, id FROM ${schema}.roles WHERE code = 'admin'
+     RETURNING role_id`,
+    [adminId],
+  );
+  if (assignedRole.rowCount !== 1) {
+    throw new Error('The test admin role was not seeded.');
+  }
   admin = { id: adminId, headers: login(adminId, ['admin']) };
 });
 

@@ -31,7 +31,9 @@ function mapSearchResult(row) {
     ratingAverage: Number(row.rating_average),
     ratingCount: row.rating_count,
     verificationStatus: row.verification_status,
-    distanceKm: row.distance_km === null || row.distance_km === undefined ? null : Number(row.distance_km),
+    distanceKm: row.distance_km === null || row.distance_km === undefined
+      ? null
+      : Number(row.distance_km),
     matchedLocation: mapMatchedLocation(row),
     createdAt: row.created_at,
   };
@@ -105,6 +107,30 @@ const sortColumns = {
   distance_asc: 'provider_distance.distance_km ASC',
 };
 
+// The latest approved snapshot is the public business identity while a verified provider edits current details or waits for another review.
+const approvedSnapshotJoin = `
+  LEFT JOIN LATERAL (
+    SELECT
+      snapshot.submission_id,
+      snapshot.business_name
+    FROM provider_verification_submissions submission
+    JOIN provider_verification_snapshots snapshot
+      ON snapshot.submission_id = submission.id
+    WHERE submission.provider_id = p.id
+      AND submission.status = 'verified'
+    ORDER BY submission.submitted_at DESC, submission.id DESC
+    LIMIT 1
+  ) approved ON TRUE
+`;
+
+const publicBusinessNameColumn = `
+  CASE
+    WHEN approved.submission_id IS NOT NULL
+      THEN approved.business_name
+    ELSE p.business_name
+  END AS business_name
+`;
+
 async function search(filters, client) {
   const values = [];
   function param(value) {
@@ -168,12 +194,14 @@ async function search(filters, client) {
     ${distanceCte}
     SELECT
       s.*, c.name AS category_name,
-      p.business_name, p.rating_average, p.rating_count, p.verification_status,
+      ${publicBusinessNameColumn},
+      p.rating_average, p.rating_count, p.verification_status,
       ${distanceColumns}
       COUNT(*) OVER()::INTEGER AS total_count
     FROM services s
     JOIN providers p ON p.id = s.provider_id
     JOIN categories c ON c.id = s.category_id
+    ${approvedSnapshotJoin}
     ${distanceJoin}
     WHERE ${conditions.join(' AND ')}
     ORDER BY ${orderBy}
@@ -270,12 +298,14 @@ async function findAlternativeProviders(filters, client) {
     SELECT * FROM (
       SELECT DISTINCT ON (p.id)
         s.*, c.name AS category_name,
-        p.business_name, p.rating_average, p.rating_count, p.verification_status,
+        ${publicBusinessNameColumn},
+        p.rating_average, p.rating_count, p.verification_status,
         ${distanceColumns}
         s.id AS tie_break_id
       FROM services s
       JOIN providers p ON p.id = s.provider_id
       JOIN categories c ON c.id = s.category_id
+      ${approvedSnapshotJoin}
       ${distanceJoin}
       WHERE ${conditions.join(' AND ')}
       ORDER BY p.id, ${sort.inner}, s.created_at DESC, s.id
