@@ -22,7 +22,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 
 ### Identity and authorization
 
-1. **users** - shared customer/provider/admin identity and contact data: email, phone, display name, account status, and timestamps.
+1. **users** - shared customer/provider/admin identity and contact data: email, phone, display name, account status, internal `auth_version` (migration `022`), and timestamps.
 2. **roles** - stable role codes such as `customer`, `provider`, and `admin`.
 3. **user_roles** - many-to-many assignment of roles to users, with a composite unique key and assignment timestamp.
 4. **auth_accounts** - one row per user's authentication method (`password`, `google`, or `apple`). Password rows require an Argon2 `password_hash` and a null external ID; OAuth rows require `provider_user_id` and a null password hash. `(user_id, provider)` and `(provider, provider_user_id)` are unique.
@@ -65,6 +65,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 
 - Normalize email in application code before insert and enforce a unique users email constraint. Phone is nullable and unique when present.
 - A user has at most one provider profile. A user may hold multiple roles and authentication methods.
+- `users.auth_version` is a non-negative `INTEGER NOT NULL DEFAULT 0`. Customer Management increments it on `active → suspended` so earlier access tokens remain invalid after reactivation; the application also revokes the user's refresh tokens. This is internal authentication state, not an API response field.
 - `auth_accounts` uses a check constraint to make password and OAuth credentials mutually valid. Password hashes must be Argon2 encoded strings; the application will verify the Argon2 algorithm rather than attempting to validate the entire encoding in SQL.
 - Budget maximum must be greater than or equal to budget minimum when both exist. Money values must be non-negative; service-area radii must be positive.
 - Location latitude and longitude must be supplied together and remain within geographic ranges.
@@ -113,6 +114,9 @@ Indexes will be confirmed against real query shapes before implementation; dupli
 10. Migrations `008` through `017`: incremental provider-profile, booking, service-request, notification, review-analysis, and profile-image extensions.
 11. `018_location_external_identity_and_privacy.sql`: external geocoding identity, public/private visibility, customer ownership, and address deduplication indexes.
 12. `019_ai_v3_foundation.sql`: AI Reasoning V3 conversations, turns and tool events.
+13. `020_provider_verification_submissions.sql`: provider verification submissions and decisions.
+14. `021_provider_verification_snapshots.sql`: submission-time provider business snapshots.
+15. `022_customer_account_auth_version.sql`: internal user authentication version for account suspension.
 
 Each migration is a numbered, forward-only SQL file. The runner applies one file per transaction and refuses changed or missing applied migrations by comparing SHA-256 checksums.
 

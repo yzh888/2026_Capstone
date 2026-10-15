@@ -26,23 +26,19 @@ async function authenticate(request, _response, next) {
     ));
   }
 
-  if (!payload.roles.includes('admin')) {
-    request.auth = {
-      userId: payload.sub,
-      roles: payload.roles,
-    };
-    return next();
-  }
-
-  let user;
+  let authState;
 
   try {
-    user = await userRepository.findUserById(payload.sub);
+    authState = await userRepository.findAuthStateById(payload.sub);
   } catch (error) {
     return next(error);
   }
 
-  if (!user || user.accountStatus !== 'active') {
+  if (
+    !authState
+    || authState.accountStatus !== 'active'
+    || authState.authVersion !== payload.authVersion
+  ) {
     return next(new AppError(
       401,
       'ACCOUNT_NOT_AVAILABLE',
@@ -50,10 +46,10 @@ async function authenticate(request, _response, next) {
     ));
   }
 
-  const currentRoles = new Set(user.roles);
+  const currentRoles = new Set(authState.roles);
 
   request.auth = {
-    userId: user.id,
+    userId: authState.id,
     roles: payload.roles.filter((role) => currentRoles.has(role)),
   };
 

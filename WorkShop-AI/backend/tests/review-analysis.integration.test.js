@@ -160,10 +160,7 @@ function worker(analyze) {
   return createReviewAnalysisWorker({ config: WORKER_CONFIG, analyze, logger: quietLogger });
 }
 
-function bearer(roles) {
-  const userId = roles.includes('admin')
-    ? adminUserId
-    : 'e4c1d2b3-7a8f-4b9c-8d0e-1f2a3b4c5d6e';
+function bearer(roles, userId = adminUserId) {
   const { accessToken } = createTokenPair({ id: userId, roles }).response;
   return { Authorization: `Bearer ${accessToken}` };
 }
@@ -862,10 +859,20 @@ describe('admin endpoints', () => {
       .set(bearer(['admin']));
     expect(unknown.status).toBe(404);
 
+    const customerUserId = await insertUser('endpoint-customer');
+    const assignedRole = await db.query(
+      `INSERT INTO user_roles (user_id, role_id)
+       SELECT $1, id FROM roles WHERE code = 'customer'
+       RETURNING role_id`,
+      [customerUserId],
+    );
+    expect(assignedRole.rowCount).toBe(1);
+
     const customer = await request(app)
       .get('/api/v1/review-analyses/reviews/0f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f')
-      .set(bearer(['customer']));
+      .set(bearer(['customer'], customerUserId));
     expect(customer.status).toBe(403);
+    expect(customer.body.error.code).toBe('FORBIDDEN');
   });
 });
 

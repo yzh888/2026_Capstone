@@ -283,6 +283,52 @@ The status paths are `pending → accepted → answered` and `pending → declin
 
 Each successful transition writes a notification in the same database transaction, using one of `reference_request_received`, `reference_request_accepted`, `reference_request_declined`, or `reference_response_received`. Each reference notification's metadata is `{ "referenceRequestId": "uuid", "providerId": "uuid" }`, with no customer identity or booking ID. The notification deduplication key is `<type>:<referenceRequestId>`. The existing `GET /notifications` and `PATCH /notifications/:id/read` endpoints support polling and read state; this feature does not add WebSocket delivery.
 
+## Admin Customer Management V1
+
+The original Week 11 requirement says administrators should manage Customers. The team-selected V1 scope is a paginated Customer list, limited management detail, and account suspension/reactivation. These endpoints are under `/api/v1` and require a current, active `admin` role. A Customer may also have the `provider` role; accounts with an `admin` role are excluded from Customer Management.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/admin/customers` | Admin | List Customer accounts with pagination, name/email search, and account-status filtering. |
+| `GET` | `/admin/customers/:customerId` | Admin | Read limited management details for one Customer account. |
+| `PATCH` | `/admin/customers/:customerId/status` | Admin | Suspend or reactivate an eligible Customer account. |
+
+`GET /admin/customers` accepts optional `page` (default `1`), `limit` (default `20`, maximum `100`), `status` (`pending`, `active`, `suspended`, or `closed`), and `q` (trimmed, 1–200 characters). Search matches a case-insensitive part of `displayName` or email. Results are ordered by `createdAt` descending, then `id` descending. For example, `GET /admin/customers?page=1&limit=20&status=active&q=Alex` returns:
+
+```json
+{
+  "customers": [
+    {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "displayName": "Alex Chen",
+      "accountStatus": "active",
+      "roles": ["customer"],
+      "createdAt": "2026-10-01T00:00:00.000Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+The list does not return email, phone, password hashes, refresh tokens, addresses, private conversations, payment details, or booking counts. `GET /admin/customers/:customerId` returns `{ "customer": ... }` with the list fields plus `email` and `updatedAt`. The PATCH response uses the same detail shape.
+
+The status request body accepts only:
+
+```json
+{
+  "accountStatus": "suspended"
+}
+```
+
+The supported transitions are `active → suspended` and `suspended → active`. Sending the account's current `active` or `suspended` status again succeeds without another status change. `pending` and `closed` accounts cannot be changed through this V1 endpoint and return `409 INVALID_STATUS_TRANSITION`. An invalid UUID, query, or request body returns `400 VALIDATION_ERROR`. Missing or invalid authentication returns `401`; an authenticated non-admin returns `403`. A missing account, an account without the Customer role, or an account with the Admin role returns `404 CUSTOMER_NOT_FOUND`.
+
+Suspension applies to the whole user account, including any Provider role. Existing refresh tokens are revoked, access tokens issued before suspension stay invalid after reactivation, and connected sockets are disconnected. After reactivation the user must log in again. Booking, Review, and other historical records remain stored.
+
 ## Internal interaction logging
 
 There is no public interaction endpoint. Services record the existing controlled events `view_provider`, `view_service`, `favorite_provider`, `request_quote`, `accept_quote`, `booking`, and `review` on a best-effort basis. Logging failures do not fail critical marketplace operations.
