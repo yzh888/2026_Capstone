@@ -32,11 +32,10 @@ function firstValue(value: string | string[] | undefined) {
 }
 
 function goBackToRequests() {
-  if (router.canGoBack()) {
-    router.back();
-    return;
-  }
-  router.replace({ pathname: '/(provider)/jobs', params: { tab: 'requests' } });
+  router.replace({
+    pathname: '/(provider)/jobs',
+    params: { tab: 'requests' },
+  });
 }
 
 export default function ProviderRequestDetailScreen() {
@@ -206,6 +205,16 @@ export default function ProviderRequestDetailScreen() {
         <RequestSummaryCard categoryName={category?.name} request={request} />
         <RequestOverviewSection categoryName={category?.name} request={request} />
         <RequestScheduleLocationSection location={location} request={request} />
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Conversation</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/(provider)/messages', params: { providerId: request.providerId ?? '', serviceRequestId: request.id } })}
+            style={styles.viewProviderButton}>
+            <Text style={styles.viewProviderButtonText}>Open linked conversation</Text>
+          </Pressable>
+        </View>
 
         {quote ? (
           <ProviderExistingQuoteCard onWithdrawn={quoteWithdrawn} quote={quote} />

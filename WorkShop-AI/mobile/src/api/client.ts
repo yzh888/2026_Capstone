@@ -286,6 +286,14 @@ async function apiRequest<T>(
 export const apiClient = {
   get: <T>(path: string, options: ApiClientOptions = {}) =>
     apiRequest<T>(path, 'GET', options),
+  getFresh: <T>(path: string, options: ApiClientOptions = {}) => {
+    const { authenticated = true, headers, query, signal } = options;
+    return requestWithRefresh<T>(
+      appendQuery(path, query),
+      { method: 'GET', headers, signal },
+      authenticated,
+    );
+  },
   post: <T>(path: string, options: ApiClientMutationOptions = {}) =>
     apiRequest<T>(path, 'POST', options),
   put: <T>(path: string, options: ApiClientMutationOptions = {}) =>
