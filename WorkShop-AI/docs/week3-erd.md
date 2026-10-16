@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `022`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `023`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -64,6 +64,7 @@ erDiagram
         text profile_image_storage_key
         int experience_years
         varchar verification_status
+        varchar operational_status
         numeric rating_average
         int rating_count
         timestamptz created_at

@@ -348,14 +348,45 @@ describe('AI V3 provider evidence approved snapshot', () => {
 
     expect(secondApproval.status).toBe(200);
 
+    const updatedIdentity = {
+      business_name: 'Draft Studio',
+      profile_description: 'Draft description',
+      experience_years: 8,
+      verification_status: 'verified',
+    };
+
     expectPublicIdentity(
       await readAiEvidence(provider.id, serviceId, categoryId),
-      {
-        business_name: 'Draft Studio',
-        profile_description: 'Draft description',
-        experience_years: 8,
-        verification_status: 'verified',
-      },
+      updatedIdentity,
+    );
+
+    const suspended = await request(app)
+      .patch(`/api/v1/admin/providers/${provider.id}/status`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ operationalStatus: 'suspended' });
+
+    expect(suspended.status).toBe(200);
+    expect(suspended.body.provider).toMatchObject({
+      operationalStatus: 'suspended',
+      verificationStatus: 'verified',
+    });
+
+    try {
+      const hidden = await readAiEvidence(provider.id, serviceId, categoryId);
+      expect(hidden.searchRow).toBeUndefined();
+      expect(hidden.detailRow).toBeUndefined();
+    } finally {
+      const restored = await request(app)
+        .patch(`/api/v1/admin/providers/${provider.id}/status`)
+        .set('Authorization', `Bearer ${admin.token}`)
+        .send({ operationalStatus: 'active' });
+
+      expect(restored.status).toBe(200);
+    }
+
+    expectPublicIdentity(
+      await readAiEvidence(provider.id, serviceId, categoryId),
+      updatedIdentity,
     );
   });
 });

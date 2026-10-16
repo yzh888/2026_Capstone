@@ -231,6 +231,20 @@ async function findRecommendationCandidates(
       )
       AND p.verification_status
         NOT IN ('rejected', 'suspended')
+      AND p.operational_status = 'active'
+      AND EXISTS (
+        SELECT 1
+        FROM users u
+        WHERE u.id = p.user_id
+          AND u.account_status = 'active'
+          AND EXISTS (
+            SELECT 1
+            FROM user_roles ur
+            JOIN roles r ON r.id = ur.role_id
+            WHERE ur.user_id = u.id
+              AND r.code = 'provider'
+          )
+      )
 
     ORDER BY
       p.rating_average DESC,

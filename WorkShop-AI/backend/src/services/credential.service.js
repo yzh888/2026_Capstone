@@ -286,6 +286,18 @@ async function listCredentials(
     user,
   );
 
+  if (!canManage) {
+    const publicProvider =
+      await providerRepository.findPublicProviderById(providerId);
+
+    if (!publicProvider) {
+      return {
+        credentials: [],
+        pagination: paginationMeta(query, 0),
+      };
+    }
+  }
+
   const result =
     await credentialRepository.listCredentialsByProvider(
       providerId,
