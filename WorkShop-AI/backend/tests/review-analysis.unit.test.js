@@ -15,6 +15,7 @@ const {
   requestReviewAnalysis,
 } = require('../src/services/ai-review-client.service');
 const { createTokenPair } = require('../src/services/token.service');
+const userRepository = require('../src/repositories/user.repository');
 const service = require('../src/services/review-analysis.service');
 const {
   createReviewAnalysisWorker,
@@ -897,6 +898,15 @@ describe('analysis endpoints - access control', () => {
     const { accessToken } = createTokenPair({ id: OTHER_ID, roles }).response;
     return { Authorization: `Bearer ${accessToken}` };
   }
+
+  beforeEach(() => {
+    jest.spyOn(userRepository, 'findAuthStateById').mockResolvedValue({
+      id: OTHER_ID,
+      accountStatus: 'active',
+      authVersion: 0,
+      roles: ['admin'],
+    });
+  });
 
   test('requires authentication', async () => {
     const response = await request(app).get(`/api/v1/review-analyses/reviews/${REVIEW_ID}`);

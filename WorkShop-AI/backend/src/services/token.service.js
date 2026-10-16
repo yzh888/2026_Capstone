@@ -9,12 +9,31 @@ function hashRefreshToken(token) {
   return crypto.createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
-function createTokenPair(user) {
+function requireAuthVersion(version) {
+  if (!Number.isSafeInteger(version) || version < 0) {
+    throw new Error('Invalid account authentication version.');
+  }
+
+  return version;
+}
+
+function readAuthVersion(payload) {
+  // Tokens issued before this claim existed belong to version 0.
+  const version = payload.authVersion === undefined
+    ? 0
+    : payload.authVersion;
+
+  return requireAuthVersion(version);
+}
+
+function createTokenPair(user, authVersion = 0) {
+  requireAuthVersion(authVersion);
+
   const config = getAuthConfig();
   const refreshTokenId = crypto.randomUUID();
   const roles = [...user.roles].sort();
   const accessToken = jwt.sign(
-    { roles, type: 'access' },
+    { roles, type: 'access', authVersion },
     config.accessSecret,
     {
       algorithm: 'HS256',
@@ -25,7 +44,7 @@ function createTokenPair(user) {
     },
   );
   const refreshToken = jwt.sign(
-    { type: 'refresh' },
+    { type: 'refresh', authVersion },
     config.refreshSecret,
     {
       algorithm: 'HS256',
@@ -71,7 +90,10 @@ function verifyAccessToken(token) {
     throw new Error('Invalid access-token claims.');
   }
 
-  return payload;
+  return {
+    ...payload,
+    authVersion: readAuthVersion(payload),
+  };
 }
 
 function verifyRefreshToken(token) {
@@ -90,7 +112,10 @@ function verifyRefreshToken(token) {
     throw new Error('Invalid refresh-token claims.');
   }
 
-  return payload;
+  return {
+    ...payload,
+    authVersion: readAuthVersion(payload),
+  };
 }
 
 module.exports = {
@@ -99,4 +124,3 @@ module.exports = {
   verifyAccessToken,
   verifyRefreshToken,
 };
-
