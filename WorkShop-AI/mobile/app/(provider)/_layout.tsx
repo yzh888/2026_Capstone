@@ -5,8 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HapticTab } from '@/components/haptic-tab';
 import { providerNavigationStyles as styles } from '@/src/styles/provider/navigation';
 import { colors, spacing } from '@/src/theme';
+import { useSupport } from '@/src/context/SupportContext';
 
 export default function ProviderTabLayout() {
+  const { unreadActivityCount, unreadMessageCount } = useSupport();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, spacing.xs);
   const tabBarHeight = 58 + bottomInset;
@@ -21,6 +23,7 @@ export default function ProviderTabLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarButton: HapticTab,
+        tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.white, fontSize: 9 },
         tabBarHideOnKeyboard: true,
         tabBarItemStyle: styles.item,
         tabBarLabelPosition: 'below-icon',
@@ -49,6 +52,7 @@ export default function ProviderTabLayout() {
         name="messages"
         options={{
           title: 'Messages',
+          tabBarBadge: unreadMessageCount ? (unreadMessageCount > 99 ? '99+' : unreadMessageCount) : undefined,
           tabBarAccessibilityLabel: 'Provider messages',
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="chat-bubble-outline" size={size} />
@@ -59,6 +63,7 @@ export default function ProviderTabLayout() {
         name="jobs"
         options={{
           title: 'My Jobs',
+          tabBarBadge: unreadActivityCount ? (unreadActivityCount > 99 ? '99+' : unreadActivityCount) : undefined,
           tabBarAccessibilityLabel: 'Provider requests and bookings',
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="assignment" size={size} />
@@ -94,6 +99,7 @@ export default function ProviderTabLayout() {
         }}
       />
       <Tabs.Screen name="availability" options={{ href: null }} />
+      <Tabs.Screen name="notifications" options={{ href: null }} />
     </Tabs>
   );
 }
