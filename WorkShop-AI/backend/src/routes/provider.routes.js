@@ -9,6 +9,7 @@ const {
   createProviderBodySchema,
   providerListQuerySchema,
   providerParamsSchema,
+  putProviderBusinessDetailsBodySchema,
   updateProviderBodySchema,
 } = require('../validators/provider.validators');
 const { uploadTo } = require('../middleware/upload');
@@ -21,6 +22,7 @@ providerRouter.post(
   validateRequest({ body: createProviderBodySchema }),
   asyncHandler(providerController.createProvider),
 );
+
 providerRouter.get(
   '/',
   validateRequest({ query: providerListQuerySchema }),
@@ -40,6 +42,21 @@ providerRouter.patch(
   requireRole('provider'),
   validateRequest({ body: updateProviderBodySchema }),
   asyncHandler(providerController.updateCurrentProvider),
+);
+
+providerRouter.get(
+  '/me/business-details',
+  authenticate,
+  requireRole('provider'),
+  asyncHandler(providerController.getCurrentProviderBusinessDetails),
+);
+
+providerRouter.put(
+  '/me/business-details',
+  authenticate,
+  requireRole('provider'),
+  validateRequest({ body: putProviderBusinessDetailsBodySchema }),
+  asyncHandler(providerController.putCurrentProviderBusinessDetails),
 );
 
 providerRouter.put(
@@ -75,7 +92,10 @@ providerRouter.patch(
   '/:id',
   authenticate,
   requireRole('provider', 'admin'),
-  validateRequest({ params: providerParamsSchema, body: updateProviderBodySchema }),
+  validateRequest({
+    params: providerParamsSchema,
+    body: updateProviderBodySchema,
+  }),
   asyncHandler(providerController.updateProvider),
 );
 
