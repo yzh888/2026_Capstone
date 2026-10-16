@@ -258,5 +258,35 @@ describe('favorite provider approved business name', () => {
       .toBe('Draft Studio');
     expect(afterApproval.provider.verificationStatus)
       .toBe('verified');
+
+    expect(afterApproval.provider.isPubliclySelectable).toBe(true);
+
+    await database.query(
+      `UPDATE providers SET operational_status = 'suspended' WHERE id = $1`,
+      [providerId],
+    );
+
+    try {
+      const whileSuspended = await listFavorites(customerToken);
+
+      expect(whileSuspended.id).toBe(initiallyVisible.id);
+      expect(whileSuspended.providerId).toBe(providerId);
+      expect(whileSuspended.provider.businessName).toBe('Draft Studio');
+      expect(whileSuspended.provider.verificationStatus).toBe('verified');
+      expect(whileSuspended.provider.isPubliclySelectable).toBe(false);
+
+      const publicDetail = await request(app)
+        .get(`/api/v1/providers/${providerId}`);
+      expect(publicDetail.status).toBe(404);
+    } finally {
+      await database.query(
+        `UPDATE providers SET operational_status = 'active' WHERE id = $1`,
+        [providerId],
+      );
+    }
+
+    const afterRestoration = await listFavorites(customerToken);
+    expect(afterRestoration.id).toBe(initiallyVisible.id);
+    expect(afterRestoration.provider.isPubliclySelectable).toBe(true);
   });
 });

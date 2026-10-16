@@ -541,5 +541,44 @@ describe('provider business details and verification snapshots', () => {
       .toBe('Original Approved Studio');
     expect(historicalDetail.body.submission.businessDetails.legalName)
       .toBe('Original Registered Business');
+  
+    const recommendedService = async () => {
+      const candidates =
+        await recommendationRepository.findRecommendationCandidates({
+          categorySlug: 'electrician',
+          latitude: -33.8688,
+          longitude: 151.2093,
+          radiusKm: 10,
+          limit: 10,
+        });
+
+      return candidates.find((item) => item.serviceId === serviceId);
+    };
+
+    expect(await recommendedService()).toBeDefined();
+
+    const suspended = await request(app)
+      .patch(`/api/v1/admin/providers/${provider.id}/status`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ operationalStatus: 'suspended' });
+
+    expect(suspended.status).toBe(200);
+    expect(suspended.body.provider).toMatchObject({
+      operationalStatus: 'suspended',
+      verificationStatus: 'verified',
+    });
+
+    try {
+      expect(await recommendedService()).toBeUndefined();
+    } finally {
+      const restored = await request(app)
+        .patch(`/api/v1/admin/providers/${provider.id}/status`)
+        .set('Authorization', `Bearer ${admin.token}`)
+        .send({ operationalStatus: 'active' });
+
+      expect(restored.status).toBe(200);
+    }
+
+    expect(await recommendedService()).toBeDefined();
   });
 });

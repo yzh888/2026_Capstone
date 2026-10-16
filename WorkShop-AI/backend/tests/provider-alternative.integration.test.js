@@ -95,6 +95,13 @@ async function insertProvider(key, businessName, verificationStatus, ratingAvera
      VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [userId, businessName, verificationStatus, ratingAverage, ratingCount],
   );
+
+  await db.query(
+    `INSERT INTO user_roles (user_id, role_id)
+     SELECT $1, id FROM roles WHERE code = 'provider'`,
+    [userId],
+  );
+
   provider[key] = result.rows[0].id;
   return provider[key];
 }
@@ -346,6 +353,35 @@ describe('GET /api/v1/providers/:providerId/alternatives - choosing the provider
     expect(names).not.toContain('Draft Only Electrical');
     expect(names).not.toContain('Rejected Electrical');
     expect(names).not.toContain('Suspended Electrical');
+  });
+
+  test('operational suspension removes an alternative and restoration returns it', async () => {
+    const alternativeIds = async () => {
+      const response = await request(app)
+        .get(alternativesUrl(provider.current))
+        .query({ categoryId: electricianCategoryId, ...SYDNEY });
+
+      expect(response.status).toBe(200);
+      return response.body.alternatives.map((item) => item.providerId);
+    };
+
+    expect(await alternativeIds()).toContain(provider.alpha);
+
+    try {
+      await db.query(
+        `UPDATE providers SET operational_status = 'suspended' WHERE id = $1`,
+        [provider.alpha],
+      );
+
+      expect(await alternativeIds()).not.toContain(provider.alpha);
+    } finally {
+      await db.query(
+        `UPDATE providers SET operational_status = 'active' WHERE id = $1`,
+        [provider.alpha],
+      );
+    }
+
+    expect(await alternativeIds()).toContain(provider.alpha);
   });
 
   test('only offers providers from the requested category', async () => {
@@ -700,6 +736,42 @@ describe('GET /api/v1/providers/:providerId/alternatives - reading the service n
 
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe('PROVIDER_NOT_FOUND');
+  });
+
+  test('a suspended source provider cannot be used through a known provider or service id', async () => {
+    const byCategory = () => request(app)
+      .get(alternativesUrl(provider.current))
+      .query({ categoryId: electricianCategoryId });
+
+    const byService = () => request(app)
+      .get(alternativesUrl(provider.current))
+      .query({ serviceId: service.current });
+
+    expect((await byCategory()).status).toBe(200);
+    expect((await byService()).status).toBe(200);
+
+    await db.query(
+      `UPDATE providers SET operational_status = 'suspended' WHERE id = $1`,
+      [provider.current],
+    );
+
+    try {
+      const categoryResponse = await byCategory();
+      const serviceResponse = await byService();
+
+      expect(categoryResponse.status).toBe(404);
+      expect(categoryResponse.body.error.code).toBe('PROVIDER_NOT_FOUND');
+      expect(serviceResponse.status).toBe(404);
+      expect(serviceResponse.body.error.code).toBe('PROVIDER_NOT_FOUND');
+    } finally {
+      await db.query(
+        `UPDATE providers SET operational_status = 'active' WHERE id = $1`,
+        [provider.current],
+      );
+    }
+
+    expect((await byCategory()).status).toBe(200);
+    expect((await byService()).status).toBe(200);
   });
 });
 

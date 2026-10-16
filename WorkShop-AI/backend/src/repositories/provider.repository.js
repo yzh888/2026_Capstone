@@ -14,6 +14,7 @@ function mapProvider(row) {
     profileDescription: row.profile_description,
     experienceYears: row.experience_years,
     verificationStatus: row.verification_status,
+    operationalStatus: row.operational_status,
     ratingAverage: Number(row.rating_average),
     ratingCount: row.rating_count,
     profileImageStorageKey: row.profile_image_storage_key,
@@ -43,6 +44,36 @@ function mapBusinessDetails(row) {
   };
 }
 
+function mapAdminProviderListItem(row) {
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    userId: row.user_id,
+    businessName: row.business_name,
+    ownerDisplayName: row.owner_display_name,
+    accountStatus: row.account_status,
+    hasProviderRole: row.has_provider_role,
+    verificationStatus: row.verification_status,
+    operationalStatus: row.operational_status,
+    createdAt: row.created_at,
+  };
+}
+
+function mapAdminProviderDetail(row) {
+  if (!row) return null;
+
+  return {
+    ...mapAdminProviderListItem(row),
+    ownerEmail: row.owner_email,
+    profileDescription: row.profile_description,
+    experienceYears: row.experience_years,
+    ratingAverage: Number(row.rating_average),
+    ratingCount: row.rating_count,
+    updatedAt: row.updated_at,
+  };
+}
+
 const providerColumns = `
   id,
   user_id,
@@ -50,6 +81,7 @@ const providerColumns = `
   profile_description,
   experience_years,
   verification_status,
+  operational_status,
   rating_average,
   rating_count,
   profile_image_storage_key,
@@ -93,11 +125,23 @@ const publicProviderColumns = `
     ELSE p.experience_years
   END AS experience_years,
   p.verification_status,
+  p.operational_status,
   p.rating_average,
   p.rating_count,
   p.profile_image_storage_key,
   p.created_at,
   p.updated_at
+`;
+
+const providerRoleExistsSql = `
+  EXISTS (
+    SELECT 1
+    FROM user_roles provider_user_roles
+    JOIN roles provider_roles
+      ON provider_roles.id = provider_user_roles.role_id
+    WHERE provider_user_roles.user_id = p.user_id
+      AND provider_roles.code = 'provider'
+  )
 `;
 
 async function createProvider(client, userId, profile) {
@@ -132,8 +176,13 @@ async function findPublicProviderById(providerId, client) {
     `
       SELECT ${publicProviderColumns}
       FROM providers p
+      JOIN users u ON u.id = p.user_id
       ${approvedSnapshotJoin}
       WHERE p.id = $1
+        AND p.operational_status = 'active'
+        AND p.verification_status NOT IN ('rejected', 'suspended')
+        AND u.account_status = 'active'
+        AND ${providerRoleExistsSql}
     `,
     [providerId],
   );
@@ -162,6 +211,30 @@ async function lockProviderById(client, providerId) {
   );
 
   return mapProvider(result.rows[0]);
+}
+
+async function updateAdminProviderOperationalStatus(
+  providerId,
+  expectedStatus,
+  targetStatus,
+  client,
+) {
+  const result = await queryable(client).query(
+    `
+      UPDATE providers
+      SET operational_status = $3
+      WHERE id = $1
+        AND operational_status = $2
+        AND (
+          ($2 = 'active' AND $3 = 'suspended')
+          OR ($2 = 'suspended' AND $3 = 'active')
+        )
+      RETURNING id
+    `,
+    [providerId, expectedStatus, targetStatus],
+  );
+
+  return result.rowCount > 0;
 }
 
 async function updateProvider(providerId, changes, client) {
@@ -263,7 +336,10 @@ async function listProviders(
   client,
 ) {
   const conditions = [
+    "p.operational_status = 'active'",
     "p.verification_status NOT IN ('rejected', 'suspended')",
+    "u.account_status = 'active'",
+    providerRoleExistsSql,
   ];
   const values = [];
 
@@ -285,6 +361,7 @@ async function listProviders(
         ${publicProviderColumns},
         COUNT(*) OVER()::INTEGER AS total_count
       FROM providers p
+      JOIN users u ON u.id = p.user_id
       ${approvedSnapshotJoin}
       WHERE ${conditions.join(' AND ')}
       ORDER BY
@@ -302,6 +379,113 @@ async function listProviders(
     items: result.rows.map(mapProvider),
     total: result.rows[0]?.total_count || 0,
   };
+}
+
+async function listAdminProviders(
+  { page, limit, operationalStatus, verificationStatus, accountStatus, q },
+  client,
+) {
+  const conditions = [];
+  const values = [];
+
+  if (operationalStatus) {
+    values.push(operationalStatus);
+    conditions.push(`p.operational_status = $${values.length}`);
+  }
+
+  if (verificationStatus) {
+    values.push(verificationStatus);
+    conditions.push(`p.verification_status = $${values.length}`);
+  }
+
+  if (accountStatus) {
+    values.push(accountStatus);
+    conditions.push(`u.account_status = $${values.length}`);
+  }
+
+  if (q) {
+    values.push(q.trim().toLowerCase());
+    const position = values.length;
+    conditions.push(`
+      (
+        POSITION($${position} IN LOWER(p.business_name)) > 0
+        OR POSITION($${position} IN LOWER(u.display_name)) > 0
+        OR POSITION($${position} IN LOWER(u.email)) > 0
+      )
+    `);
+  }
+
+  const whereClause = conditions.length
+    ? `WHERE ${conditions.join(' AND ')}`
+    : '';
+  const database = queryable(client);
+
+  const countResult = await database.query(
+    `
+      SELECT COUNT(*)::INTEGER AS total
+      FROM providers p
+      JOIN users u ON u.id = p.user_id
+      ${whereClause}
+    `,
+    values,
+  );
+
+  const listValues = [...values, limit, (page - 1) * limit];
+  const result = await database.query(
+    `
+      SELECT
+        p.id,
+        p.user_id,
+        p.business_name,
+        p.verification_status,
+        p.operational_status,
+        p.created_at,
+        u.display_name AS owner_display_name,
+        u.account_status,
+        ${providerRoleExistsSql} AS has_provider_role
+      FROM providers p
+      JOIN users u ON u.id = p.user_id
+      ${whereClause}
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT $${listValues.length - 1}
+      OFFSET $${listValues.length}
+    `,
+    listValues,
+  );
+
+  return {
+    items: result.rows.map(mapAdminProviderListItem),
+    total: countResult.rows[0].total,
+  };
+}
+
+async function findAdminProviderById(providerId, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT
+        p.id,
+        p.user_id,
+        p.business_name,
+        p.profile_description,
+        p.experience_years,
+        p.verification_status,
+        p.operational_status,
+        p.rating_average,
+        p.rating_count,
+        p.created_at,
+        p.updated_at,
+        u.display_name AS owner_display_name,
+        u.email AS owner_email,
+        u.account_status,
+        ${providerRoleExistsSql} AS has_provider_role
+      FROM providers p
+      JOIN users u ON u.id = p.user_id
+      WHERE p.id = $1
+    `,
+    [providerId],
+  );
+
+  return mapAdminProviderDetail(result.rows[0]);
 }
 
 async function setProviderProfileImage(providerId, storageKey, client) {
@@ -325,12 +509,15 @@ async function clearProviderProfileImage(providerId, client) {
 module.exports = {
   clearProviderProfileImage,
   createProvider,
+  findAdminProviderById,
   findProviderById,
   findProviderByUserId,
   findPublicProviderById,
+  listAdminProviders,
   listProviders,
   lockProviderById,
   putProviderBusinessDetails,
   setProviderProfileImage,
+  updateAdminProviderOperationalStatus,
   updateProvider,
 };

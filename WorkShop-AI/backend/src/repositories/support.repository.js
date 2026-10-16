@@ -15,6 +15,7 @@ function mapFavorite(row) {
         verificationStatus: row.verification_status,
         ratingAverage: Number(row.rating_average),
         ratingCount: row.rating_count,
+        isPubliclySelectable: row.is_publicly_selectable,
       }
       : undefined,
   };
@@ -131,6 +132,23 @@ async function listFavorites(customerId, { page, limit }, client) {
         providers.verification_status,
         providers.rating_average,
         providers.rating_count,
+        (
+          providers.operational_status = 'active'
+          AND providers.verification_status NOT IN ('rejected', 'suspended')
+          AND EXISTS (
+            SELECT 1
+            FROM users owner
+            WHERE owner.id = providers.user_id
+              AND owner.account_status = 'active'
+              AND EXISTS (
+                SELECT 1
+                FROM user_roles ur
+                JOIN roles r ON r.id = ur.role_id
+                WHERE ur.user_id = owner.id
+                  AND r.code = 'provider'
+              )
+          )
+        ) AS is_publicly_selectable,
         COUNT(*) OVER()::INTEGER AS total_count
       FROM favorites
       JOIN providers

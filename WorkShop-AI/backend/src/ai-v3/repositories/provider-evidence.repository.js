@@ -16,6 +16,7 @@ const approvedSnapshotJoin = `LEFT JOIN LATERAL (
 ) approved ON TRUE`;
 
 const hardRules = `s.status='active' AND c.is_active AND u.account_status='active'
+  AND p.operational_status='active'
   AND p.verification_status NOT IN ('rejected','suspended')
   AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.code='provider')`;
 

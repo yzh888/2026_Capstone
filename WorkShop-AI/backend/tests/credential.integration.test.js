@@ -683,6 +683,76 @@ it('hides historical verified credentials when the provider is rejected or suspe
   }
 });
 
+  it('hides public credentials during operational suspension while preserving owner access', async () => {
+    const created = await uploadCredential(
+      providerId,
+      ownerToken,
+      { filename: 'operational-suspension-licence.png' },
+    );
+    expect(created.status).toBe(201);
+
+    const credentialId = created.body.credential.id;
+    const url = `/api/v1/providers/${providerId}/credentials`;
+
+    await getPool().query(
+      `UPDATE provider_credentials
+       SET verification_status = 'verified', verified_at = NOW()
+       WHERE id = $1`,
+      [credentialId],
+    );
+    await getPool().query(
+      `UPDATE providers SET verification_status = 'verified' WHERE id = $1`,
+      [providerId],
+    );
+
+    const before = await request(app).get(url);
+    expect(before.status).toBe(200);
+    expect(before.body.credentials.map((item) => item.id)).toContain(credentialId);
+
+    await getPool().query(
+      `UPDATE providers SET operational_status = 'suspended' WHERE id = $1`,
+      [providerId],
+    );
+
+    try {
+      const anonymous = await request(app).get(url);
+      expect(anonymous.status).toBe(200);
+      expect(anonymous.body.credentials).toEqual([]);
+      expect(anonymous.body.pagination.total).toBe(0);
+
+      const otherProvider = await request(app)
+        .get(url)
+        .set('Authorization', `Bearer ${otherProviderToken}`);
+      expect(otherProvider.status).toBe(200);
+      expect(otherProvider.body.credentials).toEqual([]);
+
+      const owner = await request(app)
+        .get(url)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(owner.status).toBe(200);
+      expect(owner.body.credentials.map((item) => item.id)).toContain(credentialId);
+
+      const stored = await getPool().query(
+        `SELECT verification_status, operational_status
+         FROM providers WHERE id = $1`,
+        [providerId],
+      );
+      expect(stored.rows[0]).toMatchObject({
+        verification_status: 'verified',
+        operational_status: 'suspended',
+      });
+    } finally {
+      await getPool().query(
+        `UPDATE providers SET operational_status = 'active' WHERE id = $1`,
+        [providerId],
+      );
+    }
+
+    const afterRestoration = await request(app).get(url);
+    expect(afterRestoration.status).toBe(200);
+    expect(afterRestoration.body.credentials.map((item) => item.id)).toContain(credentialId);
+  });
+
   it('keeps the old credential public while replacement is pending, then hides it after approval', async () => {
     const oldUpload = await uploadCredential(
       providerId,
