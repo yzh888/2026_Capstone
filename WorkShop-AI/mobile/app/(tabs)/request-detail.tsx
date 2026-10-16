@@ -9,6 +9,7 @@ import {
   RefreshControl,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -32,7 +33,7 @@ import {
   hasPendingBookingAttempt,
   setPendingBookingAttempt,
 } from '@/src/storage/bookingAttemptStorage';
-import { customerRequestDetailStyles as styles } from '@/src/styles';
+import { customerRequestDetailStyles as styles, supportStyles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
 import type { Booking } from '@/src/types/bookings';
 import type { ProviderProfile, Service } from '@/src/types/marketplace';
@@ -139,6 +140,9 @@ export default function RequestDetailRoute() {
   const [bookingErrorMessage, setBookingErrorMessage] = useState('');
   const [unresolvedBookingAttempt, setUnresolvedBookingAttempt] = useState(false);
   const bookingActionLock = useRef(false);
+  const [referenceMessage, setReferenceMessage] = useState('');
+  const [referenceBusy, setReferenceBusy] = useState(false);
+  const [referenceError, setReferenceError] = useState('');
 
   const load = useCallback(
     async (signal?: AbortSignal, showLoading = true) => {
@@ -247,6 +251,27 @@ export default function RequestDetailRoute() {
   const targetProvider = request?.providerId
     ? providers.get(request.providerId)
     : undefined;
+  const canRequestReference = Boolean(request?.providerId)
+    && Boolean(request && ['open', 'quoted'].includes(request.status));
+
+  const requestReference = async () => {
+    if (!request || referenceBusy) return;
+    setReferenceBusy(true);
+    setReferenceError('');
+    try {
+      await serviceRequestsApi.createReferenceRequest(
+        request.id,
+        referenceMessage.trim() || undefined,
+      );
+      router.push({ pathname: '/activity', params: { tab: 'references', scope: 'sent' } });
+    } catch (error) {
+      setReferenceError(
+        error instanceof ApiError ? error.message : 'Unable to request a reference.',
+      );
+    } finally {
+      setReferenceBusy(false);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -668,7 +693,7 @@ export default function RequestDetailRoute() {
           <Text style={styles.sectionTitle}>Provider</Text>
           <View style={styles.card}>
             {targetProvider ? (
-              <View style={styles.providerRow}>
+              <><View style={styles.providerRow}>
                 <View style={styles.providerAvatar}>
                   <Text style={styles.providerInitial}>
                     {targetProvider.businessName.charAt(0).toUpperCase()}
@@ -683,7 +708,7 @@ export default function RequestDetailRoute() {
                     </View>
                   ) : null}
                 </View>
-              </View>
+              </View><Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/messages', params: { providerId: targetProvider.id, serviceRequestId: request.id } })} style={styles.viewProviderButton}><Text style={styles.viewProviderButtonText}>Message provider</Text></Pressable></>
             ) : (
               <Text style={styles.emptyText}>Provider not assigned yet.</Text>
             )}
@@ -904,6 +929,39 @@ export default function RequestDetailRoute() {
             </View>
           )}
         </View>
+
+        {canRequestReference ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Customer reference</Text>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Ask a previous customer</Text>
+              <Text style={styles.cardCopy}>
+                Ask about their experience with this provider before making your decision.
+              </Text>
+              <TextInput
+                maxLength={2000}
+                multiline
+                onChangeText={setReferenceMessage}
+                placeholder="For example: Did the final price match the quote?"
+                placeholderTextColor={colors.muted}
+                style={supportStyles.responseInput}
+                value={referenceMessage}
+              />
+              {referenceError ? (
+                <Text style={styles.bookingErrorText}>{referenceError}</Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={referenceBusy}
+                onPress={() => void requestReference()}
+                style={styles.createBookingButton}>
+                <Text style={styles.createBookingButtonText}>
+                  {referenceBusy ? 'Requesting…' : 'Request a reference'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
 
         {canClose ? (
           <View style={styles.section}>
