@@ -9,9 +9,11 @@ from collections.abc import Awaitable, Callable
 from fastapi import FastAPI, HTTPException, Request, status
 
 from .contract import ReviewAnalysisRequest, ReviewAnalysisResponse
+from .errors import NLPConfigurationError
 from .models import NLPResult
+from .openai_backend import OpenAIBackendError
 from .risk import calculate_fake_risk
-from .service import analyze
+from .service import analyze, get_default_analyzer
 
 
 Analyzer = Callable[..., Awaitable[NLPResult]]
@@ -53,7 +55,21 @@ def create_app(*, analyzer: Analyzer = analyze) -> FastAPI:
 
     @app.get("/health")
     async def health() -> dict[str, str]:
-        return {"status": "ok", "contractVersion": "1.0"}
+        backend = "injected"
+        if analyzer is analyze:
+            try:
+                backend = get_default_analyzer().backend_name
+            except (NLPConfigurationError, ValueError):
+                return {
+                    "status": "misconfigured",
+                    "contractVersion": "1.0",
+                    "backend": "unavailable",
+                }
+        return {
+            "status": "ok",
+            "contractVersion": "1.0",
+            "backend": backend,
+        }
 
     @app.post(
         "/analyze",
@@ -79,6 +95,22 @@ def create_app(*, analyzer: Analyzer = analyze) -> FastAPI:
             ) from exc
         except asyncio.CancelledError:
             raise
+        except NLPConfigurationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={
+                    "code": "NLP_NOT_CONFIGURED",
+                    "message": "The configured NLP backend is not available.",
+                },
+            ) from exc
+        except OpenAIBackendError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={
+                    "code": "NLP_PROVIDER_ERROR",
+                    "message": "The configured NLP provider failed.",
+                },
+            ) from exc
         except (TypeError, ValueError) as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -97,4 +129,3 @@ def create_app(*, analyzer: Analyzer = analyze) -> FastAPI:
 
 
 app = create_app()
-

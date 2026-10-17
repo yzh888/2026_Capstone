@@ -5,7 +5,9 @@ import httpx
 import pytest
 
 from ai_review_nlp.api import create_app
+from ai_review_nlp.errors import NLPConfigurationError
 from ai_review_nlp.models import NLPResult
+from ai_review_nlp.openai_backend import OpenAIBackendError
 
 
 def payload(**overrides: object) -> dict[str, object]:
@@ -106,5 +108,35 @@ async def test_health_endpoint() -> None:
     ) as client:
         response = await client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "contractVersion": "1.0"}
+    assert response.json() == {
+        "status": "ok",
+        "contractVersion": "1.0",
+        "backend": "lexicon",
+    }
 
+
+@pytest.mark.asyncio
+async def test_provider_failure_is_reported_without_leaking_details() -> None:
+    async def failed_analyzer(_text: str, *, timeout_seconds: float) -> NLPResult:
+        del timeout_seconds
+        raise OpenAIBackendError("secret provider diagnostic")
+
+    response = await post(create_app(analyzer=failed_analyzer), "/analyze", json=payload())
+    assert response.status_code == 502
+    assert response.json()["detail"] == {
+        "code": "NLP_PROVIDER_ERROR",
+        "message": "The configured NLP provider failed.",
+    }
+    assert "secret" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_configuration_failure_is_reported_as_unavailable() -> None:
+    async def failed_analyzer(_text: str, *, timeout_seconds: float) -> NLPResult:
+        del timeout_seconds
+        raise NLPConfigurationError("missing secret")
+
+    response = await post(create_app(analyzer=failed_analyzer), "/analyze", json=payload())
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "NLP_NOT_CONFIGURED"
+    assert "secret" not in response.text

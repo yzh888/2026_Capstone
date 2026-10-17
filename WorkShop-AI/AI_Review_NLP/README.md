@@ -32,6 +32,13 @@ The baseline supports:
 - basic English plus a small number of Chinese review cues;
 - cooperative timeout and caller cancellation.
 
+Week 10 adds an opt-in `OpenAINLPBackend` for real-model analysis. It uses the
+OpenAI Responses API with Structured Outputs, so sentiment and aspect labels
+must match the Pydantic schema before they enter Backend Contract 1.0. The
+adapter sets `modelVersion` itself, disables response storage for the request,
+and masks obvious email, URL and phone patterns before transmitting review
+text. That masking is data minimisation, **not complete anonymisation**.
+
 ## Usage
 
 ```python
@@ -95,6 +102,42 @@ Environment variables:
 | --- | ---: | --- |
 | `AI_REVIEW_NLP_TIMEOUT_SECONDS` | `8` | Internal NLP timeout, greater than zero |
 | `AI_REVIEW_RISK_THRESHOLD` | `0.7` | Service-reported suspicious threshold in `[0, 1]` |
+| `AI_REVIEW_NLP_BACKEND` | `lexicon` | `lexicon` for offline development or `openai` for real-model analysis |
+| `OPENAI_API_KEY` | none | Required only for the OpenAI backend; never commit it |
+| `AI_REVIEW_OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model used by the structured review analyser |
+| `AI_REVIEW_REDACT_CONTACT_DETAILS` | `true` | Best-effort masking before hosted-model calls |
+
+### Real-model smoke test
+
+Install dependencies, export the key locally, and run one synthetic request:
+
+```bash
+export AI_REVIEW_NLP_BACKEND=openai
+export OPENAI_API_KEY="your-key-from-your-secret-manager"
+export AI_REVIEW_OPENAI_MODEL=gpt-4o-mini
+python scripts/smoke_openai.py
+```
+
+The smoke script never reads the project database and uses synthetic text. A
+successful result proves API connectivity and schema parsing; it does not by
+itself establish model accuracy.
+
+## Week 10 evaluation
+
+The repository includes 16 synthetic, manually labelled English and Chinese
+review cases. Run the same evaluation against either backend:
+
+```bash
+# Offline repeatable baseline
+AI_REVIEW_NLP_BACKEND=lexicon python scripts/evaluate.py
+
+# Real model (uses 16 API requests)
+AI_REVIEW_NLP_BACKEND=openai OPENAI_API_KEY=... python scripts/evaluate.py
+```
+
+The current offline baseline produces sentiment accuracy `0.875` and aspect
+F1 `0.9355` on this controlled set. These figures are regression evidence only;
+the dataset is too small and synthetic to support a production-quality claim.
 
 For a containerized local run:
 
@@ -115,4 +158,7 @@ python -m pytest -q
 ```
 
 Tests cover the response schema, positive/negative/neutral/mixed examples,
-aspect extraction, empty input, timeout, cancellation, and backend injection.
+aspect extraction, empty input, timeout, cancellation, backend selection,
+OpenAI schema parsing, provider failures, contact-detail masking and evaluation
+metrics. Hosted calls are replaced by a fake OpenAI client in automated tests;
+the explicit smoke command above is the real-service check.
