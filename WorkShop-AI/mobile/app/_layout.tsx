@@ -1,11 +1,27 @@
+import { StripeProvider } from '@stripe/stripe-react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import type { ReactElement } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { SupportProvider } from '@/src/context/SupportContext';
 import { rootLayoutStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
+
+const STRIPE_PUBLISHABLE_KEY =
+  process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || '';
+
+function MobileStripeProvider({ children }: { children: ReactElement }) {
+  if (!STRIPE_PUBLISHABLE_KEY) return children;
+  return (
+    <StripeProvider
+      publishableKey={STRIPE_PUBLISHABLE_KEY}
+      urlScheme="workshop-ai">
+      {children}
+    </StripeProvider>
+  );
+}
 
 function RootNavigator() {
   const { isAuthenticated, loading, user } = useAuth();
@@ -42,10 +58,12 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <SupportProvider>
-        <RootNavigator />
-      </SupportProvider>
-    </AuthProvider>
+    <MobileStripeProvider>
+      <AuthProvider>
+        <SupportProvider>
+          <RootNavigator />
+        </SupportProvider>
+      </AuthProvider>
+    </MobileStripeProvider>
   );
 }

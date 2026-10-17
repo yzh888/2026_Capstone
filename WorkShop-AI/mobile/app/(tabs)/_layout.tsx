@@ -118,6 +118,7 @@ export default function CustomerTabLayout() {
           href: null,
         }}
       />
+      <Tabs.Screen name="payment-result" options={{ href: null }} />
     </Tabs>
   );
 }
