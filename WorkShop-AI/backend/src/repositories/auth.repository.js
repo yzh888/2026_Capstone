@@ -197,6 +197,23 @@ async function revokeRefreshTokenByHash(tokenHash, client) {
   );
 }
 
+// Call with the transaction client used for the account-status update.
+async function revokeRefreshTokensForUser(client, userId) {
+  const result = await client.query(
+    `
+      UPDATE refresh_tokens AS tokens
+      SET revoked_at = GREATEST(tokens.created_at, clock_timestamp())
+      FROM auth_accounts AS accounts
+      WHERE tokens.auth_account_id = accounts.id
+        AND accounts.user_id = $1
+        AND tokens.revoked_at IS NULL
+    `,
+    [userId],
+  );
+
+  return result.rowCount;
+}
+
 module.exports = {
   createOAuthAccount,
   createPasswordAccount,
@@ -205,6 +222,7 @@ module.exports = {
   findPasswordAccountByEmail,
   findRefreshTokenForUpdate,
   revokeRefreshTokenByHash,
+  revokeRefreshTokensForUser,
   rotateRefreshToken,
 };
 

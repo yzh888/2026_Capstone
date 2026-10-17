@@ -135,8 +135,44 @@ async function createService(client, providerId, service) {
   return mapService(result.rows[0]);
 }
 
+const publicServiceProviderEligibility = `
+  EXISTS (
+    SELECT 1
+    FROM providers p
+    JOIN users u ON u.id = p.user_id
+    WHERE p.id = s.provider_id
+      AND p.operational_status = 'active'
+      AND p.verification_status NOT IN ('rejected', 'suspended')
+      AND u.account_status = 'active'
+      AND EXISTS (
+        SELECT 1
+        FROM user_roles ur
+        JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = u.id
+          AND r.code = 'provider'
+      )
+  )
+`;
+
 async function findServiceById(id, client) {
-  const result = await queryable(client).query('SELECT * FROM services WHERE id = $1', [id]);
+  const result = await queryable(client).query(
+    'SELECT * FROM services WHERE id = $1',
+    [id],
+  );
+  return mapService(result.rows[0]);
+}
+
+async function findPublicServiceById(id, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT s.*
+      FROM services s
+      WHERE s.id = $1
+        AND s.status = 'active'
+        AND ${publicServiceProviderEligibility}
+    `,
+    [id],
+  );
   return mapService(result.rows[0]);
 }
 
@@ -144,27 +180,35 @@ async function listServices(filters, client) {
   const conditions = [];
   const values = [];
   const columnFilters = {
-    categoryId: 'category_id',
-    providerId: 'provider_id',
-    status: 'status',
+    categoryId: 's.category_id',
+    providerId: 's.provider_id',
+    status: 's.status',
   };
+
   for (const [field, column] of Object.entries(columnFilters)) {
     if (filters[field] !== undefined) {
       values.push(filters[field]);
       conditions.push(`${column} = $${values.length}`);
     }
   }
+
+  if (filters.publicOnly === true) {
+    conditions.push("s.status = 'active'");
+    conditions.push(publicServiceProviderEligibility);
+  }
+
   values.push(filters.limit, (filters.page - 1) * filters.limit);
   const result = await queryable(client).query(
     `
-      SELECT *, COUNT(*) OVER()::INTEGER AS total_count
-      FROM services
+      SELECT s.*, COUNT(*) OVER()::INTEGER AS total_count
+      FROM services s
       ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
-      ORDER BY created_at DESC, id DESC
+      ORDER BY s.created_at DESC, s.id DESC
       LIMIT $${values.length - 1} OFFSET $${values.length}
     `,
     values,
   );
+
   return {
     items: result.rows.map(mapService),
     total: result.rows[0]?.total_count || 0,
@@ -567,6 +611,7 @@ module.exports = {
   findLocationForUser,
   findPublicLocationById,
   findServiceAreaById,
+  findPublicServiceById,
   findServiceById,
   listAvailability,
   listCategories,

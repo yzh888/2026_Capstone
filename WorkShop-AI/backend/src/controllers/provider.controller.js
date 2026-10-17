@@ -9,7 +9,9 @@ async function createProvider(request, response) {
 }
 
 async function getProvider(request, response) {
-  const provider = await providerService.getProviderProfile(request.validated.params.id);
+  const provider = await providerService.getProviderProfile(
+    request.validated.params.id,
+  );
   response.status(200).json({ provider });
 }
 
@@ -46,6 +48,25 @@ async function updateCurrentProvider(request, response) {
   response.status(200).json({ provider });
 }
 
+async function getCurrentProviderBusinessDetails(request, response) {
+  const businessDetails =
+    await providerService.getCurrentProviderBusinessDetails(
+      request.auth.userId,
+    );
+
+  response.status(200).json({ businessDetails });
+}
+
+async function putCurrentProviderBusinessDetails(request, response) {
+  const businessDetails =
+    await providerService.putCurrentProviderBusinessDetails(
+      request.auth.userId,
+      request.validated.body,
+    );
+
+  response.status(200).json({ businessDetails });
+}
+
 async function replaceProviderAvatar(request, response) {
   const provider = await providerService.replaceProviderAvatar(
     request.validated.params.id,
@@ -67,5 +88,15 @@ async function removeProviderAvatar(request, response) {
   response.status(200).json({ provider });
 }
 
-module.exports = { createProvider, getProvider, updateProvider, listProviders, getCurrentProvider, updateCurrentProvider, replaceProviderAvatar, removeProviderAvatar };
-
+module.exports = {
+  createProvider,
+  getCurrentProvider,
+  getCurrentProviderBusinessDetails,
+  getProvider,
+  listProviders,
+  putCurrentProviderBusinessDetails,
+  removeProviderAvatar,
+  replaceProviderAvatar,
+  updateCurrentProvider,
+  updateProvider,
+};

@@ -45,10 +45,15 @@ tags:
       404 REVIEW_ANALYSIS_DISABLED.
   - name: Credentials
     description: >
-      Provider credentials and certificates. Credential documents are stored
-      privately and are served only through an authenticated owner/admin
-      download endpoint. Anonymous listings contain only verified credentials
-      explicitly marked public and omit sensitive fields.
+      Provider credentials and certificates. Uploading a credential does not
+      verify its provider. Documents remain private and require an authorized
+      owner or admin download. Public listings require a verified provider,
+      a verified public credential, and no approved replacement.
+  - name: Provider Verification
+    description: >
+      Provider business details, verification submissions, and administrator
+      decisions. Submission details contain private information and require
+      the appropriate provider or administrator role.
   - name: AI Assistant V3
     description: >
       Customer conversations with the AI Reasoning V3 assistant. All endpoints
@@ -59,6 +64,14 @@ tags:
       endpoint returns 503 AI_V3_DISABLED, and invalid configuration or failed
       startup recovery returns 503 AI_V3_UNAVAILABLE. Contract details are in
       docs/ai-v3-api.md.
+  - name: Admin Customers
+    description: >
+      Administrator-only Customer account lookup and account-status management.
+      Responses expose only the fields needed for Customer Management.
+  - name: Admin Providers
+    description: >
+      Administrator-only Provider lookup and operating-status management.
+      Operating status is independent of account and verification status.
 
 components:
   securitySchemes:
@@ -91,6 +104,102 @@ components:
         limit: { type: integer, example: 20 }
         total: { type: integer }
         totalPages: { type: integer }
+
+    AdminCustomerListItem:
+      type: object
+      required: [id, displayName, accountStatus, roles, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        accountStatus:
+          type: string
+          enum: [pending, active, suspended, closed]
+        roles:
+          type: array
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    AdminCustomerDetail:
+      type: object
+      required: [id, displayName, accountStatus, roles, createdAt, email, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        accountStatus:
+          type: string
+          enum: [pending, active, suspended, closed]
+        roles:
+          type: array
+          items: { type: string }
+        createdAt: { type: string, format: date-time }
+        email: { type: string, format: email }
+        updatedAt: { type: string, format: date-time }
+
+    AdminCustomerList:
+      type: object
+      required: [customers, pagination]
+      properties:
+        customers:
+          type: array
+          items: { $ref: '#/components/schemas/AdminCustomerListItem' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+    AdminProviderListItem:
+      type: object
+      required:
+        - id
+        - userId
+        - businessName
+        - ownerDisplayName
+        - accountStatus
+        - hasProviderRole
+        - verificationStatus
+        - operationalStatus
+        - createdAt
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        businessName: { type: string }
+        ownerDisplayName: { type: string }
+        accountStatus:
+          type: string
+          enum: [pending, active, suspended, closed]
+        hasProviderRole: { type: boolean }
+        verificationStatus:
+          type: string
+          enum: [unverified, pending, verified, rejected, suspended]
+        operationalStatus:
+          type: string
+          enum: [active, suspended]
+        createdAt: { type: string, format: date-time }
+
+    AdminProviderDetail:
+      allOf:
+        - $ref: '#/components/schemas/AdminProviderListItem'
+        - type: object
+          required:
+            - ownerEmail
+            - profileDescription
+            - experienceYears
+            - ratingAverage
+            - ratingCount
+            - updatedAt
+          properties:
+            ownerEmail: { type: string, format: email }
+            profileDescription: { type: string, nullable: true }
+            experienceYears: { type: integer }
+            ratingAverage: { type: number }
+            ratingCount: { type: integer }
+            updatedAt: { type: string, format: date-time }
+
+    AdminProviderList:
+      type: object
+      required: [providers, pagination]
+      properties:
+        providers:
+          type: array
+          items: { $ref: '#/components/schemas/AdminProviderListItem' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
 
     User:
       type: object
@@ -149,7 +258,12 @@ components:
         businessName: { type: string }
         profileDescription: { type: string, nullable: true }
         experienceYears: { type: integer }
-        verificationStatus: { type: string }
+        verificationStatus:
+          type: string
+          enum: [unverified, pending, verified, rejected, suspended]
+        operationalStatus:
+          type: string
+          enum: [active, suspended]
         ratingAverage: { type: number, nullable: true }
         ratingCount: { type: integer }
         profileImageUrl:
@@ -223,6 +337,163 @@ components:
             originalFilename: { type: string, nullable: true }
             mimeType: { type: string, nullable: true }
             sizeBytes: { type: integer, format: int64, nullable: true }
+
+    ProviderBusinessDetailsInput:
+      type: object
+      additionalProperties: false
+      required:
+        - entityType
+        - commercialStatus
+        - legalName
+        - tradeName
+        - registeredBrandName
+        - taxOffice
+        - taxNumber
+        - mersisNumber
+        - kepAddress
+        - registeredLocationId
+      properties:
+        entityType: { type: string, enum: [individual, legal_entity] }
+        commercialStatus: { type: string, enum: [non_merchant, esnaf, tacir] }
+        legalName: { type: string, minLength: 1, maxLength: 200, nullable: true }
+        tradeName: { type: string, minLength: 1, maxLength: 200, nullable: true }
+        registeredBrandName: { type: string, minLength: 1, maxLength: 200, nullable: true }
+        taxOffice: { type: string, minLength: 1, maxLength: 160, nullable: true }
+        taxNumber: { type: string, minLength: 1, maxLength: 32, nullable: true }
+        mersisNumber:
+          type: string
+          pattern: '^[0-9]{16}$'
+          nullable: true
+        kepAddress: { type: string, minLength: 1, maxLength: 320, nullable: true }
+        registeredLocationId: { type: string, format: uuid, nullable: true }
+      description: >
+        Every field is required in the PUT body; nullable fields must be sent
+        as null when absent. Completeness for a particular commercialStatus
+        is checked again when a verification submission is created.
+
+    ProviderBusinessDetails:
+      type: object
+      properties:
+        entityType: { type: string, enum: [individual, legal_entity] }
+        commercialStatus: { type: string, enum: [non_merchant, esnaf, tacir] }
+        legalName: { type: string, nullable: true }
+        tradeName: { type: string, nullable: true }
+        registeredBrandName: { type: string, nullable: true }
+        taxOffice: { type: string, nullable: true }
+        taxNumber: { type: string, nullable: true }
+        mersisNumber: { type: string, nullable: true }
+        kepAddress: { type: string, nullable: true }
+        registeredLocationId: { type: string, format: uuid, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      description: >
+        Private business information returned only through the provider's own
+        endpoint or an authorized administrator's submission detail.
+
+    VerificationSubmissionProvider:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        ownerDisplayName: { type: string }
+        ownerEmail: { type: string, format: email }
+        businessName: { type: string }
+        profileDescription: { type: string, nullable: true }
+        experienceYears: { type: integer }
+        verificationStatus:
+          type: string
+          enum: [unverified, pending, verified, rejected, suspended]
+          description: Current overall Provider status at read time.
+      description: >
+        Business name, description and experience come from this submission's
+        snapshot when available. Owner identity and overall verification status
+        reflect the current records.
+
+    VerificationSubmission:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        status: { type: string, enum: [pending, verified, rejected] }
+        submittedAt: { type: string, format: date-time }
+        reviewedByUserId: { type: string, format: uuid, nullable: true }
+        reviewedAt: { type: string, format: date-time, nullable: true }
+        reviewNote: { type: string, nullable: true }
+        rejectionReason: { type: string, nullable: true }
+        reviewerDisplayName: { type: string, nullable: true }
+        provider:
+          $ref: '#/components/schemas/VerificationSubmissionProvider'
+
+    VerificationSubmissionCredential:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        providerId: { type: string, format: uuid }
+        categoryId: { type: string, format: uuid, nullable: true }
+        credentialTypeCode: { type: string }
+        credentialName: { type: string, nullable: true }
+        issuer: { type: string, nullable: true }
+        credentialNumber: { type: string, nullable: true }
+        issueDate: { type: string, format: date, nullable: true }
+        expiryDate: { type: string, format: date, nullable: true }
+        verificationStatus:
+          type: string
+          enum: [pending, verified, rejected, expired]
+        verifiedAt: { type: string, format: date-time, nullable: true }
+        rejectionReason: { type: string, nullable: true }
+        originalFilename: { type: string, nullable: true }
+        mimeType: { type: string, nullable: true }
+        sizeBytes: { type: integer, format: int64, nullable: true }
+        createdAt: { type: string, format: date-time }
+        replacesCredential:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            credentialTypeCode: { type: string }
+            credentialName: { type: string, nullable: true }
+            verificationStatus:
+              type: string
+              enum: [pending, verified, rejected, expired]
+            originalFilename: { type: string, nullable: true }
+      description: >
+        Private submission evidence. No document storage key or public
+        document URL is returned. Use the authorized credential file endpoint.
+
+    VerificationSubmissionDetail:
+      allOf:
+        - $ref: '#/components/schemas/VerificationSubmission'
+        - type: object
+          properties:
+            businessDetails:
+              nullable: true
+              allOf:
+                - $ref: '#/components/schemas/ProviderBusinessDetails'
+            businessDetailsSource:
+              type: string
+              enum: [submission_snapshot, current_legacy]
+            snapshotCapturedAt:
+              type: string
+              format: date-time
+              nullable: true
+            credentials:
+              type: array
+              items:
+                $ref: '#/components/schemas/VerificationSubmissionCredential'
+      description: >
+        Administrator detail and decision response. A business-only
+        submission has an empty credentials array. Older submissions created
+        before snapshot migration 021 may use current_legacy.
+
+    VerificationSubmissionList:
+      type: object
+      properties:
+        submissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationSubmission'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
 
     Category:
       type: object
@@ -504,6 +775,19 @@ components:
         id: { type: string, format: uuid }
         providerId: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
+        provider:
+          type: object
+          description: Present on GET /favorites; historical favorites remain listed.
+          properties:
+            businessName: { type: string }
+            verificationStatus:
+              type: string
+              enum: [unverified, pending, verified, rejected, suspended]
+            ratingAverage: { type: number }
+            ratingCount: { type: integer }
+            isPubliclySelectable:
+              type: boolean
+              description: False when the saved Provider is not eligible for public discovery.
 
     Conversation:
       type: object
@@ -930,6 +1214,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    VerificationSubmissionId:
+      name: submissionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     RequestId:
       name: requestId
       in: path
@@ -959,6 +1248,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     ValidationError:
       description: Request validation failed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Business state conflict. Inspect error.code for the cause.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1360,8 +1654,9 @@ paths:
       tags: [Providers]
       summary: List public provider profiles
       description: >
-        Returns paginated provider profiles. Rejected and suspended provider
-        profiles are excluded from the public list.
+        Returns paginated profiles only when the Provider is operationally
+        active, the owner account is active, the owner retains the provider
+        role, and verification status is neither rejected nor suspended.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
@@ -1465,9 +1760,11 @@ paths:
       tags: [Providers]
       summary: Update the current provider profile
       description: >
-        Updates the provider profile associated with the authenticated user's
-        ID. Verification status and rating fields are system-managed and cannot
-        be modified through this endpoint.
+        Updates the current Provider's business name, description or
+        experience. Verification status and ratings are system-managed.
+        Changes are blocked while an application is pending. For a verified
+        Provider, public reads retain the last approved snapshot until a new
+        application is approved.
       security:
         - bearerAuth: []
       requestBody:
@@ -1514,11 +1811,485 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /providers/me/business-details:
+    get:
+      tags: [Provider Verification]
+      summary: Get the current provider's private business details
+      description: >
+        Requires an active Provider account. Returns null before business
+        details are first saved. This endpoint is not public.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current private business details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  businessDetails:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/ProviderBusinessDetails'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Provider Verification]
+      summary: Save the current provider's private business details
+      description: >
+        Requires an active Provider account and a location accessible to
+        that account. All request fields must be supplied, including nullable
+        fields. Changes are blocked while a verification submission is
+        pending. Saving details does not approve the Provider.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderBusinessDetailsInput'
+      responses:
+        '200':
+          description: Business details saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  businessDetails:
+                    $ref: '#/components/schemas/ProviderBusinessDetails'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /providers/me/verification-submissions:
+    get:
+      tags: [Provider Verification]
+      summary: List the current provider's verification applications
+      description: >
+        Requires an active Provider account. Returns application status,
+        rejection reason, reviewer and review time where applicable.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, verified, rejected] }
+      responses:
+        '200':
+          description: Provider's own application history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationSubmissionList'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Provider Verification]
+      summary: Submit a provider verification application
+      description: >
+        Requires an active Provider account and complete business details.
+        Credentials must be newly uploaded, pending, owned by this Provider,
+        and backed by available private files. At most one application can
+        remain pending. An initial application needs credentials. An empty
+        array is allowed for a changed business-only review after a prior
+        approval, including correction after a rejected business-only review.
+        A verified Provider remains verified while a replacement or business
+        review is pending. Submission captures immutable business details.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credentials]
+              additionalProperties: false
+              properties:
+                credentials:
+                  type: array
+                  maxItems: 20
+                  description: >
+                    No duplicate credential IDs or replacement targets.
+                    An empty array requires a prior approval and changed
+                    business information.
+                  items:
+                    type: object
+                    required: [credentialId]
+                    additionalProperties: false
+                    properties:
+                      credentialId: { type: string, format: uuid }
+                      replacesCredentialId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Application created with pending status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/VerificationSubmissionDetail'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/customers:
+    get:
+      tags: [Admin Customers]
+      summary: List Customer accounts for administrators
+      description: >
+        Requires an active administrator. Includes accounts with the customer
+        role, including Customer and Provider dual-role accounts, but excludes
+        accounts with the admin role. Search matches a case-insensitive part
+        of display name or email. Results are ordered by creation time and ID
+        descending. The list does not expose email, phone, credentials,
+        tokens, addresses, payment details or booking counts.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, active, suspended, closed]
+        - name: q
+          in: query
+          description: Trimmed name or email search text; whitespace-only text is invalid.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Matching Customer accounts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCustomerList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/customers/{customerId}:
+    get:
+      tags: [Admin Customers]
+      summary: Get limited Customer management details
+      description: >
+        Requires an active administrator. A missing account, an account without
+        the customer role, or an account with the admin role returns
+        CUSTOMER_NOT_FOUND. Detail includes email but excludes phone,
+        credentials, tokens, addresses, chats and payment information.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Customer management details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customer]
+                properties:
+                  customer: { $ref: '#/components/schemas/AdminCustomerDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/customers/{customerId}/status:
+    patch:
+      tags: [Admin Customers]
+      summary: Suspend or reactivate a Customer account
+      description: >
+        Requires an active administrator. Only active to suspended and
+        suspended to active transitions are supported; repeating either
+        current status succeeds without changing it. Pending and closed
+        accounts return INVALID_STATUS_TRANSITION. Suspension applies to the
+        whole user account, including any Provider role: refresh tokens are
+        revoked, existing access tokens remain invalid after reactivation,
+        and connected sockets are disconnected. Reactivation requires a new
+        login. Historical Booking and Review records are retained.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accountStatus]
+              additionalProperties: false
+              properties:
+                accountStatus:
+                  type: string
+                  enum: [active, suspended]
+      responses:
+        '200':
+          description: Current Customer management details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customer]
+                properties:
+                  customer: { $ref: '#/components/schemas/AdminCustomerDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/providers:
+    get:
+      tags: [Admin Providers]
+      summary: List Provider management records
+      description: >
+        Requires a currently active administrator. Includes Provider records
+        regardless of operating status or owner account status. Search matches
+        a case-insensitive literal substring of business name, owner display
+        name, or owner email. Results are ordered by createdAt and ID descending.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: operationalStatus
+          in: query
+          schema:
+            type: string
+            enum: [active, suspended]
+        - name: verificationStatus
+          in: query
+          schema:
+            type: string
+            enum: [unverified, pending, verified, rejected, suspended]
+        - name: accountStatus
+          in: query
+          schema:
+            type: string
+            enum: [pending, active, suspended, closed]
+        - name: q
+          in: query
+          description: Trimmed search text; whitespace-only text is invalid.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Matching Provider management records
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminProviderList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/providers/{providerId}:
+    get:
+      tags: [Admin Providers]
+      summary: Get Provider management details
+      description: >
+        Requires a currently active administrator. Suspended Providers and
+        Providers whose owner account is unavailable remain visible to Admins.
+        A missing Provider returns PROVIDER_NOT_FOUND.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Provider management details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider]
+                properties:
+                  provider: { $ref: '#/components/schemas/AdminProviderDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/providers/{providerId}/status:
+    patch:
+      tags: [Admin Providers]
+      summary: Suspend or restore Provider operating status
+      description: >
+        Requires a currently active administrator. Active to suspended and
+        suspended to active are supported; repeating the current status is
+        idempotent. Only providers.operational_status changes. Account status,
+        verification status, roles, tokens, and historical records are not
+        changed. Restoration does not approve qualifications or activate the
+        owner account.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: providerId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operationalStatus]
+              additionalProperties: false
+              properties:
+                operationalStatus:
+                  type: string
+                  enum: [active, suspended]
+      responses:
+        '200':
+          description: Current Provider management details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider]
+                properties:
+                  provider: { $ref: '#/components/schemas/AdminProviderDetail' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/provider-verifications:
+    get:
+      tags: [Provider Verification]
+      summary: List provider verification applications for administrators
+      description: >
+        Requires an active administrator role checked by the backend against
+        the current database role assignment. Supports pending, approved
+        (verified), and rejected application history.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, verified, rejected] }
+        - name: providerId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Matching applications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationSubmissionList'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/provider-verifications/{submissionId}:
+    get:
+      tags: [Provider Verification]
+      summary: Get an application and its private review evidence
+      description: >
+        Requires an active administrator. Includes submission-time business
+        details and submitted Credential metadata. Document bytes are fetched
+        separately through the authorized credential file endpoint.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/VerificationSubmissionId'
+      responses:
+        '200':
+          description: Application detail
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/VerificationSubmissionDetail'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/provider-verifications/{submissionId}/decision:
+    post:
+      tags: [Provider Verification]
+      summary: Approve or reject a pending application
+      description: >
+        Requires an active administrator, checked again in the decision
+        transaction. The backend writes the application decision, reviewer,
+        review time, submitted Credential states and Provider state together.
+        Repeated or concurrent decisions cannot overwrite a completed review.
+        Approval cannot restore a suspended Provider.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/VerificationSubmissionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [decision]
+                  additionalProperties: false
+                  properties:
+                    decision: { type: string, enum: [approve] }
+                    reviewNote:
+                      type: string
+                      minLength: 1
+                      maxLength: 2000
+                - type: object
+                  required: [decision, rejectionReason]
+                  additionalProperties: false
+                  properties:
+                    decision: { type: string, enum: [reject] }
+                    rejectionReason:
+                      type: string
+                      minLength: 1
+                      maxLength: 2000
+                    reviewNote:
+                      type: string
+                      minLength: 1
+                      maxLength: 2000
+      responses:
+        '200':
+          description: Review decision recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission:
+                    $ref: '#/components/schemas/VerificationSubmissionDetail'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /providers/{id}:
     get:
       tags: [Providers]
       summary: Public provider profile
+      description: >
+        Uses the same public eligibility rules as GET /providers.
+        An ineligible or missing Provider returns 404.
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
@@ -1555,6 +2326,7 @@ paths:
           description: Provider profile updated
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /providers/{id}/trust-score:
     get:
@@ -1572,10 +2344,11 @@ paths:
         analyses use one contract, model and risk-policy version and threshold.
         A provider with no reviews and no completed bookings has status
         insufficient_data. Other incomplete or unavailable AI evidence
-        produces a provisional score capped at 85. Rejected and suspended
-        providers do not expose a public Trust Score. The response excludes
-        internal components, evidence, suspicious-review ratios and
-        fraud-related deductions.
+        produces a provisional score capped at 85. A public score requires an
+        operationally active Provider, an active owner account, a retained
+        Provider role, and verification status other than rejected or suspended.
+        The response excludes internal components, evidence, suspicious-review
+        ratios and fraud-related deductions.
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
@@ -1601,9 +2374,9 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '404':
           description: >
-            Provider profile not found (PROVIDER_NOT_FOUND), or Trust Score
-            not publicly available because the provider is rejected or
-            suspended (PROVIDER_NOT_AVAILABLE).
+            Provider profile not found (PROVIDER_NOT_FOUND), or public Trust
+            Score unavailable because public Provider eligibility fails
+            (PROVIDER_NOT_AVAILABLE).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1720,7 +2493,13 @@ paths:
     post:
       tags: [Services]
       summary: Create a service
-      description: Requires the provider role. The service is attached to the caller's own provider profile.
+      description: >
+        Requires the Provider role and attaches the Service to the caller's
+        Provider profile. Creation defaults to draft. An operationally
+        suspended Provider may save an unpublished Service but cannot create
+        one with status active. Active creation requires an eligible owner
+        account, Provider role and qualification status. The Provider is
+        locked in the same transaction as the insert.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -1745,13 +2524,20 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >
+            PROVIDER_SUSPENDED when active creation is attempted during
+            operating suspension; PROVIDER_NOT_ELIGIBLE when another Provider
+            eligibility check fails.
     get:
       tags: [Services]
       summary: List services
       description: >
-        Defaults to active services, which are public. Any other status filter
-        requires authentication, and providers are restricted to their own
-        records while admins may inspect any provider.
+        Defaults to active services from publicly eligible Providers:
+        operationally active, owner account active, Provider role retained,
+        and verification status neither rejected nor suspended. Other status
+        filters require authentication; Providers may inspect their own
+        unpublished services and Admins may inspect any Provider.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
@@ -1784,8 +2570,10 @@ paths:
       tags: [Services]
       summary: Service detail
       description: >
-        Unpublished services return 404 rather than 403 to callers who do not
-        own them, so their existence is not disclosed.
+        Public callers receive only active services from publicly eligible
+        Providers. The owning Provider and Admin may inspect historical
+        services even when they are no longer publicly visible. Other callers
+        receive 404 without disclosure of the service's existence.
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
@@ -1801,6 +2589,12 @@ paths:
     patch:
       tags: [Services]
       summary: Update a service
+      description: >
+        The Provider owner or Admin may edit an unpublished Service or move a
+        Service out of active status during operating suspension. Publishing,
+        reactivating or editing a Service that remains active requires current
+        Provider business eligibility, checked under a Provider row lock in
+        the update transaction. Ordinary Admin updates do not bypass this rule.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -1825,10 +2619,17 @@ paths:
           description: Service updated
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >
+            PROVIDER_SUSPENDED when the update would leave the Service active
+            during operating suspension; PROVIDER_NOT_ELIGIBLE when another
+            Provider eligibility check fails.
     delete:
       tags: [Services]
       summary: Deactivate a service
-      description: Sets the status to inactive. Listing history is never hard-deleted.
+      description: >
+        Sets status to inactive without deleting history. This closing
+        operation remains available during Provider operating suspension.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2099,6 +2900,8 @@ paths:
       description: >
         Public endpoint; no authentication required. Only items with
         isPublic = true are returned, ordered by sortOrder then newest first.
+        The Provider must be publicly eligible; otherwise this endpoint
+        returns 404 even when the Provider ID is known.
       parameters:
         - $ref: '#/components/parameters/Id'
         - $ref: '#/components/parameters/Page'
@@ -2116,7 +2919,7 @@ paths:
                     items: { $ref: '#/components/schemas/PortfolioItem' }
                   pagination: { $ref: '#/components/schemas/Pagination' }
         '404':
-          description: Provider not found
+          description: Provider not found or not publicly eligible
     post:
       tags: [Portfolio]
       summary: Upload a portfolio image
@@ -2190,7 +2993,10 @@ paths:
         Read-only helper for the customer request flow. Given the provider the
         customer is currently looking at, it returns at most three OTHER
         providers offering the same service category, so the provider details
-        page can show a few compact alternative cards.
+        page can show a few compact alternative cards. The Provider in the
+        path must be publicly eligible. When serviceId is used to resolve the
+        category, it must identify an active public service owned by that
+        Provider. If categoryId is also supplied, categoryId takes precedence.
 
 
         This operation only reads. It never creates or changes a service
@@ -2382,8 +3188,10 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '404':
           description: >
-            PROVIDER_NOT_FOUND, or SERVICE_NOT_FOUND when serviceId is unknown,
-            not active, or belongs to a different provider.
+            PROVIDER_NOT_FOUND when the source Provider is missing or not
+            publicly eligible; SERVICE_NOT_FOUND when a serviceId used to
+            resolve the category is unknown, inactive, not publicly eligible,
+            or belongs to another Provider.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -2393,11 +3201,13 @@ paths:
       tags: [Credentials]
       summary: List a provider's credentials
       description: >
-        Authentication is optional. The provider owner and admins receive all
-        credentials with owner-visible metadata. Anonymous and unrelated callers
-        receive only credentials that are both verified and marked public, with
-        credential numbers, file metadata, rejection reasons and storage keys
-        omitted. A supplied invalid bearer token returns 401.
+        Authentication is optional. Active Provider owners and Admins receive
+        owner-visible Credential metadata, including historical records.
+        Other callers receive only public, verified Credentials while the
+        Provider is publicly eligible and verified; an ineligible Provider
+        produces an empty list. Credentials replaced by an approved
+        application are excluded. Public results omit numbers, file metadata,
+        rejection reasons and storage keys. An invalid bearer token returns 401.
       security:
         - {}
         - bearerAuth: []
@@ -2427,11 +3237,12 @@ paths:
       tags: [Credentials]
       summary: Upload a provider credential
       description: >
-        Requires provider ownership or the admin role. Accepts JPEG, PNG, WebP
-        or PDF up to the configured upload limit (5 MiB by default). The new
-        credential has pending verification status. The document is private and
-        no storage key or public file URL is returned. Failed requests remove any
-        file already written to disk.
+        Requires Provider ownership or the admin role. Accepts JPEG, PNG,
+        WebP or PDF up to the configured upload limit (5 MiB by default).
+        Upload creates a pending Credential and stores its document privately;
+        it does not create a verification application or verify the Provider.
+        No storage key or public document URL is returned. Failed requests
+        remove a file already written to disk.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -2536,9 +3347,10 @@ paths:
       tags: [Credentials]
       summary: Update credential metadata
       description: >
-        Requires provider ownership or the admin role. Credential type,
-        verification fields, file metadata and the internal storage key cannot
-        be modified through this endpoint.
+        Requires Provider ownership or the admin role. Only an unsubmitted,
+        pending Credential can be changed. A Credential linked to any review
+        application, or referenced as a replacement target, is locked.
+        Verification fields, file metadata and storage keys are system-managed.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -2580,12 +3392,15 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
     delete:
       tags: [Credentials]
       summary: Delete a provider credential
       description: >
-        Requires provider ownership or the admin role. Deletes both the database
-        record and its private stored document.
+        Requires Provider ownership or the admin role. Only an unsubmitted,
+        pending Credential can be deleted. A Credential linked to any review
+        application or replacement relation is retained as audit evidence.
+        Successful deletion removes its database record and private file.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -2597,11 +3412,15 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /providers/{providerId}/service-areas:
     post:
       tags: [Service Areas]
       summary: Add a coverage area
+      description: >
+        Adds a new coverage area only while the Provider is eligible for new
+        business. The Provider row is locked in the insertion transaction.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -2620,10 +3439,16 @@ paths:
           description: Service area created
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: This location is already a service area for the provider
+          description: >
+            SERVICE_AREA_EXISTS when the location is already covered;
+            PROVIDER_SUSPENDED during operating suspension; or
+            PROVIDER_NOT_ELIGIBLE when another eligibility check fails.
     get:
       tags: [Service Areas]
       summary: List provider service areas
+      description: >
+        Public list for an eligible Provider. A missing or non-public Provider
+        returns 404, including while operationally suspended.
       parameters:
         - $ref: '#/components/parameters/ProviderId'
         - $ref: '#/components/parameters/Page'
@@ -2640,11 +3465,16 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/ServiceArea' }
                   pagination: { $ref: '#/components/schemas/Pagination' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /provider-service-areas/{id}:
     patch:
       tags: [Service Areas]
       summary: Update the coverage radius
+      description: >
+        Increasing radiusKm requires current Provider business eligibility.
+        Reducing the radius remains allowed during operating suspension.
+        The Provider row is locked in the update transaction.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2661,9 +3491,16 @@ paths:
         '200':
           description: Service area updated
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >
+            PROVIDER_SUSPENDED or PROVIDER_NOT_ELIGIBLE when an attempted
+            radius increase cannot create a new coverage opportunity.
     delete:
       tags: [Service Areas]
       summary: Remove a coverage area
+      description: >
+        Removes an existing coverage area, including during Provider
+        operating suspension.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2679,6 +3516,10 @@ paths:
       description: >
         End time must be later than start time, so an overnight window has to
         be stored as two rows. The time zone must be a valid IANA identifier.
+        isAvailable defaults to true. Creating an available window requires
+        current Provider business eligibility under a Provider row lock in
+        the insertion transaction. An unavailable window may still be saved
+        during operating suspension.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -2702,9 +3543,16 @@ paths:
           description: Availability window created
         '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >
+            PROVIDER_SUSPENDED or PROVIDER_NOT_ELIGIBLE when creating an
+            available window would offer new business.
     get:
       tags: [Availability]
       summary: List provider availability
+      description: >
+        Public list for an eligible Provider. A missing or non-public Provider
+        returns 404, including while operationally suspended.
       parameters:
         - $ref: '#/components/parameters/ProviderId'
         - $ref: '#/components/parameters/Page'
@@ -2724,11 +3572,17 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Availability' }
                   pagination: { $ref: '#/components/schemas/Pagination' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /availability/{id}:
     patch:
       tags: [Availability]
       summary: Update an availability window
+      description: >
+        An update whose resulting isAvailable is true requires current
+        Provider business eligibility under a Provider row lock in the update
+        transaction. Disabling a window remains allowed during operating
+        suspension.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2743,14 +3597,22 @@ paths:
                 startTime: { type: string }
                 endTime: { type: string }
                 timezone: { type: string }
+                validFrom: { type: string, format: date, nullable: true }
+                validUntil: { type: string, format: date, nullable: true }
                 isAvailable: { type: boolean }
       responses:
         '200':
           description: Availability window updated
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: >
+            PROVIDER_SUSPENDED or PROVIDER_NOT_ELIGIBLE when the resulting
+            window would be available to new business.
     delete:
       tags: [Availability]
       summary: Remove an availability window
+      description: >
+        Removes a window, including during Provider operating suspension.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2767,21 +3629,21 @@ paths:
         Requires the customer role. rawQuery is stored verbatim and cannot be
         changed afterwards. No AI parsing happens in Week 3.
 
-        A request is addressed to exactly one provider: providerId is required
-        and must be a provider that exists and is neither rejected nor
-        suspended. serviceId is optional, and when supplied must be an active
-        service owned by that same provider. Nothing is ever forwarded to any
-        other provider, and neither field can be changed after creation.
+        A request is addressed to exactly one Provider. providerId is required.
+        The Provider must be operationally active, have an active owner account
+        and a Provider role, and meet the existing qualification rules. Those
+        rules allow unverified and pending, but exclude rejected and
+        qualification-suspended Providers. serviceId is optional; when supplied
+        it must be an active service owned by the selected Provider. Neither
+        target can be changed after creation.
 
-        submissionId is an optional idempotency key. Send the same value when
-        retrying one submission: an identical retry returns the original
-        request with 200 instead of creating a second one, and two concurrent
-        retries still produce exactly one request. The key is scoped to the
-        authenticated customer, so it can never return another customer's
-        request, and it is compared against the payload as first accepted, so a
-        later PATCH does not turn a genuine retry into a conflict. Reusing a key
-        with a different payload returns 409. Two genuinely separate jobs for
-        the same provider and service are allowed; use a fresh key for each.
+        submissionId is an optional idempotency key. An identical retry returns
+        the original request with 200, including after the Provider is
+        operationally suspended. Concurrent identical retries create only one
+        request. The key is scoped to the authenticated customer and compared
+        against the payload as first accepted. Reusing it with a different
+        payload returns 409 SUBMISSION_PAYLOAD_MISMATCH. Separate jobs require
+        separate keys.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -2835,19 +3697,20 @@ paths:
                   serviceRequest: { $ref: '#/components/schemas/ServiceRequest' }
         '400':
           description: >
-            VALIDATION_ERROR for a malformed body or a missing providerId;
-            INVALID_PROVIDER when the provider does not exist or is rejected or
-            suspended; INVALID_SERVICE when the service is inactive or belongs
-            to a different provider; INVALID_LOCATION or INVALID_CATEGORY as
-            before.
+            VALIDATION_ERROR for a malformed body or missing providerId;
+            INVALID_PROVIDER when the Provider does not exist or fails the
+            account, role, or qualification checks; INVALID_SERVICE when the
+            service is inactive or belongs to another Provider; or the existing
+            INVALID_LOCATION and INVALID_CATEGORY errors.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409':
           description: >
-            SUBMISSION_PAYLOAD_MISMATCH. This submissionId was already used for
-            a different request payload.
+            SUBMISSION_PAYLOAD_MISMATCH when an existing submissionId has a
+            different payload; PROVIDER_SUSPENDED when a new request targets an
+            operationally suspended Provider.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -2924,9 +3787,11 @@ paths:
       summary: Update an owned service request
       description: >
         Only the request customer may update it. rawQuery, providerId and
-        serviceId are immutable: the body rejects unknown fields, so sending
-        providerId or serviceId here returns 400 VALIDATION_ERROR. Retargeting
-        means creating a new request.
+        serviceId are immutable. Sending either target field returns
+        400 VALIDATION_ERROR. Opening an existing draft is blocked with
+        409 PROVIDER_SUSPENDED while its targeted Provider is operationally
+        suspended. Existing cancellation and closure transitions remain
+        available under their normal rules.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2949,21 +3814,25 @@ paths:
           description: Service request updated
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: Status transition is not allowed
+          description: >
+            INVALID_STATUS_TRANSITION when the requested transition is not
+            allowed; PROVIDER_SUSPENDED when opening a draft addressed to an
+            operationally suspended Provider.
 
   /service-requests/{id}/provider-response:
     patch:
       tags: [Service Requests]
       summary: Update the addressed provider response
       description: >
-        Requires the provider role. Only the provider addressed by the
-        service request may decline it. A successful decline sets the
-        provider response status to declined and closes the service request.
+        Requires the Provider role and a request addressed to that Provider.
+        Declining an eligible open request closes it and notifies the customer;
+        repeating a decline is idempotent. Operational suspension does not
+        prevent this ending operation.
 
-        Repeating a decline is idempotent and does not create another
-        customer notification. A quoted, booked, cancelled or closed request
-        cannot be declined. A provider who is not the addressed provider
-        receives 404 so the request's existence is not disclosed.
+        Returning a request from needs_information to pending confirms that
+        information is sufficient. This advancing operation returns
+        409 PROVIDER_SUSPENDED while the Provider is operationally suspended.
+        A Provider who is not the addressed Provider receives 404.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -3009,7 +3878,8 @@ paths:
       responses:
         '200':
           description: >
-            The provider declined the request. The service request is closed.
+            The Provider response was updated. A decline closes the request;
+            returning to pending marks the supplied information sufficient.
             Repeating an existing decline returns the same successful result.
           content:
             application/json:
@@ -3040,8 +3910,10 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: >
-            REQUEST_NOT_DECLINABLE. Only an open request without a quote may
-            be declined.
+            REQUEST_NOT_DECLINABLE or INVALID_PROVIDER_RESPONSE_TRANSITION
+            when the existing request state disallows the change;
+            PROVIDER_SUSPENDED or PROVIDER_NOT_ELIGIBLE when returning to
+            pending would advance a Provider who cannot take new business.
           content:
             application/json:
               schema:
@@ -3066,6 +3938,10 @@ paths:
         updated service request, conversation and newly created message.
         customerId is omitted from provider-visible service request and
         conversation data.
+
+        An addressed Provider may request information about an existing open
+        request during operational suspension; this does not create a Quote.
+
       security:
         - bearerAuth: []
       parameters:
@@ -3368,6 +4244,10 @@ paths:
         published availability and must not overlap an active booking. A
         provider without published availability is still allowed to quote,
         subject to booking-conflict checks.
+
+        An operationally suspended Provider cannot submit a new Quote, even
+        for a request received before suspension. The check runs in the same
+        transaction as Quote creation.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/RequestId'
@@ -3397,7 +4277,11 @@ paths:
                   quote: { $ref: '#/components/schemas/Quote' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: The provider already quoted the request, the request is not accepting quotes, the proposed window is outside published availability, or it conflicts with an active booking.
+          description: >
+            PROVIDER_SUSPENDED or PROVIDER_NOT_ELIGIBLE when the Provider
+            cannot take new business; QUOTE_EXISTS when already quoted;
+            REQUEST_NOT_QUOTABLE when the request no longer accepts quotes;
+            or an existing availability or Booking conflict.
     get:
       tags: [Quotes]
       summary: List quotes for a request
@@ -3754,10 +4638,19 @@ paths:
       tags: [Quotes]
       summary: Accept, reject, withdraw or edit a quote
       description: >
-        description: >
-          The request customer may accept or reject a pending quote. The quoting provider may withdraw the quote or edit its content while it is pending.
-          Accepting a quote creates a quote_accepted notification for its provider and automatically rejects the other pending quotes on the same request. Providers whose quotes are automatically rejected receive quote_rejected notifications.
-          Direct customer rejection creates a quote_rejected notification for the quoting provider. Provider withdrawal creates a quote_withdrawn notification for the request customer. Editing quote content does not create a decision notification.
+        The request customer may accept or reject a pending Quote. The quoting
+        Provider may withdraw it or edit its content while pending. Authorized
+        Admin content changes follow the same operating eligibility check.
+
+        An operationally suspended Provider cannot change Quote content or
+        have a pending Quote accepted, including one issued before suspension.
+        These operations return 409 PROVIDER_SUSPENDED. A pure Provider
+        withdrawal or customer rejection remains available. Combining a
+        withdrawal with content changes is blocked.
+
+        Accepting a Quote automatically rejects other pending Quotes on the
+        request and creates the existing decision notifications. Editing Quote
+        content does not create a decision notification.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -3779,7 +4672,11 @@ paths:
           description: Quote updated
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
-          description: The quote is no longer pending, it has expired, or its updated proposed window is unavailable or conflicts with an active booking.
+          description: >
+            PROVIDER_SUSPENDED or PROVIDER_NOT_ELIGIBLE when an edit or
+            acceptance would create a new commitment; or the existing
+            QUOTE_NOT_PENDING, QUOTE_EXPIRED, availability, and Booking
+            conflict errors.
 
   /bookings:
     post:
@@ -3802,6 +4699,17 @@ paths:
         already has an active booking cannot be booked again (BOOKING_EXISTS).
         Cancelling a booking expires its quote, so a cancelled booking cannot
         be re-created from the same quote (QUOTE_NOT_ACCEPTED).
+
+
+        An accepted Quote does not bypass a later Provider operating
+        suspension. In the Booking creation transaction, the Provider is
+        locked and its operating status, owner account, Provider role and
+        qualification eligibility are checked before insertion.
+        Operational suspension returns 409 PROVIDER_SUSPENDED; other
+        eligibility failures return 409 PROVIDER_NOT_ELIGIBLE. Neither
+        result creates a Booking or changes the Quote or Service Request.
+        Restoring operation still requires all other checks to pass.
+
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3827,11 +4735,13 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409':
           description: >
-            Conflict. `error.code` is one of QUOTE_NOT_ACCEPTED, BOOKING_EXISTS
-            (the quote already has an active booking), PROVIDER_UNAVAILABLE
-            (the window is outside the provider's published availability) or
-            BOOKING_CONFLICT (an active booking overlaps; `error.details` is
-            `{ conflictingBookingId }`).
+            Conflict. `error.code` is one of PROVIDER_SUSPENDED (the Provider
+            is operationally suspended), PROVIDER_NOT_ELIGIBLE (the Provider
+            fails another eligibility check), QUOTE_NOT_ACCEPTED,
+            BOOKING_EXISTS (the quote already has an active booking),
+            PROVIDER_UNAVAILABLE (the window is outside the provider's
+            published availability), or BOOKING_CONFLICT (an active booking
+            overlaps; `error.details` is `{ conflictingBookingId }`).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -3851,7 +4761,9 @@ paths:
     get:
       tags: [Bookings]
       summary: List bookings
-      description: Returns bookings the caller participates in. Admins see all.
+      description: >
+        Returns bookings the caller participates in, including historical
+        bookings involving an operationally suspended Provider. Admins see all.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Page'
@@ -3876,6 +4788,9 @@ paths:
     get:
       tags: [Bookings]
       summary: Booking detail
+      description: >
+        Authorized participants and Admins may read an existing Booking even
+        when its Provider is operationally suspended.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -3891,6 +4806,10 @@ paths:
         The provider moves a booking from pending to confirmed to in_progress
         to completed. Either party may cancel while it is pending or
         confirmed. Completed and cancelled are terminal.
+
+        Operating suspension does not cancel an existing Booking or prevent
+        its otherwise permitted fulfilment transitions. The existing role,
+        status, conflict and cancellation rules continue to apply.
 
         Confirming re-validates the booking window against the provider's
         other active bookings, since another booking may have taken the slot
@@ -4520,6 +5439,10 @@ paths:
       tags:
         - Recommendations
       summary: Recommend providers for a service request
+      description: >
+        Public recommendation candidates follow the same Provider operating,
+        account, role, verification and active-service eligibility rules as
+        public search.
       security:
         - {}
         - bearerAuth: []
@@ -4601,9 +5524,10 @@ paths:
       description: >
         Public discovery endpoint combining plain filters, a bounding-radius
         distance search and a simple rule-based natural-language prototype.
-        No authentication is required: search only ever returns active
-        services from providers who are not rejected or suspended, so there
-        is nothing caller-specific to gate. If q is supplied, it is first run
+        No authentication is required. Results contain only active services
+        from operationally active Providers whose owner account is active,
+        whose Provider role is retained, and whose verification status is
+        neither rejected nor suspended. If q is supplied, it is first run
         through an MVP rule-based parser that recognises "today", "tomorrow",
         "this morning", "this afternoon", "this evening", a date word combined
         with a time-of-day word (e.g. "tomorrow evening"), one of the project's
