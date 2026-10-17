@@ -16,6 +16,7 @@ interface ListServiceRequestsOptions {
   page?: number;
   limit?: number;
   status?: ServiceRequestStatus;
+  excludeStatus?: ServiceRequestStatus;
   signal?: AbortSignal;
 }
 
@@ -40,10 +41,11 @@ export const serviceRequestsApi = {
     page = 1,
     limit = 10,
     status,
+    excludeStatus,
     signal,
   }: ListServiceRequestsOptions = {}) =>
     apiClient.get<ServiceRequestsResponse>('/service-requests', {
-      query: { page, limit, status },
+      query: { page, limit, status, excludeStatus },
       signal,
     }),
   get: (requestId: string, signal?: AbortSignal) =>
