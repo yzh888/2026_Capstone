@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from ai_review_nlp import NLPResult, ReviewNLPAnalyzer, analyze
+from ai_review_nlp.service import create_analyzer_from_env, reset_default_analyzer
 
 
 @pytest.mark.asyncio
@@ -109,6 +110,8 @@ async def test_caller_cancellation_propagates() -> None:
 
 
 class DictionaryBackend:
+    backend_name = "dictionary-test"
+
     async def analyze(self, _review_text: str) -> dict[str, object]:
         return {
             "sentiment": "positive",
@@ -125,3 +128,21 @@ async def test_model_backend_can_be_injected_without_contract_changes() -> None:
     result = await analyzer.analyze("Helpful provider", timeout_seconds=1)
     assert result.model_version == "injected-model-v1"
 
+
+def test_environment_defaults_to_offline_backend(monkeypatch) -> None:
+    monkeypatch.delenv("AI_REVIEW_NLP_BACKEND", raising=False)
+    reset_default_analyzer()
+    assert create_analyzer_from_env().backend_name == "lexicon"
+
+
+def test_unknown_backend_is_rejected(monkeypatch) -> None:
+    monkeypatch.setenv("AI_REVIEW_NLP_BACKEND", "unknown")
+    with pytest.raises(RuntimeError, match="lexicon, openai"):
+        create_analyzer_from_env()
+
+
+def test_invalid_redaction_setting_is_rejected(monkeypatch) -> None:
+    monkeypatch.setenv("AI_REVIEW_NLP_BACKEND", "openai")
+    monkeypatch.setenv("AI_REVIEW_REDACT_CONTACT_DETAILS", "sometimes")
+    with pytest.raises(RuntimeError, match="must be true or false"):
+        create_analyzer_from_env()

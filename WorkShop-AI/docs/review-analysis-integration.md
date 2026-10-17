@@ -4,10 +4,12 @@ Owner of this backend module: Backend Member B. The analysis model belongs to
 the model owner, the review/rating foundation to Member A, and the provider
 trust score to Member C.
 
-Status: the backend workflow is implemented against a mocked analysis service.
-The contract below is a **draft** that still needs confirmation from the model
-owner. Migration `016_review_analyses.sql` creates the analysis table through
-the normal migration runner. The feature remains off by default.
+Status: the backend workflow is implemented and the model-owner service now
+implements the same strict Contract 1.0. Automated integration still uses mock
+model responses; a real-model smoke test and combined deployment require the
+team's OpenAI key, privacy decision and runtime configuration. Migration
+`016_review_analyses.sql` creates the analysis table through the normal
+migration runner. The feature remains off by default.
 
 ## Files
 

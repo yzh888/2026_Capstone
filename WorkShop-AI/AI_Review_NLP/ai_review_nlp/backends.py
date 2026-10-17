@@ -20,6 +20,10 @@ MODEL_VERSION = "review-nlp-lexicon-v1"
 
 
 class NLPBackend(Protocol):
+    @property
+    def backend_name(self) -> str:
+        """Stable name exposed by health checks and evaluation output."""
+
     async def analyze(self, review_text: str) -> NLPResult:
         """Analyze one already-validated, non-empty review."""
 
@@ -190,6 +194,8 @@ class LexiconNLPBackend:
     This is not presented as a trained language model. Replace this backend
     with the team's selected model provider for production-quality analysis.
     """
+
+    backend_name = "lexicon"
 
     async def analyze(self, review_text: str) -> NLPResult:
         await asyncio.sleep(0)
