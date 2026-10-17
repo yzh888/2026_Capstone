@@ -58,7 +58,6 @@ function mapCredential(row) {
   };
 }
 
-
 const credentialColumns = `
   id,
   provider_id,
@@ -156,6 +155,46 @@ async function findCredentialById(
   return mapCredential(result.rows[0]);
 }
 
+async function lockProviderForCredentialMutation(
+  client,
+  providerId,
+) {
+  const result = await client.query(
+    `
+      SELECT id
+      FROM providers
+      WHERE id = $1
+      FOR UPDATE
+    `,
+    [providerId],
+  );
+
+  return result.rows[0]?.id ?? null;
+}
+
+async function isCredentialLocked(
+  credentialId,
+  client,
+) {
+  const result = await queryable(client).query(
+    `
+      SELECT
+        c.verification_status <> 'pending'
+        OR EXISTS (
+          SELECT 1
+          FROM provider_verification_submission_credentials link
+          WHERE link.credential_id = c.id
+             OR link.replaces_credential_id = c.id
+        ) AS locked
+      FROM provider_credentials c
+      WHERE c.id = $1
+    `,
+    [credentialId],
+  );
+
+  return result.rows[0]?.locked ?? null;
+}
+
 async function listCredentialsByProvider(
   providerId,
   {
@@ -176,6 +215,26 @@ async function listCredentialsByProvider(
   if (publicOnly) {
     conditions.push('is_public = TRUE');
     conditions.push("verification_status = 'verified'");
+
+    conditions.push(`
+      EXISTS (
+        SELECT 1
+        FROM providers p
+        WHERE p.id = provider_credentials.provider_id
+          AND p.verification_status = 'verified'
+      )
+    `);
+
+    conditions.push(`
+      NOT EXISTS (
+        SELECT 1
+        FROM provider_verification_submission_credentials link
+        JOIN provider_verification_submissions submission
+          ON submission.id = link.submission_id
+        WHERE link.replaces_credential_id = provider_credentials.id
+          AND submission.status = 'verified'
+      )
+    `);
   }
 
   const whereClause = conditions.join(' AND ');
@@ -259,6 +318,13 @@ async function updateCredential(
       UPDATE provider_credentials
       SET ${assignments.join(', ')}
       WHERE id = $1
+        AND verification_status = 'pending'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM provider_verification_submission_credentials link
+          WHERE link.credential_id = provider_credentials.id
+             OR link.replaces_credential_id = provider_credentials.id
+        )
       RETURNING ${credentialColumns}
     `,
     [
@@ -278,6 +344,13 @@ async function deleteCredential(
     `
       DELETE FROM provider_credentials
       WHERE id = $1
+        AND verification_status = 'pending'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM provider_verification_submission_credentials link
+          WHERE link.credential_id = provider_credentials.id
+             OR link.replaces_credential_id = provider_credentials.id
+        )
       RETURNING ${credentialColumns}
     `,
     [credentialId],
@@ -290,7 +363,9 @@ module.exports = {
   createCredential,
   deleteCredential,
   findCredentialById,
+  isCredentialLocked,
   listCredentialsByProvider,
+  lockProviderForCredentialMutation,
   mapCredential,
   updateCredential,
 };

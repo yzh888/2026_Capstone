@@ -1,6 +1,7 @@
 const trustScoreRepository = require(
   '../repositories/trust-score.repository',
 );
+const providerRepository = require('../repositories/provider.repository');
 const reviewAnalysisService = require(
   './review-analysis.service',
 );
@@ -364,6 +365,15 @@ async function getProviderTrustScore(providerId) {
       baseInputs.verificationStatus,
     )
   ) {
+    throw new AppError(
+      404,
+      'PROVIDER_NOT_AVAILABLE',
+      'Provider trust score is not publicly available.',
+    );
+  }
+
+  const publicProvider = await providerRepository.findPublicProviderById(providerId);
+  if (!publicProvider) {
     throw new AppError(
       404,
       'PROVIDER_NOT_AVAILABLE',

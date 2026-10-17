@@ -21,13 +21,57 @@ function isUniqueViolation(error, constraint) {
   return error && error.code === '23505' && error.constraint === constraint;
 }
 
-async function persistTokenPair(client, user, authAccountId) {
-  const tokens = createTokenPair(user);
+async function persistTokenPair(
+  client,
+  user,
+  authAccountId,
+  {
+    expectedAuthVersion,
+    unavailableError = new AppError(
+      403,
+      'ACCOUNT_NOT_AVAILABLE',
+      'This account is not available.',
+    ),
+  } = {},
+) {
+  // Hold the users row until this transaction commits. A concurrent admin
+  // suspension must wait, then revoke any refresh token issued here.
+  const lock = await client.query(
+    'SELECT id FROM users WHERE id = $1 FOR SHARE',
+    [user.id],
+  );
+  const authState = lock.rowCount > 0
+    ? await userRepository.findAuthStateById(user.id, client)
+    : null;
+
+  if (
+    !authState
+    || authState.accountStatus !== 'active'
+    || (
+      expectedAuthVersion !== undefined
+      && expectedAuthVersion !== authState.authVersion
+    )
+  ) {
+    throw unavailableError;
+  }
+
+  const tokens = createTokenPair(
+    { id: authState.id, roles: authState.roles },
+    authState.authVersion,
+  );
   await authRepository.createRefreshToken(client, {
     ...tokens.record,
     authAccountId,
   });
-  return tokens;
+
+  return {
+    ...tokens,
+    user: {
+      ...user,
+      accountStatus: authState.accountStatus,
+      roles: authState.roles,
+    },
+  };
 }
 
 async function register({ email, name, password }) {
@@ -47,7 +91,7 @@ async function register({ email, name, password }) {
       user.roles = ['customer'];
       const tokens = await persistTokenPair(client, user, authAccount.id);
 
-      return { user, tokens: tokens.response };
+      return { user: tokens.user, tokens: tokens.response };
     });
   } catch (error) {
     if (isUniqueViolation(error, 'users_email_unique')) {
@@ -71,10 +115,16 @@ async function login({ email, password }) {
   }
 
   const tokenPair = await withTransaction(async (client) => (
-    persistTokenPair(client, account.user, account.authAccountId)
+    persistTokenPair(client, account.user, account.authAccountId, {
+      unavailableError: new AppError(
+        401,
+        'INVALID_CREDENTIALS',
+        'Email or password is incorrect.',
+      ),
+    })
   ));
 
-  return { user: account.user, tokens: tokenPair.response };
+  return { user: tokenPair.user, tokens: tokenPair.response };
 }
 
 async function refresh(refreshToken) {
@@ -89,6 +139,13 @@ async function refresh(refreshToken) {
   const tokenHash = hashRefreshToken(refreshToken);
 
   return withTransaction(async (client) => {
+    // Lock the users row before the refresh-token row. The admin suspension
+    // will lock them in the same order when it updates and revokes tokens.
+    await client.query(
+      'SELECT id FROM users WHERE id = $1 FOR SHARE',
+      [payload.sub],
+    );
+
     const storedToken = await authRepository.findRefreshTokenForUpdate(client, tokenHash);
     const now = new Date();
 
@@ -107,10 +164,22 @@ async function refresh(refreshToken) {
       throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token is invalid or expired.');
     }
 
-    const nextTokenPair = await persistTokenPair(client, user, storedToken.authAccountId);
+    const nextTokenPair = await persistTokenPair(
+      client,
+      user,
+      storedToken.authAccountId,
+      {
+        expectedAuthVersion: payload.authVersion,
+        unavailableError: new AppError(
+          401,
+          'INVALID_REFRESH_TOKEN',
+          'Refresh token is invalid or expired.',
+        ),
+      },
+    );
     await authRepository.rotateRefreshToken(client, storedToken.id, nextTokenPair.record.id);
 
-    return { user, tokens: nextTokenPair.response };
+    return { user: nextTokenPair.user, tokens: nextTokenPair.response };
   });
 }
 
@@ -124,7 +193,7 @@ async function loginWithGoogleProfile(profile) {
     const tokens = await withTransaction(async (client) => (
       persistTokenPair(client, existing.user, existing.authAccountId)
     ));
-    return { user: existing.user, tokens: tokens.response, isNewUser: false };
+    return { user: tokens.user, tokens: tokens.response, isNewUser: false };
   }
 
   return withTransaction(async (client) => {
@@ -153,7 +222,7 @@ async function loginWithGoogleProfile(profile) {
     });
 
     const tokens = await persistTokenPair(client, user, authAccount.id);
-    return { user, tokens: tokens.response, isNewUser };
+    return { user: tokens.user, tokens: tokens.response, isNewUser };
   });
 }
 
@@ -185,4 +254,3 @@ module.exports = {
   refresh,
   register,
 };
-
