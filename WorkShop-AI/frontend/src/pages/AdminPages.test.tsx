@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -106,6 +106,17 @@ describe('admin providers page', () => {
     expect(screen.getByRole('option', { name: 'Doğrulandı' })).toHaveValue('verified');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Doğrulama durumu' }), 'pending');
     expect(providerApi.listProfiles).toHaveBeenLastCalledWith(expect.objectContaining({ verificationStatus: 'pending' }));
+  });
+
+  it('keeps the chosen filter when the language changes without requesting again', async () => {
+    mount(<AdminProvidersPage />);
+    expect(await screen.findByRole('heading', { name: 'Bright Sparks' })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Verification status' }), 'pending');
+    await waitFor(() => expect(providerApi.listProfiles).toHaveBeenLastCalledWith(expect.objectContaining({ verificationStatus: 'pending' })));
+    const requestsBefore = vi.mocked(providerApi.listProfiles).mock.calls.length;
+    await switchTo('tr');
+    expect(screen.getByRole('combobox', { name: 'Doğrulama durumu' })).toHaveValue('pending');
+    expect(providerApi.listProfiles).toHaveBeenCalledTimes(requestsBefore);
   });
 
   it('updates a visible error when the language changes without requesting again', async () => {

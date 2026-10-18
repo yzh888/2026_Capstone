@@ -114,6 +114,21 @@ it('confirms only once when the pay button is clicked twice', async () => {
   expect(paymentsApi.createStripe).toHaveBeenCalledTimes(1);
 });
 
+it('switches a visible success message to Turkish without confirming or syncing again', async () => {
+  stripe.confirmPayment.mockResolvedValue({});
+  vi.mocked(paymentsApi.syncStripe).mockResolvedValue(synced('succeeded', { card: { brand: 'visa', last4: '4242', expMonth: 1, expYear: 2040 } }));
+  mount();
+  await userEvent.click(await screen.findByRole('button', { name: 'Pay securely' }));
+  expect(await screen.findByText('Payment successful. Paid with visa •••• 4242.')).toBeInTheDocument();
+
+  await act(() => i18n.changeLanguage('tr'));
+
+  expect(screen.getByText('Ödeme başarılı. visa •••• 4242 ile ödendi.')).toBeInTheDocument();
+  expect(stripe.confirmPayment).toHaveBeenCalledTimes(1);
+  expect(paymentsApi.syncStripe).toHaveBeenCalledTimes(1);
+  expect(paymentsApi.createStripe).toHaveBeenCalledTimes(1);
+});
+
 it('recovers a pending result by refreshing the payment status', async () => {
   stripe.confirmPayment.mockResolvedValue({});
   vi.mocked(paymentsApi.syncStripe).mockResolvedValueOnce(synced('pending')).mockResolvedValueOnce(synced('succeeded'));

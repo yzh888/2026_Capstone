@@ -8,6 +8,15 @@ function keys(value: object, prefix = ''): string[] {
   );
 }
 
+// Maps each key to its sorted {{placeholders}}, e.g. "booking.when" -> "date,time".
+function values(value: object, prefix = ''): Record<string, string> {
+  return Object.fromEntries(Object.entries(value).flatMap(([key, child]) =>
+    typeof child === 'object' && child !== null
+      ? Object.entries(values(child, `${prefix}${key}.`))
+      : [[`${prefix}${key}`, [...String(child).matchAll(/{{\s*(\w+)\s*}}/g)].map((match) => match[1]).sort().join(',')]],
+  ));
+}
+
 it('starts in English', () => {
   expect(i18n.t('login.title')).toBe('Welcome back');
   expect(document.documentElement.lang).toBe('en');
@@ -16,6 +25,16 @@ it('starts in English', () => {
 describe('translation files', () => {
   it('tr.json and en.json contain the same keys', () => {
     expect(keys(tr)).toEqual(keys(en));
+  });
+
+  it('use the same interpolation values in English and Turkish', () => {
+    const englishValues = values(en);
+    const turkishValues = values(tr);
+    // Stripe's decline text is English only, so Turkish shows a general message without it.
+    const englishOnlyValues = ['payments.message.stripeReason'];
+    const mismatches = Object.keys(englishValues)
+      .filter((key) => !englishOnlyValues.includes(key) && englishValues[key] !== turkishValues[key]);
+    expect(mismatches).toEqual([]);
   });
 
   it('contain no empty translations', () => {
