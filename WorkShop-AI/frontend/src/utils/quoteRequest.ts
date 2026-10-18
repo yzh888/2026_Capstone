@@ -1,4 +1,5 @@
-import type { CreateServiceRequestPayload, SearchResult } from '../types/api';
+import type { CreateServiceRequestPayload } from '../types/api';
+import type { ServicePresentation } from '../types/servicePresentation';
 import type { BookingRequestDraft } from '../components/booking/BookingRequestForm';
 
 export function currencyFractionDigits(currency: string) {
@@ -51,7 +52,7 @@ export function localDateTimeToIso(date: string, time: string): string | null {
 }
 
 export function buildServiceRequestPayload(
-  service: SearchResult,
+  service: ServicePresentation,
   draft: BookingRequestDraft,
 ): CreateServiceRequestPayload {
   const fractionDigits = currencyFractionDigits(service.currency);
