@@ -165,6 +165,25 @@ describe('admin credentials page', () => {
     expect(providerApi.listCredentialsPage).not.toHaveBeenCalled();
   });
 
+  it('switches known credential type labels and keeps unknown codes and user text', async () => {
+    vi.mocked(providerApi.listCredentialsPage).mockResolvedValue({ pagination: page(1), credentials: [
+      { ...credential, id: 'known', credentialTypeCode: 'professional_licence', credentialName: null, issuer: 'Ankara Chamber' },
+      { ...credential, id: 'unknown', credentialTypeCode: 'special_permit_x', credentialName: 'My own certificate', issuer: null },
+    ] } as never);
+    mount(<AdminCredentialsPage />, '/admin/credentials?providerId=provider-1');
+    expect((await screen.findAllByText('Professional licence')).length).toBeGreaterThan(0);
+    expect(screen.getByText('special permit x')).toBeInTheDocument();
+
+    await switchTo('tr');
+
+    expect(screen.getAllByText('Lisans').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Professional licence')).not.toBeInTheDocument();
+    expect(screen.getByText('special permit x')).toBeInTheDocument();
+    expect(screen.getByText('My own certificate')).toBeInTheDocument();
+    expect(screen.getByText('Ankara Chamber')).toBeInTheDocument();
+    expect(providerApi.listCredentialsPage).toHaveBeenCalledTimes(1);
+  });
+
   it('shows credential records for the selected provider in Turkish', async () => {
     await i18n.changeLanguage('tr');
     mount(<Routes><Route path="/admin/credentials" element={<AdminCredentialsPage />} /></Routes>, '/admin/credentials?providerId=provider-1');

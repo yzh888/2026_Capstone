@@ -168,5 +168,19 @@
       "credentials": "Provider credentials",
       "payments": "Payment records"
     }
+  },
+  "credentialTypes": {
+    "identity": "Identity document",
+    "permit": "Permit",
+    "operating_licence": "Operating licence",
+    "professional_licence": "Professional licence",
+    "driving_licence": "Driving licence",
+    "diploma": "Diploma",
+    "service_authorisation": "Service authorisation",
+    "trade_registry_document": "Trade registry document",
+    "chamber_registration": "Chamber registration",
+    "myk_vocational_qualification": "MYK vocational qualification",
+    "reference": "Reference",
+    "other": "Other"
   }
 }

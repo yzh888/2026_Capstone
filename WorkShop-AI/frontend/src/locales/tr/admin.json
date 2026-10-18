@@ -168,5 +168,19 @@
       "credentials": "Hizmet veren belgeleri",
       "payments": "Ödeme kayıtları"
     }
+  },
+  "credentialTypes": {
+    "identity": "Kimlik",
+    "permit": "İzin",
+    "operating_licence": "Ruhsat",
+    "professional_licence": "Lisans",
+    "driving_licence": "Ehliyet",
+    "diploma": "Diploma",
+    "service_authorisation": "Servis Yetki Belgesi",
+    "trade_registry_document": "Ticaret Sicil Belgesi",
+    "chamber_registration": "Oda Kaydı",
+    "myk_vocational_qualification": "MYK Mesleki Yeterlilik Belgesi",
+    "reference": "Referans",
+    "other": "Diğer"
   }
 }

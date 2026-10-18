@@ -30,10 +30,7 @@ describe('translation files', () => {
   it('use the same interpolation values in English and Turkish', () => {
     const englishValues = values(en);
     const turkishValues = values(tr);
-    // Stripe's decline text is English only, so Turkish shows a general message without it.
-    const englishOnlyValues = ['payments.message.stripeReason'];
-    const mismatches = Object.keys(englishValues)
-      .filter((key) => !englishOnlyValues.includes(key) && englishValues[key] !== turkishValues[key]);
+    const mismatches = Object.keys(englishValues).filter((key) => englishValues[key] !== turkishValues[key]);
     expect(mismatches).toEqual([]);
   });
 
