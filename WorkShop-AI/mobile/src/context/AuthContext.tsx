@@ -36,6 +36,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
   useEffect(() => {
     configureApiTokenStore({
+      getAccountId: () => sessionRef.current?.user.id ?? null,
       getTokens: () => sessionRef.current?.tokens ?? null,
       setSession: applySession,
       clear: clearSession,
