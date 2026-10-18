@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema implemented by the ordered PostgreSQL migrations and migration runner. It was re-verified against migrations `001` through `007` during the final Week 3 audit and has since been extended through migration `018`, including customer reference requests (`014`), notification deduplication (`015`), review analysis tasks and results (`016`), user profile images (`017`), and Geoapify-backed location identity and privacy (`018`). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `023`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -16,6 +16,7 @@ erDiagram
         varchar phone UK
         varchar display_name
         varchar account_status
+        int auth_version
         text profile_image_storage_key
         timestamptz created_at
         timestamptz updated_at
@@ -63,6 +64,7 @@ erDiagram
         text profile_image_storage_key
         int experience_years
         varchar verification_status
+        varchar operational_status
         numeric rating_average
         int rating_count
         timestamptz created_at
@@ -324,7 +326,7 @@ erDiagram
         jsonb context
         timestamptz created_at
     }
-    
+
     PROVIDER_BUSINESS_DETAILS {
         uuid id PK
         uuid provider_id FK,UK
@@ -362,6 +364,44 @@ erDiagram
         bigint size_bytes
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    PROVIDER_VERIFICATION_SUBMISSIONS {
+        uuid id PK
+        uuid provider_id FK
+        varchar status
+        timestamptz submitted_at
+        uuid reviewed_by_user_id FK
+        timestamptz reviewed_at
+        text review_note
+        text rejection_reason
+    }
+
+    PROVIDER_VERIFICATION_SNAPSHOTS {
+        uuid submission_id PK,FK
+        varchar business_name
+        text profile_description
+        smallint experience_years
+        varchar entity_type
+        varchar commercial_status
+        varchar legal_name
+        varchar trade_name
+        varchar registered_brand_name
+        varchar tax_office
+        varchar tax_number
+        char mersis_number
+        varchar kep_address
+        uuid registered_location_id FK
+        timestamptz business_details_created_at
+        timestamptz business_details_updated_at
+        timestamptz captured_at
+    }
+
+    PROVIDER_VERIFICATION_SUBMISSION_CREDENTIALS {
+        uuid submission_id PK,FK
+        uuid provider_id FK
+        uuid credential_id PK,FK
+        uuid replaces_credential_id FK
     }
 
     PROVIDER_PORTFOLIO_ITEMS {
@@ -499,13 +539,21 @@ erDiagram
     SERVICE_REQUESTS o|--o{ RECOMMENDATION_LOGS : drives
     PROVIDERS o|--o{ RECOMMENDATION_LOGS : recommends_provider
     SERVICES o|--o{ RECOMMENDATION_LOGS : recommends_service
-    
+
     PROVIDERS ||--o| PROVIDER_BUSINESS_DETAILS : has_business_identity
     LOCATIONS o|--o{ PROVIDER_BUSINESS_DETAILS : registered_at
     PROVIDERS ||--o{ PROVIDER_CREDENTIALS : holds
     CATEGORIES o|--o{ PROVIDER_CREDENTIALS : qualifies_for
+    PROVIDERS ||--o{ PROVIDER_VERIFICATION_SUBMISSIONS : submits_for_review
+    USERS o|--o{ PROVIDER_VERIFICATION_SUBMISSIONS : reviews
+    PROVIDER_VERIFICATION_SUBMISSIONS ||--o| PROVIDER_VERIFICATION_SNAPSHOTS : captures_details
+    LOCATIONS ||--o{ PROVIDER_VERIFICATION_SNAPSHOTS : recorded_as_registered_location
+    PROVIDER_VERIFICATION_SUBMISSIONS ||--o{ PROVIDER_VERIFICATION_SUBMISSION_CREDENTIALS : includes
+    PROVIDER_CREDENTIALS ||--o{ PROVIDER_VERIFICATION_SUBMISSION_CREDENTIALS : submitted_as
+    PROVIDER_CREDENTIALS o|--o{ PROVIDER_VERIFICATION_SUBMISSION_CREDENTIALS : replaces
     PROVIDERS ||--o{ PROVIDER_PORTFOLIO_ITEMS : showcases
     SERVICES o|--o{ PROVIDER_PORTFOLIO_ITEMS : illustrates
+
     USERS ||--o{ AI_CONVERSATIONS : chats_with_assistant
     AI_CONVERSATIONS ||--o{ AI_MESSAGES : contains
     AI_MESSAGES o|--o{ AI_MESSAGES : replies_to
@@ -523,6 +571,7 @@ erDiagram
 - A booking can have zero or one review, and the booking foreign key is unique in `REVIEWS`.
 - A review can have one current analysis task/result. Its unique `review_id` cascades on review deletion; only completed analyses contribute sentiment and risk results.
 - A reference request links a prospective customer's service request to a previous customer's completed booking with the same provider. The previous customer may accept, decline, or provide one response.
+- A verification submission has at most one business snapshot. Its `submission_id` is both the primary key and a foreign key; existing submissions created before migration `021` may have no snapshot. Each snapshot records the business details and registered location captured for that application.
 - An `AI_CONVERSATION` belongs to one customer `USER` and cascades on user deletion. Each `AI_MESSAGES` assistant reply and each `AI_TOOL_EVENTS` row points to the user turn (`turn_id`) in the same conversation.
 - Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.
 - `SCHEMA_MIGRATIONS` is a technical table used only by the migration runner and has no business relationships.

@@ -35,6 +35,7 @@ let db;
 let locationId;
 let sequence = 0;
 let publicTableBefore;
+let adminUserId;
 
 function adminDatabaseConfig() {
   const config = { ...getDatabaseConfig() };
@@ -159,8 +160,8 @@ function worker(analyze) {
   return createReviewAnalysisWorker({ config: WORKER_CONFIG, analyze, logger: quietLogger });
 }
 
-function bearer(roles) {
-  const { accessToken } = createTokenPair({ id: 'e4c1d2b3-7a8f-4b9c-8d0e-1f2a3b4c5d6e', roles }).response;
+function bearer(roles, userId = adminUserId) {
+  const { accessToken } = createTokenPair({ id: userId, roles }).response;
   return { Authorization: `Bearer ${accessToken}` };
 }
 
@@ -208,6 +209,17 @@ beforeAll(async () => {
      VALUES ('TR', 'Istanbul', 41.0082, 28.9784) RETURNING id`,
   );
   locationId = location.rows[0].id;
+
+  adminUserId = await insertUser('admin');
+  const assignedRole = await db.query(
+    `INSERT INTO user_roles (user_id, role_id)
+     SELECT $1, id FROM roles WHERE code = 'admin'
+     RETURNING role_id`,
+    [adminUserId],
+  );
+  if (assignedRole.rowCount !== 1) {
+    throw new Error('The test admin role was not seeded.');
+  }
 });
 
 beforeEach(async () => {
@@ -847,10 +859,20 @@ describe('admin endpoints', () => {
       .set(bearer(['admin']));
     expect(unknown.status).toBe(404);
 
+    const customerUserId = await insertUser('endpoint-customer');
+    const assignedRole = await db.query(
+      `INSERT INTO user_roles (user_id, role_id)
+       SELECT $1, id FROM roles WHERE code = 'customer'
+       RETURNING role_id`,
+      [customerUserId],
+    );
+    expect(assignedRole.rowCount).toBe(1);
+
     const customer = await request(app)
       .get('/api/v1/review-analyses/reviews/0f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f')
-      .set(bearer(['customer']));
+      .set(bearer(['customer'], customerUserId));
     expect(customer.status).toBe(403);
+    expect(customer.body.error.code).toBe('FORBIDDEN');
   });
 });
 

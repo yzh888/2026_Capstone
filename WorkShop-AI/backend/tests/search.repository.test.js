@@ -65,12 +65,22 @@ async function insertUser(email, displayName) {
 }
 
 async function insertProvider(businessName, verificationStatus, ratingAverage, ratingCount) {
-  const userId = await insertUser(`${businessName.toLowerCase().replace(/\s+/g, '-')}@example.test`, businessName);
+  const userId = await insertUser(
+    `${businessName.toLowerCase().replace(/\s+/g, '-')}@example.test`,
+    businessName,
+  );
   const result = await databaseClient.query(
     `INSERT INTO providers (user_id, business_name, verification_status, rating_average, rating_count)
      VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [userId, businessName, verificationStatus, ratingAverage, ratingCount],
   );
+
+  await databaseClient.query(
+    `INSERT INTO user_roles (user_id, role_id)
+     SELECT $1, id FROM roles WHERE code = 'provider'`,
+    [userId],
+  );
+
   return result.rows[0].id;
 }
 
@@ -243,6 +253,101 @@ describe('search.repository provider visibility', () => {
     expect(ids).not.toContain(fixtures.pendingService);
     expect(ids).toContain(fixtures.verifiedService);
     expect(result.items.every((item) => item.verificationStatus === 'verified')).toBe(true);
+  });
+
+  test('operational suspension removes a provider from discovery and restoration returns it', async () => {
+    const providerId = await insertProvider('Operational Probe Co', 'verified', 4, 1);
+    const serviceId = await insertService(
+      providerId,
+      categoryElectrician.id,
+      'Operational Probe Wiring',
+      'A dedicated visibility test service',
+      4200,
+    );
+
+    const keywordIds = async () => {
+      const result = await search(baseFilters({ q: 'Operational Probe Wiring', limit: 50 }));
+      return result.items.map((item) => item.serviceId);
+    };
+
+    try {
+      expect(await keywordIds()).toContain(serviceId);
+
+      await databaseClient.query(
+        `UPDATE providers SET operational_status = 'suspended' WHERE id = $1`,
+        [providerId],
+      );
+
+      expect(await keywordIds()).not.toContain(serviceId);
+
+      const byCategory = await search(baseFilters({
+        categoryId: categoryElectrician.id,
+        limit: 50,
+      }));
+      expect(byCategory.items.map((item) => item.serviceId)).not.toContain(serviceId);
+
+      await databaseClient.query(
+        `UPDATE providers SET operational_status = 'active' WHERE id = $1`,
+        [providerId],
+      );
+
+      expect(await keywordIds()).toContain(serviceId);
+    } finally {
+      await databaseClient.query(
+        `UPDATE services SET status = 'inactive' WHERE id = $1`,
+        [serviceId],
+      );
+    }
+  });
+
+  test('an inactive owner account or missing Provider role removes a service from discovery', async () => {
+    const providerId = await insertProvider('Eligibility Probe Co', 'verified', 4, 1);
+    const serviceId = await insertService(
+      providerId,
+      categoryElectrician.id,
+      'Eligibility Probe Wiring',
+      'A dedicated account and role test service',
+      4300,
+    );
+    const owner = await databaseClient.query(
+      `SELECT user_id FROM providers WHERE id = $1`,
+      [providerId],
+    );
+    const userId = owner.rows[0].user_id;
+
+    const keywordIds = async () => {
+      const result = await search(baseFilters({ q: 'Eligibility Probe Wiring', limit: 50 }));
+      return result.items.map((item) => item.serviceId);
+    };
+
+    try {
+      expect(await keywordIds()).toContain(serviceId);
+
+      await databaseClient.query(
+        `UPDATE users SET account_status = 'suspended' WHERE id = $1`,
+        [userId],
+      );
+      expect(await keywordIds()).not.toContain(serviceId);
+
+      await databaseClient.query(
+        `UPDATE users SET account_status = 'active' WHERE id = $1`,
+        [userId],
+      );
+      expect(await keywordIds()).toContain(serviceId);
+
+      await databaseClient.query(
+        `DELETE FROM user_roles
+         WHERE user_id = $1
+           AND role_id = (SELECT id FROM roles WHERE code = 'provider')`,
+        [userId],
+      );
+      expect(await keywordIds()).not.toContain(serviceId);
+    } finally {
+      await databaseClient.query(
+        `UPDATE services SET status = 'inactive' WHERE id = $1`,
+        [serviceId],
+      );
+    }
   });
 });
 

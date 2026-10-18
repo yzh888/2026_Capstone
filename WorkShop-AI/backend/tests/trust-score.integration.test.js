@@ -65,6 +65,12 @@ beforeAll(async () => {
   );
   providerId = provider.rows[0].id;
 
+  await db.query(
+    `INSERT INTO user_roles (user_id, role_id)
+     SELECT $1, id FROM roles WHERE code = 'provider'`,
+    [providerUserId],
+  );
+
   const location = await db.query(
     `INSERT INTO locations (country_code, city)
      VALUES ('AU', 'Sydney')
@@ -230,6 +236,12 @@ describe('Provider Trust Score with PostgreSQL', () => {
       [providerUserId],
     );
     const partialProviderId = provider.rows[0].id;
+
+    await db.query(
+      `INSERT INTO user_roles (user_id, role_id)
+       SELECT $1, id FROM roles WHERE code = 'provider'`,
+      [providerUserId],
+    );
 
     const location = await db.query(
       `INSERT INTO locations (country_code, city)
@@ -403,4 +415,49 @@ describe('Provider Trust Score with PostgreSQL', () => {
       }
     },
   );
+
+  test('operational suspension hides the public score and restoration exposes it again', async () => {
+    const url = `/api/v1/providers/${providerId}/trust-score`;
+
+    const before = await request(app).get(url);
+    expect(before.status).toBe(200);
+
+    await db.query(
+      `UPDATE providers SET operational_status = 'suspended' WHERE id = $1`,
+      [providerId],
+    );
+
+    try {
+      const whileSuspended = await request(app).get(url);
+      expect(whileSuspended.status).toBe(404);
+      expect(whileSuspended.body.error.code).toBe('PROVIDER_NOT_AVAILABLE');
+      expect(whileSuspended.body).not.toHaveProperty('trustScore');
+
+      const stored = await db.query(
+        `SELECT verification_status, operational_status
+         FROM providers WHERE id = $1`,
+        [providerId],
+      );
+      expect(stored.rows[0]).toMatchObject({
+        verification_status: 'verified',
+        operational_status: 'suspended',
+      });
+
+      const historicalInputs =
+        await trustScoreRepository.getProviderTrustScoreInputs(providerId);
+      expect(historicalInputs).toMatchObject({
+        providerId,
+        reviewCount: 1,
+        completedBookingCount: 1,
+      });
+    } finally {
+      await db.query(
+        `UPDATE providers SET operational_status = 'active' WHERE id = $1`,
+        [providerId],
+      );
+    }
+
+    const afterRestoration = await request(app).get(url);
+    expect(afterRestoration.status).toBe(200);
+  });
 });

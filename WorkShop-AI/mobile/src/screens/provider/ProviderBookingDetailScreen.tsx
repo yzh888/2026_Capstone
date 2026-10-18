@@ -51,11 +51,10 @@ function firstValue(value: string | string[] | undefined) {
 }
 
 function goBackToBookings() {
-  if (router.canGoBack()) {
-    router.back();
-    return;
-  }
-  router.replace({ pathname: '/(provider)/jobs', params: { tab: 'bookings' } });
+  router.replace({
+    pathname: '/(provider)/jobs',
+    params: { tab: 'bookings' },
+  });
 }
 
 function bookingError(error: unknown) {
@@ -315,7 +314,15 @@ export default function ProviderBookingDetailScreen({
           </View>
         ) : null}
 
-        <BookingInformationSection booking={booking} location={location} quote={quote} />
+        <BookingInformationSection booking={booking} location={location} quote={quote}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/(provider)/messages', params: { providerId: booking.providerId, bookingId: booking.id } })}
+            style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
+            <MaterialIcons color={colors.primary} name="chat-bubble-outline" size={20} />
+            <Text style={styles.secondaryButtonText}>Open Conversation</Text>
+          </Pressable>
+        </BookingInformationSection>
 
         {extraError ? (
           <View style={styles.extraErrorCard}>

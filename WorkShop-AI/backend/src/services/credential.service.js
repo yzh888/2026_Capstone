@@ -1,6 +1,8 @@
+const { withTransaction } = require('../config/database');
 const credentialRepository = require('../repositories/credential.repository');
 const marketplaceRepository = require('../repositories/marketplace.repository');
 const providerRepository = require('../repositories/provider.repository');
+const userRepository = require('../repositories/user.repository');
 const { AppError } = require('../utils/app-error');
 const { paginationMeta } = require('../validators/common.validators');
 const { discardStoredFile } = require('./file.service');
@@ -45,8 +47,11 @@ function toPublicCredentialResponse(credential) {
   };
 }
 
-async function findProviderOrThrow(providerId) {
-  const provider = await providerRepository.findProviderById(providerId);
+async function findProviderOrThrow(providerId, client) {
+  const provider = await providerRepository.findProviderById(
+    providerId,
+    client,
+  );
 
   if (!provider) {
     throw new AppError(
@@ -59,19 +64,37 @@ async function findProviderOrThrow(providerId) {
   return provider;
 }
 
+function canManageCredential(provider, user) {
+  if (!user || user.accountStatus !== 'active') {
+    return false;
+  }
+
+  const isOwner =
+    provider.userId === user.id
+    && user.roles.includes('provider');
+
+  const isAdmin = user.roles.includes('admin');
+
+  return isOwner || isAdmin;
+}
+
 async function assertProviderOwnership(
   providerId,
   userId,
-  roles,
+  _roles,
+  client,
 ) {
-  const provider = await findProviderOrThrow(providerId);
+  const user = await userRepository.findUserById(
+    userId,
+    client,
+  );
 
-  const isOwner = provider.userId === userId;
-  const isAdmin =
-    Array.isArray(roles)
-    && roles.includes('admin');
+  const provider = await findProviderOrThrow(
+    providerId,
+    client,
+  );
 
-  if (!isOwner && !isAdmin) {
+  if (!canManageCredential(provider, user)) {
     throw new AppError(
       403,
       'FORBIDDEN',
@@ -85,9 +108,13 @@ async function assertProviderOwnership(
 async function findProviderCredentialOrThrow(
   providerId,
   credentialId,
+  client,
 ) {
   const credential =
-    await credentialRepository.findCredentialById(credentialId);
+    await credentialRepository.findCredentialById(
+      credentialId,
+      client,
+    );
 
   if (
     !credential
@@ -103,14 +130,16 @@ async function findProviderCredentialOrThrow(
   return credential;
 }
 
-
-async function validateCategory(categoryId) {
+async function validateCategory(categoryId, client) {
   if (categoryId === undefined || categoryId === null) {
     return;
   }
 
   const category =
-    await marketplaceRepository.findCategoryById(categoryId);
+    await marketplaceRepository.findCategoryById(
+      categoryId,
+      client,
+    );
 
   if (!category) {
     throw new AppError(
@@ -132,6 +161,37 @@ function validateCredentialDateRange(credential) {
       'INVALID_CREDENTIAL_DATES',
       'Expiry date must not be earlier than issue date.',
     );
+  }
+}
+
+function credentialLockedError() {
+  return new AppError(
+    409,
+    'CREDENTIAL_LOCKED',
+    'A submitted or reviewed credential cannot be changed or deleted.',
+  );
+}
+
+async function assertCredentialEditable(
+  credentialId,
+  client,
+) {
+  const locked =
+    await credentialRepository.isCredentialLocked(
+      credentialId,
+      client,
+    );
+
+  if (locked === null) {
+    throw new AppError(
+      404,
+      'CREDENTIAL_NOT_FOUND',
+      'Credential was not found.',
+    );
+  }
+
+  if (locked) {
+    throw credentialLockedError();
   }
 }
 
@@ -213,16 +273,30 @@ async function listCredentials(
   auth,
   query,
 ) {
-  const provider = await findProviderOrThrow(providerId);
+  const provider = await findProviderOrThrow(
+    providerId,
+  );
 
-  const isOwner =
-    auth?.userId === provider.userId;
+  const user = auth?.userId
+    ? await userRepository.findUserById(auth.userId)
+    : null;
 
-  const isAdmin =
-    Array.isArray(auth?.roles)
-    && auth.roles.includes('admin');
+  const canManage = canManageCredential(
+    provider,
+    user,
+  );
 
-  const canManage = isOwner || isAdmin;
+  if (!canManage) {
+    const publicProvider =
+      await providerRepository.findPublicProviderById(providerId);
+
+    if (!publicProvider) {
+      return {
+        credentials: [],
+        pagination: paginationMeta(query, 0),
+      };
+    }
+  }
 
   const result =
     await credentialRepository.listCredentialsByProvider(
@@ -253,47 +327,65 @@ async function updateCredential(
   roles,
   changes,
 ) {
-  await assertProviderOwnership(
-    providerId,
-    userId,
-    roles,
-  );
-
-  const currentCredential =
-    await findProviderCredentialOrThrow(
+  return withTransaction(async (client) => {
+    await credentialRepository.lockProviderForCredentialMutation(
+      client,
       providerId,
+    );
+
+    await assertProviderOwnership(
+      providerId,
+      userId,
+      roles,
+      client,
+    );
+
+    const currentCredential =
+      await findProviderCredentialOrThrow(
+        providerId,
+        credentialId,
+        client,
+      );
+
+    await assertCredentialEditable(
       credentialId,
+      client,
     );
 
-  if (
-    Object.hasOwn(changes, 'categoryId')
-    && changes.categoryId !== null
-  ) {
-    await validateCategory(changes.categoryId);
-  }
+    if (
+      Object.hasOwn(changes, 'categoryId')
+      && changes.categoryId !== null
+    ) {
+      await validateCategory(
+        changes.categoryId,
+        client,
+      );
+    }
 
-  const effectiveCredential = {
-    ...currentCredential,
-    ...changes,
-  };
+    const effectiveCredential = {
+      ...currentCredential,
+      ...changes,
+    };
 
-  validateCredentialDateRange(effectiveCredential);
-
-  const updatedCredential =
-    await credentialRepository.updateCredential(
-      credentialId,
-      changes,
+    validateCredentialDateRange(
+      effectiveCredential,
     );
 
-  if (!updatedCredential) {
-    throw new AppError(
-      404,
-      'CREDENTIAL_NOT_FOUND',
-      'Credential was not found.',
-    );
-  }
+    const updatedCredential =
+      await credentialRepository.updateCredential(
+        credentialId,
+        changes,
+        client,
+      );
 
-  return toOwnerCredentialResponse(updatedCredential);
+    if (!updatedCredential) {
+      throw credentialLockedError();
+    }
+
+    return toOwnerCredentialResponse(
+      updatedCredential,
+    );
+  });
 }
 
 async function removeCredential(
@@ -302,28 +394,61 @@ async function removeCredential(
   userId,
   roles,
 ) {
-  await assertProviderOwnership(
-    providerId,
-    userId,
-    roles,
-  );
+  let deletedCredential;
 
-  await findProviderCredentialOrThrow(
-    providerId,
-    credentialId,
-  );
+  try {
+    deletedCredential = await withTransaction(
+      async (client) => {
+        await credentialRepository.lockProviderForCredentialMutation(
+          client,
+          providerId,
+        );
 
-  const deletedCredential =
-    await credentialRepository.deleteCredential(
-      credentialId,
+        await assertProviderOwnership(
+          providerId,
+          userId,
+          roles,
+          client,
+        );
+
+        await findProviderCredentialOrThrow(
+          providerId,
+          credentialId,
+          client,
+        );
+
+        await assertCredentialEditable(
+          credentialId,
+          client,
+        );
+
+        const deleted =
+          await credentialRepository.deleteCredential(
+            credentialId,
+            client,
+          );
+
+        if (!deleted) {
+          throw credentialLockedError();
+        }
+
+        return deleted;
+      },
     );
+  } catch (error) {
+    const submissionForeignKeys = new Set([
+      'provider_verification_submission_credentials_credential_fk',
+      'provider_verification_submission_credentials_replacement_fk',
+    ]);
 
-  if (!deletedCredential) {
-    throw new AppError(
-      404,
-      'CREDENTIAL_NOT_FOUND',
-      'Credential was not found.',
-    );
+    if (
+      error.code === '23503'
+      && submissionForeignKeys.has(error.constraint)
+    ) {
+      throw credentialLockedError();
+    }
+
+    throw error;
   }
 
   await discardStoredFile(
@@ -348,6 +473,19 @@ async function getCredentialFile(
       providerId,
       credentialId,
     );
+
+  if (
+    !credential.documentStorageKey
+    || !credential.documentStorageKey.startsWith(
+      'private/credential/',
+    )
+  ) {
+    throw new AppError(
+      404,
+      'FILE_NOT_FOUND',
+      'The requested file was not found.',
+    );
+  }
 
   return {
     storageKey:
