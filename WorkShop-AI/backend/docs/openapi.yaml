@@ -785,6 +785,16 @@ components:
           type: object
           properties:
             title: { type: string }
+            description:
+              type: string
+              minLength: 1
+              maxLength: 6000
+              pattern: '\S'
+              description: >
+                Optional verbatim provider-reported listing description from the
+                matching server-validated service details. Nonblank; runtime limit
+                is 6000 UTF-16 code units. Historical saved cards may omit it.
+                Never generated from model rationale; not a verified capability.
             category:
               type: object
               properties:

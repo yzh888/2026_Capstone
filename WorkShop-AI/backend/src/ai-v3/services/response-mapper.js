@@ -50,7 +50,7 @@ function mapResponse(decision,grounded,state,promptVersion){
     return {provider_id:provider.provider_id,service_id:service.service_id,rank:index+1,business_name:provider.business_name,
       experience_years:provider.experience_years,verification_status:provider.verification_status,
       rating:{average:provider.rating_count===0?null:provider.rating_average,count:provider.rating_count,label:provider.rating_count===0?'No ratings yet':'Aggregate listing rating'},
-      service:{title:service.title,category:{id:service.category_id,name:service.category_name,slug:service.category_slug},
+      service:{title:service.title,description:service.description,category:{id:service.category_id,name:service.category_name,slug:service.category_slug},
         reference_price:{minor:service.price_minor,currency:service.currency,semantics:'reference'}},coverage,
       availability:availability?Object.fromEntries(['starts_at','ends_at','timezone','published_overlap_minutes','free_overlap_minutes','status','reservation_guaranteed'].map(k=>[k,availability[k]])):null,
       rationales:item.rationales.map(r=>({need_id:r.need.id,relation:r.relation,evidence_ids:r.facts.map(f=>f.id),

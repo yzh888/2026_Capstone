@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import type { Location, SearchResult } from '../../types/api';
+import type { Location } from '../../types/api';
+import type { ServicePresentation } from '../../types/servicePresentation';
 import type { LocationsStatus } from '../../hooks/useLocations';
-import { formatMinorCurrency } from '../../utils/currency';
+import { formatMinorCurrency, formatMinorCurrencyExact } from '../../utils/currency';
 import { formatLocationLabel } from '../../utils/location';
 import { currencyFractionDigits, localDateTimeToIso, majorToMinorUnits } from '../../utils/quoteRequest';
 import type { ServiceRequestUrgency } from '../../types/api';
@@ -36,7 +37,7 @@ export interface BookingRequestErrors {
 }
 
 interface BookingRequestFormProps {
-  service: SearchResult;
+  service: ServicePresentation;
   locations: Location[];
   locationsStatus: LocationsStatus;
   draft: BookingRequestDraft;
@@ -157,7 +158,7 @@ export function BookingRequestForm({
   onContinue,
 }: BookingRequestFormProps) {
   const [errors, setErrors] = useState<BookingRequestErrors>({});
-  const listedPrice = formatMinorCurrency(service.priceMinor, service.currency);
+  const listedPrice = typeof service.priceMinor === 'string' ? formatMinorCurrencyExact(service.priceMinor, service.currency) : formatMinorCurrency(service.priceMinor, service.currency);
 
   const update = <Key extends keyof BookingRequestDraft>(key: Key, value: BookingRequestDraft[Key]) => {
     onDraftChange({ ...draft, [key]: value });
@@ -198,11 +199,11 @@ export function BookingRequestForm({
           <h3>{service.title}</h3>
           <p>{service.businessName}</p>
           <div className="booking-request-summary-meta">
-            {service.ratingCount > 0 ? <span><span aria-hidden="true">★</span> {service.ratingAverage.toFixed(1)} ({service.ratingCount})</span> : <span>No ratings yet</span>}
+            {service.ratingCount > 0 && service.ratingAverage !== null ? <span><span aria-hidden="true">★</span> {service.ratingAverage.toFixed(1)} ({service.ratingCount})</span> : <span>{service.ratingCount > 0 ? 'Rating unavailable' : 'No ratings yet'}</span>}
             {service.verificationStatus === 'verified' ? <span><span aria-hidden="true">✓</span> Verified</span> : null}
           </div>
         </div>
-        <div className="booking-request-listed-price"><span>Listed price</span><strong>{listedPrice}</strong></div>
+        <div className="booking-request-listed-price"><span>{service.referencePrice ? 'Reference price — request a quote' : 'Listed price'}</span><strong>{listedPrice}</strong></div>
       </section>
       {errors.service ? <p className="booking-request-error booking-request-service-error" role="alert">{errors.service}</p> : null}
 

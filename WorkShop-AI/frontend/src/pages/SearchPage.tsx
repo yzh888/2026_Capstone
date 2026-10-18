@@ -1,22 +1,24 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import '../search.css';
+import '../assistant.css';
+import { useAuth } from '../auth/AuthContext';
+import { useAiConversation } from '../hooks/useAiConversation';
+import { useLocations } from '../hooks/useLocations';
+import { AiConversationHistory } from '../components/assistant/AiConversationHistory';
+import { toServicePresentation } from '../components/assistant/AiV3RecommendationCard';
+import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
+import { aiSearchContext, emptySearchSchedule, type SearchSchedule } from '../utils/aiSearchContext';
+import { providerTimezoneOptions } from '../utils/timezone';
+import type { AiRecommendation } from '../types/aiV3';
 import { categoriesApi } from '../api/categories';
 import { LocationAutocomplete } from '../components/search/LocationAutocomplete';
 import type { Category, SearchLocation } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
 
-const popularCategories = [
-  { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', description: 'Homes, offices and ongoing care' },
-  { slug: 'electrician', name: 'Electrician', mark: 'EL', tone: 'sky', description: 'Repairs, installs and safety checks' },
-  { slug: 'plumbing', name: 'Plumbing', mark: 'PL', tone: 'blue', description: 'Leaks, fixtures and urgent repairs' },
-  { slug: 'locksmith', name: 'Locksmith', mark: 'LK', tone: 'sand', description: 'Locks, access and emergency help' },
-  { slug: 'air-conditioner-maintenance', name: 'Air-conditioner Maintenance', mark: 'AC', tone: 'mint', description: 'Servicing, cleaning and repairs' },
-  { slug: 'home-appliance-repair', name: 'Home Appliance Repair', mark: 'HR', tone: 'lilac', description: 'Everyday appliance troubleshooting' },
-] as const;
+type InputReceipt = { version: number; turnId: string };
 
-// after AI takein need delet
-const categories = [
+const popularCategories = [
   { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', description: 'Homes, offices and ongoing care' },
   { slug: 'electrician', name: 'Electrician', mark: 'EL', tone: 'sky', description: 'Repairs, installs and safety checks' },
   { slug: 'plumbing', name: 'Plumbing', mark: 'PL', tone: 'blue', description: 'Leaks, fixtures and urgent repairs' },
@@ -40,22 +42,112 @@ function LocationIcon() {
   return <svg className="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>;
 }
 
-export function SearchPage() {
-  const [searchParams] = useSearchParams();
+function SearchWorkspace() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const rawId = searchParams.get('aiConversationId') ?? undefined;
+  const invalidId = rawId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawId);
+  const conversationId = invalidId ? undefined : rawId;
+  const createdId = useRef<string | undefined>(undefined);
+  const c = useAiConversation(conversationId, id => {
+    createdId.current = id;
+    setSearchParams({ aiConversationId: id }, { replace: true });
+  });
   const [backendCategories, setBackendCategories] = useState<Category[]>([]);
-
-  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
-  const [selectedLocation, setSelectedLocation] = useState<SearchLocation | null>(() =>searchLocationFromParams(searchParams));
+  const [selectedLocation, setSelectedLocation] = useState<SearchLocation | null>(() => searchLocationFromParams(searchParams));
   const [radiusKm, setRadiusKm] = useState(() => searchParams.get('radiusKm') ?? '10');
+  const [schedule, setSchedule] = useState(emptySearchSchedule);
+  const [inputVersions, setInputVersions] = useState({ location: 0, schedule: 0, admittedLocation: 0, admittedSchedule: 0 });
+  const [inputReceipts, setInputReceipts] = useState<{ location?: InputReceipt; schedule?: InputReceipt }>({});
+  const locationDirty = inputVersions.location > inputVersions.admittedLocation;
+  const scheduleDirty = inputVersions.schedule > inputVersions.admittedSchedule;
+  const failedDraft = (receipt: InputReceipt | undefined, version: number) => Boolean(receipt && receipt.version === version
+    && c.freshness === 'confirmed' && ['idle', 'error'].includes(c.phase)
+    && c.messages.some(message => message.role === 'user' && message.id === receipt.turnId && ['failed', 'interrupted'].includes(message.status ?? '')));
+  const failedLocationDraft = failedDraft(inputReceipts.location, inputVersions.location);
+  const failedScheduleDraft = failedDraft(inputReceipts.schedule, inputVersions.schedule);
+  const savedTask = c.conversation?.task_state;
+  const savedLocation = savedTask?.metadata.location;
+  const savedTime = (timestamp: string) => savedTask?.timezone
+    ? new Date(timestamp).toLocaleString('en-GB', { timeZone: savedTask.timezone, dateStyle: 'medium', timeStyle: 'short' }) : timestamp;
   const [error, setError] = useState('');
-  
-
-  //need delete after AI build
-  const [selectedCategory, setSelectedCategory] = useState(
-    () => searchParams.get('category') ?? '',
-  );
-
+  const [selected, setSelected] = useState<{ conversationId: string; recommendation: AiRecommendation } | null>(null);
+  const detailTrigger = useRef<HTMLElement | null>(null);
+  const composer = useRef<HTMLInputElement>(null);
+  const wasBusy = useRef(false);
+  const { locations, status: locationsStatus } = useLocations();
+  const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') ?? '');
+  const previousId = useRef(rawId);
+  useEffect(() => { if (!rawId) c.setDraft((searchParams.get('q') ?? '').slice(0, 2000)); }, []);
+  useEffect(() => {
+    if (previousId.current === rawId) return;
+    const canonicalHandoff = !previousId.current && rawId === createdId.current;
+    previousId.current = rawId;
+    if (!canonicalHandoff) {
+      setSelectedLocation(null); setSchedule(emptySearchSchedule());
+      setInputReceipts({});
+      setInputVersions({ location: 0, schedule: 0, admittedLocation: 0, admittedSchedule: 0 }); setError(''); setSelected(null);
+    }
+  }, [rawId]);
+  // Restore focus after the modal's cleanup has removed background inertness.
+  const closeDetails = useCallback(() => { setSelected(null); }, []);
+  useEffect(() => { if (!selected) detailTrigger.current?.focus({ preventScroll: true }); }, [selected]);
+  const latestResponse = c.messages.at(-1)?.role === 'assistant' ? c.messages.at(-1)?.response : null;
+  const currentRecommendations = latestResponse?.status === 'recommendations' ? latestResponse.recommendations : [];
+  const currentSelection = selected && currentRecommendations.includes(selected.recommendation);
+  useEffect(() => {
+    if (!c.canSend || !currentSelection) setSelected(null);
+  }, [c.canSend, currentSelection]);
+  const openDetails = (recommendation: AiRecommendation) => {
+    if (!c.canSend || !c.conversation || !currentRecommendations.includes(recommendation)) return;
+    detailTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelected({ conversationId: c.conversation.id, recommendation });
+  };
+  const reset = () => {
+    c.startNew(); createdId.current = undefined; setSearchParams({}, { replace: true });
+    setSelected(null); setSelectedLocation(null); setSchedule(emptySearchSchedule());
+    setInputReceipts({});
+    setInputVersions({ location: 0, schedule: 0, admittedLocation: 0, admittedSchedule: 0 }); setError('');
+  };
+  const send = (text: string) => {
+    if (invalidId || !c.canSend) return;
+    if (!text.trim()) { setError('Enter a service or describe what you need.'); return; }
+    if (text.trim().length > 2000) { setError('Use 2,000 characters or fewer.'); return; }
+    try {
+      const context = aiSearchContext(locationDirty ? selectedLocation : null, scheduleDirty ? schedule : null);
+      setError(''); setSelected(null);
+      // This callback travels with the immutable receipt through explicit retry.
+      // Acknowledging an older field version cannot consume a newer edit. It
+      // records admission only; committed task values/authority remain server-owned.
+      const submitted = { location: context?.location ? inputVersions.location : null, schedule: context?.starts_at ? inputVersions.schedule : null };
+      void c.send(text, context, turnId => {
+        setInputVersions(current => ({ ...current,
+          admittedLocation: Math.max(current.admittedLocation, submitted.location ?? 0),
+          admittedSchedule: Math.max(current.admittedSchedule, submitted.schedule ?? 0),
+        }));
+        // Retain each field's own receipt across text-only follow-ups. A later
+        // terminal failure can explain the draft without replaying old context.
+        setInputReceipts(current => ({ ...current,
+          ...(submitted.location !== null ? { location: { version: submitted.location, turnId } } : {}),
+          ...(submitted.schedule !== null ? { schedule: { version: submitted.schedule, turnId } } : {}),
+        }));
+      });
+    } catch (caught) { setError((caught as Error).message); }
+  };
+  const updateSchedule = (field: keyof SearchSchedule, value: string) => {
+    setSchedule(current => ({ ...current, [field]: value }));
+    setInputVersions(current => ({ ...current, schedule: current.schedule + 1 })); setError('');
+  };
+  const browse = () => {
+    const next = new URLSearchParams({ page: '1' });
+    if (c.draft.trim()) next.set('q', c.draft.trim());
+    if (selectedCategory) next.set('category', selectedCategory);
+    if (selectedLocation) {
+      next.set('location', selectedLocation.label); next.set('lat', String(selectedLocation.latitude));
+      next.set('lng', String(selectedLocation.longitude)); next.set('radiusKm', radiusKm);
+    }
+    navigate(`/customer/search/results?${next}`);
+  };
   const hasLocation = selectedLocation !== null;
 
 
@@ -79,11 +171,6 @@ export function SearchPage() {
   }, []);
 
 
-  const updateQuery = (value: string) => {
-    setQuery(value);
-    setError('');
-  };
-
   const chooseCategory = (category: (typeof popularCategories)[number]) => {
     const backendCategory = backendCategories.find(
       (item) => item.slug === category.slug,
@@ -104,33 +191,20 @@ export function SearchPage() {
   };
 
   const choosePrompt = (prompt: string) => {
-    setQuery(prompt);
+    c.setDraft(prompt);
     setSelectedCategory('');
     setError('');
   };
 
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmedQuery = query.trim();
-
-    if (!trimmedQuery) {
-      setError('Enter a service or describe what you need.');
-      return;
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); send(c.draft); };
+  const hasConversation = Boolean(rawId || c.conversation || c.phase !== 'empty');
+  const busy = ['loading', 'sending', 'processing'].includes(c.phase);
+  useEffect(() => {
+    if (wasBusy.current && !busy && (document.activeElement === document.body || document.activeElement === composer.current)) {
+      composer.current?.focus({ preventScroll: true });
     }
-
-    const nextParams: Record<string, string> = { q: trimmedQuery };
-    if (selectedCategory) nextParams.category = selectedCategory;
-
-    if (selectedLocation) {
-      nextParams.location =selectedLocation.label;
-      nextParams.lat = String(selectedLocation.latitude);
-      nextParams.lng = String(selectedLocation.longitude);
-      nextParams.radiusKm = radiusKm;
-    }
-
-    setError('');
-    navigate(`/customer/search/results?${new URLSearchParams(nextParams).toString()}`);
-  };
+    wasBusy.current = busy;
+  }, [busy]);
 
   return <main className="search-page">
     <div className="search-shell">
@@ -148,33 +222,37 @@ export function SearchPage() {
 
       <section className="search-panel" aria-label="Service search">
         <form className="search-form" onSubmit={submitSearch} noValidate>
-          <label className="search-field-label" htmlFor="service-search">What can we help with?</label>
+          <label className="search-field-label" htmlFor="service-search">{hasConversation ? "Your service request or reply" : "What can we help with?"}</label>
           <div className={`search-input-row${error ? ' search-input-row--error' : ''}`}>
             <SearchIcon />
             <input
+              ref={composer}
               id="service-search"
-              value={query}
-              onChange={(event) => updateQuery(event.target.value)}
+              value={c.draft}
+              onChange={(event) => { c.setDraft(event.target.value); setError(''); }}
+              maxLength={2000}
+              disabled={busy || invalidId || c.freshness === 'unconfirmed'}
+              onKeyDown={event => { if (event.key === 'Enter' && event.nativeEvent.isComposing) event.preventDefault(); }}
               placeholder="Search for a service or describe what you need"
               autoComplete="off"
               aria-describedby={error ? 'search-error' : 'search-hint'}
               aria-invalid={Boolean(error)}
             />
-            <button type="submit">Search</button>
+            <button type="submit" disabled={invalidId || !c.canSend}>{hasConversation ? 'Send reply' : 'Search'}</button>
           </div>
-          <p className="search-natural-hint" id="search-hint">Try natural language, like “I need a plumber tomorrow morning”.</p>
+          <p className="search-natural-hint" id="search-hint">{hasConversation ? 'Reply here to continue the same AI V3 conversation.' : 'Describe your service need to start an AI V3 conversation here.'} {c.draft.length} / 2,000</p>
           {error ? <p className="search-error" id="search-error" role="alert">{error}</p> : null}
 
           <div className="search-location-row">
             <div className="search-location-field">
               <span>
                 <LocationIcon />
-                Location
+                Service location
               </span>
-              <LocationAutocomplete id="home-search-location" ariaLabel="Search location" value={selectedLocation} onChange={setSelectedLocation} />
+              <LocationAutocomplete id="home-search-location" ariaLabel="Search location" value={selectedLocation} onChange={location => { setSelectedLocation(location); setInputVersions(current => ({ ...current, location: current.location + 1 })); setError(''); }} />
             </div>
             <label className="search-location-field">
-              <span>Search radius</span>
+              <span>Search radius (manual browse)</span>
               <select value={radiusKm} disabled={!hasLocation} onChange={(event) => setRadiusKm(event.target.value)}>
                 <option value="5">Within 5 km</option>
                 <option value="10">Within 10 km</option>
@@ -183,9 +261,48 @@ export function SearchPage() {
               </select>
             </label>
           </div>
+          <p className="search-natural-hint">{locationDirty && selectedLocation ? 'The selected location will accompany your next AI message.' : 'Reselect a suggestion to include a location in your next AI message.'} Locations use approximate area-centre precision; radius applies to manual browsing. Describe any change to your saved service destination in your reply.</p>
+          <details className="search-schedule">
+            <summary>Optional service schedule</summary>
+            <div className="search-schedule-fields">
+              <label>Requested date<input type="date" value={schedule.date} onChange={e => updateSchedule('date', e.target.value)} /></label>
+              <label>Requested start time<input type="time" value={schedule.start} onChange={e => updateSchedule('start', e.target.value)} /></label>
+              <label>Requested end time<input type="time" value={schedule.end} onChange={e => updateSchedule('end', e.target.value)} /></label>
+              <label>Service timezone<select value={schedule.timezone} onChange={e => updateSchedule('timezone', e.target.value)}>
+                <option value="">Choose a timezone</option>
+                {[...new Set(['UTC', ...providerTimezoneOptions])].map(zone => <option key={zone} value={zone}>{zone}</option>)}
+              </select></label>
+            </div>
+            <p>Complete all four fields to include a schedule. Edit the complete interval to change it. Empty fields do not clear a saved schedule.</p>
+          </details>
+          <p className="search-natural-hint">Form values are drafts. Only saved service details show what the conversation currently contains. Edit a field or explicitly include its displayed draft to send it again.</p>
+          {(failedLocationDraft || failedScheduleDraft) && <section aria-label="Unconfirmed service drafts">
+            <p role="status">The turn that received {failedLocationDraft && failedScheduleDraft ? 'these location and schedule selections' : failedLocationDraft ? 'this location selection' : 'this schedule selection'} did not complete. These form values are drafts, not confirmation of your saved service details.</p>
+          </section>}
+          <div className="search-inline-actions">
+            {selectedLocation && !locationDirty && inputReceipts.location && <button type="button" className="secondary-action" disabled={!c.canSend} onClick={() => setInputVersions(current => ({ ...current, location: current.location + 1 }))}>Include selected location in next message</button>}
+            {schedule.date && schedule.start && schedule.end && schedule.timezone && !scheduleDirty && inputReceipts.schedule && <button type="button" className="secondary-action" disabled={!c.canSend} onClick={() => setInputVersions(current => ({ ...current, schedule: current.schedule + 1 }))}>Include displayed schedule in next message</button>}
+          </div>
+          {savedTask && <section aria-label="Saved service details">
+            <h3>Saved service details</h3>
+            <p>From the last complete conversation read.{c.freshness !== 'confirmed' || ['loading', 'sending', 'processing', 'uncertain'].includes(c.phase) ? ' Recheck the conversation to confirm the latest values.' : ''}</p>
+            <p>Location: {savedLocation
+              ? [savedLocation.district, savedLocation.city, savedLocation.country_code].filter(Boolean).join(', ') || `${savedLocation.latitude}, ${savedLocation.longitude}`
+              : 'Not set'}</p>
+            <p>Schedule: {savedTask.starts_at && savedTask.ends_at
+              ? <><time dateTime={savedTask.starts_at}>{savedTime(savedTask.starts_at)}</time> – <time dateTime={savedTask.ends_at}>{savedTime(savedTask.ends_at)}</time> ({savedTask.timezone ?? 'timezone not set'})</>
+              : 'Not set'}</p>
+          </section>}
         </form>
+        {invalidId && <p role="alert">This conversation link is invalid. Start a new search to continue.</p>}
+        <div className="search-inline-actions">
+          {hasConversation && <button type="button" className="secondary-action" onClick={reset}>New search</button>}
+          {c.conversation && <button type="button" className="secondary-action" disabled={busy || c.phase === 'uncertain'} onClick={async () => { if (await c.remove()) reset(); }}>Delete conversation</button>}
+          <button type="button" className="secondary-action" onClick={browse}>Browse services manually</button>
+        </div>
+        <p className="search-natural-hint">Manual browsing opens the existing marketplace Search Results, separate from AI V3.</p>
+        {hasConversation && !invalidId && <AiConversationHistory controller={c} onDetails={openDetails} onAnswer={send} browseAction={<></>} />}
 
-        {/* Future AI interpretation summary mounts here without changing the search form structure. */}
       </section>
 
       <section className="search-section" aria-labelledby="popular-categories-title">
@@ -204,7 +321,7 @@ export function SearchPage() {
         </div>
 
         <div className="search-category-grid">
-          {categories.map((category) => <button
+          {popularCategories.map((category) => <button
             className={`search-category-card${selectedCategory === category.slug ? ' search-category-card--selected' : ''}`}
             type="button"
             key={category.slug}
@@ -224,9 +341,17 @@ export function SearchPage() {
           <p>These examples fill the search field—you stay in control before submitting.</p>
         </div>
         <div className="search-prompt-list">
-          {quickPrompts.map((prompt) => <button type="button" key={prompt} onClick={() => choosePrompt(prompt)}>{prompt}<span aria-hidden="true">↗</span></button>)}
+          {quickPrompts.map((prompt) => <button type="button" key={prompt} disabled={busy} onClick={() => choosePrompt(prompt)}>{prompt}<span aria-hidden="true">↗</span></button>)}
         </div>
       </section>
     </div>
+    {selected && currentSelection && c.canSend && selected.conversationId === c.conversation?.id && (!rawId || rawId === selected.conversationId) && <ServiceDetailModal
+      key={`${selected.conversationId}:${selected.recommendation.service_id}`}
+      service={toServicePresentation(selected.recommendation)} locations={locations} locationsStatus={locationsStatus} onClose={closeDetails} />}
   </main>;
+}
+
+export function SearchPage() {
+  const { user } = useAuth();
+  return <SearchWorkspace key={user?.id ?? 'signed-out'} />;
 }

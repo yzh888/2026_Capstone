@@ -11,10 +11,10 @@ export class AiV3ProtocolError extends Error {
 // Mirrors the current backend public/task schemas. Validators inspect values;
 // they never manufacture defaults, strip facts, reorder cards or retain payloads.
 function check(condition: unknown): asserts condition { if (!condition) throw new Error('Invalid V3 DTO.'); }
-function object(value: unknown, keys: readonly string[]) {
+function object(value: unknown, keys: readonly string[], optionalKeys: readonly string[] = []) {
   check(value !== null && typeof value === 'object' && !Array.isArray(value));
   const record = value as Record<string, unknown>;
-  check(keys.every(key => Object.hasOwn(record, key)) && Object.keys(record).every(key => keys.includes(key)));
+  check(keys.every(key => Object.hasOwn(record, key)) && Object.keys(record).every(key => keys.includes(key) || optionalKeys.includes(key)));
   return record;
 }
 function text(value: unknown, max = 6000, min = 0) {
@@ -99,7 +99,8 @@ function card(value: unknown) {
   const c = object(value, ['provider_id', 'service_id', 'rank', 'business_name', 'experience_years', 'verification_status', 'rating', 'service', 'coverage', 'availability', 'rationales', 'caveats', 'evidence_ids', 'observed_at', 'expires_at']);
   uuid(c.provider_id); uuid(c.service_id); integer(c.rank, 1, 5); text(c.business_name); integer(c.experience_years, 0, 100); oneOf(c.verification_status, ['unverified', 'pending', 'verified']);
   const r = object(c.rating, ['average', 'count', 'label']); nullable(r.average, v => number(v, 0, 5)); integer(r.count); oneOf(r.label, ['No ratings yet', 'Aggregate listing rating']);
-  const s = object(c.service, ['title', 'category', 'reference_price']); text(s.title);
+  const s = object(c.service, ['title', 'category', 'reference_price'], ['description']); text(s.title);
+  if (Object.hasOwn(s, 'description')) check(text(s.description, 6000, 1).trim().length > 0);
   const category = object(s.category, ['id', 'name', 'slug']); uuid(category.id); text(category.name); text(category.slug);
   const price = object(s.reference_price, ['minor', 'currency', 'semantics']); check(/^\d+$/.test(text(price.minor, 19, 1))); currency(price.currency); oneOf(price.semantics, ['reference']);
   const area = object(c.coverage, ['city', 'district', 'country_code', 'distance_km', 'radius_km', 'coverage', 'distance_basis', 'location_precision']);
