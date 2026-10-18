@@ -21,7 +21,8 @@
     "adminNavigation": "Admin navigation",
     "myJobs": "My Jobs",
     "requests": "Requests",
-    "bookings": "Bookings"
+    "bookings": "Bookings",
+    "myAccount": "My Account"
   },
   "authLayout": {
     "kicker": "Local services, made simpler",

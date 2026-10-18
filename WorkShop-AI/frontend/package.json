@@ -9,6 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@stripe/react-stripe-js": "^7.0.0",
+    "@stripe/stripe-js": "^10.1.0",
     "i18next": "^26.4.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

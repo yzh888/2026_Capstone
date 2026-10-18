@@ -2,6 +2,7 @@ import './bookings.css';
 import { BookingsPage } from './pages/BookingsPage';
 import { NewBookingPage } from './pages/NewBookingPage';
 import { BookingDetailPage } from './pages/BookingDetailPage';
+import { StripePaymentPage } from './pages/StripePaymentPage';
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "./auth/AuthContext";
@@ -33,6 +34,7 @@ import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { RoleGuard, WorkspaceGuard } from "./routes/RoleGuard";
 
 import { MessagesPage } from "./pages/MessagesPage";
+import { AdminAccountPage, AdminCredentialsPage, AdminPaymentsPage, AdminProvidersPage, AdminServicesPage } from "./pages/AdminPages";
 
 function BookingNotFound() {
   const { t } = useTranslation();
@@ -86,7 +88,7 @@ export default function App() {
             <Route path="/customer/search/compare" element={<ServiceComparisonPage />} />
             <Route path="/customer/bookings" element={<BookingsPage role="customer" />} />
             <Route path="/customer/bookings/new" element={<NewBookingPage />} />
-            <Route path="/customer/bookings/:id/payment" element={<BookingDetailPage role="customer" payment />} />
+            <Route path="/customer/bookings/:id/payment" element={<StripePaymentPage />} />
             <Route path="/customer/bookings/:id" element={<BookingDetailPage role="customer" />} />
             <Route path="/customer/bookings/*" element={<BookingNotFound />} />
             <Route path="/customer/messages" element={<MessagesPage />} />
@@ -120,8 +122,13 @@ export default function App() {
         </Route>
         <Route element={<RoleGuard allowed={["admin"]} />}>
           <Route element={<Layout workspace="admin" />}>
-            <Route path="/admin/account" element={<ProfilePage workspace="customer" />} />
-            <Route path="/admin/*" element={<DashboardPage role="admin" />} />
+            <Route path="/admin" element={<DashboardPage role="admin" />} />
+            <Route path="/admin/providers" element={<AdminProvidersPage />} />
+            <Route path="/admin/services" element={<AdminServicesPage />} />
+            <Route path="/admin/credentials" element={<AdminCredentialsPage />} />
+            <Route path="/admin/payments" element={<AdminPaymentsPage />} />
+            <Route path="/admin/account" element={<AdminAccountPage />} />
+            <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
           </Route>
         </Route>
       </Route>
