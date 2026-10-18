@@ -12,9 +12,21 @@ jest.mock(
   }),
 );
 
+jest.mock(
+  '../src/repositories/provider.repository',
+  () => ({
+    findPublicProviderById: jest.fn(),
+  }),
+);
+
 const trustScoreRepository = require(
   '../src/repositories/trust-score.repository',
 );
+
+const providerRepository = require(
+  '../src/repositories/provider.repository',
+);
+
 const reviewAnalysisService = require(
   '../src/services/review-analysis.service',
 );
@@ -37,6 +49,8 @@ const BASE_INPUTS = {
 
 beforeEach(() => {
   jest.resetAllMocks();
+  providerRepository.findPublicProviderById
+    .mockResolvedValue({ id: PROVIDER_ID });
 });
 
 describe('getProviderTrustScore', () => {
@@ -88,6 +102,27 @@ describe('getProviderTrustScore', () => {
       ).not.toHaveBeenCalled();
     },
   );
+
+    test('does not calculate a score when the public provider lookup rejects the provider', async () => {
+    trustScoreRepository.getProviderTrustScoreInputs
+      .mockResolvedValue(BASE_INPUTS);
+    providerRepository.findPublicProviderById
+      .mockResolvedValue(null);
+
+    await expect(
+      getProviderTrustScore(PROVIDER_ID),
+    ).rejects.toMatchObject({
+      statusCode: 404,
+      code: 'PROVIDER_NOT_AVAILABLE',
+    });
+
+    expect(
+      providerRepository.findPublicProviderById,
+    ).toHaveBeenCalledWith(PROVIDER_ID);
+    expect(
+      reviewAnalysisService.getProviderAnalysisSummary,
+    ).not.toHaveBeenCalled();
+  });
 
   test('does not query AI for a provider with no reviews', async () => {
     trustScoreRepository.getProviderTrustScoreInputs

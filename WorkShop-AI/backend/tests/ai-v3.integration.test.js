@@ -237,8 +237,8 @@ describe('access control', () => {
       .post('/api/v1/ai-v3/conversations')
       .set(authHeader(suspended))
       .send({ client_request_id: crypto.randomUUID() });
-    expect(response.status).toBe(403);
-    expect(response.body.error.code).toBe('ACCOUNT_INACTIVE');
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('ACCOUNT_NOT_AVAILABLE');
   });
 
   test('returns the same conversation for a repeated create request', async () => {
