@@ -1,11 +1,12 @@
 const { registry } = require('../tools/registry');
-const { responsesSchema, decisionSchema } = require('../schemas/decision.schema');
+const { responsesSchema } = require('../schemas/decision.schema');
 const { taskStateSchema } = require('../schemas/task-state.schema');
 const { inputContextSchema } = require('../schemas/api.schemas');
 const { createCatalogRepository } = require('../repositories/catalog.repository');
 const { createToolEventRepository } = require('../repositories/tool-event.repository');
 const { AppError } = require('../../utils/app-error');
 const { modelTaskView } = require('./model-task-view');
+const { publicResponseSchema } = require('../schemas/public-response.schema');
 const descriptions = {
   get_service_categories: 'Retrieve the active service catalogue and its factual evidence. No arguments. The server owns bounded pagination; has_more means this result is incomplete.',
   resolve_location: 'Resolve actual coarse catalogue places, preserving ambiguity. No model geographic memory.',
@@ -19,9 +20,21 @@ function nativeTools() {
     description: descriptions[entry.name], strict: true, parameters: responsesSchema(entry.modelArguments) }));
 }
 function safeAssistant(value) {
-  if (!value || typeof value !== 'object') return null;
-  const result = decisionSchema.safeParse({status:value.status,clarification:value.clarification});
-  return result.success ? result.data : null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  // Match the existing saved-response reader's legacy model-metadata removal.
+  if (value.metadata && typeof value.metadata === 'object' && !Array.isArray(value.metadata)) {
+    const { model: _privateModel, ...metadata } = value.metadata;
+    value = { ...value, metadata };
+  }
+  const result = publicResponseSchema.safeParse(value);
+  if (!result.success) return null;
+  const response = result.data;
+  if (['recommendations', 'no_match'].includes(response.status)) return {
+    status: response.status, clarification: null, historical: true, authoritative: false,
+    task_revision: response.task_revision,
+    recommendations: response.recommendations.map(({ provider_id, service_id, rank }) => ({ provider_id, service_id, rank })),
+  };
+  return { status: response.status, clarification: response.clarification };
 }
 function createContextBuilder({ transaction, locationService }) {
   const repository = createToolEventRepository(), catalog = createCatalogRepository();

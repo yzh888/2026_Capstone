@@ -901,6 +901,16 @@ Reference prices always require a quote; no currency conversion or booking
 guarantee is implied. No private address/contact/booking IDs, signed tokens,
 query hashes, source messages, reasoning or model/provider metadata is returned.
 
+The public recommendation `service.description` is optional, non-null, nonblank
+provider-reported listing text (1–6000 UTF-16 code units, preserved verbatim).
+It comes only from the matching grounded provider-detail service, never from
+model prose or rationale. Older saved cards may omit it; readers must retain
+their missing-description fallback without backfilling or issuing new requests.
+This additive public DTO field leaves the model decision schema/version unchanged.
+Strict clients must accept the optional field before the Backend starts emitting
+it. Coordinate Backend rollout and rollback: an older strict Backend reader can
+reject saved responses containing the new field. No migration is required.
+
 Caveats use a fixed allowlist: reference_price_only, quote_required,
 availability_not_reserved, availability_unknown, approximate_location,
 distance_to_area_centre, capability_provider_reported, no_reviews,

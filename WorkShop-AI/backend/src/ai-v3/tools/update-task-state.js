@@ -1,6 +1,7 @@
 const { taskFields, taskStateSchema } = require('../schemas/task-state.schema');
 const { requestHash } = require('../orchestration/conversation-state');
 const { normalizePlaceLabel, explicitPlaceLabels } = require('../services/location.service');
+const { validateNeedReferences } = require('../services/need-provenance');
 function missingFields(state) {
   return ['category_ids', 'location_ref'].filter(field => field === 'category_ids'
     ? !state.category_ids.length || state.metadata.field_status[field] === 'unknown'
@@ -26,8 +27,8 @@ async function textConfirmsLocation(location, refs, ctx) {
 async function updateTaskState(args, ctx) {
   if (args.expected_revision !== ctx.scope.task_revision) ctx.fail('STALE_TASK_REVISION');
   const state = structuredClone(ctx.state), proposed = args.task, invalid = new Set();
-  const ids = [...new Set(proposed.source_refs.map(ref => ref.message_id))];
-  const messages = (await ctx.client.query("SELECT id,body,structured_content FROM ai_messages WHERE conversation_id=$1 AND role='user' AND id=ANY($2::uuid[]) AND sequence_no<=$3", [ctx.scope.conversation_id, ids, ctx.turn.sequence_no])).rows;
+  const ids = [...new Set([...proposed.source_refs, ...ctx.state.source_refs.filter(r => r.field === 'needs')].map(ref => ref.message_id))];
+  const messages = (await ctx.client.query("SELECT id,body,structured_content,sequence_no FROM ai_messages WHERE conversation_id=$1 AND role='user' AND id=ANY($2::uuid[]) AND sequence_no<=$3 AND (processing_status='completed' OR (id=$4 AND processing_status='processing'))", [ctx.scope.conversation_id, ids, ctx.turn.sequence_no, ctx.scope.turn_id])).rows;
   const references = new Map();
   for (const ref of proposed.source_refs) {
     const message = messages.find(row => row.id === ref.message_id);
@@ -51,6 +52,14 @@ async function updateTaskState(args, ctx) {
     // Null/empty are absence in a full proposal, preserving known state.
     if (!changed || absent) continue;
     const refs = references.get(field) || [];
+    if (field === 'needs') {
+      const validated = validateNeedReferences(value, ctx.state, refs, messages);
+      if (!validated.valid) { invalid.add(field); continue; }
+      state.needs = structuredClone(value);
+      state.metadata.field_status.needs = 'inferred';
+      state.source_refs = state.source_refs.filter(r => r.field !== 'needs').concat(validated.refs);
+      continue;
+    }
     let confirmed = refs.some(({ message, ref }) => {
       const form = message.structured_content?.context;
       if (field === 'category_ids') return value.length === 1 && form?.category_id === value[0];
@@ -69,10 +78,9 @@ async function updateTaskState(args, ctx) {
     const categoryInference = catalogueSelection && refs.some(({ message, ref }) => ref.quote.trim() === message.body.trim()
       && (ref.quote.match(/\p{L}+/gu) || []).length >= 2 && !explicitPlaceLabels(message.body, ref.quote)
       && !/^[a-f0-9 -]{36,}$/i.test(ref.quote));
-    const inferred = categoryInference || ['problem_description', 'urgency', 'needs'].includes(field)
+    const inferred = categoryInference || ['problem_description', 'urgency'].includes(field)
       && refs.some(({ ref }) => field === 'problem_description' ? ref.quote.includes(value)
-        : field === 'urgency' ? ref.quote.trim().toLowerCase() === value
-          : value.every(need => need.importance === 'preference' && ref.quote.includes(need.description)));
+        : ref.quote.trim().toLowerCase() === value);
     // Only sources at least as new as the existing source may replace a known fact.
     const priorIds = state.source_refs.filter(r => r.field === field).map(r => r.message_id);
     if (!confirmed && !inferred) { invalid.add(field); continue; }

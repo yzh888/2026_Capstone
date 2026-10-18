@@ -9,7 +9,10 @@ const publicCardSchema=z.object({
   experience_years:z.number().int().min(0).max(100),verification_status:z.enum(['unverified','pending','verified']),
   rating:z.object({average:z.number().min(0).max(5).nullable(),count:z.number().int().nonnegative(),
     label:z.enum(['No ratings yet','Aggregate listing rating'])}).strict(),
-  service:z.object({title:text,category:z.object({id:uuid,name:text,slug:text}).strict(),
+  service:z.object({title:text,
+    // Provider-reported listing text, optional for previously saved responses.
+    description:z.string().min(1).max(6000).refine(value=>value.trim().length>0).optional(),
+    category:z.object({id:uuid,name:text,slug:text}).strict(),
     reference_price:z.object({minor:z.string().regex(/^\d+$/).max(19),currency:z.string().regex(/^[A-Z]{3}$/),semantics:z.literal('reference')}).strict()}).strict(),
   coverage:z.object({city:text,district:text.nullable(),country_code:z.string().regex(/^[A-Z]{2}$/),distance_km:z.number().finite().nonnegative(),
     radius_km:z.number().positive(),coverage:z.literal(true),distance_basis:z.literal('service_area_centre'),location_precision:z.enum(['user_point','area_centre'])}).strict(),
