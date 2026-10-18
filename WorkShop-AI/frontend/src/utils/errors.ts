@@ -11,7 +11,9 @@ function statusFallback(status: number | null) {
 function translatedApiError(error: ApiError) {
   const fields = error.details?.details ?? [];
   if (fields.length) {
-    const messages = fields.map((item) => i18n.t(`errors.field.${item.field}`, { defaultValue: i18n.t('errors.VALIDATION_ERROR') }));
+    // Nested fields arrive as paths such as "credentials.0.credentialId"; the last name is translated.
+    const fieldName = (path: string) => path.split('.').filter((part) => !/^\d+$/.test(part)).at(-1) ?? path;
+    const messages = fields.map((item) => i18n.t(`errors.field.${fieldName(item.field ?? "")}`, { defaultValue: i18n.t('errors.VALIDATION_ERROR') }));
     return [...new Set(messages)].join(' ');
   }
   if (error.code === 'HTTP_ERROR') return statusFallback(error.status);

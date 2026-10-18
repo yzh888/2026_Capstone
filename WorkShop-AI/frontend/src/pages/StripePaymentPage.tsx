@@ -1,7 +1,8 @@
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { loadStripe, type Stripe } from '@stripe/stripe-js';
-import { useEffect, useRef, useState } from 'react';
+import { loadStripe, type Stripe, type StripeElementLocale } from '@stripe/stripe-js';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../api/client';
 import { bookingsApi } from '../api/bookings';
@@ -9,7 +10,8 @@ import { paymentsApi } from '../api/payments';
 import { BookingFacts, BookingFailure, BookingShell } from '../components/bookings/BookingShared';
 import type { Booking, CreateStripePaymentResponse, Payment, SyncStripePaymentResponse } from '../types/api';
 import { bookingError } from '../utils/booking';
-import type { UserMessage } from '../utils/errors';
+import i18n from '../i18n';
+import { TranslatableError, userMessageText, type UserMessage } from '../utils/errors';
 
 const markerKey = (bookingId: string) => `stripe-payment:${bookingId}`;
 function readMarker(bookingId: string) {
@@ -22,62 +24,58 @@ function removeMarker(bookingId: string) {
   try { sessionStorage.removeItem(markerKey(bookingId)); } catch { /* Storage may be unavailable in privacy modes. */ }
 }
 
-function stripePaymentError(error: unknown) {
+function stripePaymentError(error: unknown): UserMessage {
   if (error instanceof ApiError) {
-    if (error.code === 'PAYMENT_NOT_STARTED') {
-      return 'The previous payment was not created successfully. Start a new payment.';
-    }
-
-    if (error.status === null) {
-      return 'Cannot reach the backend payment service.';
-    }
-
-    if (error.status === 502) {
-      return 'The backend could not connect to Stripe.';
-    }
-
-    if (error.status === 503) {
-      return 'Stripe Sandbox configuration has not been loaded by the backend.';
-    }
-
-    return error.message;
+    if (error.code === 'PAYMENT_NOT_STARTED') return { key: 'payments.errors.notStarted' };
+    if (error.status === null) return { key: 'payments.errors.unreachable' };
+    if (error.status === 502) return { key: 'payments.errors.stripeUnreachable' };
+    if (error.status === 503) return { key: 'payments.errors.notConfigured' };
+    return { error };
   }
-
-  return 'Unable to prepare the Stripe payment.';
+  if (error instanceof TranslatableError) return { error };
+  return { key: 'payments.errors.prepareFailed' };
 }
 
-function paymentMessage(payment: Payment, result?: SyncStripePaymentResponse) {
+// Stripe writes its own decline text. English shows it unchanged; other languages show
+// the translated failure message, as with other API messages.
+function stripeReason(reason: string | null | undefined): UserMessage {
+  return reason ? { key: 'payments.message.stripeReason', values: { reason } } : { key: 'payments.message.failed' };
+}
+
+function paymentMessage(payment: Payment, result?: SyncStripePaymentResponse): UserMessage {
   switch (payment.status) {
     case 'succeeded':
       return result?.stripe.card
-        ? `Payment successful. Paid with ${result.stripe.card.brand} •••• ${result.stripe.card.last4}.`
-        : 'Payment successful.';
+        ? { key: 'payments.message.succeededCard', values: { brand: result.stripe.card.brand, last4: result.stripe.card.last4 } }
+        : { key: 'payments.message.succeeded' };
     case 'failed':
-      return result?.stripe.decline?.message || 'Payment failed. Check the card details and try again.';
+      return stripeReason(result?.stripe.decline?.message);
     case 'authorized':
-      return 'Payment is authorized and is still being finalized.';
+      return { key: 'payments.message.authorized' };
     case 'cancelled':
-      return 'Payment was cancelled.';
+      return { key: 'payments.message.cancelled' };
     default:
-      return 'Payment is still processing. Refresh the status before taking any further action.';
+      return { key: 'payments.message.processing' };
   }
 }
 
 function PaymentResult({ result, onRefresh, refreshing }: { result: SyncStripePaymentResponse; onRefresh: () => void; refreshing: boolean }) {
+  const { t } = useTranslation();
   const final = ['succeeded', 'failed', 'cancelled'].includes(result.payment.status);
   const className = result.payment.status === 'succeeded' ? 'success' : result.payment.status === 'failed' || result.payment.status === 'cancelled' ? 'error' : 'booking-placeholder';
   return <section className="booking-card payment-result">
-    <h2>{result.payment.status === 'succeeded' ? 'Payment complete' : final ? 'Payment not completed' : 'Payment processing'}</h2>
-    <p className={className} role="status">{paymentMessage(result.payment, result)}</p>
-    {!final && <button type="button" className="secondary-action" disabled={refreshing} onClick={onRefresh}>{refreshing ? 'Checking…' : 'Refresh payment status'}</button>}
+    <h2>{result.payment.status === 'succeeded' ? t('payments.result.complete') : final ? t('payments.result.notCompleted') : t('payments.result.processing')}</h2>
+    <p className={className} role="status">{userMessageText(paymentMessage(result.payment, result))}</p>
+    {!final && <button type="button" className="secondary-action" disabled={refreshing} onClick={onRefresh}>{refreshing ? t('payments.result.checking') : t('payments.result.refresh')}</button>}
   </section>;
 }
 
 function StripePaymentForm({ session, bookingId, onSynced }: { session: CreateStripePaymentResponse; bookingId: string; onSynced: (result: SyncStripePaymentResponse, retryable: boolean) => void }) {
+  const { t } = useTranslation();
   const stripe = useStripe();
   const elements = useElements();
   const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<UserMessage | null>(null);
   const locked = useRef(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -85,7 +83,7 @@ function StripePaymentForm({ session, bookingId, onSynced }: { session: CreateSt
     if (!stripe || !elements || locked.current) return;
     locked.current = true;
     setSubmitting(true);
-    setMessage('');
+    setMessage(null);
     try {
       const returnUrl = new URL(`/customer/bookings/${bookingId}/payment`, window.location.origin);
       returnUrl.searchParams.set('payment_id', session.payment.id);
@@ -97,7 +95,9 @@ function StripePaymentForm({ session, bookingId, onSynced }: { session: CreateSt
       const synced = await paymentsApi.syncStripe(session.payment.id);
       onSynced(synced, synced.payment.status === 'failed' || Boolean(confirmation.error));
       if (synced.payment.status !== 'succeeded') {
-        setMessage(confirmation.error?.message || paymentMessage(synced.payment, synced));
+        // Stripe writes confirmation errors in the current language, so only English keeps its text.
+        const reason = i18n.language === 'en' ? confirmation.error?.message : undefined;
+        setMessage(confirmation.error ? stripeReason(reason) : paymentMessage(synced.payment, synced));
       }
     } catch (error) {
       try {
@@ -105,7 +105,7 @@ function StripePaymentForm({ session, bookingId, onSynced }: { session: CreateSt
         onSynced(synced, synced.payment.status === 'failed');
         setMessage(paymentMessage(synced.payment, synced));
       } catch {
-        setMessage(error instanceof Error ? error.message : 'Payment status could not be confirmed. Refresh before trying again.');
+        setMessage(error instanceof ApiError ? { error } : { key: 'payments.form.unconfirmed' });
       }
     } finally {
       locked.current = false;
@@ -115,15 +115,16 @@ function StripePaymentForm({ session, bookingId, onSynced }: { session: CreateSt
 
   return <form className="payment-form" onSubmit={(event) => void submit(event)}>
     <PaymentElement />
-    {message && <p className="error" role="alert">{message}</p>}
+    {message && <p className="error" role="alert">{userMessageText(message)}</p>}
     <button type="submit" className="primary-action" disabled={!stripe || !elements || submitting || session.payment.status === 'succeeded'}>
-      {submitting ? 'Confirming payment…' : 'Pay securely'}
+      {submitting ? t('payments.form.submitting') : t('payments.form.submit')}
     </button>
-    <p className="booking-muted">Card details are sent directly to Stripe and never pass through WorkShop AI.</p>
+    <p className="booking-muted">{t('payments.form.cardNote')}</p>
   </form>;
 }
 
 export function StripePaymentPage() {
+  const { t, i18n: translation } = useTranslation();
   const { id = '' } = useParams();
   const { user } = useAuth();
   const [booking, setBooking] = useState<Booking>();
@@ -138,7 +139,7 @@ export function StripePaymentPage() {
 
   async function sync(paymentId: string) {
     const synced = await paymentsApi.syncStripe(paymentId);
-    if (synced.payment.bookingId !== id || synced.payment.processor !== 'stripe') throw new Error('The saved payment does not belong to this booking.');
+    if (synced.payment.bookingId !== id || synced.payment.processor !== 'stripe') throw new TranslatableError('payments.errors.wrongBooking');
     setResult(synced);
     setRetryable(false);
     return synced;
@@ -161,10 +162,10 @@ export function StripePaymentPage() {
       try {
         const bookingResponse = await bookingsApi.get(id, controller.signal, true);
         if (controller.signal.aborted) return;
-        if (bookingResponse.booking.customerId !== user.id) throw new Error('This booking is not available in your current workspace.');
+        if (bookingResponse.booking.customerId !== user.id) throw new TranslatableError('bookings.detail.notAvailable');
         setBooking(bookingResponse.booking);
         if (bookingResponse.booking.status !== 'confirmed') {
-          setError({ error: new Error('Payment is only available for confirmed bookings.') });
+          setError({ key: 'payments.errors.notConfirmed' });
           return;
         }
 
@@ -209,7 +210,7 @@ export function StripePaymentPage() {
         setSession(created);
         setStripePromise(loadStripe(created.stripe.publishableKey));
       } catch (cause) {
-        if (!controller.signal.aborted) setError({ error: new Error(stripePaymentError(cause)) });
+        if (!controller.signal.aborted) setError(stripePaymentError(cause));
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -217,13 +218,18 @@ export function StripePaymentPage() {
     return () => controller.abort();
   }, [id, user?.id]);
 
-  return <BookingShell title="Secure payment" role="customer">
+  // A changed locale reaches Stripe through elements.update, so entered card details stay.
+  const stripeLocale: StripeElementLocale = translation.language === 'tr' ? 'tr' : 'en';
+  const clientSecret = session?.stripe.clientSecret;
+  const elementsOptions = useMemo(() => ({ clientSecret, locale: stripeLocale }), [clientSecret, stripeLocale]);
+
+  return <BookingShell title={t('payments.page.title')} role="customer">
     <BookingFailure message={error} retry={() => window.location.reload()} />
-    {loading && <p role="status">Preparing secure payment…</p>}
-    {booking && <section className="booking-card"><h2>Booking summary</h2><BookingFacts booking={booking} /></section>}
+    {loading && <p role="status">{t('payments.page.preparing')}</p>}
+    {booking && <section className="booking-card"><h2>{t('payments.page.summary')}</h2><BookingFacts booking={booking} /></section>}
     {result && <PaymentResult result={result} onRefresh={() => void refreshStatus()} refreshing={refreshing} />}
-    {result && !session && !['succeeded', 'cancelled'].includes(result.payment.status) && <div className="booking-placeholder" role="status"><p>This existing payment was recovered after the secure card session ended. Its status can be checked safely, but the card form cannot be restored because the Stripe client secret is not stored.</p></div>}
-    {session && stripePromise && (!result || retryable) && <section className="booking-card"><h2>Card payment</h2><Elements stripe={stripePromise} options={{ clientSecret: session.stripe.clientSecret }}><StripePaymentForm session={session} bookingId={id} onSynced={(synced, canRetry) => { setResult(synced); setRetryable(canRetry); }} /></Elements></section>}
-    <p><Link to={`/customer/bookings/${id}`}>Return to booking details</Link></p>
+    {result && !session && !['succeeded', 'cancelled'].includes(result.payment.status) && <div className="booking-placeholder" role="status"><p>{t('payments.page.recovered')}</p></div>}
+    {session && stripePromise && (!result || retryable) && <section className="booking-card"><h2>{t('payments.page.cardPayment')}</h2><Elements stripe={stripePromise} options={elementsOptions}><StripePaymentForm session={session} bookingId={id} onSynced={(synced, canRetry) => { setResult(synced); setRetryable(canRetry); }} /></Elements></section>}
+    <p><Link to={`/customer/bookings/${id}`}>{t('bookings.detail.returnToDetails')}</Link></p>
   </BookingShell>;
 }

@@ -40,4 +40,10 @@ describe('messageForError', () => {
     await i18n.changeLanguage('en');
     expect(messageForError('NAME_TOO_SHORT')).toBe('Name must contain at least 2 characters.');
   });
+
+  it('translates a nested validation field by its last name', () => {
+    const error = new ApiError('Invalid', 400, 'VALIDATION_ERROR', { code: 'VALIDATION_ERROR', message: 'Invalid', details: [{ field: 'credentials.0.credentialId', message: 'Invalid uuid' }] } as never);
+    expect(messageForError(error)).toBe(i18n.t('errors.field.credentialId'));
+    expect(messageForError(error)).not.toBe(i18n.t('errors.VALIDATION_ERROR'));
+  });
 });

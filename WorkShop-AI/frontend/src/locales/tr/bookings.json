@@ -186,5 +186,25 @@
   },
   "modal": {
     "closeDialog": "Pencereyi kapat"
+  },
+  "paymentStatus": {
+    "pending": "Beklemede",
+    "authorized": "Yetkilendirildi",
+    "succeeded": "Ödendi",
+    "failed": "Başarısız",
+    "cancelled": "İptal edildi",
+    "refunded": "İade edildi"
+  },
+  "payment": {
+    "status": "Ödeme durumu",
+    "checking": "Kontrol ediliyor…",
+    "unavailable": "Geçici olarak kullanılamıyor",
+    "unpaid": "Ödenmedi",
+    "amount": "Ödeme tutarı",
+    "records": "Ödeme kayıtları",
+    "transactions_one": "{{count}} işlem",
+    "transactions_other": "{{count}} işlem",
+    "record": "Ödeme · {{date}}",
+    "payNow": "Şimdi öde"
   }
 }

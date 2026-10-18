@@ -196,11 +196,11 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               )}
 
               {activeRole === "admin" && <>
-                <NavLink to="/admin" end>Overview</NavLink>
-                <NavLink to="/admin/providers">Providers</NavLink>
-                <NavLink to="/admin/services">Service Listings</NavLink>
-                <NavLink to="/admin/credentials">Provider Credentials</NavLink>
-                <NavLink to="/admin/payments">Payment Records</NavLink>
+                <NavLink to="/admin" end>{t("admin.nav.overview")}</NavLink>
+                <NavLink to="/admin/providers">{t("admin.nav.providers")}</NavLink>
+                <NavLink to="/admin/services">{t("admin.nav.serviceListings")}</NavLink>
+                <NavLink to="/admin/credentials">{t("admin.nav.providerCredentials")}</NavLink>
+                <NavLink to="/admin/payments">{t("admin.nav.paymentRecords")}</NavLink>
               </>}
             </nav>
 

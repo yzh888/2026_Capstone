@@ -244,7 +244,8 @@
       "reference_request_received": "Müşteri referansı istendi",
       "reference_request_accepted": "Referans talebi kabul edildi",
       "reference_request_declined": "Referans talebi reddedildi",
-      "reference_response_received": "Referans yanıtı alındı"
+      "reference_response_received": "Referans yanıtı alındı",
+      "service_request_received": "Yeni hizmet talebi"
     }
   },
   "auth": {
