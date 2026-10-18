@@ -1,0 +1,40 @@
+{
+  "page": {
+    "title": "Güvenli ödeme",
+    "preparing": "Güvenli ödeme hazırlanıyor…",
+    "summary": "Rezervasyon özeti",
+    "cardPayment": "Kartla ödeme",
+    "recovered": "Bu mevcut ödeme, güvenli kart oturumu sona erdikten sonra kurtarıldı. Durumu güvenle kontrol edilebilir, ancak Stripe istemci anahtarı saklanmadığı için kart formu geri yüklenemez."
+  },
+  "result": {
+    "complete": "Ödeme tamamlandı",
+    "notCompleted": "Ödeme tamamlanmadı",
+    "processing": "Ödeme işleniyor",
+    "checking": "Kontrol ediliyor…",
+    "refresh": "Ödeme durumunu yenile"
+  },
+  "form": {
+    "submit": "Güvenle öde",
+    "submitting": "Ödeme onaylanıyor…",
+    "cardNote": "Kart bilgileri doğrudan Stripe'a gönderilir ve hiçbir zaman WorkShop AI üzerinden geçmez.",
+    "unconfirmed": "Ödeme durumu doğrulanamadı. Tekrar denemeden önce durumu yenileyin."
+  },
+  "message": {
+    "succeeded": "Ödeme başarılı.",
+    "succeededCard": "Ödeme başarılı. {{brand}} •••• {{last4}} ile ödendi.",
+    "failed": "Ödeme başarısız oldu. Kart bilgilerini kontrol edip tekrar deneyin.",
+    "stripeReason": "Ödeme başarısız oldu. Kart bilgilerini kontrol edip tekrar deneyin.",
+    "authorized": "Ödeme yetkilendirildi ve hâlâ tamamlanıyor.",
+    "cancelled": "Ödeme iptal edildi.",
+    "processing": "Ödeme hâlâ işleniyor. Başka bir işlem yapmadan önce durumu yenileyin."
+  },
+  "errors": {
+    "notStarted": "Önceki ödeme başarıyla oluşturulmadı. Yeni bir ödeme başlatın.",
+    "unreachable": "Sunucudaki ödeme hizmetine ulaşılamıyor.",
+    "stripeUnreachable": "Sunucu Stripe'a bağlanamadı.",
+    "notConfigured": "Stripe Sandbox yapılandırması sunucu tarafından yüklenmedi.",
+    "prepareFailed": "Stripe ödemesi hazırlanamadı.",
+    "notConfirmed": "Ödeme yalnızca onaylanmış rezervasyonlar için kullanılabilir.",
+    "wrongBooking": "Kayıtlı ödeme bu rezervasyona ait değil."
+  }
+}

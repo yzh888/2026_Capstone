@@ -186,5 +186,25 @@
   },
   "modal": {
     "closeDialog": "Close dialog"
+  },
+  "paymentStatus": {
+    "pending": "Pending",
+    "authorized": "Authorized",
+    "succeeded": "Paid",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "refunded": "Refunded"
+  },
+  "payment": {
+    "status": "Payment Status",
+    "checking": "Checking…",
+    "unavailable": "Temporarily unavailable",
+    "unpaid": "Unpaid",
+    "amount": "Payment Amount",
+    "records": "Payment Records",
+    "transactions_one": "{{count}} transaction",
+    "transactions_other": "{{count}} transactions",
+    "record": "Payment · {{date}}",
+    "payNow": "Pay now"
   }
 }

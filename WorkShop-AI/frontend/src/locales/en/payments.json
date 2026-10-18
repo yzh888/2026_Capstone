@@ -1,0 +1,40 @@
+{
+  "page": {
+    "title": "Secure payment",
+    "preparing": "Preparing secure payment…",
+    "summary": "Booking summary",
+    "cardPayment": "Card payment",
+    "recovered": "This existing payment was recovered after the secure card session ended. Its status can be checked safely, but the card form cannot be restored because the Stripe client secret is not stored."
+  },
+  "result": {
+    "complete": "Payment complete",
+    "notCompleted": "Payment not completed",
+    "processing": "Payment processing",
+    "checking": "Checking…",
+    "refresh": "Refresh payment status"
+  },
+  "form": {
+    "submit": "Pay securely",
+    "submitting": "Confirming payment…",
+    "cardNote": "Card details are sent directly to Stripe and never pass through WorkShop AI.",
+    "unconfirmed": "Payment status could not be confirmed. Refresh before trying again."
+  },
+  "message": {
+    "succeeded": "Payment successful.",
+    "succeededCard": "Payment successful. Paid with {{brand}} •••• {{last4}}.",
+    "failed": "Payment failed. Check the card details and try again.",
+    "stripeReason": "{{reason}}",
+    "authorized": "Payment is authorized and is still being finalized.",
+    "cancelled": "Payment was cancelled.",
+    "processing": "Payment is still processing. Refresh the status before taking any further action."
+  },
+  "errors": {
+    "notStarted": "The previous payment was not created successfully. Start a new payment.",
+    "unreachable": "Cannot reach the backend payment service.",
+    "stripeUnreachable": "The backend could not connect to Stripe.",
+    "notConfigured": "Stripe Sandbox configuration has not been loaded by the backend.",
+    "prepareFailed": "Unable to prepare the Stripe payment.",
+    "notConfirmed": "Payment is only available for confirmed bookings.",
+    "wrongBooking": "The saved payment does not belong to this booking."
+  }
+}

@@ -244,7 +244,8 @@
       "reference_request_received": "Customer reference requested",
       "reference_request_accepted": "Reference request accepted",
       "reference_request_declined": "Reference request declined",
-      "reference_response_received": "Reference response received"
+      "reference_response_received": "Reference response received",
+      "service_request_received": "New service request"
     }
   },
   "auth": {

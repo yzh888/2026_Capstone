@@ -1,0 +1,172 @@
+{
+  "nav": {
+    "overview": "Overview",
+    "providers": "Providers",
+    "serviceListings": "Service Listings",
+    "providerCredentials": "Provider Credentials",
+    "paymentRecords": "Payment Records"
+  },
+  "workspace": "Admin workspace",
+  "state": {
+    "loading": "Loading current records…",
+    "empty": "No records match the current filter."
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "pageOf": "Page {{page}} of {{totalPages}}"
+  },
+  "status": {
+    "verification": {
+      "unverified": "unverified",
+      "pending": "pending",
+      "verified": "verified",
+      "rejected": "rejected",
+      "suspended": "suspended",
+      "expired": "expired"
+    },
+    "service": {
+      "active": "active",
+      "draft": "draft",
+      "inactive": "inactive",
+      "archived": "archived"
+    },
+    "payment": {
+      "pending": "pending",
+      "authorized": "authorized",
+      "succeeded": "succeeded",
+      "failed": "failed",
+      "refunded": "refunded",
+      "cancelled": "cancelled"
+    },
+    "account": {
+      "pending": "pending",
+      "active": "active",
+      "suspended": "suspended",
+      "closed": "closed"
+    },
+    "role": {
+      "customer": "customer",
+      "provider": "provider",
+      "admin": "admin"
+    }
+  },
+  "providers": {
+    "title": "Service Providers",
+    "copy": "View provider profiles currently visible through the platform API.",
+    "verificationStatus": "Verification status",
+    "allVisible": "All visible",
+    "filter": {
+      "unverified": "Unverified",
+      "pending": "Pending",
+      "verified": "Verified"
+    },
+    "visibleRecords": "{{total}} visible records",
+    "noDescription": "No profile description provided.",
+    "rating": "Rating",
+    "ratingValue": "{{average}} ({{ratings}})",
+    "noRatings": "No ratings",
+    "experience": "Experience",
+    "experienceYears": "{{years}} years",
+    "joined": "Joined",
+    "providerId": "Provider ID",
+    "userId": "User ID",
+    "openPublicProfile": "Open public profile",
+    "details": "Details",
+    "hideDetails": "Hide details",
+    "credentials": "Credentials"
+  },
+  "services": {
+    "title": "Service Listings",
+    "copy": "Review service listings by their current platform status.",
+    "statusGroup": "Service status",
+    "summary": "{{total}} {{status}} services",
+    "price": "Price",
+    "provider": "Provider",
+    "category": "Category"
+  },
+  "credentials": {
+    "title": "Provider Credentials",
+    "copy": "Select one provider to view the credential records available for that profile.",
+    "provider": "Provider",
+    "selectProvider": "Select a provider",
+    "selectedProvider": "Selected provider ({{id}})",
+    "recordsFor": "{{total}} records for {{name}}",
+    "choosePrompt": "Choose a provider to view credentials. The backend does not expose a platform-wide credential list.",
+    "columns": {
+      "credential": "Credential",
+      "issuer": "Issuer",
+      "status": "Status",
+      "issued": "Issued",
+      "expires": "Expires",
+      "visibility": "Visibility"
+    },
+    "public": "Public",
+    "private": "Private",
+    "limitNote": "Provider selection uses the first 100 visible provider records; a direct provider link remains usable outside that set."
+  },
+  "payments": {
+    "eyebrow": "Finance",
+    "title": "Payment Records",
+    "copy": "View platform payment records and page-level amounts without treating gross payments as net income.",
+    "statusFilter": "Payment status",
+    "allStatuses": "All statuses",
+    "totalRecords": "{{total}} payment records",
+    "summaryLabel": "Current page amount summary",
+    "currentPage": "Current page",
+    "recordsShown": "{{shown}} records shown",
+    "listedSucceeded": "{{currency}} listed / succeeded",
+    "columns": {
+      "payment": "Payment",
+      "bookingPayer": "Booking / Payer",
+      "source": "Source",
+      "status": "Status",
+      "amount": "Amount",
+      "createdPaid": "Created / Paid"
+    },
+    "noExternalReference": "No external reference",
+    "paidOn": "Paid {{date}}",
+    "mockProcessor": "Workshop AI Mock",
+    "limitNote": "Amount summaries cover only the records on this page and remain separated by currency. Refund amounts, fees and net revenue are not available from this API."
+  },
+  "account": {
+    "title": "My Account",
+    "copy": "Your signed-in administrator account details.",
+    "phone": "Phone",
+    "notProvided": "Not provided",
+    "accountStatus": "Account status",
+    "roles": "Roles",
+    "created": "Account created"
+  },
+  "dashboard": {
+    "welcome": "Welcome back, {{name}}",
+    "intro": "Monitor the platform records available through the current administration APIs.",
+    "myAccount": "My account",
+    "overview": "Platform overview",
+    "visibleProviders": "Visible Providers",
+    "visibleProvidersHint": "Profiles visible through the provider API",
+    "activeServices": "Active Services",
+    "activeServicesHint": "Active service listings",
+    "paymentRecords": "Payment Records",
+    "paymentRecordsHint": "Platform payment rows",
+    "latestActivity": "Latest activity",
+    "recentPayments": "Recent Payments",
+    "viewAll": "View all",
+    "columns": {
+      "payment": "Payment",
+      "status": "Status",
+      "amount": "Amount",
+      "created": "Created"
+    },
+    "noPayments": "No payment records are available.",
+    "directAccess": "Direct access",
+    "browseRecords": "Browse Records",
+    "shortcuts": {
+      "providers": "Service providers",
+      "services": "Service listings",
+      "credentials": "Provider credentials",
+      "payments": "Payment records"
+    }
+  }
+}
