@@ -10,7 +10,6 @@ import { paymentsApi } from '../api/payments';
 import { BookingFacts, BookingFailure, BookingShell } from '../components/bookings/BookingShared';
 import type { Booking, CreateStripePaymentResponse, Payment, SyncStripePaymentResponse } from '../types/api';
 import { bookingError } from '../utils/booking';
-import i18n from '../i18n';
 import { TranslatableError, userMessageText, type UserMessage } from '../utils/errors';
 
 const markerKey = (bookingId: string) => `stripe-payment:${bookingId}`;
@@ -36,10 +35,16 @@ function stripePaymentError(error: unknown): UserMessage {
   return { key: 'payments.errors.prepareFailed' };
 }
 
-// Stripe writes its own decline text. English shows it unchanged; other languages show
-// the translated failure message, as with other API messages.
-function stripeReason(reason: string | null | undefined): UserMessage {
-  return reason ? { key: 'payments.message.stripeReason', values: { reason } } : { key: 'payments.message.failed' };
+// Stripe's own error text is written in whatever language Stripe used, so it is never shown.
+// Known Stripe codes get a translated message; any other code uses the general failure text.
+const STRIPE_ERROR_CODES = [
+  'card_declined', 'insufficient_funds', 'lost_card', 'stolen_card', 'expired_card', 'incorrect_cvc',
+  'incorrect_number', 'invalid_expiry_month', 'invalid_expiry_year', 'processing_error',
+  'authentication_required', 'payment_intent_authentication_failure',
+];
+
+function stripeErrorMessage(code: string | null | undefined): UserMessage {
+  return code && STRIPE_ERROR_CODES.includes(code) ? { key: `payments.stripeErrors.${code}` } : { key: 'payments.message.failed' };
 }
 
 function paymentMessage(payment: Payment, result?: SyncStripePaymentResponse): UserMessage {
@@ -49,7 +54,7 @@ function paymentMessage(payment: Payment, result?: SyncStripePaymentResponse): U
         ? { key: 'payments.message.succeededCard', values: { brand: result.stripe.card.brand, last4: result.stripe.card.last4 } }
         : { key: 'payments.message.succeeded' };
     case 'failed':
-      return stripeReason(result?.stripe.decline?.message);
+      return stripeErrorMessage(result?.stripe.decline?.code);
     case 'authorized':
       return { key: 'payments.message.authorized' };
     case 'cancelled':
@@ -95,9 +100,8 @@ function StripePaymentForm({ session, bookingId, onSynced }: { session: CreateSt
       const synced = await paymentsApi.syncStripe(session.payment.id);
       onSynced(synced, synced.payment.status === 'failed' || Boolean(confirmation.error));
       if (synced.payment.status !== 'succeeded') {
-        // Stripe writes confirmation errors in the current language, so only English keeps its text.
-        const reason = i18n.language === 'en' ? confirmation.error?.message : undefined;
-        setMessage(confirmation.error ? stripeReason(reason) : paymentMessage(synced.payment, synced));
+        const code = confirmation.error?.decline_code ?? confirmation.error?.code;
+        setMessage(confirmation.error ? stripeErrorMessage(code) : paymentMessage(synced.payment, synced));
       }
     } catch (error) {
       try {

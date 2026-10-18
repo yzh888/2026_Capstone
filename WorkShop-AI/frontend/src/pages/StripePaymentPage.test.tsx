@@ -153,14 +153,14 @@ it('recovers a saved payment after a reload without starting a new one', async (
   expect(screen.getByText('Your card was declined.')).toBeInTheDocument();
   expect(screen.getByText(/This existing payment was recovered/)).toBeInTheDocument();
   await act(() => i18n.changeLanguage('tr'));
-  expect(screen.getByText('Ödeme başarısız oldu. Kart bilgilerini kontrol edip tekrar deneyin.')).toBeInTheDocument();
+  expect(screen.getByText('Kartınız reddedildi.')).toBeInTheDocument();
   expect(screen.getByText(/Bu mevcut ödeme/)).toBeInTheDocument();
   expect(paymentsApi.syncStripe).toHaveBeenCalledWith('pay1');
   expect(paymentsApi.createStripe).not.toHaveBeenCalled();
 });
 
 it('updates a visible failure and the Stripe locale on a language switch without repeating the payment', async () => {
-  stripe.confirmPayment.mockResolvedValue({ error: { type: 'card_error', message: 'Your card was declined.' } });
+  stripe.confirmPayment.mockResolvedValue({ error: { type: 'card_error', code: 'card_declined', message: 'Your card was declined.' } });
   vi.mocked(paymentsApi.syncStripe).mockResolvedValue(synced('failed', { decline: { code: 'card_declined', message: 'Your card was declined.' } }));
   mount();
   await userEvent.type(await screen.findByLabelText('Card number'), '4242');
@@ -168,7 +168,7 @@ it('updates a visible failure and the Stripe locale on a language switch without
   expect(await screen.findByRole('alert')).toHaveTextContent('Your card was declined.');
 
   await act(() => i18n.changeLanguage('tr'));
-  expect(screen.getByRole('alert')).toHaveTextContent('Ödeme başarısız oldu. Kart bilgilerini kontrol edip tekrar deneyin.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Kartınız reddedildi.');
   expect(screen.queryByText('Your card was declined.')).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Ödeme tamamlanmadı' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Güvenle öde' })).toBeEnabled();
@@ -180,4 +180,34 @@ it('updates a visible failure and the Stripe locale on a language switch without
   expect(paymentsApi.createStripe).toHaveBeenCalledTimes(1);
   expect(stripe.confirmPayment).toHaveBeenCalledTimes(1);
   expect(paymentsApi.syncStripe).toHaveBeenCalledTimes(1);
+});
+
+it('shows a Stripe error in the language chosen while the status check was still pending', async () => {
+  await i18n.changeLanguage('tr');
+  // Stripe answers in Turkish because the card form was opened in Turkish.
+  stripe.confirmPayment.mockResolvedValue({ error: { type: 'card_error', code: 'card_declined', message: 'Kartınız reddedildi.' } });
+  let finishSync!: (value: SyncStripePaymentResponse) => void;
+  vi.mocked(paymentsApi.syncStripe).mockReturnValue(new Promise((resolve) => { finishSync = resolve; }));
+  mount();
+  await userEvent.click(await screen.findByRole('button', { name: 'Güvenle öde' }));
+  await waitFor(() => expect(paymentsApi.syncStripe).toHaveBeenCalledTimes(1));
+
+  await act(() => i18n.changeLanguage('en'));
+  await act(async () => finishSync(synced('failed', { decline: { code: 'card_declined', message: 'Kartınız reddedildi.' } })));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your card was declined.');
+  expect(screen.queryByText('Kartınız reddedildi.')).not.toBeInTheDocument();
+  expect(paymentsApi.createStripe).toHaveBeenCalledTimes(1);
+  expect(stripe.confirmPayment).toHaveBeenCalledTimes(1);
+  expect(paymentsApi.syncStripe).toHaveBeenCalledTimes(1);
+});
+
+it('uses the general failure message for an unknown Stripe error code', async () => {
+  stripe.confirmPayment.mockResolvedValue({ error: { type: 'card_error', code: 'some_new_code', message: 'Something new.' } });
+  vi.mocked(paymentsApi.syncStripe).mockResolvedValue(synced('failed'));
+  mount();
+  await userEvent.click(await screen.findByRole('button', { name: 'Pay securely' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Payment failed. Check the card details and try again.');
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByRole('alert')).toHaveTextContent('Ödeme başarısız oldu. Kart bilgilerini kontrol edip tekrar deneyin.');
 });
