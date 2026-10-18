@@ -21,7 +21,8 @@
     "adminNavigation": "Yönetici menüsü",
     "myJobs": "İşlerim",
     "requests": "Talepler",
-    "bookings": "Rezervasyonlar"
+    "bookings": "Rezervasyonlar",
+    "myAccount": "Hesabım"
   },
   "authLayout": {
     "kicker": "Yerel hizmetler, artık daha kolay",
