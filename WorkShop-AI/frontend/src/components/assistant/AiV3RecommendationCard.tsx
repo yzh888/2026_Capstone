@@ -19,6 +19,15 @@ const factKeys: Record<string, string> = {
   '/availability/status': 'availabilityStatus',
 };
 const translatedValuePaths = ['/provider/verification_status', '/coverage/coverage', '/availability/status'];
+const numberPaths = ['/provider/experience_years', '/provider/rating_average', '/provider/rating_count', '/coverage/distance_km',
+  '/coverage/radius_km', '/availability/published_overlap_minutes', '/availability/free_overlap_minutes'];
+
+// Only the decimal separator follows the language; digits and precision stay exactly as the server sent them.
+function localNumber(value: string) {
+  const number = Number(value);
+  if (value.trim() === '' || !Number.isFinite(number)) return value;
+  return new Intl.NumberFormat(formatLocale(), { useGrouping: false, maximumFractionDigits: 20 }).format(number);
+}
 
 function translate(i18n: I18n, key: string, values: Record<string, string> = {}) {
   return i18n.t(key as never, values) as string;
@@ -29,6 +38,7 @@ export function caveatText(i18n: I18n, caveat: Caveat) {
   return i18n.exists(key) ? translate(i18n, key) : caveat.message;
 }
 function factValue(i18n: I18n, path: string, value: string) {
+  if (numberPaths.includes(path)) return localNumber(value);
   if (!translatedValuePaths.includes(path)) return value;
   let parsed: unknown;
   try { parsed = JSON.parse(value); } catch { return value; }

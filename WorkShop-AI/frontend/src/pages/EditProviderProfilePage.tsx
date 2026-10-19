@@ -52,6 +52,18 @@ function areaFieldErrors(area: { city: string; radius: string }): FieldErrors {
   return errors;
 }
 
+// A number input reports unfinished text such as "-" or "1e" as an empty value, so the
+// browser's badInput flag is checked as well.
+function hasBadNumber(name: FieldName) {
+  const input = document.getElementById(`provider-profile-${name}`) as HTMLInputElement | null;
+  return Boolean(input?.validity.badInput);
+}
+
+function focusFirstError(names: FieldName[], errors: FieldErrors) {
+  const first = names.find((name) => errors[name]);
+  if (first) document.getElementById(`provider-profile-${first}`)?.focus();
+}
+
 export function EditProviderProfilePage({ accountMode = false, embedded = false, onProviderLoaded }: { accountMode?: boolean; embedded?: boolean; onProviderLoaded?: (provider: ProviderProfile) => void }) {
   const { t } = useTranslation();
   const auth = useAuth();
@@ -76,12 +88,13 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   const [deletedAreaIds, setDeletedAreaIds] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const fieldProps = (name: FieldName) => ({
+    id: `provider-profile-${name}`,
     "aria-invalid": fieldErrors[name] ? true : undefined,
     "aria-describedby": fieldErrors[name] ? `provider-profile-${name}-error` : undefined,
   });
   const fieldError = (name: FieldName) =>
     fieldErrors[name] ? (
-      <span className="error-copy" id={`provider-profile-${name}-error`}>
+      <span className="error-copy" id={`provider-profile-${name}-error`} role="alert">
         {t(fieldErrors[name] as never)}
       </span>
     ) : null;
@@ -144,8 +157,10 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
     const city = areaForm.city.trim();
     const district = areaForm.district.trim();
     const errors = areaFieldErrors(areaForm);
+    if (hasBadNumber("radius")) errors.radius = "profile.editor.validation.radiusRange";
     if (Object.keys(errors).length) {
       setFieldErrors((current) => ({ ...current, city: errors.city, radius: errors.radius }));
+      focusFirstError(["city", "radius"], errors);
       return;
     }
     const duplicate = areaDrafts.some(
@@ -187,13 +202,17 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const errors = profileFieldErrors(form);
+    if (hasBadNumber("experience")) errors.experience = "profile.editor.validation.experienceRange";
     setFieldErrors((current) => ({
       ...current,
       businessName: errors.businessName,
       displayName: errors.displayName,
       experience: errors.experience,
     }));
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length) {
+      focusFirstError(["businessName", "displayName", "experience"], errors);
+      return;
+    }
     setBusy(true);
     setError(null);
     setMessage(null);

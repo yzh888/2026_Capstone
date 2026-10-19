@@ -130,6 +130,17 @@ describe('AI V3 server text fallbacks', () => {
     await act(async () => { await i18n.changeLanguage('tr'); });
     expect(screen.getByText('Kayıtlı doğrulama durumu: doğrulanmış. Bu, ihtiyacınızla ilgili kayıtlı bir kanıttır: lavabo sızdırıyor')).toBeInTheDocument();
   });
+
+  it('writes decimal numbers in the reason text with the Turkish decimal comma', async () => {
+    const reason = { ...recommendation.rationales[0], text: 'Aggregate listing rating is 4.5; Distance to the service-area centre in km is 12.25. This may fit your stated need: lavabo sızdırıyor',
+      facts: [{ path: '/provider/rating_average', value: '4.5' }, { path: '/coverage/distance_km', value: '12.25' }] };
+    card({ ...recommendation, rating: { ...recommendation.rating, count: 3 }, rationales: [reason] });
+    expect(screen.getByText(reason.text)).toBeInTheDocument();
+    await act(async () => { await i18n.changeLanguage('tr'); });
+    const turkish = screen.getByText(/4,5/);
+    expect(turkish).toHaveTextContent('12,25');
+    expect(turkish).not.toHaveTextContent('4.5');
+  });
 });
 
 describe('AI V3 rationale parameters on the protocol boundary', () => {
