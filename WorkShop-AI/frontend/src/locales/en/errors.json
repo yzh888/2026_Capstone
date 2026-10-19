@@ -180,6 +180,13 @@
   "form": {
     "required": "Fill in this field."
   },
+  "CATEGORY_ALREADY_EXISTS": "A category with this name or slug already exists.",
+  "CATEGORY_PARENT_CYCLE": "A category cannot become its own descendant.",
+  "INVALID_PARENT_CATEGORY": "Parent category was not found.",
+  "SERVICE_ADMIN_REMOVED": "An administrator removed this service, so it is no longer available.",
+  "SERVICE_ALREADY_REMOVED": "This service has already been removed by an administrator.",
+  "SERVICE_CATEGORY_INACTIVE": "The service category is inactive; new commitments are unavailable.",
+  "SERVICE_STATE_CHANGED": "Service state changed during this request.",
   "http": {
     "400": "Please check the submitted information.",
     "401": "Your session is invalid or has expired.",

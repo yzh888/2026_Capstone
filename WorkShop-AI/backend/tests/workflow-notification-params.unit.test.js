@@ -76,6 +76,7 @@ describe('booking created notification', () => {
     providerRepository.lockProviderById.mockResolvedValue(PROVIDER);
     providerRepository.findPublicProviderById.mockResolvedValue(PROVIDER);
     marketplaceRepository.findLocationForUser.mockResolvedValue({ id: 'location-1' });
+    marketplaceRepository.lockServiceById.mockResolvedValue({ id: 'service-1', adminRemovedAt: null });
     workflowRepository.createBooking.mockResolvedValue({ id: BOOKING_ID, providerId: PROVIDER.id });
 
     await workflowService.createBooking('customer-user', {
