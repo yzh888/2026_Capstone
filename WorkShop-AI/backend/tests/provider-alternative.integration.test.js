@@ -393,6 +393,72 @@ describe('GET /api/v1/providers/:providerId/alternatives - choosing the provider
     expect(alternatives(response)).toEqual(['Sparkle Cleaning']);
   });
 
+  test('an inactive ancestor hides alternative cards and the source Service', async () => {
+    const insertCategory = async (name, slug, parentId = null) => {
+      const result = await db.query(
+        'INSERT INTO categories (name, slug, parent_id) VALUES ($1, $2, $3) RETURNING id',
+        [name, slug, parentId],
+      );
+      return result.rows[0].id;
+    };
+    const parentId = await insertCategory('Alternative Ancestor Parent', 'alternative-ancestor-parent');
+    const childId = await insertCategory('Alternative Ancestor Child', 'alternative-ancestor-child', parentId);
+    const leafId = await insertCategory('Alternative Ancestor Leaf', 'alternative-ancestor-leaf', childId);
+    const sourceServiceId = await insertService(provider.current, leafId, 'Current Ancestor Work', 9300);
+    const alternativeServiceId = await insertService(provider.alpha, leafId, 'Alpha Ancestor Work', 5300);
+
+    const byCategory = () => request(app)
+      .get(alternativesUrl(provider.current))
+      .query({ categoryId: leafId, ...SYDNEY });
+    const byService = () => request(app)
+      .get(alternativesUrl(provider.current))
+      .query({ serviceId: sourceServiceId });
+
+    const beforeByCategory = await byCategory();
+    const beforeByService = await byService();
+    expect(beforeByCategory.status).toBe(200);
+    expect(beforeByCategory.body.alternatives.map((item) => item.serviceId))
+      .toEqual([alternativeServiceId]);
+    expect(beforeByService.status).toBe(200);
+    expect(beforeByService.body.alternatives.map((item) => item.serviceId))
+      .toEqual([alternativeServiceId]);
+
+    await db.query('UPDATE categories SET is_active = FALSE WHERE id = $1', [parentId]);
+    try {
+      const storedServices = await db.query(
+        'SELECT id, category_id, status FROM services WHERE id = ANY($1::uuid[])',
+        [[sourceServiceId, alternativeServiceId]],
+      );
+      expect(storedServices.rowCount).toBe(2);
+      expect(storedServices.rows.every((row) => row.category_id === leafId && row.status === 'active'))
+        .toBe(true);
+      const descendants = await db.query(
+        'SELECT is_active FROM categories WHERE id = ANY($1::uuid[])',
+        [[childId, leafId]],
+      );
+      expect(descendants.rowCount).toBe(2);
+      expect(descendants.rows.every((row) => row.is_active)).toBe(true);
+
+      const hiddenByCategory = await byCategory();
+      expect(hiddenByCategory.status).toBe(200);
+      expect(hiddenByCategory.body.alternatives).toEqual([]);
+      const hiddenByService = await byService();
+      expect(hiddenByService.status).toBe(404);
+      expect(hiddenByService.body.error.code).toBe('SERVICE_NOT_FOUND');
+    } finally {
+      await db.query('UPDATE categories SET is_active = TRUE WHERE id = $1', [parentId]);
+    }
+
+    const restored = await byCategory();
+    expect(restored.status).toBe(200);
+    expect(restored.body.alternatives.map((item) => item.serviceId))
+      .toEqual([alternativeServiceId]);
+    const restoredByService = await byService();
+    expect(restoredByService.status).toBe(200);
+    expect(restoredByService.body.alternatives.map((item) => item.serviceId))
+      .toEqual([alternativeServiceId]);
+  });
+
   test('returns fewer than three when only one other provider matches', async () => {
     const response = await request(app)
       .get(alternativesUrl(provider.current))
@@ -651,6 +717,42 @@ describe('GET /api/v1/providers/:providerId/alternatives - reading the service n
     expect(response.body.criteria.categorySlug).toBe('electrician');
     expect(response.body.criteria.categoryId).toBeNull();
     expect(alternatives(response)).toContain('Alpha Electrical');
+  });
+
+  test('free text follows a newly added category and its active parent', async () => {
+    const parent = await db.query(
+      'INSERT INTO categories (name, slug) VALUES ($1, $2) RETURNING id',
+      ['Alternative Pet Care', 'alternative-pet-care'],
+    );
+    const parentId = parent.rows[0].id;
+    const child = await db.query(
+      'INSERT INTO categories (name, slug, parent_id) VALUES ($1, $2, $3) RETURNING id',
+      ['Alternative Pet Grooming', 'alternative-pet-grooming', parentId],
+    );
+    const serviceId = await insertService(
+      provider.alpha, child.rows[0].id, 'Alpha Pet Grooming', 4500,
+    );
+    const byText = () => request(app)
+      .get(alternativesUrl(provider.current))
+      .query({ q: 'Alternative Pet Grooming' });
+
+    const active = await byText();
+    expect(active.status).toBe(200);
+    expect(active.body.criteria.categorySlug).toBe('alternative-pet-grooming');
+    expect(active.body.alternatives.map((item) => item.serviceId)).toEqual([serviceId]);
+
+    await db.query('UPDATE categories SET is_active = FALSE WHERE id = $1', [parentId]);
+    try {
+      const hidden = await byText();
+      expect(hidden.status).toBe(400);
+      expect(hidden.body.error.code).toBe('CATEGORY_REQUIRED');
+    } finally {
+      await db.query('UPDATE categories SET is_active = TRUE WHERE id = $1', [parentId]);
+    }
+
+    const restored = await byText();
+    expect(restored.status).toBe(200);
+    expect(restored.body.alternatives.map((item) => item.serviceId)).toEqual([serviceId]);
   });
 
   test('a date and time inside the free text are understood', async () => {

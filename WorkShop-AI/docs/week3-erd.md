@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `024`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `026`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -115,6 +115,8 @@ erDiagram
         char currency
         text_array skills
         varchar status
+        timestamptz admin_removed_at
+        text admin_removal_reason
         timestamptz created_at
         timestamptz updated_at
     }
@@ -627,6 +629,7 @@ erDiagram
 - A `PUSH_DEVICES` row is one app installation, identified by a random `installation_id`. It belongs to the user who registered it last; at most one active row may hold a given Expo push token.
 - `PUSH_DELIVERIES` holds one push task per notification and device (unique pair). `user_id` records the recipient when the task was queued, so a task is cancelled if the device later moves to another account.
 - A feedback ticket belongs to one submitting `USER`; an optional handling `USER` records the last administrator who processed it.
+- An administrator-removed `SERVICE` keeps its existing row and historical relationships. `admin_removed_at` and `admin_removal_reason` must both be set or both be null; a removed service has `status = 'inactive'`.
 - A verification submission has at most one business snapshot. Its `submission_id` is both the primary key and a foreign key; existing submissions created before migration `021` may have no snapshot. Each snapshot records the business details and registered location captured for that application.
 - An `AI_CONVERSATION` belongs to one customer `USER` and cascades on user deletion. Each `AI_MESSAGES` assistant reply and each `AI_TOOL_EVENTS` row points to the user turn (`turn_id`) in the same conversation.
 - Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.

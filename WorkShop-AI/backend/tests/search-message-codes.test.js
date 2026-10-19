@@ -2,6 +2,17 @@ jest.mock('../src/repositories/recommendation.repository', () => ({
   findRecommendationCandidates: jest.fn(),
 }));
 jest.mock('../src/repositories/search.repository', () => ({ search: jest.fn() }));
+// Category lookups read the database, so the six seeded categories are returned here.
+jest.mock('../src/repositories/marketplace.repository', () => ({
+  listAvailableCategoryTerms: jest.fn(async () => [
+    { name: 'Cleaning', slug: 'cleaning' },
+    { name: 'Electrician', slug: 'electrician' },
+    { name: 'Plumbing', slug: 'plumbing' },
+    { name: 'Locksmith', slug: 'locksmith' },
+    { name: 'Air-conditioner Maintenance', slug: 'air-conditioner-maintenance' },
+    { name: 'Home Appliance Repair', slug: 'home-appliance-repair' },
+  ]),
+}));
 jest.mock('../src/services/ai-recommendation-client.service', () => ({
   parseRequestWithAi: jest.fn(),
   requestAiRecommendations: jest.fn(),

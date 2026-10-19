@@ -1,14 +1,5 @@
 const { z } = require('zod');
 
-const categorySlugs = [
-  'plumbing',
-  'electrician',
-  'cleaning',
-  'locksmith',
-  'air-conditioner-maintenance',
-  'home-appliance-repair',
-];
-
 const dateSchema = z
   .string()
   .regex(
@@ -36,7 +27,10 @@ const recommendationBodySchema = z
     text: z.string().trim().min(1).max(500),
 
     categorySlug: z
-      .enum(categorySlugs)
+      .string()
+      .min(1)
+      .max(120)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
       .optional(),
 
     latitude: z

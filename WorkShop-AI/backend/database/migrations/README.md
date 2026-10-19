@@ -45,15 +45,14 @@ Migration order:
 23. `023_provider_operational_status.sql`
 24. `024_feedback.sql`
 25. `025_push_notifications.sql`
+26. `026_service_admin_removal.sql`
 
 Migration `023` adds `providers.operational_status` with an `active` default, an `active`/`suspended` check, and an index for management queries. It marks Providers whose existing `verification_status` is `suspended` as operationally suspended, while leaving their verification status unchanged. The earlier verification result is not inferred.
 
 Migration `025` adds device registration and delivery records for mobile push notifications.
 
-Migration numbers must be unique and increasing; unused numbers are allowed.
-The runner rejects an earlier unapplied migration when a later migration has
-already been applied. For example, applying `025` before adding `020`-`024`
-causes a migration-history gap once those earlier files appear. Keep the complete
-shared migration set and apply pending files in order.
+Migration numbers must be unique and increasing; unused numbers are allowed. The runner rejects an earlier unapplied migration when a later migration has already been applied. For example, applying `025` before adding `020`-`024` causes a migration-history gap once those earlier files appear. Keep the complete shared migration set and apply pending files in order.
+
+Migration `026` adds nullable `services.admin_removed_at` and `services.admin_removal_reason`. Both fields must be null or both present; a reason must be non-blank and at most 1000 characters; a removed Service must be `inactive`. The Service and its historical references remain.
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.
