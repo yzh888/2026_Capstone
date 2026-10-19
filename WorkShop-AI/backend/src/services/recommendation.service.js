@@ -3,6 +3,9 @@ const { randomUUID } = require('node:crypto');
 const recommendationRepository = require(
   '../repositories/recommendation.repository'
 );
+const marketplaceRepository = require(
+  '../repositories/marketplace.repository'
+);
 const {
   parseRequestWithAi,
   requestAiRecommendations,
@@ -200,7 +203,9 @@ function buildPublicResult(candidate, ranking) {
 }
 
 async function recommend(body, userId = null) {
-  const parsed = parseSearchText(body.text);
+  const categories = await marketplaceRepository.listAvailableCategoryTerms();
+  const availableSlugs = new Set(categories.map((category) => category.slug));
+  const parsed = parseSearchText(body.text, new Date(), categories);
 
   let categorySlug =
     body.categorySlug || parsed.categorySlug;
@@ -215,10 +220,8 @@ async function recommend(body, userId = null) {
         body.text,
       );
 
-      categorySlug =
-        AI_CATEGORY_TO_SLUG[
-          aiParsed.service_category
-        ] || null;
+      const aiCategorySlug = AI_CATEGORY_TO_SLUG[aiParsed.service_category];
+      categorySlug = availableSlugs.has(aiCategorySlug) ? aiCategorySlug : null;
     } catch (_error) {
       // Category parsing is an optimisation, not a hard requirement.
       // The semantic ranker can still search across nearby services.

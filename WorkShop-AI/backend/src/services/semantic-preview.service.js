@@ -1,4 +1,5 @@
 const searchRepository = require('../repositories/search.repository');
+const marketplaceRepository = require('../repositories/marketplace.repository');
 const { parseSearchText } = require('./nlp-search.service');
 const {
   scoreCandidateTexts,
@@ -8,19 +9,22 @@ const {
 const MIN_CONFIDENCE = 0.18;
 
 async function previewRecommendations(text, k = 10) {
-  const parsed = parseSearchText(text);
+  const categories = await marketplaceRepository.listAvailableCategoryTerms();
+  const categoryNameBySlug = new Map(categories.map((category) => [category.slug, category.name]));
+  const parsed = parseSearchText(text, new Date(), categories);
   let categorySlug = parsed.categorySlug;
   if (!categorySlug) {
     try {
       const aiParsed = await parseRequestWithAi(text);
-      categorySlug = {
+      const aiCategorySlug = {
         Plumbing: 'plumbing',
         Electrical: 'electrician',
         Cleaning: 'cleaning',
         Locksmith: 'locksmith',
         'Air Conditioning': 'air-conditioner-maintenance',
         'Appliance Repair': 'home-appliance-repair',
-      }[aiParsed.service_category] || null;
+      }[aiParsed.service_category];
+      categorySlug = categoryNameBySlug.has(aiCategorySlug) ? aiCategorySlug : null;
     } catch (_error) {
       categorySlug = null;
     }
@@ -54,7 +58,7 @@ async function previewRecommendations(text, k = 10) {
   const ranked = items
     .map((item, index) => ({ item, score: scores[index] }))
     .filter(({ item }) => !categorySlug ||
-      item.categoryName.toLowerCase().replace(/\s+/g, '-') === categorySlug)
+      item.categoryName === categoryNameBySlug.get(categorySlug))
     .sort((a, b) => b.score - a.score || b.item.ratingAverage - a.item.ratingAverage);
 
   const confidence = ranked[0]?.score ?? 0;
