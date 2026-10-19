@@ -538,3 +538,104 @@ describe('Booking availability and conflict validation', () => {
     expect(await quoteStatus(bookingB.quoteId)).toBe('expired');
   });
 });
+
+describe('Provider operational suspension and bookings', () => {
+  async function setOperationalStatus(status) {
+    const result = await databaseClient.query(
+      `
+        UPDATE providers
+        SET operational_status = $2
+        WHERE id = $1
+        RETURNING operational_status
+      `,
+      [actors.providerTwo.provider.id, status],
+    );
+
+    expect(result.rows[0].operational_status).toBe(status);
+  }
+
+  afterEach(async () => {
+    await setOperationalStatus('active');
+  });
+
+  test('blocks a new Booking from an already accepted Quote and permits it after restoration', async () => {
+    const quote = await createAcceptedQuote('providerTwo');
+    const originalRequestStatus = await requestStatus(
+      quote.serviceRequestId,
+    );
+
+    await setOperationalStatus('suspended');
+
+    const refused = await book(
+      quote.id,
+      '2030-01-20T10:00:00+11:00',
+      '2030-01-20T12:00:00+11:00',
+    );
+
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe('PROVIDER_SUSPENDED');
+    expect(await quoteStatus(quote.id)).toBe('accepted');
+    expect(await requestStatus(quote.serviceRequestId))
+      .toBe(originalRequestStatus);
+
+    const stored = await databaseClient.query(
+      'SELECT COUNT(*)::int AS count FROM bookings WHERE quote_id = $1',
+      [quote.id],
+    );
+    expect(stored.rows[0].count).toBe(0);
+
+    await setOperationalStatus('active');
+
+    const restored = await book(
+      quote.id,
+      '2030-01-20T10:00:00+11:00',
+      '2030-01-20T12:00:00+11:00',
+    );
+
+    expect(restored.status).toBe(201);
+    expect(restored.body.booking.quoteId).toBe(quote.id);
+  });
+
+  test('keeps an existing Booking readable and allows Provider fulfilment after suspension', async () => {
+    const quote = await createAcceptedQuote('providerTwo');
+    const created = await book(
+      quote.id,
+      '2030-01-21T10:00:00+11:00',
+      '2030-01-21T12:00:00+11:00',
+    );
+    expect(created.status).toBe(201);
+
+    const bookingId = created.body.booking.id;
+    await setOperationalStatus('suspended');
+
+    const providerRead = await request(app)
+      .get(`/api/v1/bookings/${bookingId}`)
+      .set(authorization(actors.providerTwo));
+    expect(providerRead.status).toBe(200);
+
+    const customerRead = await request(app)
+      .get(`/api/v1/bookings/${bookingId}`)
+      .set(authorization(actors.customer));
+    expect(customerRead.status).toBe(200);
+
+    const confirmed = await request(app)
+      .patch(`/api/v1/bookings/${bookingId}`)
+      .set(authorization(actors.providerTwo))
+      .send({ status: 'confirmed' });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body.booking.status).toBe('confirmed');
+
+    const inProgress = await request(app)
+      .patch(`/api/v1/bookings/${bookingId}`)
+      .set(authorization(actors.providerTwo))
+      .send({ status: 'in_progress' });
+    expect(inProgress.status).toBe(200);
+
+    const completed = await request(app)
+      .patch(`/api/v1/bookings/${bookingId}`)
+      .set(authorization(actors.providerTwo))
+      .send({ status: 'completed' });
+    expect(completed.status).toBe(200);
+    expect(await bookingStatus(bookingId)).toBe('completed');
+  });
+});
