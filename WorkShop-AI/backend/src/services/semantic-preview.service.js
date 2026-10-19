@@ -35,6 +35,7 @@ async function previewRecommendations(text, k = 10) {
     return {
       recommendationMethod: 'semantic_preview',
       needsClarification: false,
+      messageCode: 'noServices',
       message: 'No services are currently available.',
       results: [],
       pagination: { page: 1, limit: k, total: 0, totalPages: 0 },
@@ -63,11 +64,16 @@ async function previewRecommendations(text, k = 10) {
     rank: index + 1,
     finalScore: score,
     rankingReasons: ['Semantically relevant to your description', 'Location has not been selected'],
+    rankingReasonCodes: [
+      { code: 'semanticallyRelevant', params: {} },
+      { code: 'locationNotSelected', params: {} },
+    ],
   }));
 
   return {
     recommendationMethod: 'semantic_preview',
     needsClarification,
+    messageCode: needsClarification ? 'needsDetail' : 'matchesChooseLocation',
     message: needsClarification
       ? 'Please add a little more detail about the service you need.'
       : 'These services match your description. Choose a location to see nearby providers.',

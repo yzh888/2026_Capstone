@@ -136,6 +136,68 @@ const TEMPLATES = {
     }),
 };
 
+const TEMPLATE_PARAMS = {
+    quote_received: ['providerName', 'amountMinor', 'currency'],
+    quote_accepted: ['customerName'],
+    quote_rejected: ['customerName'],
+    quote_withdrawn: ['providerName'],
+    message_received: ['senderName'],
+    request_information_requested: ['providerName'],
+    request_declined: ['providerName'],
+    payment_succeeded: ['amountMinor', 'currency'],
+    payment_refunded: ['amountMinor', 'currency'],
+};
+const BOOKING_TIME_TYPES = [
+    'booking_created',
+    'booking_confirmed',
+    'booking_in_progress',
+    'booking_cancelled',
+    'booking_rescheduled',
+    'booking_reminder',
+];
+
+function templateParamNames(type) {
+    if (BOOKING_TIME_TYPES.includes(type)) return ['startsAt'];
+    return TEMPLATE_PARAMS[type] || [];
+}
+
+function toParamValue(name, value) {
+    if (name === 'startsAt') {
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+    }
+    if (name === 'amountMinor') {
+        const amount = Number(value);
+        return Number.isFinite(amount) ? amount : undefined;
+    }
+    return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+/**
+ * The template inputs a client needs to render the body in its own language.
+ * Only values the template actually used are kept, so an empty object means
+ * the client should show its generic text for the type.
+ */
+function templateParams(type, payload = {}) {
+    const params = {};
+    for (const name of templateParamNames(type)) {
+        if (payload[name] === undefined || payload[name] === null) continue;
+        const value = toParamValue(name, payload[name]);
+        if (value !== undefined) params[name] = value;
+    }
+    if (params.amountMinor !== undefined && !params.currency) params.currency = 'TRY';
+    return params;
+}
+
+/** Adds `params` to the stored metadata when the generated body used any. */
+function metadataWithParams(type, payload = {}) {
+    const metadata = payload.metadata || null;
+    if (payload.body) return metadata;
+    const params = templateParams(type, payload);
+    if (!Object.keys(params).length) return metadata;
+    return { ...(metadata || {}), params };
+}
+
 /**
  * Create a notification for one user.
  *
@@ -143,7 +205,8 @@ const TEMPLATES = {
  * @param {string} type         one of NOTIFICATION_TYPES (or `booking_<status>`)
  * @param {object} payload      template inputs + optional overrides:
  *   - title, body      override generated text
- *   - metadata         stored as JSONB (bookingId, quoteId, requestId, ...)
+ *   - metadata         stored as JSONB (bookingId, quoteId, requestId, ...);
+ *                      the template inputs are added as metadata.params
  *   - dedupeKey        idempotency key; same (user, key) is inserted only once
  * @param {object} client       optional pg client for transactions
  * @returns notification | null (null = duplicate suppressed)
@@ -160,7 +223,7 @@ async function createNotification(userId, type, payload = {}, client) {
             type,
             title: payload.title || generated.title,
             body: payload.body || generated.body,
-            metadata: payload.metadata || null,
+            metadata: metadataWithParams(type, payload),
             dedupeKey: payload.dedupeKey || null,
         },
         client,
@@ -180,7 +243,10 @@ async function notifyBookingStatus(userIds, status, payload = {}, client) {
 
 module.exports = {
     NOTIFICATION_TYPES,
+    TEMPLATES,
+    templateParams,
+    metadataWithParams,
     createNotification,
     notifyUsers,
     notifyBookingStatus,
-};
+};
