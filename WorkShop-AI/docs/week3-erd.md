@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `023`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `024`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -295,6 +295,19 @@ erDiagram
         timestamptz created_at
     }
 
+    FEEDBACK {
+        uuid id PK
+        uuid user_id FK
+        varchar type
+        varchar subject
+        text description
+        varchar status
+        text admin_response
+        uuid handled_by FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     FAVORITES {
         uuid id PK
         uuid customer_id FK
@@ -527,6 +540,8 @@ erDiagram
     CONVERSATIONS ||--o{ MESSAGES : contains
     USERS ||--o{ MESSAGES : sends
     USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ FEEDBACK : submits
+    USERS o|--o{ FEEDBACK : handles
     USERS ||--o{ FAVORITES : saves
     PROVIDERS ||--o{ FAVORITES : is_saved
 
@@ -571,6 +586,7 @@ erDiagram
 - A booking can have zero or one review, and the booking foreign key is unique in `REVIEWS`.
 - A review can have one current analysis task/result. Its unique `review_id` cascades on review deletion; only completed analyses contribute sentiment and risk results.
 - A reference request links a prospective customer's service request to a previous customer's completed booking with the same provider. The previous customer may accept, decline, or provide one response.
+- A feedback ticket belongs to one submitting `USER`; an optional handling `USER` records the last administrator who processed it.
 - A verification submission has at most one business snapshot. Its `submission_id` is both the primary key and a foreign key; existing submissions created before migration `021` may have no snapshot. Each snapshot records the business details and registered location captured for that application.
 - An `AI_CONVERSATION` belongs to one customer `USER` and cascades on user deletion. Each `AI_MESSAGES` assistant reply and each `AI_TOOL_EVENTS` row points to the user turn (`turn_id`) in the same conversation.
 - Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.

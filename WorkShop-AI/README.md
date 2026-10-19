@@ -309,6 +309,12 @@ The original Week 11 requirement asks administrators to manage Customers. The te
 
 The list excludes email, credentials, tokens, addresses, private conversations, payment details, and booking counts. Detail adds email and `updatedAt`. Suspension affects the whole account, including a Provider role, without deleting historical Booking or Review records. See [docs/week3-api.md](docs/week3-api.md) and [backend/docs/openapi.yaml](backend/docs/openapi.yaml) for the request, response, and error contracts.
 
+### Feedback Ticket System V1
+
+Active Customers and Providers can submit a `complaint`, `suggestion`, or `other` feedback ticket with a subject and description, then read only their own tickets and any public Admin response. An active Admin can page through all tickets, filter by status or type, and update the status and public `adminResponse`.
+
+Tickets start as `pending`, may move to `in_progress` or directly to `resolved`, and may move from `in_progress` to `resolved`. `resolved` cannot reopen. Users cannot edit or delete submitted tickets. Feedback handling does not automatically change bookings or other business records. The request, response, and error contracts are in [docs/week3-api.md](docs/week3-api.md) and [backend/docs/openapi.yaml](backend/docs/openapi.yaml).
+
 ## Provider avatars and credentials
 
 Avatar and credential creation requests use `multipart/form-data`; the binary field must be named `file`. The default upload limit is 5 MiB and can be changed with `UPLOAD_MAX_BYTES`. `UPLOAD_ROOT` selects the storage directory and `PUBLIC_BASE_URL` is used when composing public media URLs.
@@ -373,6 +379,8 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Reviews | `POST /bookings/:bookingId/reviews`, `GET /providers/:providerId/reviews` | Booking customer writes; public reads. |
 | Payments | `POST /bookings/:bookingId/payments`, `GET /payments` | Booking participants/admin; mock lifecycle only. |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Authenticated owner only. |
+| Feedback | `POST /feedback`, `GET /feedback/me` | Active Customer/Provider submission and own-ticket list. |
+| Admin feedback | `GET /admin/feedback`, `PATCH /admin/feedback/:feedbackId` | Active Admin list with pagination and filters; status and public-response updates. |
 
 For a new Service Request address, the client calls `GET /location-suggestions?q=...`, sends the selected candidate's opaque `selectionToken` to `POST /locations/resolve`, and then submits the returned `location.id` through the existing Service Request `locationId` field. Existing clients that already have a valid public `locationId` remain compatible. Service Request and Booking responses retain `locationId` and also
 include resolved `location` data.

@@ -30,6 +30,10 @@ tags:
   - name: Reviews
   - name: Payments
   - name: Notifications
+  - name: Feedback
+    description: Active Customers and Providers can submit feedback and read their own tickets.
+  - name: Admin Feedback
+    description: Active administrators can list and handle feedback tickets.
   - name: Portfolio
     description: >
       Provider portfolio media. Binary assets live on the filesystem, not in the
@@ -104,6 +108,46 @@ components:
         limit: { type: integer, example: 20 }
         total: { type: integer }
         totalPages: { type: integer }
+
+    Feedback:
+      type: object
+      required: [id, type, subject, description, status, adminResponse, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [complaint, suggestion, other] }
+        subject: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+        status: { type: string, enum: [pending, in_progress, resolved] }
+        adminResponse: { type: string, nullable: true, minLength: 1, maxLength: 5000 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminFeedback:
+      allOf:
+        - $ref: '#/components/schemas/Feedback'
+        - type: object
+          required: [userId, handledBy]
+          properties:
+            userId: { type: string, format: uuid }
+            handledBy: { type: string, format: uuid, nullable: true }
+
+    FeedbackList:
+      type: object
+      required: [feedback, pagination]
+      properties:
+        feedback:
+          type: array
+          items: { $ref: '#/components/schemas/Feedback' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+    AdminFeedbackList:
+      type: object
+      required: [feedback, pagination]
+      properties:
+        feedback:
+          type: array
+          items: { $ref: '#/components/schemas/AdminFeedback' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
 
     AdminCustomerListItem:
       type: object
@@ -1938,6 +1982,137 @@ paths:
                 properties:
                   submission:
                     $ref: '#/components/schemas/VerificationSubmissionDetail'
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /feedback:
+    post:
+      tags: [Feedback]
+      summary: Submit feedback
+      description: >
+        Requires an active Customer or Provider. The submitter is taken from
+        the access token, and the new ticket starts in pending status.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, subject, description]
+              additionalProperties: false
+              properties:
+                type: { type: string, enum: [complaint, suggestion, other] }
+                subject: { type: string, minLength: 1, maxLength: 160 }
+                description: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        '201':
+          description: Submitted feedback
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [feedback]
+                properties:
+                  feedback: { $ref: '#/components/schemas/Feedback' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /feedback/me:
+    get:
+      tags: [Feedback]
+      summary: List my feedback
+      description: >
+        Requires an active Customer or Provider. Returns only the authenticated
+        user's tickets, including public admin responses, ordered by creation
+        time and ID descending.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The authenticated user's feedback
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeedbackList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/feedback:
+    get:
+      tags: [Admin Feedback]
+      summary: List all feedback
+      description: >
+        Requires a currently active administrator. Results are ordered by
+        creation time and ID descending. Optional status and type filters
+        can be combined.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, in_progress, resolved] }
+        - name: type
+          in: query
+          schema: { type: string, enum: [complaint, suggestion, other] }
+      responses:
+        '200':
+          description: Matching feedback tickets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminFeedbackList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/feedback/{feedbackId}:
+    patch:
+      tags: [Admin Feedback]
+      summary: Update feedback status or public response
+      description: >
+        Requires a currently active administrator. Allowed status transitions
+        are pending to in_progress or resolved, and in_progress to resolved.
+        Resolved cannot reopen, but its public response may be edited. A
+        response-only request preserves status. A repeated status without a
+        response change succeeds without writing. An actual update records the
+        handling administrator and update time; it does not change other
+        business modules.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: feedbackId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              anyOf:
+                - required: [status]
+                - required: [adminResponse]
+              properties:
+                status: { type: string, enum: [in_progress, resolved] }
+                adminResponse: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        '200':
+          description: Current feedback management details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [feedback]
+                properties:
+                  feedback: { $ref: '#/components/schemas/AdminFeedback' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
