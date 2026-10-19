@@ -315,6 +315,12 @@ Active Customers and Providers can submit a `complaint`, `suggestion`, or `other
 
 Tickets start as `pending`, may move to `in_progress` or directly to `resolved`, and may move from `in_progress` to `resolved`. `resolved` cannot reopen. Users cannot edit or delete submitted tickets. Feedback handling does not automatically change bookings or other business records. The request, response, and error contracts are in [docs/week3-api.md](docs/week3-api.md) and [backend/docs/openapi.yaml](backend/docs/openapi.yaml).
 
+### Admin Platform Analytics V1
+
+Active Admins can read database-backed platform counts at `GET /api/v1/admin/analytics/overview` and daily new Booking counts at `GET /api/v1/admin/analytics/bookings`. Both accept `?days=7`, `30`, or `90` (default `30`). Booking counts use the most recent UTC calendar days, including today, with an inclusive start and exclusive end; dates without new Bookings return `count: 0`. Customer and Provider totals, pending verification submissions, and unresolved feedback are current totals independent of `days`.
+
+The overview counts distinct users with the Customer role, Provider profiles, verified Providers, Bookings created in the period, pending `provider_verification_submissions`, and `feedback` in `pending` or `in_progress`. Responses contain aggregates only; payment and refund reporting are separate work. See [docs/week3-api.md](docs/week3-api.md) and [backend/docs/openapi.yaml](backend/docs/openapi.yaml) for exact response fields and error behavior.
+
 ## Provider avatars and credentials
 
 Avatar and credential creation requests use `multipart/form-data`; the binary field must be named `file`. The default upload limit is 5 MiB and can be changed with `UPLOAD_MAX_BYTES`. `UPLOAD_ROOT` selects the storage directory and `PUBLIC_BASE_URL` is used when composing public media URLs.
@@ -381,6 +387,7 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Authenticated owner only. |
 | Feedback | `POST /feedback`, `GET /feedback/me` | Active Customer/Provider submission and own-ticket list. |
 | Admin feedback | `GET /admin/feedback`, `PATCH /admin/feedback/:feedbackId` | Active Admin list with pagination and filters; status and public-response updates. |
+| Admin analytics | `GET /admin/analytics/overview`, `GET /admin/analytics/bookings` | Active Admin only; current operational totals and UTC daily Booking counts. |
 
 For a new Service Request address, the client calls `GET /location-suggestions?q=...`, sends the selected candidate's opaque `selectionToken` to `POST /locations/resolve`, and then submits the returned `location.id` through the existing Service Request `locationId` field. Existing clients that already have a valid public `locationId` remain compatible. Service Request and Booking responses retain `locationId` and also
 include resolved `location` data.
