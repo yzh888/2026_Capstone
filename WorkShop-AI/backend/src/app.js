@@ -10,11 +10,13 @@ const { rateLimit } = require('express-rate-limit');
 const { serverConfig } = require('./config/env');
 const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
+const { adminAnalyticsRouter } = require('./routes/admin-analytics.routes');
 const { adminCustomerRouter } = require('./routes/admin-customer.routes');
 const { adminProviderRouter } = require('./routes/admin-provider.routes');
 const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
 const { credentialRouter } = require('./routes/credential.routes');
+const { adminFeedbackRouter, feedbackRouter } = require('./routes/feedback.routes');
 const { recommendationRouter} = require('./routes/recommendation.routes');
 const { locationSuggestionRouter } = require('./routes/location-suggestion.routes');
 
@@ -137,7 +139,10 @@ app.use('/api/v1/payments', paymentRouter);
 app.use('/api/v1/payments', stripePaymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
 app.use('/api/v1/review-analyses', reviewAnalysisRouter);
+app.use('/api/v1/feedback', feedbackRouter);
+app.use('/api/v1/admin/analytics', adminAnalyticsRouter);
 app.use('/api/v1/admin/customers', adminCustomerRouter);
+app.use('/api/v1/admin/feedback', adminFeedbackRouter);
 app.use('/api/v1/admin/providers', adminProviderRouter);
 app.use(
   '/api/v1/admin/provider-verifications',
