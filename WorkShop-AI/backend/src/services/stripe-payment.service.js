@@ -12,6 +12,8 @@
  *   3. The local row follows Stripe through POST /payments/:paymentId/stripe/sync
  *      or, when STRIPE_WEBHOOK_SECRET is set, the webhook. The Stripe intent is
  *      the source of truth; the `payments` row is never set from client input.
+ *   4. POST /payments/:paymentId/stripe/refund gives a full refund of a paid
+ *      booking after the booking has been cancelled (admins: any time).
  *
  * Card numbers never reach this server: Stripe holds them, we only store the
  * PaymentIntent id and show the brand/last4 Stripe reports back.
@@ -204,6 +206,85 @@ async function testConfirmStripePayment(paymentId, userId, card) {
   return applyIntent(record, intent);
 }
 
+/**
+ * Full refund of a succeeded Stripe payment back to the original card.
+ *
+ * Rules:
+ *  - the booking customer (payer), the booking's provider or an admin may
+ *    refund; anyone else gets 404, like the other payment endpoints;
+ *  - only a succeeded payment can be refunded, and only once;
+ *  - the booking must be cancelled first (PATCH /bookings/:id with status
+ *    cancelled, which already enforces the 24h cancellation cutoff), so a
+ *    refund never leaves a live booking unpaid. Admins skip this check.
+ *
+ * Stripe is called with an idempotency key, so a retried request never
+ * refunds twice even if our database update failed the first time.
+ */
+async function refundStripePayment(paymentId, userId, roles = [], reason = 'requested_by_customer') {
+  const stripe = getStripe();
+  const isAdmin = roles.includes('admin');
+
+  const record = await stripePaymentRepository.findStripePaymentById(paymentId);
+  const canAccess = record
+    && (isAdmin || record.customerUserId === userId || record.providerUserId === userId);
+  if (!canAccess) {
+    throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Stripe payment was not found.');
+  }
+
+  const { payment } = record;
+  if (payment.status === 'refunded') {
+    throw new AppError(409, 'PAYMENT_ALREADY_REFUNDED', 'This payment has already been refunded.');
+  }
+  if (payment.status !== 'succeeded' || !payment.externalPaymentId) {
+    throw new AppError(409, 'PAYMENT_NOT_REFUNDABLE', `Only a succeeded payment can be refunded (this one is ${payment.status}).`);
+  }
+  if (!isAdmin && record.bookingStatus !== 'cancelled') {
+    throw new AppError(409, 'BOOKING_NOT_CANCELLED', 'Cancel the booking before refunding its payment.');
+  }
+
+  let refund;
+  try {
+    refund = await stripe.refunds.create(
+      {
+        payment_intent: payment.externalPaymentId,
+        reason,
+        metadata: { paymentId: payment.id, bookingId: payment.bookingId, refundedBy: userId },
+      },
+      { idempotencyKey: `workshop-refund-${payment.id}` },
+    );
+  } catch (error) {
+    throw stripeError(error);
+  }
+
+  // Card refunds are normally 'succeeded' at once; 'pending' means Stripe has
+  // accepted it and the money is on its way, so both count as refunded here.
+  if (!['succeeded', 'pending'].includes(refund.status)) {
+    throw new AppError(502, 'REFUND_FAILED', `Stripe refund ended as ${refund.status}.`, { refundId: refund.id });
+  }
+
+  const updated = await stripePaymentRepository.markRefunded(payment.id);
+  if (updated) {
+    await notifyUsers([record.customerUserId, record.providerUserId], NOTIFICATION_TYPES.PAYMENT_REFUNDED, {
+      amountMinor: updated.amountMinor,
+      currency: updated.currency,
+      metadata: { paymentId: updated.id, bookingId: updated.bookingId, refundId: refund.id, processor: 'stripe' },
+      dedupeKey: `payment_refunded:${updated.id}`,
+    });
+  }
+  const latest = updated || (await stripePaymentRepository.findStripePaymentById(payment.id))?.payment || payment;
+
+  return {
+    payment: latest,
+    refund: {
+      id: refund.id,
+      status: refund.status,
+      amountMinor: refund.amount,
+      currency: String(refund.currency || payment.currency).toUpperCase(),
+      reason: refund.reason || reason,
+    },
+  };
+}
+
 const WEBHOOK_EVENTS = new Set([
   'payment_intent.succeeded',
   'payment_intent.payment_failed',
@@ -247,6 +328,7 @@ module.exports = {
   createStripePayment,
   handleStripeWebhook,
   localStatusFor,
+  refundStripePayment,
   syncStripePayment,
   testConfirmStripePayment,
 };
