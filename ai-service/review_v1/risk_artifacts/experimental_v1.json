@@ -1,0 +1,8 @@
+{
+  "version": "risk-exp1",
+  "kind": "uncalibrated_handcrafted_research_rules",
+  "normalization": "NFKC_casefold_whitespace",
+  "weights": {"self_reported_commissioned_nonuse": 0.8, "instruction_placeholder_pair": 0.2},
+  "research_advisory_cutoff": 0.8,
+  "production_enabled": false
+}
