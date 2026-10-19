@@ -21,6 +21,14 @@ function createCatalogRepository() {
       return (await client.query(`SELECT id,country_code,city,district FROM locations
         WHERE visibility='public' AND (${normalizeSql('city')}=$1 OR ${normalizeSql('district')}=$1) ORDER BY id LIMIT 11`, [label])).rows;
     },
+    async publicPlaceMentionExists(body, client) {
+      const normalized = ` ${require('../services/location.service').normalizePlaceLabel(body)} `;
+      return (await client.query(`SELECT EXISTS (SELECT 1 FROM locations
+        WHERE visibility='public' AND (
+          (length(${normalizeSql('city')})>0 AND strpos($1,' ' || ${normalizeSql('city')} || ' ')>0)
+          OR (length(${normalizeSql('district')})>0 AND strpos($1,' ' || ${normalizeSql('district')} || ' ')>0)
+        )) AS mentioned`, [normalized])).rows[0].mentioned;
+    },
   };
 }
 module.exports = { createCatalogRepository };

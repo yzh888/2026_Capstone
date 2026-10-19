@@ -10,6 +10,15 @@ const { assertAiV3RuntimeConfig } = require('../config/env');
 const { PROVIDER_CAPABILITIES } = require('../config/models');
 const { recommendationDecisionSchema, PHASE4_DECISION_VERSION } = require('../schemas/recommendation-decision.schema');
 
+function suppliedPreferenceDetails(task,state,text){
+  if(!Array.isArray(task?.needs)||typeof text!=='string'||/^yes[.!]?$/i.test(text.trim()))return false;
+  // This only prevents a redundant generic question. It never authorizes an
+  // edit: the binder, trusted validator and normal atomic persistence still do.
+  if(state.needs.some(old=>!task.needs.some(n=>n.id===old.id)))return false;
+  const changed=task.needs.filter(n=>!state.needs.some(old=>old.id===n.id&&old.description===n.description&&old.importance===n.importance));
+  return changed.length>0&&changed.every(n=>n.importance==='preference'&&typeof n.description==='string'&&n.description.trim().length>0&&text.includes(n.description));
+}
+
 function createReasoningLoop({ client, dispatcher, getContext, validateDecision, config, emit = () => {} }) {
   config = assertAiV3RuntimeConfig(config);
   const capability = PROVIDER_CAPABILITIES[config.provider];
@@ -19,6 +28,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
     let rounds = 0, calls = 0, repairs = 0, factualReplans = 0, unchangedUpdates = 0, multiCallCorrections = 0;
     let mode = 'tool';
     let semanticRepairPending = false, semanticRepairUsed = false, clarificationRepairUsed = false;
+    let suppliedNeedsRejected = false;
     const resolvedLocationIds = new Set();
     let repairableLocation = false;
     const metadata = { model: null, prompt_version: null, decision_schema_version: null,
@@ -101,6 +111,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           const known = Object.hasOwn(registry,item.name);
           if (known) emit('tool_started', { ...trace, tool_name: item.name, round: rounds, call: calls });
           const revisionBefore = current.state.metadata.revision;
+          const stateBefore = current.state;
           const semanticRepairAttempt = item.name === 'update_task_state' && semanticRepairPending;
           if (semanticRepairAttempt) { semanticRepairPending = false; semanticRepairUsed = true; }
           try {
@@ -137,6 +148,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           }
           if (item.name === 'update_task_state') {
             const rejected = result?.status !== 'error' && result?.data?.accepted === false;
+            if(rejected&&result.data.invalid_fields.includes('needs')&&suppliedPreferenceDetails(args?.task,stateBefore,current.turn?.body))suppliedNeedsRejected=true;
             if (result?.status === 'error') emit('semantic_proposal_failed', { ...trace, tool_name: item.name, code: result.error.code,
               stage: 'after_dispatch', invalid_fields: [], semantic_repair_attempt: semanticRepairAttempt ? 1 : 0 });
             if (rejected) emit('semantic_proposal_failed', { ...trace, tool_name: item.name, code: 'SEMANTIC_PROPOSAL_REJECTED',
@@ -153,7 +165,8 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
                 missing_fields: preBindingRecovery ? current.modelContext.missing_fields || [] : observation.data.missing_fields,
                 instruction: preBindingRecovery
                   ? 'The selector failed before dispatch. Preserve the already-authoritative confirmed location with location_selection=null; do not re-select it or invent a candidate/reference. Correct other fields only from eligible sources. One total semantic correction is allowed; binder validation is unchanged.'
-                  : 'The atomic proposal was rejected. If correction is possible, correct only unsupported proposals using existing eligible sources; null/empty preserves known values. Retain valid selections already observed in this turn. Do not invent facts or repeat an already-answerable clarification. You may instead clarify genuinely unresolved information.' }) });
+                  : 'The atomic proposal was rejected. If correction is possible, correct only unsupported proposals using existing eligible sources; null/empty preserves known values. Retain valid selections already observed in this turn. Do not invent facts or repeat an already-answerable clarification. You may instead clarify genuinely unresolved information.'
+                    +(result.data.invalid_fields.includes('needs')?' An established basic_service objective may change only to the exact replacement in a matching current user-owned objective_change confirmation. Otherwise preserve that objective, its ID and owned source; do not overwrite it directly or through problem_description. Add a new supported observation as a separate need with its own exact current-turn wording. A needs provenance rejection is not a missing customer requirement. Preserve other unchanged needs and IDs; each changed preference must retain eligible provenance. Do not paraphrase, drop custom needs, promote hard authority, or ask generically for details already supplied.':'') }) });
             } else if (rejected || preBindingRecovery || (semanticRepairAttempt && result?.data?.accepted !== true)) {
               // The single correction was consumed, including an invalid tool request.
               // Terminal mode removes all tools and rejects any further function call.
@@ -199,6 +212,15 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
         // that correction fails safely rather than claiming the location is missing.
         if (semanticRepairPending && repairableLocation && decision.status === 'clarification'
           && decision.clarification.missing_fields.includes('location_ref')) stop('SEMANTIC_TASK_REPAIR_REQUIRED');
+        if(suppliedNeedsRejected&&decision.status==='clarification'
+          &&['Are there any specific requirements for the work?','What specific requirements do you have?'].includes(decision.clarification.question)){
+          if(clarificationRepairUsed||semanticRepairUsed||!semanticRepairPending||mode!=='tool')stop('SEMANTIC_TASK_REPAIR_REQUIRED');
+          clarificationRepairUsed=true;
+          input.push({role:'user',content:JSON.stringify({type:'needs_clarification_repair',attempts_remaining:1,invalid_fields:['needs'],
+            instruction:'The current user already supplied exact preference details in the rejected proposal. This is a representation/provenance failure, not absence of requirements. Use the existing single semantic correction opportunity with eligible exact wording and preserved custom needs, or choose a truthful different material clarification/unavailable. No new tool-repair budget is granted; do not repeat a generic requirements question or force a recommendation.'})});
+          emit('clarification_repair_requested',trace);
+          continue;
+        }
         const pending = current.state.metadata.pending_clarification;
         if (decision.status === 'clarification' && pending?.missing_fields.includes('needs')
           && /^yes[.!]?$/i.test(current.turn?.body.trim() || '')

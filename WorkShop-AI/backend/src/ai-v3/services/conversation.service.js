@@ -10,8 +10,12 @@ const { initialTaskState, requestHash, executionMetadata, executionUpdateSchema 
 const { createTurnGuard } = require('../orchestration/turn-guard');
 const { reconcileStructuredSchedule } = require('../orchestration/reconcile-structured-schedule');
 const { taskStateSchema } = require('../schemas/task-state.schema');
+const { publicTaskState } = require('../schemas/location-authority.schema');
+const { prepareLocationAuthority } = require('./location-authority.service');
+const { createCatalogRepository } = require('../repositories/catalog.repository');
 const { publicResponseSchema } = require('../schemas/public-response.schema');
 const { mapResponse } = require('./response-mapper');
+const { validateObjectiveChange } = require('./objective-change.service');
 const {
   parseInput, createConversationSchema, submitMessageSchema, phase3ResponseSchema,
   conversationParamsSchema, conversationQuerySchema,
@@ -28,7 +32,7 @@ async function boundedTransaction(work) {
 function publicConversation(row) {
   return {
     id: row.id, state_revision: row.state_revision,
-    task_state: taskStateSchema.parse(row.task_state),
+    task_state: publicTaskState(taskStateSchema.parse(row.task_state)),
     created_at: row.created_at, updated_at: row.updated_at,
   };
 }
@@ -60,6 +64,7 @@ function createConversationService(options = {}) {
   const transaction = options.transaction || boundedTransaction;
   const authorize = options.authorize || requireActiveCustomer;
   const guard = options.guard || createTurnGuard();
+  const authorityCatalog = createCatalogRepository();
   let ready = false;
   let initialization;
   function available() {
@@ -94,6 +99,7 @@ function createConversationService(options = {}) {
         return { conversation_id: id, turn_id: reservation.turnId, status: 'processing', error_code: null, response: null };
       }
       let turn;
+      let committedRevision;
       let timer;
       let latestMetadata;
       const abort = new AbortController();
@@ -113,24 +119,44 @@ function createConversationService(options = {}) {
           if (conversation.state_revision !== body.expected_revision) {
             throw new AppError(409, 'STATE_CONFLICT', 'Conversation revision has changed.');
           }
+          validateObjectiveChange(body.context?.objective_change, conversation.task_state, body.text);
           // No local handler owns these durable rows: recover once, without replay.
           await events.interruptProcessing(client, id);
           await messages.interruptProcessing(client, id);
           if (await messages.userTurnCount(id, client) >= 100) {
             throw new AppError(429, 'AI_RATE_LIMITED', 'Start a new conversation after 100 turns.');
           }
-          const row = await messages.insertTurn(id, body, hash, conversation.task_state, executionMetadata(deadline), client);
-          const reconciled = reconcileStructuredSchedule(conversation.task_state, row);
+          const row = await messages.insertTurn(id, body, hash, taskStateSchema.parse(conversation.task_state), executionMetadata(deadline), client);
+          const authority = await prepareLocationAuthority(conversation.task_state, row,
+            { catalog: authorityCatalog, client, conversationId: id });
+          let baseRevision = conversation.state_revision;
+          if (authority.revoke) {
+            authority.state.metadata.revision = row.input_revision + 1;
+            if (!await events.saveWorking({ conversation_id: id, turn_id: row.id, task_revision: row.input_revision }, authority.state, client)
+              || !await conversations.commitState(id, userId, row.input_revision, authority.state, client, row.id)) {
+              throw new AppError(409, 'STATE_CONFLICT', 'Conversation revision has changed.');
+            }
+            baseRevision = authority.state.metadata.revision;
+          } else if (authority.changed) {
+            // First authorization stages proof only. It neither grants authority
+            // nor creates a separate committed task revision before the model.
+            const staged = await client.query("UPDATE ai_messages SET task_snapshot=$4 WHERE conversation_id=$1 AND id=$2 AND role='user' AND processing_status='processing' AND (task_snapshot->'metadata'->>'revision')::integer=$3 AND (execution_metadata->>'deadline_at')::timestamptz>clock_timestamp() RETURNING id",
+              [id, row.id, row.input_revision, authority.state]);
+            if (staged.rowCount !== 1) throw new AppError(504, 'AI_V3_TIMEOUT', 'AI turn deadline exceeded.');
+          }
+          row.task_snapshot = authority.state;
+          const reconciled = reconcileStructuredSchedule(authority.state, row);
           if (reconciled.changed) {
             const saved = await events.saveWorking({ conversation_id: id, turn_id: row.id,
-              task_revision: row.input_revision }, reconciled.state, client);
+              task_revision: authority.state.metadata.revision }, reconciled.state, client);
             if (!saved) throw new AppError(504, 'AI_V3_TIMEOUT', 'AI turn deadline exceeded.');
             row.task_snapshot = reconciled.state;
           }
-          return { turn: row };
+          return { turn: row, committedRevision: baseRevision };
         });
         if (admission.replay) return admission.replay;
         turn = admission.turn;
+        committedRevision = admission.committedRevision;
         reservation.setTurnId(turn.id);
         // Handler receives detached state; failed mutations cannot change committed state.
         const output = await Promise.race([
@@ -159,7 +185,7 @@ function createConversationService(options = {}) {
           if (!liveTurn || liveTurn.processing_status !== 'processing' || Date.now() >= deadline.getTime()) {
             throw new AppError(504, 'AI_V3_TIMEOUT', 'AI turn deadline exceeded.');
           }
-          if (conversation.state_revision !== turn.input_revision) {
+          if (conversation.state_revision !== committedRevision) {
             throw new AppError(409, 'STATE_CONFLICT', 'Conversation revision has changed.');
           }
           if (result.state.metadata.revision < turn.input_revision) throw new Error('Invalid working revision.');
@@ -173,7 +199,7 @@ function createConversationService(options = {}) {
           const finalState = structuredClone(result.state);
           if (production) finalState.metadata.pending_clarification = result.response.status === 'clarification'
             ? { assistant_message_id: assistant.id, missing_fields: result.response.clarification.missing_fields, question: result.response.clarification.question } : null;
-          const committed = await conversations.commitState(id, userId, turn.input_revision, finalState, client, turn.id);
+          const committed = await conversations.commitState(id, userId, committedRevision, finalState, client, turn.id);
           if (!committed) throw new AppError(504, 'AI_V3_TIMEOUT', 'Turn is no longer writable.');
           const finished = await messages.finish(id, turn.id, 'completed', null, client);
           if (!finished) throw new AppError(504, 'AI_V3_TIMEOUT', 'Turn is no longer writable.');

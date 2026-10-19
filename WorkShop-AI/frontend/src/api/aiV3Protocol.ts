@@ -11,10 +11,10 @@ export class AiV3ProtocolError extends Error {
 // Mirrors the current backend public/task schemas. Validators inspect values;
 // they never manufacture defaults, strip facts, reorder cards or retain payloads.
 function check(condition: unknown): asserts condition { if (!condition) throw new Error('Invalid V3 DTO.'); }
-function object(value: unknown, keys: readonly string[]) {
+function object(value: unknown, keys: readonly string[], optionalKeys: readonly string[] = []) {
   check(value !== null && typeof value === 'object' && !Array.isArray(value));
   const record = value as Record<string, unknown>;
-  check(keys.every(key => Object.hasOwn(record, key)) && Object.keys(record).every(key => keys.includes(key)));
+  check(keys.every(key => Object.hasOwn(record, key)) && Object.keys(record).every(key => keys.includes(key) || optionalKeys.includes(key)));
   return record;
 }
 function text(value: unknown, max = 6000, min = 0) {
@@ -24,6 +24,10 @@ function number(value: unknown, min = 0, max = Infinity) { check(typeof value ==
 function integer(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER) { number(value, min, max); check(Number.isSafeInteger(value)); }
 function oneOf(value: unknown, values: readonly unknown[]) { check(values.includes(value)); }
 function boolean(value: unknown) { check(typeof value === 'boolean'); }
+function authority(value: unknown) {
+  const a = object(value, ['status', 'revision']); oneOf(a.status, ['unconfirmed', 'pending', 'active']); integer(a.revision, 0, 2147483647);
+  if (a.status === 'active') check((a.revision as number) >= 1);
+}
 function nullable(value: unknown, validate: (value: unknown) => void) { if (value !== null) validate(value); }
 function array(value: unknown, validate: (value: unknown) => void, max: number, min = 0) {
   check(Array.isArray(value)); check(value.length >= min && value.length <= max); value.forEach(validate); return value;
@@ -65,6 +69,7 @@ const questionFields: Record<string, readonly string[]> = {
   'How urgent is the work?': ['urgency'],
   'Are there any specific requirements for the work?': ['needs'],
   'What specific requirements do you have?': ['needs'],
+  'Should I keep the current service objective and add details, or would you like to confirm a replacement in Search?': ['needs', 'problem_description'],
   'Do you want only verified providers?': ['verified_only'],
   'Is published schedule overlap a requirement?': ['require_schedule_overlap'],
   'Would you like to adjust your service requirements or location?': ['category_ids', 'location_ref', 'needs'],
@@ -79,7 +84,8 @@ function taskState(value: unknown) {
   const needs = array(t.needs, v => { const n = object(v, ['id', 'description', 'importance']); text(n.id, 80, 1); const s = text(n.description, 500, 1); check(s.trim() === s); oneOf(n.importance, ['hard', 'preference']); }, 12);
   unique(needs.map(n => (n as Record<string, unknown>).id)); boolean(t.require_schedule_overlap); boolean(t.verified_only);
   array(t.source_refs, v => { const r = object(v, ['field', 'message_id', 'quote']); oneOf(r.field, fields); uuid(r.message_id); text(r.quote, 2000, 1); }, 40);
-  const m = object(t.metadata, ['schema_version', 'revision', 'locale', 'field_status', 'location', 'pending_clarification']);
+  const m = object(t.metadata, ['schema_version', 'revision', 'locale', 'field_status', 'location', 'pending_clarification'], ['location_authority']);
+  if (Object.hasOwn(m, 'location_authority')) authority(m.location_authority);
   oneOf(m.schema_version, ['ai-v3-task-v1']); integer(m.revision); nullable(m.locale, v => text(v, 35, 2));
   const confirmed = object(m.field_status, fields); fields.forEach(f => oneOf(confirmed[f], ['unknown', 'inferred', 'user_confirmed']));
   nullable(m.location, v => {
@@ -89,6 +95,7 @@ function taskState(value: unknown) {
     check(l.ref === t.location_ref);
   });
   check((t.location_ref === null) === (m.location === null));
+  if ((m.location_authority as { status: string } | undefined)?.status === 'active') check(t.location_ref !== null && confirmed.location_ref === 'user_confirmed');
   nullable(m.pending_clarification, v => { const c = object(v, ['assistant_message_id', 'missing_fields', 'question']); uuid(c.assistant_message_id); array(c.missing_fields, f => oneOf(f, fields), fields.length); text(c.question, 500, 1); });
   check((t.starts_at === null) === (t.ends_at === null));
   if (t.starts_at !== null) check(Date.parse(t.ends_at as string) > Date.parse(t.starts_at as string));
@@ -99,7 +106,8 @@ function card(value: unknown) {
   const c = object(value, ['provider_id', 'service_id', 'rank', 'business_name', 'experience_years', 'verification_status', 'rating', 'service', 'coverage', 'availability', 'rationales', 'caveats', 'evidence_ids', 'observed_at', 'expires_at']);
   uuid(c.provider_id); uuid(c.service_id); integer(c.rank, 1, 5); text(c.business_name); integer(c.experience_years, 0, 100); oneOf(c.verification_status, ['unverified', 'pending', 'verified']);
   const r = object(c.rating, ['average', 'count', 'label']); nullable(r.average, v => number(v, 0, 5)); integer(r.count); oneOf(r.label, ['No ratings yet', 'Aggregate listing rating']);
-  const s = object(c.service, ['title', 'category', 'reference_price']); text(s.title);
+  const s = object(c.service, ['title', 'category', 'reference_price'], ['description']); text(s.title);
+  if (Object.hasOwn(s, 'description')) check(text(s.description, 6000, 1).trim().length > 0);
   const category = object(s.category, ['id', 'name', 'slug']); uuid(category.id); text(category.name); text(category.slug);
   const price = object(s.reference_price, ['minor', 'currency', 'semantics']); check(/^\d+$/.test(text(price.minor, 19, 1))); currency(price.currency); oneOf(price.semantics, ['reference']);
   const area = object(c.coverage, ['city', 'district', 'country_code', 'distance_km', 'radius_km', 'coverage', 'distance_basis', 'location_precision']);
@@ -113,8 +121,10 @@ function publicResponse(value: unknown) {
   const status = (value as Record<string, unknown>).status;
   const grounded = status === 'recommendations' || status === 'no_match';
   const r = object(value, grounded ? ['status', 'clarification', 'recommendations', 'message', 'next_action', 'task_revision', 'coverage', 'caveats', 'metadata'] : ['status', 'clarification', 'message', 'next_action', 'task_revision', 'metadata']);
-  integer(r.task_revision); const m = object(r.metadata, ['prompt_version', 'schema_version']); nullable(m.prompt_version, v => text(v, 80));
+  integer(r.task_revision); const m = object(r.metadata, ['prompt_version', 'schema_version'], ['location_authority']); nullable(m.prompt_version, v => text(v, 80));
+  if (Object.hasOwn(m, 'location_authority')) authority(m.location_authority);
   if (grounded) {
+    if (m.location_authority) check((m.location_authority as { status: string }).status === 'active');
     check(r.clarification === null); oneOf(m.schema_version, ['ai-v3-phase4-decision-v1']);
     oneOf(r.message, ['Grounded provider options for your task. Reference prices require a quote.', 'No eligible match was found under the current confirmed constraints.']);
     const cards = array(r.recommendations, card, 5); check((status === 'recommendations') === Boolean(cards.length));
@@ -136,7 +146,9 @@ function publicResponse(value: unknown) {
 const conversationKeys = ['id', 'state_revision', 'task_state', 'created_at', 'updated_at'];
 function conversation(value: unknown, page = false) {
   const c = object(value, page ? [...conversationKeys, 'messages', 'next_cursor'] : conversationKeys);
-  uuid(c.id); integer(c.state_revision); taskState(c.task_state); timestamp(c.created_at); timestamp(c.updated_at); return c;
+  uuid(c.id); integer(c.state_revision); taskState(c.task_state);
+  check((c.task_state as { metadata: { revision: number } }).metadata.revision === c.state_revision);
+  timestamp(c.created_at); timestamp(c.updated_at); return c;
 }
 function message(value: unknown) {
   const m = object(value, ['id', 'turn_id', 'sequence_no', 'role', 'text', 'response', 'status', 'error_code', 'created_at', 'finished_at']);

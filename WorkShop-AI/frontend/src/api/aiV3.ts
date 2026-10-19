@@ -18,6 +18,9 @@ export const aiV3Api = {
     // Select allowed fields rather than serializing a caller's arbitrary object.
     const c = input.context;
     const context = c == null ? null : {
+      ...(c.objective_change ? { objective_change: {
+        action: c.objective_change.action, need_id: c.objective_change.need_id, description: c.objective_change.description,
+      } } : {}),
       category_id: c.category_id, location: c.location == null ? c.location : {
         location_id: c.location.location_id, latitude: c.location.latitude, longitude: c.location.longitude,
         label: c.location.label, precision: c.location.precision,

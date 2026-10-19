@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { publicLocationAuthoritySchema } = require('./location-authority.schema');
 const { timezoneSchema, timestampSchema, moneySchema, currencySchema } = require('./task-state.schema');
 
 const uuid = z.string().uuid();
@@ -27,7 +28,13 @@ const locationSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['latitude'], message: 'Database location coordinates must be resolved by the server.' });
   }
 });
+const objectiveChangeSchema = z.object({
+  action: z.literal('replace'),
+  need_id: z.string().min(1).max(80),
+  description: z.string().trim().min(1).max(500),
+}).strict();
 const inputContextSchema = z.object({
+  objective_change: objectiveChangeSchema.optional(),
   category_id: uuid.nullable().optional(),
   location: locationSchema.nullable().optional(),
   budget_min_minor: moneySchema.nullable().optional(),
@@ -69,7 +76,7 @@ const phase3ResponseSchema = z.object({
   ]),
   next_action: z.enum(['answer_clarification', 'manual_search']),
   task_revision: z.number().int().nonnegative(),
-  metadata: z.object({ prompt_version: z.string().max(80).nullable(),
+  metadata: z.object({ prompt_version: z.string().max(80).nullable(), location_authority: publicLocationAuthoritySchema.optional(),
     schema_version: z.literal('ai-v3-phase3-decision-v1') }).strict(),
 }).strict().superRefine((value, ctx) => {
   if (!decisionSchema.safeParse({status:value.status,clarification:value.clarification}).success
@@ -90,5 +97,5 @@ function parseInput(schema, value) {
 
 module.exports = {
   createConversationSchema, submitMessageSchema, conversationParamsSchema,
-  conversationQuerySchema, emptyBodySchema, inputContextSchema, phase3ResponseSchema, parseInput,
+  conversationQuerySchema, emptyBodySchema, inputContextSchema, objectiveChangeSchema, phase3ResponseSchema, parseInput,
 };

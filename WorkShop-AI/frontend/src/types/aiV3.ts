@@ -1,6 +1,8 @@
 export type TurnStatus = 'processing' | 'completed' | 'failed' | 'interrupted';
+export interface LocationAuthority { status: 'unconfirmed' | 'pending' | 'active'; revision: number }
 export type TaskField = 'problem_description' | 'category_ids' | 'location_ref' | 'budget_min_minor' | 'budget_max_minor' | 'currency' | 'starts_at' | 'ends_at' | 'timezone' | 'urgency' | 'needs' | 'require_schedule_overlap' | 'verified_only';
 export interface AiContext {
+  objective_change?: { action: 'replace'; need_id: string; description: string };
   category_id?: string | null;
   location?: { location_id?: string | null; latitude?: number | null; longitude?: number | null; label?: string | null; precision: 'user_point' | 'area_centre' } | null;
   budget_min_minor?: number | null; budget_max_minor?: number | null; currency?: string | null;
@@ -16,6 +18,7 @@ export interface AiTaskState {
   require_schedule_overlap: boolean; verified_only: boolean;
   source_refs: { field: TaskField; message_id: string; quote: string }[];
   metadata: {
+    location_authority?: LocationAuthority;
     schema_version: 'ai-v3-task-v1'; revision: number; locale: string | null;
     field_status: Record<TaskField, 'unknown' | 'inferred' | 'user_confirmed'>;
     location: { ref: string; source: 'user_selected_coordinates' | 'database_location'; precision: 'user_point' | 'area_centre'; source_id: string | null; latitude: number; longitude: number; country_code: string | null; city: string | null; district: string | null } | null;
@@ -28,7 +31,8 @@ export interface AiRecommendation {
   provider_id: string; service_id: string; rank: number; business_name: string; experience_years: number;
   verification_status: 'unverified' | 'pending' | 'verified';
   rating: { average: number | null; count: number; label: 'No ratings yet' | 'Aggregate listing rating' };
-  service: { title: string; category: { id: string; name: string; slug: string }; reference_price: { minor: string; currency: string; semantics: 'reference' } };
+  // Description is verbatim provider-reported listing text; older saved cards omit it.
+  service: { title: string; description?: string; category: { id: string; name: string; slug: string }; reference_price: { minor: string; currency: string; semantics: 'reference' } };
   coverage: { city: string; district: string | null; country_code: string; distance_km: number; radius_km: number; coverage: true; distance_basis: 'service_area_centre'; location_precision: 'user_point' | 'area_centre' };
   availability: { starts_at: string; ends_at: string; timezone: string; published_overlap_minutes: number; free_overlap_minutes: number; status: 'published_overlap' | 'no_overlap' | 'unknown'; reservation_guaranteed: false } | null;
   rationales: { need_id: string; relation: 'supports_need' | 'possible_fit' | 'tradeoff' | 'insufficient_evidence'; evidence_ids: string[]; text: string }[];
@@ -38,13 +42,13 @@ export interface TaskResponse {
   status: 'clarification' | 'out_of_scope' | 'unavailable';
   clarification: { question: string; missing_fields: TaskField[]; options: string[] } | null;
   message: string; next_action: 'answer_clarification' | 'manual_search'; task_revision: number;
-  metadata: { prompt_version: string | null; schema_version: 'ai-v3-phase3-decision-v1' };
+  metadata: { prompt_version: string | null; schema_version: 'ai-v3-phase3-decision-v1'; location_authority?: LocationAuthority };
 }
 export interface GroundedResponse {
   status: 'recommendations' | 'no_match'; clarification: null; recommendations: AiRecommendation[];
   message: string; next_action: 'contact_provider' | 'manual_search'; task_revision: number;
   coverage: { basis: 'eligible_database_subset'; search_complete: boolean }; caveats: Caveat[];
-  metadata: { prompt_version: string | null; schema_version: 'ai-v3-phase4-decision-v1' };
+  metadata: { prompt_version: string | null; schema_version: 'ai-v3-phase4-decision-v1'; location_authority?: LocationAuthority };
 }
 export type PublicResponse = TaskResponse | GroundedResponse;
 export interface AiConversation { id: string; state_revision: number; task_state: AiTaskState; created_at: string; updated_at: string }
