@@ -70,7 +70,11 @@
     "tabHours": "Working hours"
   },
   "editor": {
-    "areaInvalid": "Enter a city and a valid travel radius.",
+    "validation": {
+      "required": "This field is required.",
+      "experienceRange": "Enter whole years between 0 and 100.",
+      "radiusRange": "Enter a travel radius greater than 0 and up to 10,000 km."
+    },
     "areaDuplicate": "This service area is already in the list.",
     "saved": "Professional profile and service areas saved.",
     "photoUpdated": "Profile photo updated.",

@@ -75,6 +75,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
   const descriptionId = `service-detail-description-${service.serviceId}`;
   const tone = categoryStyles[service.categoryName] ?? 'sage';
   const formattedPrice = formatServicePrice(service.priceMinor, service.currency);
+  const priceLabel = service.referencePrice ? t('serviceDetail.summary.referencePrice', { price: formattedPrice }) : formattedPrice;
   const categoryName = categoryLabel(service.categoryName);
   const selectedBookingLocation = locations.find((location) => location.id === draft.locationId);
 
@@ -210,11 +211,11 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
                 <Link className="service-detail-profile-link" to={`/providers/${service.providerId}`}>{t('serviceDetail.detail.viewProfile')}</Link>
               </div>
               <div className="service-detail-meta">
-                {service.ratingCount > 0 && service.ratingAverage !== null
+                {service.ratingCount > 0 && service.ratingAverage != null
                   ? <span className="service-detail-rating" aria-label={t('serviceDetail.detail.ratingAria', { rating: formatOneDecimal(service.ratingAverage), count: service.ratingCount })}><span aria-hidden="true">★</span> {t('serviceDetail.detail.ratingSummary', { rating: formatOneDecimal(service.ratingAverage), count: service.ratingCount })}</span>
-                  : <span className="service-detail-rating service-detail-rating--empty">{t('serviceDetail.summary.noRatings')}</span>}
+                  : <span className="service-detail-rating service-detail-rating--empty">{service.ratingCount === 0 ? t('serviceDetail.summary.noRatings') : t('serviceDetail.summary.ratingUnavailable')}</span>}
                 {service.verificationStatus === 'verified' ? <span className="service-detail-verified"><span aria-hidden="true">✓</span> {t('serviceDetail.summary.verified')}</span> : null}
-                {service.distanceKm != null ? <span>{t('serviceDetail.detail.kmAway', { distance: formatOneDecimal(service.distanceKm) })}</span> : null}
+                {service.distanceKm != null ? <span>{service.distanceBasis === 'service_area_centre' ? t('serviceDetail.detail.kmToCentre', { distance: formatOneDecimal(service.distanceKm) }) : t('serviceDetail.detail.kmAway', { distance: formatOneDecimal(service.distanceKm) })}</span> : null}
               </div>
             </div>
           </header>
@@ -222,7 +223,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
           <section className="service-detail-section">
             <p className="search-eyebrow">{t('serviceDetail.detail.aboutEyebrow')}</p>
             <h3>{t('serviceDetail.detail.includesHeading')}</h3>
-            <p className="service-detail-description" id={descriptionId}>{service.description}</p>
+            <p className="service-detail-description" id={descriptionId}>{service.description || t('serviceDetail.detail.noDescription')}</p>
           </section>
 
           <section className="service-detail-section">
@@ -231,14 +232,14 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
             <dl className="service-detail-info-grid">
               <div><dt>{t('serviceDetail.detail.category')}</dt><dd>{categoryName}</dd></div>
               <div><dt>{t('serviceDetail.detail.provider')}</dt><dd>{service.businessName}</dd></div>
-              <div><dt>{t('serviceDetail.summary.listedPrice')}</dt><dd>{formattedPrice}</dd></div>
-              {service.distanceKm != null ? <div><dt>{t('serviceDetail.detail.distance')}</dt><dd>{t('serviceDetail.detail.kmAway', { distance: formatOneDecimal(service.distanceKm) })}</dd></div> : null}
+              <div><dt>{t('serviceDetail.summary.listedPrice')}</dt><dd>{priceLabel}</dd></div>
+              {service.distanceKm != null ? <div><dt>{service.distanceBasis === 'service_area_centre' ? t('serviceDetail.detail.distanceToCentre') : t('serviceDetail.detail.distance')}</dt><dd>{service.distanceBasis === 'service_area_centre' ? t('serviceDetail.detail.kmToCentre', { distance: formatOneDecimal(service.distanceKm) }) : t('serviceDetail.detail.kmAway', { distance: formatOneDecimal(service.distanceKm) })}</dd></div> : null}
             </dl>
           </section>
         </div>
 
           <footer className="service-detail-footer">
-            <div className="service-detail-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{formattedPrice}</strong></div>
+            <div className="service-detail-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{priceLabel}</strong></div>
             <button className="service-detail-message-button" type="button" onClick={() => { onClose(); navigate(`/customer/messages/new?providerId=${encodeURIComponent(service.providerId)}`); }}>{t('serviceDetail.detail.message')}</button>
             <button className="service-detail-booking-button" type="button" onClick={() => setStep('booking')}>{t('serviceDetail.detail.requestQuote')}</button>
           </footer></> : null}
@@ -265,7 +266,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
 
             <section className="booking-request-summary" aria-label={t('serviceDetail.summary.selectedService')}>
               <div><span>{categoryName}</span><h3>{service.title}</h3><p>{service.businessName}</p></div>
-              <div className="booking-request-listed-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{formattedPrice}</strong></div>
+              <div className="booking-request-listed-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{priceLabel}</strong></div>
             </section>
 
             <section className="booking-review-card" aria-label={t('serviceDetail.review.detailsLabel')}>

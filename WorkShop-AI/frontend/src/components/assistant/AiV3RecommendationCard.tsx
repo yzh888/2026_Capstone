@@ -1,4 +1,5 @@
-import type { AiRecommendation } from '../../types/aiV3';
+import type { i18n as I18n } from 'i18next';
+import type { AiRationale, AiRecommendation, Caveat } from '../../types/aiV3';
 import type { ServicePresentation } from '../../types/servicePresentation';
 import { formatMinorCurrencyExact } from '../../utils/currency';
 import { EvidenceDetails } from './EvidenceDetails';
@@ -8,6 +9,47 @@ import { categoryLabel } from '../../utils/category';
 
 const oneDecimal = (value: number) => new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
 
+const factKeys: Record<string, string> = {
+  '/service/title': 'serviceTitle', '/service/description': 'serviceDescription', '/service/skills': 'serviceSkills',
+  '/provider/profile_description': 'profileDescription', '/provider/experience_years': 'experienceYears',
+  '/provider/verification_status': 'verificationStatus', '/provider/rating_average': 'ratingAverage',
+  '/provider/rating_count': 'ratingCount', '/service/currency': 'currency', '/coverage/distance_km': 'distanceKm',
+  '/coverage/radius_km': 'radiusKm', '/coverage/coverage': 'coverage',
+  '/availability/published_overlap_minutes': 'publishedOverlap', '/availability/free_overlap_minutes': 'freeOverlap',
+  '/availability/status': 'availabilityStatus',
+};
+const translatedValuePaths = ['/provider/verification_status', '/coverage/coverage', '/availability/status'];
+
+function translate(i18n: I18n, key: string, values: Record<string, string> = {}) {
+  return i18n.t(key as never, values) as string;
+}
+/** Known caveat codes are shown in the current language; anything else keeps the server text. */
+export function caveatText(i18n: I18n, caveat: Caveat) {
+  const key = `assistant.caveats.${caveat.code}`;
+  return i18n.exists(key) ? translate(i18n, key) : caveat.message;
+}
+function factValue(i18n: I18n, path: string, value: string) {
+  if (!translatedValuePaths.includes(path)) return value;
+  let parsed: unknown;
+  try { parsed = JSON.parse(value); } catch { return value; }
+  const raw = String(parsed), key = `assistant.rationale.values.${raw}`;
+  const label = i18n.exists(key) ? translate(i18n, key) : raw;
+  // An untranslated label keeps the server's literal value, so English matches the server text exactly.
+  return label === raw ? value : label;
+}
+function factText(i18n: I18n, fact: { path: string; value: string }, r: AiRecommendation) {
+  if (fact.path === '/service/price_minor') return translate(i18n, 'assistant.rationale.price', { value: fact.value, currency: r.service.reference_price.currency });
+  if (fact.path === '/provider/rating_average' && r.rating.count === 0) return translate(i18n, 'assistant.rationale.noRatings');
+  const key = factKeys[fact.path];
+  return key ? translate(i18n, `assistant.rationale.facts.${key}`, { value: factValue(i18n, fact.path, fact.value) }) : null;
+}
+/** Renders the rationale sentence from its relation and fact parameters; the need description stays as given. Falls back to the server text. */
+export function rationaleText(i18n: I18n, reason: AiRationale, r: AiRecommendation) {
+  if (!reason.facts?.length || !reason.need_description) return reason.text;
+  const facts = reason.facts.map(fact => factText(i18n, fact, r));
+  if (facts.some(fact => fact === null)) return reason.text;
+  return `${facts.join('; ')}. ${translate(i18n, `assistant.rationale.relation.${reason.relation}`, { need: reason.need_description })}`;
+}
 export function toServicePresentation(r: AiRecommendation): ServicePresentation {
   return { serviceId: r.service_id, providerId: r.provider_id, title: r.service.title, businessName: r.business_name,
     categoryId: r.service.category.id, categoryName: r.service.category.name, currency: r.service.reference_price.currency,
@@ -15,7 +57,7 @@ export function toServicePresentation(r: AiRecommendation): ServicePresentation 
     verificationStatus: r.verification_status, distanceKm: r.coverage.distance_km, distanceBasis: r.coverage.distance_basis };
 }
 export function AiV3RecommendationCard({ recommendation: r, onDetails }: { recommendation: AiRecommendation; onDetails: (r: AiRecommendation) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const availability = r.availability && (r.availability.status === 'unknown' ? t('assistant.card.availabilityUnknown') : r.availability.status === 'no_overlap' ? t('assistant.card.availabilityNoOverlap') : t('assistant.card.availabilityOverlap', { minutes: r.availability.free_overlap_minutes }));
   return <article className="assistant-recommendation" aria-label={`${r.business_name}: ${r.service.title}`}>
     <header><span>{t('assistant.card.option', { rank: r.rank })}</span><h3>{r.service.title}</h3><p>{r.business_name}</p><small>{categoryLabel(r.service.category.name, r.service.category.slug)}</small></header>
@@ -28,8 +70,8 @@ export function AiV3RecommendationCard({ recommendation: r, onDetails }: { recom
       <div><dt>{t('assistant.card.distance')}</dt><dd>{t('assistant.card.distanceValue', { distance: oneDecimal(r.coverage.distance_km) })}</dd></div>
       {availability && <div><dt>{t('assistant.card.schedule')}</dt><dd>{t('assistant.card.noSlotReserved', { status: availability })}</dd></div>}
     </dl>
-    <ul className="assistant-rationales">{r.rationales.map((reason, i) => <li key={i}><strong>{t(`assistant.card.relation.${reason.relation}`)}</strong><p>{reason.text}</p></li>)}</ul>
-    {r.caveats.length > 0 && <ul aria-label={t('assistant.card.caveats')}>{r.caveats.map((c, i) => <li key={i}>{c.message}</li>)}</ul>}
+    <ul className="assistant-rationales">{r.rationales.map((reason, i) => <li key={i}><strong>{t(`assistant.card.relation.${reason.relation}`)}</strong><p>{rationaleText(i18n, reason, r)}</p></li>)}</ul>
+    {r.caveats.length > 0 && <ul aria-label={t('assistant.card.caveats')}>{r.caveats.map((c, i) => <li key={i}>{caveatText(i18n, c)}</li>)}</ul>}
     <EvidenceDetails recommendation={r} />
     <button type="button" className="secondary-action" onClick={() => onDetails(r)}>{t('assistant.card.viewDetails')}</button>
   </article>;

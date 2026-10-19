@@ -1,4 +1,4 @@
-import { useId, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../Modal';
 import type { Location } from '../../types/api';
@@ -12,6 +12,10 @@ export function BookingConfirmationModal({ busy, onClose, canSubmit, unresolved,
 }) {
   const { t } = useTranslation();
   const id = useId();
+  useEffect(() => {
+    const field = (['location', 'start', 'end'] as const).find(name => fieldErrors[name]);
+    if (field) document.getElementById(`${id}-${field}`)?.focus();
+  }, [fieldErrors, id]);
   return <Modal title={t('bookings.confirmModal.title')} description={t('bookings.confirmModal.description')} busy={busy} onClose={onClose} footer={<><button className="secondary-action" type="button" onClick={onClose} disabled={busy}>{t('bookings.confirmModal.cancel')}</button>{canSubmit && <button className="primary-action" form={id} type="submit" disabled={busy || unresolved}>{busy ? t('bookings.confirmModal.submitting') : t('bookings.confirmModal.submit')}</button>}</>}>
     {children}
     {canSubmit && <form id={id} className="booking-form booking-modal-form" onSubmit={onSubmit} noValidate>

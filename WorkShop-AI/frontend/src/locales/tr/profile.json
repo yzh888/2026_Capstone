@@ -70,7 +70,11 @@
     "tabHours": "Çalışma saatleri"
   },
   "editor": {
-    "areaInvalid": "Bir şehir ve geçerli bir hizmet yarıçapı girin.",
+    "validation": {
+      "required": "Bu alan zorunludur.",
+      "experienceRange": "0 ile 100 arasında tam yıl girin.",
+      "radiusRange": "0'dan büyük ve en fazla 10.000 km olan bir hizmet yarıçapı girin."
+    },
     "areaDuplicate": "Bu hizmet bölgesi zaten listede.",
     "saved": "Profesyonel profil ve hizmet bölgeleri kaydedildi.",
     "photoUpdated": "Profil fotoğrafı güncellendi.",

@@ -62,4 +62,23 @@ describe('LoginPage in Turkish', () => {
     expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeInTheDocument();
     expect(localStorage.getItem('workshop-ai.language')).toBe('en');
   });
+
+  it('shows translated field messages instead of submitting, and keeps typed input when the language changes', async () => {
+    render(<MemoryRouter><LoginPage /></MemoryRouter>);
+    const email = screen.getByLabelText('E-posta adresi');
+    await userEvent.type(email, 'ayse');
+    await userEvent.click(screen.getByRole('button', { name: 'Giriş yap' }));
+
+    expect(login).not.toHaveBeenCalled();
+    expect(email).toHaveFocus();
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+    expect(email).toHaveAccessibleDescription('Geçerli bir e-posta adresi girin.');
+    expect(screen.getByLabelText('Şifre')).toHaveAccessibleDescription('Bu alanı doldurun.');
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Dil' }), 'en');
+
+    expect(screen.getByLabelText('Email address')).toHaveValue('ayse');
+    expect(screen.getByLabelText('Email address')).toHaveAccessibleDescription('Enter a valid email address.');
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('Fill in this field.');
+  });
 });

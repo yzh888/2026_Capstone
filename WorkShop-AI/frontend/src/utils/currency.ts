@@ -20,17 +20,21 @@ export function formatMinorCurrency(priceMinor: number, currency = 'TRY', locale
   }
 }
 
-/** Decimal-string minor units never pass through floating-point arithmetic. */
-export function formatMinorCurrencyExact(minor: string, currency = 'TRY', locale = formatLocale()) {
-  if (!/^\d+$/.test(minor)) throw new Error('Use a nonnegative decimal minor-unit string.');
+/** Integer minor units (including strings beyond Number.MAX_SAFE_INTEGER) never pass through floating-point arithmetic. */
+export function formatMinorCurrencyExact(minor: number | string, currency = 'TRY', locale = formatLocale()) {
+  if (typeof minor === 'string' ? !/^-?\d+$/.test(minor) : !Number.isSafeInteger(minor)) throw new Error('Use an integer minor-unit amount.');
+  const amount = BigInt(minor);
+  const negative = amount < 0n;
   const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: currencyDisplay(currency) });
   const digits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
-  const padded = minor.padStart(digits + 1, '0');
-  const whole = BigInt(digits ? padded.slice(0, -digits) : padded);
-  const fraction = digits ? padded.slice(-digits) : '';
+  const absolute = negative ? -amount : amount;
+  const scale = 10n ** BigInt(digits);
+  const whole = absolute / scale;
+  const fraction = digits ? String(absolute % scale).padStart(digits, '0') : '';
   const digitFormatter = new Intl.NumberFormat(locale, { useGrouping: false });
   const digitMap = Array.from({ length: 10 }, (_, i) => digitFormatter.format(i));
-  return formatter.formatToParts(whole).map(part => part.type === 'fraction'
+  const signedWhole = negative ? (whole === 0n ? -0 : -whole) : whole;
+  return formatter.formatToParts(signedWhole).map(part => part.type === 'fraction'
     ? [...fraction].map(digit => digitMap[digit.charCodeAt(0) - 48]).join('') : part.value).join('');
 }
 

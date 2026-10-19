@@ -2,12 +2,15 @@ import type { AiContext } from '../types/aiV3';
 import { zonedDateTime } from './timezone';
 import { TranslatableError } from './errors';
 
-export function assistantSchedule(date: string, start: string, end: string, timezone: string): Pick<AiContext, 'starts_at' | 'ends_at' | 'timezone'> | null {
+export function assistantSchedule(date: string, start: string, end: string, timezone: string, hasSavedInterval = false): Pick<AiContext, 'starts_at' | 'ends_at' | 'timezone'> | null {
   if (!date && !start && !end && !timezone) return null;
   if (!timezone || (timezone !== 'UTC' && !timezone.includes('/'))) throw new TranslatableError('assistant.schedule.chooseTimezone');
   try { new Intl.DateTimeFormat('en', { timeZone: timezone }).format(); }
   catch { throw new TranslatableError('assistant.schedule.invalidTimezone'); }
-  if (!date && !start && !end) return { timezone };
+  if (!date && !start && !end) {
+    if (hasSavedInterval) throw new TranslatableError('assistant.schedule.savedIntervalIncomplete');
+    return { timezone };
+  }
   if (!date || !start || !end) throw new TranslatableError('assistant.schedule.incomplete');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) throw new TranslatableError('assistant.schedule.invalidFormat');
   const timestamp = (time: string) => {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import i18n from '../i18n';
+import i18n, { formatLocale } from '../i18n';
 import { categoryLabel } from '../utils/category';
 import { formatMinorCurrency } from '../utils/currency';
 import {
@@ -10,6 +10,10 @@ import {
   setComparisonScroll,
   setComparisonSelection,
 } from '../utils/searchComparison';
+
+function oneDecimal(value: number) {
+  return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+}
 
 function provided(value: string | number | null | undefined) {
   return value === null || value === undefined || value === '' ? i18n.t('search.comparison.notProvided') : String(value);
@@ -62,9 +66,9 @@ export function ServiceComparisonPage() {
     { key: 'category', label: t('search.comparison.category'), value: (service) => service.categoryName ? categoryLabel(service.categoryName, service.categorySlug) : provided(service.categoryName) },
     { key: 'price', label: t('search.comparison.listedPrice'), value: (service) => formatMinorCurrency(service.priceMinor, service.currency) },
     { key: 'description', label: t('search.comparison.description'), value: (service) => provided(service.description) },
-    { key: 'rating', label: t('search.comparison.rating'), value: (service) => service.ratingCount > 0 ? t('search.comparison.ratingValue', { average: service.ratingAverage.toFixed(1), total: service.ratingCount }) : t('search.comparison.notProvided') },
+    { key: 'rating', label: t('search.comparison.rating'), value: (service) => service.ratingCount > 0 ? t('search.comparison.ratingValue', { average: oneDecimal(service.ratingAverage), total: service.ratingCount }) : t('search.comparison.notProvided') },
     { key: 'verification', label: t('search.comparison.verification'), value: (service) => verificationLabel(service.verificationStatus) },
-    { key: 'distance', label: t('search.comparison.distance'), value: (service) => service.distanceKm === null ? t('search.comparison.notCalculated') : t('search.comparison.km', { distance: service.distanceKm.toFixed(1) }) },
+    { key: 'distance', label: t('search.comparison.distance'), value: (service) => service.distanceKm === null ? t('search.comparison.notCalculated') : t('search.comparison.km', { distance: oneDecimal(service.distanceKm) }) },
     { key: 'area', label: t('search.comparison.matchedArea'), value: matchedArea },
   ];
 

@@ -6,6 +6,7 @@ import { supportApi, customerActivityNotificationPath } from '../api/support';
 import { useAuth } from '../auth/AuthContext';
 import type { LayoutOutletContext } from './Layout';
 import type { Notification } from '../types/api';
+import { notificationBody } from '../utils/notification';
 
 export function CustomerActivityHeader({ action }: { action?: ReactNode }) {
   const { user } = useAuth();
@@ -71,7 +72,7 @@ export function CustomerActivityHeader({ action }: { action?: ReactNode }) {
               {!notification.readAt && <span className="message-unread-dot" aria-hidden="true" />}
               <strong>{t(`activity.notificationTitles.${notification.type}`, { defaultValue: notification.title })}</strong>
             </button>
-            {notification.body && <p className="booking-muted">{notification.body}</p>}
+            {notificationBody(notification) && <p className="booking-muted">{notificationBody(notification)}</p>}
           </div>
           <time className="booking-muted" dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString(formatLocale())}</time>
         </li>)}

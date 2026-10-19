@@ -5,6 +5,8 @@ import { formatLocale } from '../i18n';
 import { userApi } from '../api/user';
 import { useAuth } from '../auth/AuthContext';
 import { userMessageText, type UserMessage } from '../utils/errors';
+import { focusFirstInvalid, invalidFieldProps, type FieldErrors } from '../utils/formValidation';
+import { FieldError } from '../components/FieldError';
 import { EditProviderProfilePage } from './EditProviderProfilePage';
 import { ProviderServicesPage } from './ProviderServicesPage';
 import { ProviderAvailabilityPage } from './ProviderAvailabilityPage';
@@ -27,6 +29,17 @@ function avatarValidationMessage(file: File): UserMessage | null {
   if (!AVATAR_TYPES.includes(file.type)) return { key: 'profile.upload.imageType' };
   if (file.size > AVATAR_MAX_BYTES) return { key: 'profile.upload.imageTooLarge' };
   return null;
+}
+
+type ProfileField = 'displayName' | 'phone';
+const PROFILE_FIELD_IDS: Record<ProfileField, string> = { displayName: 'profile-display-name', phone: 'profile-phone' };
+
+function validateProfile(form: Record<ProfileField, string>): FieldErrors<ProfileField> {
+  const errors: FieldErrors<ProfileField> = {};
+  if (form.displayName.trim().length < 2) errors.displayName = { key: 'errors.field.displayName' };
+  const phone = form.phone.trim();
+  if (phone && phone.length < 7) errors.phone = { key: 'errors.field.phone' };
+  return errors;
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
@@ -62,6 +75,7 @@ function CustomerAccountPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<UserMessage | null>(null);
   const [success, setSuccess] = useState<UserMessage | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<ProfileField>>({});
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<UserMessage | null>(null);
 
@@ -86,7 +100,11 @@ function CustomerAccountPage() {
   }, [isEditing, busy]);
 
   const submit = async (event: FormEvent) => {
-    event.preventDefault(); setError(null); setSuccess(null); setBusy(true);
+    event.preventDefault(); setError(null); setSuccess(null);
+    const errors = validateProfile(form);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) { focusFirstInvalid(PROFILE_FIELD_IDS, errors); return; }
+    setBusy(true);
     try {
       const { user } = await userApi.updateProfile({ displayName: form.displayName, phone: form.phone.trim() || null });
       auth.updateUser(user); setForm({ displayName: user.displayName, phone: user.phone || '' }); setSuccess({ key: 'profile.customer.saved' }); setIsEditing(false);
@@ -121,8 +139,14 @@ function CustomerAccountPage() {
     } finally { setAvatarBusy(false); }
   };
 
+  const change = (field: ProfileField, value: string) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setFieldErrors((current) => ({ ...current, [field]: undefined }));
+  };
+
   const startEditing = () => {
     setSuccess(null);
+    setFieldErrors({});
     setIsEditing(true);
   };
 
@@ -178,10 +202,12 @@ function CustomerAccountPage() {
         <div className="profile-modal" role="dialog" aria-modal="true">
           <button className="profile-modal-close" type="button" onClick={() => setIsEditing(false)} disabled={busy}>×</button>
           <div className="section-heading"><div><p className="profile-kicker">{t('profile.customer.accountDetails')}</p><h2 id="edit-profile-title">{t('profile.customer.editProfile')}</h2></div><p>{t('profile.customer.keepCurrent')}</p></div>
-          <form className="profile-form" onSubmit={submit}>
-            <label>{t('profile.customer.displayName')}<input ref={nameRef} minLength={2} maxLength={120} value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} required /></label>
+          <form className="profile-form" onSubmit={submit} noValidate>
+            <label>{t('profile.customer.displayName')}<input ref={nameRef} {...invalidFieldProps(PROFILE_FIELD_IDS.displayName, fieldErrors.displayName)} minLength={2} maxLength={120} value={form.displayName} onChange={(e) => change('displayName', e.target.value)} required /></label>
+            <FieldError inputId={PROFILE_FIELD_IDS.displayName} error={fieldErrors.displayName} />
             <label>{t('profile.customer.email')} <span className="hint">{t('profile.customer.readOnly')}</span><input value={user.email} disabled /></label>
-            <label>{t('profile.customer.phone')} <span className="hint">{t('profile.customer.optional')}</span><input type="tel" minLength={7} maxLength={32} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder={t('profile.customer.phonePlaceholder')} /></label>
+            <label>{t('profile.customer.phone')} <span className="hint">{t('profile.customer.optional')}</span><input {...invalidFieldProps(PROFILE_FIELD_IDS.phone, fieldErrors.phone)} type="tel" minLength={7} maxLength={32} value={form.phone} onChange={(e) => change('phone', e.target.value)} placeholder={t('profile.customer.phonePlaceholder')} /></label>
+            <FieldError inputId={PROFILE_FIELD_IDS.phone} error={fieldErrors.phone} />
             <div className="profile-form-actions">
               <div>{error && <p className="error" role="alert">{userMessageText(error)}</p>}{success && <p className="success" role="status">{userMessageText(success)}</p>}</div>
               <div className="profile-modal-actions"><button className="secondary" type="button" onClick={() => setIsEditing(false)} disabled={busy}>{t('profile.customer.cancel')}</button><button className="primary" type="submit" disabled={busy}>{busy ? t('profile.customer.saving') : t('profile.customer.saveProfile')}</button></div>

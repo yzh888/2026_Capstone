@@ -177,6 +177,9 @@
   "VERIFICATION_SUBMISSION_NOT_FOUND": "Doğrulama başvurusu bulunamadı.",
   "AI_V3_INTERRUPTED": "Yapay zekâ yanıtı tamamlanmadan kesildi. Lütfen tekrar deneyin.",
   "SUBSCRIPTION_SUPERSEDED": "Bu konuşma için gönderilen daha yeni bir istek bunun yerini aldı.",
+  "form": {
+    "required": "Bu alanı doldurun."
+  },
   "http": {
     "400": "Lütfen girdiğiniz bilgileri kontrol edin.",
     "401": "Oturumunuz geçersiz veya süresi dolmuş.",

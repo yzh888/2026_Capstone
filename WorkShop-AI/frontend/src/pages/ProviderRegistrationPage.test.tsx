@@ -47,4 +47,24 @@ describe('ProviderRegistrationPage', () => {
     expect(screen.getByRole('heading', { name: 'Tell us about your services' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('This user already has a provider profile.');
   });
+
+  it('shows translated field messages instead of submitting and keeps typed values after switching language', async () => {
+    render(<MemoryRouter><ProviderRegistrationPage /></MemoryRouter>);
+    await userEvent.type(screen.getByLabelText('İşletme adı'), 'A');
+    const experience = screen.getByLabelText(/^Deneyim yılı/);
+    await userEvent.clear(experience);
+    await userEvent.type(experience, '101');
+    await userEvent.click(screen.getByRole('button', { name: 'Hizmet veren kaydını tamamla' }));
+
+    expect(providerApi.createProfile).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('İşletme adı')).toHaveFocus();
+    expect(screen.getByLabelText('İşletme adı')).toHaveAccessibleDescription('İşletme adı en az 2 karakter olmalıdır.');
+    expect(experience).toHaveAccessibleDescription('Deneyim yılı 0 ile 100 arasında bir tam sayı olmalıdır.');
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Dil' }), 'en');
+
+    expect(screen.getByLabelText('Business name')).toHaveValue('A');
+    expect(screen.getByLabelText(/^Years of experience/)).toHaveValue(101);
+    expect(screen.getByLabelText(/^Years of experience/)).toHaveAccessibleDescription('Years of experience must be a whole number between 0 and 100.');
+  });
 });

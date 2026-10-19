@@ -12,10 +12,10 @@ export class AiV3ProtocolError extends TranslatableError {
 // Mirrors the current backend public/task schemas. Validators inspect values;
 // they never manufacture defaults, strip facts, reorder cards or retain payloads.
 function check(condition: unknown): asserts condition { if (!condition) throw new Error('Invalid V3 DTO.'); }
-function object(value: unknown, keys: readonly string[]) {
+function object(value: unknown, keys: readonly string[], optional: readonly string[] = []) {
   check(value !== null && typeof value === 'object' && !Array.isArray(value));
   const record = value as Record<string, unknown>;
-  check(keys.every(key => Object.hasOwn(record, key)) && Object.keys(record).every(key => keys.includes(key)));
+  check(keys.every(key => Object.hasOwn(record, key)) && Object.keys(record).every(key => keys.includes(key) || optional.includes(key)));
   return record;
 }
 function text(value: unknown, max = 6000, min = 0) {
@@ -70,6 +70,38 @@ const questionFields: Record<string, readonly string[]> = {
   'Is published schedule overlap a requirement?': ['require_schedule_overlap'],
   'Would you like to adjust your service requirements or location?': ['category_ids', 'location_ref', 'needs'],
 };
+/** Stable translation keys for the closed clarification questions; the question text itself stays the protocol value. */
+export const clarificationQuestionKeys: Readonly<Record<string, string>> = {
+  'What type of local service do you need?': 'serviceType',
+  'Is the leak coming from a tap or from the drain?': 'leakSource',
+  'What part of the electrical installation needs attention?': 'electricalPart',
+  'What needs cleaning, and how large is the area?': 'cleaningScope',
+  'Which city or district is this service needed in?': 'location',
+  'Which city or district is the leaking sink in?': 'sinkLocation',
+  'Which of the locations you mentioned should I use?': 'whichLocation',
+  'What would you like repaired or changed?': 'repairScope',
+  'What budget range would you like to use?': 'budgetRange',
+  'Which currency is your budget in?': 'budgetCurrency',
+  'What date and time interval do you want to use?': 'interval',
+  'Which timezone should I use for that interval?': 'intervalTimezone',
+  'How urgent is the work?': 'urgency',
+  'Are there any specific requirements for the work?': 'hasRequirements',
+  'What specific requirements do you have?': 'requirements',
+  'Do you want only verified providers?': 'verifiedOnly',
+  'Is published schedule overlap a requirement?': 'scheduleOverlap',
+  'Would you like to adjust your service requirements or location?': 'adjustSearch',
+};
+export const clarificationOptionKeys: Readonly<Record<string, string>> = {
+  Tap: 'tap', Drain: 'drain', 'Not sure': 'notSure', Low: 'low', Normal: 'normal', High: 'high', Yes: 'yes', No: 'no',
+};
+/** The fixed English reply each status carries; other text is shown as sent. */
+export const replyMessages: Readonly<Record<string, string>> = {
+  clarification: 'Please answer the task question to continue.',
+  out_of_scope: 'I can help with local service requests in Türkiye.',
+  unavailable: 'AI assistance is unavailable. You can use manual search.',
+  recommendations: 'Grounded provider options for your task. Reference prices require a quote.',
+  no_match: 'No eligible match was found under the current confirmed constraints.',
+};
 function taskState(value: unknown) {
   const t = object(value, [...fields, 'source_refs', 'metadata']);
   nullable(t.problem_description, value => { const s = text(value, 2000, 1); check(s.trim() === s); });
@@ -96,6 +128,12 @@ function taskState(value: unknown) {
   if (t.budget_min_minor !== null && t.budget_max_minor !== null) check((t.budget_min_minor as number) <= (t.budget_max_minor as number));
 }
 function caveat(value: unknown) { const c = object(value, ['code', 'message']); oneOf(c.code, caveatCodes); text(c.message, 500); }
+function rationale(value: unknown) {
+  const r = object(value, ['need_id', 'relation', 'evidence_ids', 'text'], ['facts', 'need_description']);
+  text(r.need_id, 80, 1); oneOf(r.relation, ['supports_need', 'possible_fit', 'tradeoff', 'insufficient_evidence']); array(r.evidence_ids, uuid, 8, 1); text(r.text);
+  if (Object.hasOwn(r, 'facts')) array(r.facts, v => { const f = object(v, ['path', 'value']); text(f.path, 80, 1); text(f.value, 500); }, 8, 1);
+  if (Object.hasOwn(r, 'need_description')) text(r.need_description, 500, 1);
+}
 function card(value: unknown) {
   const c = object(value, ['provider_id', 'service_id', 'rank', 'business_name', 'experience_years', 'verification_status', 'rating', 'service', 'coverage', 'availability', 'rationales', 'caveats', 'evidence_ids', 'observed_at', 'expires_at']);
   uuid(c.provider_id); uuid(c.service_id); integer(c.rank, 1, 5); text(c.business_name); integer(c.experience_years, 0, 100); oneOf(c.verification_status, ['unverified', 'pending', 'verified']);
@@ -106,7 +144,7 @@ function card(value: unknown) {
   const area = object(c.coverage, ['city', 'district', 'country_code', 'distance_km', 'radius_km', 'coverage', 'distance_basis', 'location_precision']);
   text(area.city); nullable(area.district, v => text(v)); country(area.country_code); number(area.distance_km); number(area.radius_km, Number.MIN_VALUE); oneOf(area.coverage, [true]); oneOf(area.distance_basis, ['service_area_centre']); oneOf(area.location_precision, precision);
   nullable(c.availability, v => { const a = object(v, ['starts_at', 'ends_at', 'timezone', 'published_overlap_minutes', 'free_overlap_minutes', 'status', 'reservation_guaranteed']); timestamp(a.starts_at); timestamp(a.ends_at); timezone(a.timezone); integer(a.published_overlap_minutes); integer(a.free_overlap_minutes); oneOf(a.status, ['published_overlap', 'no_overlap', 'unknown']); oneOf(a.reservation_guaranteed, [false]); });
-  array(c.rationales, v => { const r = object(v, ['need_id', 'relation', 'evidence_ids', 'text']); text(r.need_id, 80, 1); oneOf(r.relation, ['supports_need', 'possible_fit', 'tradeoff', 'insufficient_evidence']); array(r.evidence_ids, uuid, 8, 1); text(r.text); }, 5, 1);
+  array(c.rationales, rationale, 5, 1);
   array(c.caveats, caveat, 10); array(c.evidence_ids, uuid, 160); timestamp(c.observed_at); timestamp(c.expires_at);
 }
 function publicResponse(value: unknown) {
@@ -130,7 +168,7 @@ function publicResponse(value: unknown) {
     else {
       const c = object(r.clarification, ['question', 'missing_fields', 'options']); oneOf(c.question, Object.keys(questionFields));
       unique(array(c.missing_fields, f => oneOf(f, questionFields[c.question as string]), 3, 1));
-      unique(array(c.options, o => oneOf(o, ['Tap', 'Drain', 'Not sure', 'Low', 'Normal', 'High', 'Yes', 'No']), 4));
+      unique(array(c.options, o => oneOf(o, Object.keys(clarificationOptionKeys)), 4));
     }
   }
 }
