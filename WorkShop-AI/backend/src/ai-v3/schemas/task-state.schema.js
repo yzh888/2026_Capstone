@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { locationAuthoritySchema, unconfirmedLocationAuthority } = require('./location-authority.schema');
 
 const uuid = z.string().uuid();
 const timezoneSchema = z.string().min(1).max(64).refine((value) => {
@@ -76,12 +77,24 @@ const taskStateSchema = z.object({
       missing_fields: z.array(z.enum(taskFields)).max(taskFields.length),
       question: z.string().min(1).max(500),
     }).strict().nullable(),
+    location_authority: locationAuthoritySchema.default(unconfirmedLocationAuthority),
   }).strict(),
 }).strict().superRefine((value, ctx) => {
   checkRanges(value, ctx);
   if ((value.location_ref === null) !== (value.metadata.location === null)
       || (value.metadata.location && value.location_ref !== value.metadata.location.ref)) {
     ctx.addIssue({ code: 'custom', path: ['location_ref'], message: 'Location reference must match server metadata.' });
+  }
+  const authority = value.metadata.location_authority;
+  if (authority.status === 'active' && (authority.revision < 1 || !authority.source_message_id || !authority.quotes.length
+    || authority.source_sequence_no < 1 || !['structured', 'service_text', 'clarification'].includes(authority.kind)
+    || authority.active_ref !== value.location_ref || !value.location_ref
+    || value.metadata.field_status.location_ref !== 'user_confirmed'
+    || authority.target_location_id !== value.metadata.location?.source_id)) {
+    ctx.addIssue({ code: 'custom', path: ['metadata', 'location_authority'], message: 'Invalid active location authority.' });
+  }
+  if (authority.status !== 'active' && authority.active_ref !== null) {
+    ctx.addIssue({ code: 'custom', path: ['metadata', 'location_authority'], message: 'Inactive location authority cannot grant a reference.' });
   }
 });
 

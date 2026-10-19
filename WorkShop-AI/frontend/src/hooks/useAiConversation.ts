@@ -58,6 +58,9 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
   const controller = useRef(new AbortController());
   const busy = useRef(false);
   const pending = useRef<SubmitMessageInput | null>(null);
+  // Local acknowledgment belongs to this exact receipt, including explicit retry.
+  // It is never serialized and does not assert that working task edits committed.
+  const admissionCallback = useRef<((turnId: string) => void) | null>(null);
   // A definitively rejected receipt is retained through failed conflict recovery,
   // but cannot be replayed. Only a fresh full read releases it for a new user action.
   const rejected = useRef<SubmitMessageInput | null>(null);
@@ -68,6 +71,11 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
   const createdCallback = useRef(onCreated); createdCallback.current = onCreated;
   const update = (patch: Partial<View>) => { current.current = { ...current.current, ...patch }; setView(current.current); };
   const live = (signal: AbortSignal) => !signal.aborted;
+  const confirmAdmission = (turnId: string) => {
+    const acknowledge = admissionCallback.current;
+    admissionCallback.current = null;
+    acknowledge?.(turnId);
+  };
 
   async function read(id: string, signal: AbortSignal, turnId?: string) {
     let cursor: string | undefined;
@@ -78,9 +86,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
       signal.throwIfAborted();
       messages = orderedMessages(messages, page.messages);
       if (!page.next_cursor) {
-        if (!turnId) rejected.current = null;
-        update({ conversation: page, messages: turnId ? orderedMessages(current.current.messages, messages) : messages,
-          ...(!turnId ? { freshness: 'confirmed' as const } : {}) });
+        update({ conversation: page, messages: turnId ? orderedMessages(current.current.messages, messages) : messages });
         return { ...page, messages };
       }
       if (page.next_cursor === cursor) throw new Error('Conversation pagination did not advance.');
@@ -92,9 +98,13 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     const origin = page.messages.find(m => m.role === 'user' && m.id === turnId);
     if (!origin || origin.status === 'processing') return false;
     const assistant = page.messages.find(m => m.role === 'assistant' && m.turn_id === turnId);
+    const stillProcessing = page.messages.some(m => m.role === 'user' && m.status === 'processing');
+    const sentText = pending.current?.text;
     pending.current = null;
-    update({ phase: origin.status === 'completed' ? 'idle' : 'error',
-      draft: origin.status === 'completed' && acknowledgedTurn.current === turnId ? '' : current.current.draft,
+    if (!stillProcessing) rejected.current = null;
+    update({ phase: stillProcessing ? 'processing' : origin.status === 'completed' ? 'idle' : 'error',
+      ...(!stillProcessing ? { freshness: 'confirmed' as const } : {}),
+      draft: origin.status === 'completed' && acknowledgedTurn.current === turnId && current.current.draft.trim() === sentText ? '' : current.current.draft,
       turn: { conversation_id: page.id, turn_id: turnId, status: origin.status!, error_code: origin.error_code, response: assistant?.response ?? null },
       notice: origin.status === 'completed' ? '' : 'This saved turn did not complete. It will not be automatically resent. You may send a new message explicitly.',
       errorCode: origin.error_code ?? '' });
@@ -107,27 +117,32 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
       const page = await read(id, signal, turnId);
       const origin = page.messages.find(m => m.id === turnId && m.role === 'user');
       if (origin && origin.status !== 'processing') {
-        const full = await read(id, signal);
-        finish(full, turnId);
+        await recover(id, signal, turnId);
         return;
       }
     }
     update({ phase: 'uncertain', notice: 'Processing is taking longer than expected. Reload saved state; your message will not be sent again automatically.' });
   }
   async function recover(id: string, signal: AbortSignal, turnId?: string) {
+    if (!pending.current) update({ freshness: 'unconfirmed' });
     const page = await read(id, signal);
-    if (turnId && finish(page, turnId)) return;
+    const finished = turnId ? finish(page, turnId) : false;
     const active = page.messages.find(m => m.role === 'user' && m.status === 'processing');
     if (active) {
       // A full read does not expose client_request_id. Never infer ownership of
       // an uncertain send from text equality or an unrelated active turn.
       if (!pending.current || turnId === active.id) {
+        if (!pending.current) update({ freshness: 'unconfirmed' });
         update({ turn: { conversation_id: id, turn_id: active.id, status: 'processing', error_code: null, response: null } });
         await poll(id, active.id, signal);
         return;
       }
     }
-    update({ phase: pending.current ? 'uncertain' : 'idle' });
+    if (finished && !active) return;
+    // Release recovery protection only after the complete read has been assessed;
+    // a page containing a processing turn must never briefly become sendable.
+    rejected.current = null;
+    update({ phase: pending.current ? 'uncertain' : 'idle', freshness: 'confirmed' });
   }
 
   useEffect(() => {
@@ -135,7 +150,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     route.current = { owner, id: routeId };
     if (handoff) return;
     controller.current.abort(); controller.current = new AbortController();
-    busy.current = false; pending.current = null; rejected.current = null; creation.current = null; acknowledgedTurn.current = null; localId.current = routeId;
+    busy.current = false; pending.current = null; admissionCallback.current = null; rejected.current = null; creation.current = null; acknowledgedTurn.current = null; localId.current = routeId;
     update(empty(owner));
     if (!owner || !routeId) return;
     const signal = controller.current.signal;
@@ -152,7 +167,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     return () => clearTimeout(timer);
   }, [view.cooldownUntil]);
 
-  async function perform(text?: string, context?: AiContext | null) {
+  async function perform(text?: string, context?: AiContext | null, onAdmitted?: (turnId: string) => void) {
     if (!owner || busy.current || current.current.freshness === 'unconfirmed' || rejected.current || current.current.cooldownUntil > Date.now() || (routeId && !current.current.conversation)) return;
     if (text !== undefined && (pending.current || !text.trim() || text.trim().length > 2000 || ['loading', 'processing', 'sending', 'uncertain'].includes(current.current.phase))) return;
     if (text === undefined && !pending.current && !creation.current) return;
@@ -160,7 +175,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     const signal = controller.current.signal;
     let delivered = false;
     update({ phase: 'sending', notice: '', errorCode: '', ...(text !== undefined ? { draft: text, turn: null } : {}) });
-    if (text !== undefined) acknowledgedTurn.current = null;
+    if (text !== undefined) { acknowledgedTurn.current = null; admissionCallback.current = onAdmitted ?? null; }
     try {
       if (!localId.current) {
         creation.current ??= { client_request_id: crypto.randomUUID(), locale: navigator.language || null, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null };
@@ -171,14 +186,17 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
         update({ conversation, recoveryAvailable: true });
         pending.current.expected_revision = conversation.state_revision;
         creation.current = null;
+        // Canonicalize immediately, before the first message request can remain
+        // in flight. The same-ID route handoff above preserves this receipt.
+        createdCallback.current?.(conversation.id);
       }
       pending.current ??= { client_request_id: crypto.randomUUID(), expected_revision: current.current.conversation!.state_revision, text: text!.trim(), context: structuredClone(context ?? null) };
       const result = await aiV3Api.submit(localId.current!, pending.current, signal);
       signal.throwIfAborted();
       delivered = true;
       acknowledgedTurn.current = result.turn_id;
+      confirmAdmission(result.turn_id);
       update({ turn: result });
-      createdCallback.current?.(result.conversation_id);
       if (result.status === 'processing') {
         update({ draft: '' });
         await poll(result.conversation_id, result.turn_id, signal);
@@ -191,21 +209,23 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     } catch (error) {
       if (!live(signal)) return;
       const e = safeError(error);
-      const conflict = e.code === 'STATE_CONFLICT';
       const unadmittedConflict = !delivered && ['STATE_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'TURN_IN_PROGRESS'].includes(e.code) && !e.turnId;
-      if (unadmittedConflict) { if (conflict) rejected.current = pending.current; pending.current = null; }
-      if (!delivered && (e.code === 'INVALID_AI_INPUT' || error instanceof ApiError && [401, 403, 404, 429].includes(error.status ?? 0))) { pending.current = null; creation.current = null; }
+      const requiresRecovery = unadmittedConflict || e.code === 'STATE_CONFLICT';
+      const rejectedBeforeAdmission = !delivered && !e.turnId && (e.code === 'INVALID_AI_INPUT' || error instanceof ApiError && [401, 403, 404, 429].includes(error.status ?? 0));
+      if (unadmittedConflict) { rejected.current = pending.current; pending.current = null; }
+      if (rejectedBeforeAdmission) { pending.current = null; creation.current = null; }
+      if (unadmittedConflict || rejectedBeforeAdmission) admissionCallback.current = null;
       update({ phase: pending.current ? 'uncertain' : 'error', notice: e.message, errorCode: e.code,
-        ...(conflict ? { freshness: 'unconfirmed' as const } : {}),
+        ...(requiresRecovery ? { freshness: 'unconfirmed' as const } : {}),
         cooldownUntil: error instanceof ApiError && error.status === 429 ? Date.now() + Math.max(1000, e.retryAfterMs || 60000) : 0 });
-      if (e.turnId && localId.current) { acknowledgedTurn.current = e.turnId; update({ turn: { conversation_id: localId.current, turn_id: e.turnId, status: 'processing', error_code: e.code, response: null } }); }
+      if (e.turnId && localId.current) { acknowledgedTurn.current = e.turnId; confirmAdmission(e.turnId); update({ turn: { conversation_id: localId.current, turn_id: e.turnId, status: 'processing', error_code: e.code, response: null } }); }
       if (localId.current) {
         try {
           await recover(localId.current, signal, e.turnId ?? current.current.turn?.turn_id);
-          if (live(signal) && conflict && unadmittedConflict && current.current.phase === 'idle') update({ notice: RECOVERY_SUCCEEDED, errorCode: '' });
+          if (live(signal) && unadmittedConflict && current.current.phase === 'idle') update({ notice: RECOVERY_SUCCEEDED, errorCode: '' });
         } catch (recoveryError) {
           if (live(signal)) update({ phase: pending.current ? 'uncertain' : 'error',
-            ...(conflict ? { freshness: 'unconfirmed' as const, notice: RECOVERY_FAILED } : recoveryError instanceof AiV3ProtocolError ? { notice: recoveryError.message, errorCode: 'FRONTEND_PROTOCOL_ERROR' } : {}) });
+            ...(requiresRecovery ? { freshness: 'unconfirmed' as const, notice: RECOVERY_FAILED } : recoveryError instanceof AiV3ProtocolError ? { notice: recoveryError.message, errorCode: 'FRONTEND_PROTOCOL_ERROR' } : {}) });
         }
       }
     } finally { if (live(signal)) busy.current = false; }
@@ -236,9 +256,9 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     canSend: Boolean(owner) && visible.freshness !== 'unconfirmed' && !rejected.current && (!routeId || Boolean(visible.conversation)) && !pending.current && !['loading', 'sending', 'processing', 'uncertain'].includes(visible.phase) && visible.cooldownUntil <= Date.now(),
     canRetry: visible.freshness !== 'unconfirmed' && visible.phase === 'uncertain' && Boolean(pending.current) && visible.cooldownUntil <= Date.now(),
     setDraft: (draft: string) => update({ draft }),
-    send: (text: string, context?: AiContext | null) => perform(text, context),
+    send: (text: string, context?: AiContext | null, onAdmitted?: (turnId: string) => void) => perform(text, context, onAdmitted),
     retry: () => perform(), reload, remove,
-    startNew: () => { controller.current.abort(); controller.current = new AbortController(); busy.current = false; pending.current = null; rejected.current = null; creation.current = null; acknowledgedTurn.current = null; localId.current = undefined; update(empty(owner)); },
+    startNew: () => { controller.current.abort(); controller.current = new AbortController(); busy.current = false; pending.current = null; admissionCallback.current = null; rejected.current = null; creation.current = null; acknowledgedTurn.current = null; localId.current = undefined; update(empty(owner)); },
   };
 }
 export type AiConversationController = ReturnType<typeof useAiConversation>;
