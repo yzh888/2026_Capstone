@@ -79,6 +79,10 @@ tags:
     description: >
       Administrator-only Provider lookup and operating-status management.
       Operating status is independent of account and verification status.
+  - name: Admin Categories
+    description: Administrator-only category creation, hierarchy and availability management.
+  - name: Admin Services
+    description: Administrator-only Service lookup and soft removal with a recorded reason.
 
 components:
   securitySchemes:
@@ -614,6 +618,8 @@ components:
         name: { type: string }
         slug: { type: string }
         isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
 
     Service:
       type: object
@@ -632,6 +638,21 @@ components:
           type: array
           items: { type: string }
         status: { type: string, enum: [draft, active, inactive, archived] }
+        adminRemovedAt: { type: string, format: date-time, nullable: true }
+        adminRemovalReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminService:
+      allOf:
+        - $ref: '#/components/schemas/Service'
+        - type: object
+          properties:
+            provider:
+              type: object
+              properties:
+                businessName: { type: string }
+                ownerDisplayName: { type: string }
 
     Location:
       type: object
@@ -2519,6 +2540,301 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /admin/categories:
+    get:
+      tags: [Admin Categories]
+      summary: List all categories for administrators
+      description: >
+        Requires a currently active administrator. Includes inactive categories
+        and descendants of inactive parents. The active filter checks the row's
+        own isActive value; it is not the effective public-availability state.
+        Search matches a case-insensitive literal part of name or slug. Results
+        are ordered by name and ID ascending.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: active
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: q
+          in: query
+          description: Trimmed name or slug search text.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Matching categories and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories, pagination]
+                properties:
+                  categories:
+                    type: array
+                    items: { $ref: '#/components/schemas/Category' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Categories]
+      summary: Create a category
+      description: >
+        Requires a currently active administrator. A new category is active by
+        default; its slug is fixed after creation. A parent must exist, but an
+        inactive parent may be selected. Public availability still requires the
+        category and every ancestor to be active.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                slug:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                  pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+                parentId: { type: string, format: uuid, nullable: true }
+                isActive: { type: boolean, default: true }
+      responses:
+        '201':
+          description: Created category
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category]
+                properties:
+                  category: { $ref: '#/components/schemas/Category' }
+        '400':
+          description: VALIDATION_ERROR or INVALID_PARENT_CATEGORY
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: CATEGORY_ALREADY_EXISTS for a duplicate name or slug
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/categories/{categoryId}:
+    get:
+      tags: [Admin Categories]
+      summary: Get a category for administrators
+      description: Requires a currently active administrator; inactive categories remain readable.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Category detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category]
+                properties:
+                  category: { $ref: '#/components/schemas/Category' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: CATEGORY_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    patch:
+      tags: [Admin Categories]
+      summary: Rename, reparent or change category state
+      description: >
+        Requires a currently active administrator. Supply at least one field.
+        Slug cannot be changed. Reparenting cannot create a cycle. An inactive
+        ancestor hides otherwise active descendants and their Services from
+        public discovery without changing descendant isActive flags or deleting
+        history. Re-enabling that ancestor can restore public eligibility when
+        all other conditions still hold.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              anyOf:
+                - required: [name]
+                - required: [parentId]
+                - required: [isActive]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                parentId: { type: string, format: uuid, nullable: true }
+                isActive: { type: boolean }
+      responses:
+        '200':
+          description: Current category detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category]
+                properties:
+                  category: { $ref: '#/components/schemas/Category' }
+        '400':
+          description: VALIDATION_ERROR, INVALID_PARENT_CATEGORY or CATEGORY_PARENT_CYCLE
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: CATEGORY_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: CATEGORY_ALREADY_EXISTS for a duplicate name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/services:
+    get:
+      tags: [Admin Services]
+      summary: List all Provider Services for administrators
+      description: >
+        Requires a currently active administrator. Includes draft, inactive,
+        archived and admin-removed Services. Search matches a case-insensitive
+        literal part of the Service title, Provider business name or owner
+        display name. Results are ordered by creation time and ID descending.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: providerId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, active, inactive, archived] }
+        - name: q
+          in: query
+          description: Trimmed title, business name or owner display name search text.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Matching Services and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [services, pagination]
+                properties:
+                  services:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminService' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/services/{serviceId}:
+    get:
+      tags: [Admin Services]
+      summary: Get a Service for administrators
+      description: Requires a currently active administrator; removed Services remain readable.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Service management detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service]
+                properties:
+                  service: { $ref: '#/components/schemas/AdminService' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: SERVICE_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/services/{serviceId}/remove:
+    patch:
+      tags: [Admin Services]
+      summary: Soft-remove a Service with a reason
+      description: >
+        Requires a currently active administrator. Sets status to inactive and
+        records adminRemovedAt and adminRemovalReason. The Service disappears
+        from public lists, search and recommendations; historical requests,
+        quotes, bookings and reviews remain stored. Its Provider owner may read
+        the removal reason but cannot reactivate it through the ordinary
+        Service update endpoint. V1 provides no restoration endpoint.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '200':
+          description: Removed Service management detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service]
+                properties:
+                  service: { $ref: '#/components/schemas/AdminService' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: SERVICE_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: SERVICE_ALREADY_REMOVED or SERVICE_STATE_CHANGED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /admin/provider-verifications:
     get:
       tags: [Provider Verification]
@@ -2807,6 +3123,11 @@ paths:
     get:
       tags: [Categories]
       summary: List categories
+      description: >
+        Defaults to active=true. Active results require the category and all
+        ancestors to be active. Explicit active=false returns categories whose
+        own isActive flag is false; it does not include active descendants of
+        inactive parents. Administrator endpoints show the full hierarchy.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
@@ -2830,6 +3151,10 @@ paths:
     get:
       tags: [Categories]
       summary: Category detail
+      description: >
+        A category with an inactive ancestor is unavailable here even if its
+        own isActive flag is true. Administrators can inspect it through the
+        admin category detail endpoint.
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
@@ -2847,7 +3172,8 @@ paths:
         suspended Provider may save an unpublished Service but cannot create
         one with status active. Active creation requires an eligible owner
         account, Provider role and qualification status. The Provider is
-        locked in the same transaction as the insert.
+        locked in the same transaction as the insert. The selected Category
+        and every ancestor must be active (400 INVALID_CATEGORY otherwise).
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -2883,9 +3209,11 @@ paths:
       description: >
         Defaults to active services from publicly eligible Providers:
         operationally active, owner account active, Provider role retained,
-        and verification status neither rejected nor suspended. Other status
-        filters require authentication; Providers may inspect their own
-        unpublished services and Admins may inspect any Provider.
+        verification status neither rejected nor suspended, and a Category
+        whose full ancestor path is active. Admin-removed Services are inactive
+        and do not appear in the default public list. Other status filters
+        require authentication; Providers may inspect their own unpublished
+        services and Admins may inspect any Provider.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
@@ -2919,8 +3247,9 @@ paths:
       summary: Service detail
       description: >
         Public callers receive only active services from publicly eligible
-        Providers. The owning Provider and Admin may inspect historical
-        services even when they are no longer publicly visible. Other callers
+        Providers and active category paths. The owning Provider and Admin may
+        inspect historical services, including admin-removed Services and their
+        removal reasons, even when no longer publicly visible. Other callers
         receive 404 without disclosure of the service's existence.
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2942,7 +3271,10 @@ paths:
         Service out of active status during operating suspension. Publishing,
         reactivating or editing a Service that remains active requires current
         Provider business eligibility, checked under a Provider row lock in
-        the update transaction. Ordinary Admin updates do not bypass this rule.
+        the update transaction. A new categoryId and activation require an
+        active category path. An admin-removed Service cannot be reactivated
+        through this endpoint (409 SERVICE_ADMIN_REMOVED). Ordinary Admin
+        updates do not bypass these rules.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2971,7 +3303,8 @@ paths:
           description: >
             PROVIDER_SUSPENDED when the update would leave the Service active
             during operating suspension; PROVIDER_NOT_ELIGIBLE when another
-            Provider eligibility check fails.
+            Provider eligibility check fails; SERVICE_ADMIN_REMOVED when a
+            removed Service would be reactivated.
     delete:
       tags: [Services]
       summary: Deactivate a service
@@ -6000,10 +6333,10 @@ paths:
         neither rejected nor suspended. If q is supplied, it is first run
         through an MVP rule-based parser that recognises "today", "tomorrow",
         "this morning", "this afternoon", "this evening", a date word combined
-        with a time-of-day word (e.g. "tomorrow evening"), one of the project's
-        seed categories (electrician, plumber/plumbing, cleaner/cleaning,
-        locksmith, air conditioner/air conditioning/AC maintenance, washing
-        machine/appliance repair), the phrase "near me", the word
+        with a time-of-day word (e.g. "tomorrow evening"), names or slugs of
+        currently available categories, common aliases for the
+        six seeded categories while each corresponding category is available,
+        the phrase "near me", the word
         "affordable", and a few filler phrases ("I need", "I need someone
         to", "someone to"). A recognised date/time or category is merged into
         availableOn/availableTime/categoryId only when those were not already
@@ -6016,9 +6349,9 @@ paths:
         explicitly. Neither ever invents a price ceiling, a latitude/longitude,
         or a radius. Words consumed by any of the above are removed from the
         keyword search text; anything else in q is matched against the service
-        title, description and category name. The parser does not recognise
-        prices, categories outside the seed list, or any phrase beyond the
-        ones listed here.
+        title, description and category name. The parser does not infer a new
+        category from a vague description, recognise prices, or recognise
+        other phrases beyond the rules listed here.
 
         When lat and lng are supplied, every result also carries a
         matchedLocation object describing the service area the distance was
