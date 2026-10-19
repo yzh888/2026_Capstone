@@ -148,6 +148,21 @@ const publicProviderEligibilitySql = `
   )
 `;
 
+const activeCategoryPathSql = `
+  NOT EXISTS (
+    WITH RECURSIVE category_path AS (
+      SELECT root.id, root.parent_id, root.is_active
+      FROM categories root
+      WHERE root.id = c.id
+      UNION
+      SELECT parent.id, parent.parent_id, parent.is_active
+      FROM categories parent
+      JOIN category_path child ON child.parent_id = parent.id
+    )
+    SELECT 1 FROM category_path WHERE is_active = FALSE
+  )
+`;
+
 async function search(filters, client) {
   const values = [];
   function param(value) {
@@ -158,6 +173,7 @@ async function search(filters, client) {
   const hasLocation = filters.lat !== undefined && filters.lng !== undefined;
   const conditions = [
     "s.status = 'active'",
+    activeCategoryPathSql,
     "p.verification_status NOT IN ('rejected', 'suspended')",
     publicProviderEligibilitySql,
   ];
@@ -273,6 +289,7 @@ async function findAlternativeProviders(filters, client) {
   const hasLocation = filters.lat !== undefined && filters.lng !== undefined;
   const conditions = [
     "s.status = 'active'",
+    activeCategoryPathSql,
     "p.verification_status NOT IN ('rejected', 'suspended')",
     publicProviderEligibilitySql,
     `p.id <> ${param(filters.excludeProviderId)}`,

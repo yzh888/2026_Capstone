@@ -11,8 +11,10 @@ const { serverConfig } = require('./config/env');
 const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
 const { adminAnalyticsRouter } = require('./routes/admin-analytics.routes');
+const { adminCategoryRouter } = require('./routes/admin-category.routes');
 const { adminCustomerRouter } = require('./routes/admin-customer.routes');
 const { adminProviderRouter } = require('./routes/admin-provider.routes');
+const { adminServiceRouter } = require('./routes/admin-service.routes');
 const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
 const { credentialRouter } = require('./routes/credential.routes');
@@ -143,9 +145,11 @@ app.use('/api/v1/push-devices', pushDeviceRouter);
 app.use('/api/v1/review-analyses', reviewAnalysisRouter);
 app.use('/api/v1/feedback', feedbackRouter);
 app.use('/api/v1/admin/analytics', adminAnalyticsRouter);
+app.use('/api/v1/admin/categories', adminCategoryRouter);
 app.use('/api/v1/admin/customers', adminCustomerRouter);
 app.use('/api/v1/admin/feedback', adminFeedbackRouter);
 app.use('/api/v1/admin/providers', adminProviderRouter);
+app.use('/api/v1/admin/services', adminServiceRouter);
 app.use(
   '/api/v1/admin/provider-verifications',
   adminProviderVerificationRouter,

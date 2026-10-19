@@ -4,10 +4,9 @@ const DATE_WORD_OFFSETS = { today: 0, tomorrow: 1 };
 // time-of-day boundaries, so these three are just reasonable stand-ins.
 const TIME_OF_DAY = { morning: '09:00', afternoon: '14:00', evening: '18:00' };
 
-// Only the categories that exist in the seed data (database/seeds/001_roles_and_categories.sql).
-// Each pattern also accepts a leading "a"/"an" so "I need a plumber" leaves no stray
-// article behind once the category phrase is removed.
-const CATEGORY_PATTERNS = [
+// Preserve common names for seeded categories. When an active catalogue is
+// supplied, these aliases only apply while their target slug is available.
+const CATEGORY_ALIASES = [
   { slug: 'electrician', pattern: /\b(?:an? )?electricians?\b/i },
   { slug: 'plumbing', pattern: /\b(?:an? )?(?:plumbers?|plumbing)\b/i },
   { slug: 'cleaning', pattern: /\b(?:an? )?(?:cleaners?|cleaning)\b/i },
@@ -64,9 +63,45 @@ function findTimeWord(text) {
   return null;
 }
 
-function findCategoryPhrase(text) {
-  for (const category of CATEGORY_PATTERNS) {
-    if (category.pattern.test(text)) return category;
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function categoryNamePattern(phrase) {
+  const words = phrase.trim().split(/[\s-]+/).filter(Boolean);
+  if (!words.length) return null;
+  const name = words.map(escapeRegex).join('[\\s-]+');
+  return new RegExp(`(^|[^\\p{L}\\p{N}])(?:an?\\s+)?${name}(?=$|[^\\p{L}\\p{N}])`, 'iu');
+}
+
+function findCategoryPhrase(text, categories) {
+  const activeCategories = Array.isArray(categories)
+    ? categories.filter((category) => category
+      && typeof category.slug === 'string'
+      && category.isActive !== false
+      && category.is_active !== false)
+    : null;
+
+  if (activeCategories) {
+    const names = activeCategories.flatMap((category) =>
+      [category.name, category.slug].filter((phrase) => typeof phrase === 'string')
+        .map((phrase) => ({ slug: category.slug, phrase: phrase.trim() }))
+        .filter((entry) => entry.phrase));
+    names.sort((left, right) => right.phrase.length - left.phrase.length
+      || left.slug.localeCompare(right.slug));
+    for (const entry of names) {
+      const pattern = categoryNamePattern(entry.phrase);
+      if (pattern.test(text)) return { slug: entry.slug, pattern };
+    }
+  }
+
+  const activeSlugs = activeCategories
+    ? new Set(activeCategories.map((category) => category.slug))
+    : null;
+  for (const category of CATEGORY_ALIASES) {
+    if ((!activeSlugs || activeSlugs.has(category.slug)) && category.pattern.test(text)) {
+      return category;
+    }
   }
   return null;
 }
@@ -75,14 +110,14 @@ function findCategoryPhrase(text) {
 //   - "today" / "tomorrow" on their own
 //   - "this morning" / "this afternoon" / "this evening" as today plus a time
 //   - a date word together with a time word, e.g. "tomorrow evening"
-//   - one of the project's seed categories (e.g. "electrician", "plumber")
+//   - active catalogue names/slugs when supplied, plus seeded-category aliases
 //   - "near me" (the caller's coordinates decide the rest, in search.service.js)
 //   - "affordable" as a hint to sort by price
 //   - a few filler phrases: "I need", "I need someone to", "someone to"
 // A time word with no date context (no "today"/"tomorrow", no "this") is left
 // as ordinary keyword text instead of being turned into an unusable, silent
 // availableTime with no matching day.
-function parseSearchText(text, now = new Date()) {
+function parseSearchText(text, now = new Date(), categories) {
   let remaining = text;
   let availableOn;
   let availableTime;
@@ -110,7 +145,7 @@ function parseSearchText(text, now = new Date()) {
     }
   }
 
-  const categoryMatch = findCategoryPhrase(remaining);
+  const categoryMatch = findCategoryPhrase(remaining, categories);
   if (categoryMatch) {
     categorySlug = categoryMatch.slug;
     remaining = remaining.replace(categoryMatch.pattern, ' ');

@@ -1,13 +1,28 @@
 function normalizeSql(column) {
   return `BTRIM(regexp_replace(lower(translate(${column},'İIıŞşĞğÜüÖöÇçÂâÎîÛû','iiiSsGgUuOoCcAaIiUu')),'[^a-z0-9]+',' ','g'))`;
 }
+const activeCategoryPathSql = `NOT EXISTS (
+  WITH RECURSIVE ancestors AS (
+    SELECT parent.id, parent.parent_id, parent.is_active
+    FROM categories parent
+    WHERE parent.id = c.parent_id
+    UNION
+    SELECT parent.id, parent.parent_id, parent.is_active
+    FROM categories parent
+    JOIN ancestors child ON child.parent_id = parent.id
+  )
+  SELECT 1 FROM ancestors WHERE is_active = FALSE
+)`;
 function createCatalogRepository() {
   return {
     async categories(after, limit, client) {
-      return (await client.query('SELECT id,parent_id,name,slug,is_active,updated_at FROM categories WHERE is_active AND ($1::uuid IS NULL OR id>$1) ORDER BY id LIMIT $2', [after, limit + 1])).rows;
+      return (await client.query(`SELECT c.id,c.parent_id,c.name,c.slug,c.is_active,c.updated_at
+        FROM categories c WHERE c.is_active AND ${activeCategoryPathSql}
+        AND ($1::uuid IS NULL OR c.id>$1) ORDER BY c.id LIMIT $2`, [after, limit + 1])).rows;
     },
     async activeCategories(ids, client) {
-      return (await client.query('SELECT id FROM categories WHERE is_active AND id=ANY($1::uuid[])', [ids])).rows;
+      return (await client.query(`SELECT c.id FROM categories c WHERE c.is_active
+        AND ${activeCategoryPathSql} AND c.id=ANY($1::uuid[])`, [ids])).rows;
     },
     async locations(args, client) {
       return (await client.query(`SELECT id,country_code,city,district,latitude,longitude,updated_at FROM locations WHERE visibility='public' AND ($1::text IS NULL OR country_code=$1) AND ${normalizeSql('city')}=$2 AND ($3::text IS NULL OR ${normalizeSql('district')}=$3) ORDER BY id LIMIT $4`, [args.country_code, args.city, args.district, args.limit + 1])).rows;
