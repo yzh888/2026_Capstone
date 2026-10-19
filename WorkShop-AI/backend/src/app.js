@@ -40,6 +40,7 @@ const {
   paymentRouter,
   providerSupportRouter,
 } = require('./routes/support.routes');
+const { pushDeviceRouter } = require('./routes/push-device.routes');
 const { userRouter } = require('./routes/user.routes');
 const { bookingRouter, quoteRouter, serviceRequestRouter } = require('./routes/workflow.routes');
 
@@ -120,6 +121,7 @@ app.use('/api/v1/favorites', favoriteRouter);
 app.use('/api/v1/conversations', conversationRouter);
 app.use('/api/v1/payments', paymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
+app.use('/api/v1/push-devices', pushDeviceRouter);
 app.use('/api/v1/review-analyses', reviewAnalysisRouter);
 app.use('/api/v1/providers', providerMarketplaceRouter);
 app.use('/api/v1/providers', providerSupportRouter);

@@ -1,4 +1,5 @@
 const { getPool } = require('../config/database');
+const { isPushEnabled } = require('../config/env');
 
 function queryable(client) {
   return client || getPool();
@@ -488,13 +489,28 @@ async function listPayments(filters, scope, client) {
   };
 }
 
+// The push tasks are written by the same statement as the notification, so
+// they commit or roll back together with the caller's transaction.
 async function createNotification(userId, notification, client) {
   const result = await queryable(client).query(
     `
-      INSERT INTO notifications (user_id, type, title, body, metadata, dedupe_key)
-      VALUES ($1, $2, $3, $4, $5, $6)
-      ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
-      RETURNING *
+      WITH inserted AS (
+        INSERT INTO notifications (user_id, type, title, body, metadata, dedupe_key)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (user_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
+        RETURNING *
+      ),
+      queued AS (
+        INSERT INTO push_deliveries (notification_id, device_id, user_id)
+        SELECT inserted.id, push_devices.id, inserted.user_id
+        FROM inserted
+        JOIN push_devices
+          ON push_devices.user_id = inserted.user_id
+         AND push_devices.disabled_at IS NULL
+        WHERE $7::boolean
+        ON CONFLICT (notification_id, device_id) DO NOTHING
+      )
+      SELECT * FROM inserted
     `,
     [
       userId,
@@ -503,6 +519,7 @@ async function createNotification(userId, notification, client) {
       notification.body,
       notification.metadata || null,
       notification.dedupeKey || null,
+      isPushEnabled(),
     ],
   );
   // Duplicate (same user + dedupe_key) -> nothing inserted.

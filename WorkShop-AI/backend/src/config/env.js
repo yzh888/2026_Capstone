@@ -124,6 +124,43 @@ const reviewAnalysisEnvSchema = z
     { path: ['REVIEW_ANALYSIS_LEASE_MS'], message: 'Must be at least the timeout plus 5000 ms.' },
   );
 
+// Only read when PUSH_NOTIFICATIONS_ENABLED=true.
+const pushEnvSchema = z
+  .object({
+    EXPO_ACCESS_TOKEN: z.string().trim().optional().default(''),
+    PUSH_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(10_000),
+    PUSH_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).max(3_600_000).default(10_000),
+    PUSH_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(50),
+    PUSH_LEASE_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(60_000),
+    PUSH_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
+    PUSH_RETRY_BASE_MS: z.coerce.number().int().min(1000).max(3_600_000).default(30_000),
+    PUSH_RECEIPT_DELAY_MS: z.coerce.number().int().min(1000).max(86_400_000).default(15 * 60 * 1000),
+    PUSH_MAX_RECEIPT_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(4),
+  })
+  .refine(
+    (values) => values.PUSH_LEASE_MS >= values.PUSH_REQUEST_TIMEOUT_MS + 5000,
+    { path: ['PUSH_LEASE_MS'], message: 'Must be at least the timeout plus 5000 ms.' },
+  );
+
+function isPushEnabled() {
+  return process.env.PUSH_NOTIFICATIONS_ENABLED === 'true';
+}
+
+function getPushConfig() {
+  const parsed = parseOrThrow(pushEnvSchema, process.env, 'Push notifications');
+  return {
+    accessToken: parsed.EXPO_ACCESS_TOKEN || null,
+    timeoutMs: parsed.PUSH_REQUEST_TIMEOUT_MS,
+    pollIntervalMs: parsed.PUSH_POLL_INTERVAL_MS,
+    batchSize: parsed.PUSH_BATCH_SIZE,
+    leaseMs: parsed.PUSH_LEASE_MS,
+    maxAttempts: parsed.PUSH_MAX_ATTEMPTS,
+    retryBaseMs: parsed.PUSH_RETRY_BASE_MS,
+    receiptDelayMs: parsed.PUSH_RECEIPT_DELAY_MS,
+    maxReceiptAttempts: parsed.PUSH_MAX_RECEIPT_ATTEMPTS,
+  };
+}
+
 function isReviewAnalysisEnabled() {
   return process.env.REVIEW_ANALYSIS_ENABLED === 'true';
 }
@@ -254,8 +291,10 @@ module.exports = {
   getGeoapifyConfig,
   isGeoapifyConfigured,
   getGoogleConfig,
+  getPushConfig,
   getReviewAnalysisConfig,
   isGoogleConfigured,
+  isPushEnabled,
   isReviewAnalysisEnabled,
   serverConfig,
 };

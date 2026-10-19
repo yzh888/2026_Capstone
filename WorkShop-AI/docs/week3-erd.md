@@ -293,6 +293,40 @@ erDiagram
         timestamptz created_at
     }
 
+    PUSH_DEVICES {
+        uuid id PK
+        uuid user_id FK
+        uuid installation_id UK
+        varchar platform
+        varchar push_token
+        timestamptz disabled_at
+        varchar disabled_reason
+        integer registration_version
+        timestamptz last_registered_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    PUSH_DELIVERIES {
+        uuid id PK
+        uuid notification_id FK
+        uuid device_id FK
+        uuid user_id FK
+        varchar status
+        smallint attempt_count
+        smallint receipt_attempt_count
+        timestamptz next_attempt_at
+        timestamptz lease_expires_at
+        uuid claim_token
+        varchar ticket_id
+        integer sent_registration_version
+        varchar last_error_code
+        timestamptz ticketed_at
+        timestamptz finished_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     FAVORITES {
         uuid id PK
         uuid customer_id FK
@@ -487,6 +521,10 @@ erDiagram
     CONVERSATIONS ||--o{ MESSAGES : contains
     USERS ||--o{ MESSAGES : sends
     USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ PUSH_DEVICES : registers
+    NOTIFICATIONS ||--o{ PUSH_DELIVERIES : is_pushed_as
+    PUSH_DEVICES ||--o{ PUSH_DELIVERIES : receives
+    USERS ||--o{ PUSH_DELIVERIES : is_recipient_of
     USERS ||--o{ FAVORITES : saves
     PROVIDERS ||--o{ FAVORITES : is_saved
 
@@ -523,6 +561,8 @@ erDiagram
 - A booking can have zero or one review, and the booking foreign key is unique in `REVIEWS`.
 - A review can have one current analysis task/result. Its unique `review_id` cascades on review deletion; only completed analyses contribute sentiment and risk results.
 - A reference request links a prospective customer's service request to a previous customer's completed booking with the same provider. The previous customer may accept, decline, or provide one response.
+- A `PUSH_DEVICES` row is one app installation, identified by a random `installation_id`. It belongs to the user who registered it last; at most one active row may hold a given Expo push token.
+- `PUSH_DELIVERIES` holds one push task per notification and device (unique pair). `user_id` records the recipient when the task was queued, so a task is cancelled if the device later moves to another account.
 - An `AI_CONVERSATION` belongs to one customer `USER` and cascades on user deletion. Each `AI_MESSAGES` assistant reply and each `AI_TOOL_EVENTS` row points to the user turn (`turn_id`) in the same conversation.
 - Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.
 - `SCHEMA_MIGRATIONS` is a technical table used only by the migration runner and has no business relationships.
