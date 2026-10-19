@@ -37,5 +37,19 @@ Migration order:
 17. `017_user_profile_image.sql`
 18. `018_location_external_identity_and_privacy.sql`
 19. `019_ai_v3_foundation.sql`
+20. `025_push_notifications.sql`
+
+Numbers 020-024 belong to migrations on other team branches and are not in this
+branch yet. Numbering rules:
+
+- `npm run db:validate` only requires migration numbers to be unique and
+  increasing. Gaps are allowed (this rule used to require consecutive numbers;
+  it was relaxed so 025 could leave 020-024 free).
+- `npm run db:migrate` does not fail just because a number is missing. It
+  fails when a database has already applied a later migration and an earlier,
+  unapplied one appears afterwards. For example, if 025 runs first and
+  020-024 are merged later, the runner stops with "Migration history has a gap".
+- For the shared database, merge all migration files first, then apply them
+  in order: 020 -> 024 -> 025.
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.

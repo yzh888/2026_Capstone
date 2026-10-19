@@ -30,6 +30,7 @@ tags:
   - name: Reviews
   - name: Payments
   - name: Notifications
+  - name: Push Devices
   - name: Portfolio
     description: >
       Provider portfolio media. Binary assets live on the filesystem, not in the
@@ -565,6 +566,50 @@ components:
         metadata: { type: object }
         readAt: { type: string, format: date-time, nullable: true }
         createdAt: { type: string, format: date-time }
+
+    PushDevice:
+      type: object
+      description: The full push token is never returned.
+      properties:
+        installationId: { type: string, format: uuid }
+        platform: { type: string, enum: [ios, android] }
+        pushTokenPreview: { type: string, example: 'ExponentPushToken[...a1b2]' }
+        lastRegisteredAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    PushDeviceRegistration:
+      type: object
+      required: [platform, pushToken]
+      additionalProperties: false
+      properties:
+        platform: { type: string, enum: [ios, android] }
+        pushToken:
+          type: string
+          maxLength: 255
+          pattern: '^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$'
+          example: 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'
+
+    PushNotificationData:
+      type: object
+      description: >
+        The `data` object of a system push. Only these fields are sent; ids
+        appear only when the notification has them. Lock-screen title and body
+        are generic text. The app must still be signed in and load the
+        notification or target through the normal authenticated endpoints.
+      required: [v, notificationId, type, target]
+      properties:
+        v: { type: integer, example: 1 }
+        notificationId: { type: string, format: uuid }
+        type: { type: string, example: message_received }
+        target:
+          type: string
+          enum: [conversation, service_request, booking, reference_request, notifications]
+        conversationId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        quoteId: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        paymentId: { type: string, format: uuid }
+        referenceRequestId: { type: string, format: uuid }
 
     SearchResult:
       type: object
@@ -4333,6 +4378,80 @@ paths:
         '200':
           description: Notification marked read
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /push-devices:
+    get:
+      tags: [Push Devices]
+      summary: List the signed-in user's active push devices
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Active devices. pushEnabled shows whether the server sends system pushes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  devices:
+                    type: array
+                    items: { $ref: '#/components/schemas/PushDevice' }
+                  pushEnabled: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /push-devices/{installationId}:
+    parameters:
+      - name: installationId
+        in: path
+        required: true
+        description: Random UUID generated once per app installation. Never a phone number or email.
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Push Devices]
+      summary: Register or update this installation's Expo push token
+      description: >
+        Idempotent. Call after sign-in and whenever the Expo token changes. If
+        the installation was registered by another account, it moves to the
+        current account and the previous account's waiting pushes for it are
+        cancelled. If another installation held the same token, that
+        installation is switched off.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushDeviceRegistration' }
+      responses:
+        '201':
+          description: Installation registered for the first time.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  device: { $ref: '#/components/schemas/PushDevice' }
+                  pushEnabled: { type: boolean }
+        '200':
+          description: Existing installation updated (same body as 201).
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: PUSH_DEVICE_CONFLICT. The same token was being registered by another installation at the same moment; retry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Push Devices]
+      summary: Unbind this installation (call before sign-out)
+      description: >
+        Idempotent. Switches the installation off and cancels its waiting
+        pushes. Unknown installations and installations of other accounts also
+        return 204 and are not changed.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: Unbound (or nothing to unbind).
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /recommendations:
     post:

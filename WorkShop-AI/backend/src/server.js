@@ -7,6 +7,7 @@ const { serverConfig } = require('./config/env');
 const { attachRealtime, closeRealtime } = require('./realtime/realtime.server');
 const { startNotificationJobs, stopNotificationJobs } = require('./jobs/notification-reminders');
 const { startReviewAnalysisWorker, stopReviewAnalysisWorker } = require('./jobs/review-analysis');
+const { startPushWorker, stopPushWorker } = require('./jobs/push-notifications');
 
 let server;
 let shuttingDown = false;
@@ -24,6 +25,7 @@ async function start() {
     console.log(`WorkShop AI API listening on port ${serverConfig.port}`);
     startNotificationJobs();
     startReviewAnalysisWorker();
+    startPushWorker();
   });
   attachRealtime(server);
 }
@@ -36,6 +38,7 @@ async function shutdown(signal) {
 
   try {
     await stopReviewAnalysisWorker();
+    await stopPushWorker();
     // Closing the realtime server disconnects its clients and closes the HTTP
     // server it is attached to, so the HTTP server is not closed separately.
     await closeRealtime();
