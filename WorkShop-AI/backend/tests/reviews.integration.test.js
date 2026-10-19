@@ -22,14 +22,28 @@ let provider;
 let otherProvider;
 let admin;
 
-async function addUser(name) {
+async function addUser(name, roles = []) {
   emailCount += 1;
   const email = `${name.toLowerCase().replace(' ', '.')}.${emailCount}@example.test`;
   const result = await db.query(
     `INSERT INTO ${schema}.users (email, display_name) VALUES ($1, $2) RETURNING id`,
     [email, name],
   );
-  return result.rows[0].id;
+  const userId = result.rows[0].id;
+
+  if (roles.length > 0) {
+    const assigned = await db.query(
+      `INSERT INTO ${schema}.user_roles (user_id, role_id)
+       SELECT $1, id FROM ${schema}.roles WHERE code = ANY($2::varchar[])
+       RETURNING role_id`,
+      [userId, roles],
+    );
+    if (assigned.rowCount !== roles.length) {
+      throw new Error('A test user role was not seeded.');
+    }
+  }
+
+  return userId;
 }
 
 function login(userId, roles) {
@@ -38,12 +52,12 @@ function login(userId, roles) {
 }
 
 async function addCustomer(name) {
-  const id = await addUser(name);
+  const id = await addUser(name, ['customer']);
   return { id, headers: login(id, ['customer']) };
 }
 
 async function addProvider(name, businessName) {
-  const userId = await addUser(name);
+  const userId = await addUser(name, ['customer', 'provider']);
   const result = await db.query(
     `INSERT INTO ${schema}.providers (user_id, business_name, verification_status)
      VALUES ($1, $2, 'verified') RETURNING id`,
@@ -155,6 +169,15 @@ beforeAll(async () => {
   provider = await addProvider('Liam Brown', 'Brown Plumbing');
   otherProvider = await addProvider('Olivia Taylor', 'Taylor Electrical');
   const adminId = await addUser('Sophie Martin');
+  const assignedRole = await db.query(
+    `INSERT INTO ${schema}.user_roles (user_id, role_id)
+     SELECT $1, id FROM ${schema}.roles WHERE code = 'admin'
+     RETURNING role_id`,
+    [adminId],
+  );
+  if (assignedRole.rowCount !== 1) {
+    throw new Error('The test admin role was not seeded.');
+  }
   admin = { id: adminId, headers: login(adminId, ['admin']) };
 });
 
