@@ -48,6 +48,7 @@ const {
   paymentRouter,
   providerSupportRouter,
 } = require('./routes/support.routes');
+const { pushDeviceRouter } = require('./routes/push-device.routes');
 const { userRouter } = require('./routes/user.routes');
 const {
   bookingStripeRouter,
@@ -138,6 +139,7 @@ app.use('/api/v1/conversations', conversationRouter);
 app.use('/api/v1/payments', paymentRouter);
 app.use('/api/v1/payments', stripePaymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
+app.use('/api/v1/push-devices', pushDeviceRouter);
 app.use('/api/v1/review-analyses', reviewAnalysisRouter);
 app.use('/api/v1/feedback', feedbackRouter);
 app.use('/api/v1/admin/analytics', adminAnalyticsRouter);

@@ -34,6 +34,8 @@ const requiredBusinessTables = [
   'review_analyses',
   'payments',
   'notifications',
+  'push_devices',
+  'push_deliveries',
   'feedback',
   'favorites',
   'user_interactions',
@@ -845,9 +847,13 @@ function validateDatabaseArtifacts() {
   const migrationFiles = getOrderedSqlFiles(migrationDirectory).map(readSqlFile);
   assert(migrationFiles.length >= 7, `Expected seven migrations, found ${migrationFiles.length}`);
 
-  migrationFiles.forEach((file, index) => {
-    const expectedPrefix = String(index + 1).padStart(3, '0');
-    assert(file.filename.startsWith(`${expectedPrefix}_`), `Migration order gap at ${file.filename}`);
+  // Numbers must be unique and increasing. Gaps are allowed because numbers
+  // can be reserved for migrations that live on other branches.
+  let previousNumber = 0;
+  migrationFiles.forEach((file) => {
+    const number = Number(file.filename.slice(0, 3));
+    assert(number > previousNumber, `Migration number is duplicated or out of order at ${file.filename}`);
+    previousNumber = number;
     validateBalancedSql(file.sql, file.filename);
   });
 

@@ -44,7 +44,16 @@ Migration order:
 22. `022_customer_account_auth_version.sql`
 23. `023_provider_operational_status.sql`
 24. `024_feedback.sql`
+25. `025_push_notifications.sql`
 
 Migration `023` adds `providers.operational_status` with an `active` default, an `active`/`suspended` check, and an index for management queries. It marks Providers whose existing `verification_status` is `suspended` as operationally suspended, while leaving their verification status unchanged. The earlier verification result is not inferred.
+
+Migration `025` adds device registration and delivery records for mobile push notifications.
+
+Migration numbers must be unique and increasing; unused numbers are allowed.
+The runner rejects an earlier unapplied migration when a later migration has
+already been applied. For example, applying `025` before adding `020`-`024`
+causes a migration-history gap once those earlier files appear. Keep the complete
+shared migration set and apply pending files in order.
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.
