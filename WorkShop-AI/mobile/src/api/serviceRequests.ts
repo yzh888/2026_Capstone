@@ -4,6 +4,8 @@ import type {
   CreateServiceRequestPayload,
   Quote,
   QuotesResponse,
+  ReferenceRequest,
+  ReferenceRequestsResponse,
   ServiceRequest,
   ServiceRequestsResponse,
   ServiceRequestStatus,
@@ -80,5 +82,30 @@ export const serviceRequestsApi = {
     apiClient.patch<{ quote: Quote }>(
       `/quotes/${encodeURIComponent(quoteId)}`,
       { body: { status: 'withdrawn' } },
+    ),
+  createReferenceRequest: (requestId: string, message?: string) =>
+    apiClient.post<{ referenceRequest: ReferenceRequest }>(
+      `/service-requests/${encodeURIComponent(requestId)}/reference-requests`,
+      { body: message ? { message } : {} },
+    ),
+  listReferenceRequests: (
+    scope: 'sent' | 'received',
+    page = 1,
+    limit = 20,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.get<ReferenceRequestsResponse>('/reference-requests', {
+      query: { scope, page, limit },
+      signal,
+    }),
+  decideReferenceRequest: (id: string, decision: 'accepted' | 'declined') =>
+    apiClient.patch<{ referenceRequest: ReferenceRequest }>(
+      `/reference-requests/${encodeURIComponent(id)}/decision`,
+      { body: { decision } },
+    ),
+  respondReferenceRequest: (id: string, responseText: string) =>
+    apiClient.post<{ referenceRequest: ReferenceRequest }>(
+      `/reference-requests/${encodeURIComponent(id)}/response`,
+      { body: { responseText } },
     ),
 };

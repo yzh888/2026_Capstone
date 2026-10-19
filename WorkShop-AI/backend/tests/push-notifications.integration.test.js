@@ -53,7 +53,7 @@ async function insertUser(label, role = 'customer') {
   );
   const userId = result.rows[0].id;
   await db.query(
-    `INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE name = $2`,
+    `INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = $2`,
     [userId, role],
   );
   return userId;

@@ -22,7 +22,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 
 ### Identity and authorization
 
-1. **users** - shared customer/provider/admin identity and contact data: email, phone, display name, account status, and timestamps.
+1. **users** - shared customer/provider/admin identity and contact data: email, phone, display name, account status, internal `auth_version` (migration `022`), and timestamps.
 2. **roles** - stable role codes such as `customer`, `provider`, and `admin`.
 3. **user_roles** - many-to-many assignment of roles to users, with a composite unique key and assignment timestamp.
 4. **auth_accounts** - one row per user's authentication method (`password`, `google`, or `apple`). Password rows require an Argon2 `password_hash` and a null external ID; OAuth rows require `provider_user_id` and a null password hash. `(user_id, provider)` and `(provider, provider_user_id)` are unique.
@@ -30,7 +30,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 
 ### Marketplace catalog and geography
 
-6. **providers** - one optional provider profile per user, containing business/display name, profile description, years of experience, verification status, and cached rating count/average.
+6. **providers** - one optional provider profile per user, containing business/display name, profile description, years of experience, verification status, independent operational status (`active` or `suspended`), and cached rating count/average.
 7. **categories** - hierarchical service categories with unique name/slug and active state.
 8. **locations** - stores both shared public marketplace geography and customer-owned private service addresses. It contains structured country, city, district, address and paired latitude/longitude values, plus an external geocoding provider/place identity, visibility and optional owner. PostGIS remains deferred.
 9. **provider_service_areas** - many-to-many provider/location coverage plus positive `radius_km`.
@@ -52,6 +52,8 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 19. **notifications** - per-user notification records with type, title, body, flexible metadata, read timestamp, and creation timestamp. Delivery infrastructure is deferred.
 20. **favorites** - customer's many-to-many provider favorites with a uniqueness constraint on `(customer_id, provider_id)`.
 
+**Week 11 extension — feedback** - one ticket submitted by a Customer or Provider, with an optional public administrator response and the last handling administrator. Migration `024` adds this table without linking it to bookings, providers, or reviews.
+
 ### AI-ready event foundation (logging only)
 
 21. **user_interactions** - lightweight events for `search`, `view_provider`, `view_service`, `favorite_provider`, `request_quote`, `accept_quote`, `booking`, and `review`, with nullable provider, service, category, and request target foreign keys plus small `JSONB` metadata.
@@ -65,6 +67,8 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 
 - Normalize email in application code before insert and enforce a unique users email constraint. Phone is nullable and unique when present.
 - A user has at most one provider profile. A user may hold multiple roles and authentication methods.
+- `users.auth_version` is a non-negative `INTEGER NOT NULL DEFAULT 0`. Customer Management increments it on `active → suspended` so earlier access tokens remain invalid after reactivation; the application also revokes the user's refresh tokens. This is internal authentication state, not an API response field.
+- `users.account_status` controls the whole account, `providers.verification_status` records qualification review, and `providers.operational_status` controls operating eligibility. The three states are independent. Migration `023` defines `operational_status` as `VARCHAR(20) NOT NULL DEFAULT 'active'` with a check allowing only `active` and `suspended`. Existing rows whose verification status is `suspended` become operationally suspended without changing or inferring their earlier verification outcome.
 - `auth_accounts` uses a check constraint to make password and OAuth credentials mutually valid. Password hashes must be Argon2 encoded strings; the application will verify the Argon2 algorithm rather than attempting to validate the entire encoding in SQL.
 - Budget maximum must be greater than or equal to budget minimum when both exist. Money values must be non-negative; service-area radii must be positive.
 - Location latitude and longitude must be supplied together and remain within geographic ranges.
@@ -79,6 +83,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Cached provider rating summary fields are derived from reviews and updated in the same transaction as review changes; reviews remain the source of truth.
 - Booking consistency triggers require its customer, provider, service, price, and currency to agree with the service request and accepted quote.
 - Recommendation result targets are nullable because `ON DELETE SET NULL` must preserve historical logs when a provider or service is removed; application code must supply at least one target when recording a new result.
+- `feedback.type` allows only `complaint`, `suggestion`, or `other`. New rows start at `pending`; the database transition trigger permits `pending → in_progress`, `pending → resolved`, and `in_progress → resolved`. `resolved` is terminal. A handled ticket or one with an administrator response must record `handled_by`.
 
 ## Foreign-key deletion policy
 
@@ -86,6 +91,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Restrict deletion of users/providers/services/locations referenced by requests, quotes, bookings, payments, or reviews. Prefer status changes and anonymization.
 - Cascade messages when an explicitly deletable conversation is removed; production retention policy must be reviewed before enabling conversation deletion.
 - Use `SET NULL` for optional analytical targets in interaction/recommendation logs so audit events can remain without blocking lifecycle operations.
+- Both `feedback.user_id` and the nullable `feedback.handled_by` reference `users` with `ON DELETE RESTRICT`, retaining the submitting and handling identities while tickets exist.
 
 ## Planned indexes
 
@@ -93,9 +99,11 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Lookup indexes on every foreign key used for joins.
 - Partial indexes for active services, pending service requests, unread notifications, unrevoked/unexpired refresh tokens, and upcoming provider availability.
 - Discovery indexes for `(category_id, status)`, `(provider_id, status)`, `(location_id, status)`, service skills via GIN, provider verification/rating, booking schedules, and conversation message chronology.
+- The Provider Management list uses `(operational_status, created_at DESC, id DESC)` for operating-status filtering and stable newest-first pagination.
 - Event indexes on `(user_id, created_at DESC)`, `(interaction_type, created_at DESC)`, optional interaction targets, and recommendation request/user/provider/service timestamps.
 - Partial unique indexes deduplicate external public locations by `(geocoding_provider, external_place_id)` and private locations by `(owner_user_id, geocoding_provider, external_place_id)`.
 - A partial `(owner_user_id, visibility)` index supports customer-owned private-location lookups without exposing them through public location queries.
+- Feedback uses `(user_id, created_at DESC, id DESC)` for owner history; `(created_at DESC, id DESC)` for the full admin list; separate status and type indexes with the same ordering for filtered lists; and a partial `handled_by` index for its foreign key.
 
 Indexes will be confirmed against real query shapes before implementation; duplicate indexes created implicitly by unique constraints will not be repeated.
 
@@ -113,6 +121,11 @@ Indexes will be confirmed against real query shapes before implementation; dupli
 10. Migrations `008` through `017`: incremental provider-profile, booking, service-request, notification, review-analysis, and profile-image extensions.
 11. `018_location_external_identity_and_privacy.sql`: external geocoding identity, public/private visibility, customer ownership, and address deduplication indexes.
 12. `019_ai_v3_foundation.sql`: AI Reasoning V3 conversations, turns and tool events.
+13. `020_provider_verification_submissions.sql`: provider verification submissions and decisions.
+14. `021_provider_verification_snapshots.sql`: submission-time provider business snapshots.
+15. `022_customer_account_auth_version.sql`: internal user authentication version for account suspension.
+16. `023_provider_operational_status.sql`: independent Provider operating eligibility, legacy verification-suspended backfill, check constraint, and management-list index.
+17. `024_feedback.sql`: the standalone feedback ticket table, its constraints, query indexes, status-transition trigger, and `updated_at` trigger.
 
 Each migration is a numbered, forward-only SQL file. The runner applies one file per transaction and refuses changed or missing applied migrations by comparing SHA-256 checksums.
 

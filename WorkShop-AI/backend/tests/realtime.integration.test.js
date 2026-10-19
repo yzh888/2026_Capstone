@@ -368,6 +368,50 @@ describe('authenticated connections', () => {
     const reason = await waitForDisconnect(socket);
     expect(reason).toBe('io server disconnect');
   });
+
+  test('suspending a Customer disconnects their socket and invalidates old connections', async () => {
+    await registerActor('suspendedSocketCustomer', 'Suspended Socket Customer');
+    const target = actors.suspendedSocketCustomer;
+    const oldToken = target.accessToken;
+
+    const targetSocket = await openSocket(oldToken);
+    const otherSocket = await openSocket(actors.other.accessToken);
+    const disconnected = waitForDisconnect(targetSocket);
+
+    const suspended = await request(app)
+      .patch(`/api/v1/admin/customers/${target.user.id}/status`)
+      .set(authorization(actors.admin))
+      .send({ accountStatus: 'suspended' });
+
+    expect(suspended.status).toBe(200);
+    expect(suspended.body.customer.accountStatus).toBe('suspended');
+    expect(await disconnected).toBe('io server disconnect');
+    expect(targetSocket.connected).toBe(false);
+    expect(otherSocket.connected).toBe(true);
+
+    const suspendedConnection = await expectConnectError({ token: oldToken });
+    expect(suspendedConnection.message).toBe('INVALID_ACCESS_TOKEN');
+
+    const restored = await request(app)
+      .patch(`/api/v1/admin/customers/${target.user.id}/status`)
+      .set(authorization(actors.admin))
+      .send({ accountStatus: 'active' });
+
+    expect(restored.status).toBe(200);
+    expect(restored.body.customer.accountStatus).toBe('active');
+
+    const oldConnectionAfterRestore = await expectConnectError({ token: oldToken });
+    expect(oldConnectionAfterRestore.message).toBe('INVALID_ACCESS_TOKEN');
+
+    const login = await request(app).post('/api/v1/auth/login').send({
+      email: target.user.email,
+      password: target.password,
+    });
+    expect(login.status).toBe(200);
+
+    const newSocket = await openSocket(login.body.tokens.accessToken);
+    expect(newSocket.connected).toBe(true);
+  });
 });
 
 describe('authorized subscriptions', () => {
