@@ -30,6 +30,13 @@ tags:
   - name: Reviews
   - name: Payments
   - name: Notifications
+  - name: Push Devices
+  - name: Feedback
+    description: Active Customers and Providers can submit feedback and read their own tickets.
+  - name: Admin Feedback
+    description: Active administrators can list and handle feedback tickets.
+  - name: Admin Analytics
+    description: Active administrators can read platform operational counts and Booking trends.
   - name: Portfolio
     description: >
       Provider portfolio media. Binary assets live on the filesystem, not in the
@@ -104,6 +111,110 @@ components:
         limit: { type: integer, example: 20 }
         total: { type: integer }
         totalPages: { type: integer }
+
+    Feedback:
+      type: object
+      required: [id, type, subject, description, status, adminResponse, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [complaint, suggestion, other] }
+        subject: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: string, minLength: 1, maxLength: 5000 }
+        status: { type: string, enum: [pending, in_progress, resolved] }
+        adminResponse: { type: string, nullable: true, minLength: 1, maxLength: 5000 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminFeedback:
+      allOf:
+        - $ref: '#/components/schemas/Feedback'
+        - type: object
+          required: [userId, handledBy]
+          properties:
+            userId: { type: string, format: uuid }
+            handledBy: { type: string, format: uuid, nullable: true }
+
+    FeedbackList:
+      type: object
+      required: [feedback, pagination]
+      properties:
+        feedback:
+          type: array
+          items: { $ref: '#/components/schemas/Feedback' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+    AdminFeedbackList:
+      type: object
+      required: [feedback, pagination]
+      properties:
+        feedback:
+          type: array
+          items: { $ref: '#/components/schemas/AdminFeedback' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+
+    AdminAnalyticsPeriod:
+      type: object
+      required: [days, startAt, endAtExclusive]
+      additionalProperties: false
+      properties:
+        days: { type: integer, enum: [7, 30, 90] }
+        startAt: { type: string, format: date-time, description: Inclusive UTC midnight. }
+        endAtExclusive: { type: string, format: date-time, description: Exclusive next UTC midnight. }
+
+    AdminAnalyticsOverview:
+      type: object
+      required:
+        - period
+        - totalCustomers
+        - totalProviders
+        - verifiedProviders
+        - totalBookings
+        - pendingVerifications
+        - unresolvedFeedback
+      additionalProperties: false
+      properties:
+        period: { $ref: '#/components/schemas/AdminAnalyticsPeriod' }
+        totalCustomers:
+          type: integer
+          minimum: 0
+          description: Distinct users with the customer role, including dual-role and admin accounts.
+        totalProviders:
+          type: integer
+          minimum: 0
+          description: All Provider profiles, regardless of status.
+        verifiedProviders:
+          type: integer
+          minimum: 0
+          description: Provider profiles with verification_status verified.
+        totalBookings:
+          type: integer
+          minimum: 0
+          description: Bookings created in the period, including cancelled records.
+        pendingVerifications:
+          type: integer
+          minimum: 0
+          description: Pending provider_verification_submissions rows.
+        unresolvedFeedback:
+          type: integer
+          minimum: 0
+          description: Feedback rows with pending or in_progress status.
+
+    AdminBookingTrend:
+      type: object
+      required: [period, trend]
+      additionalProperties: false
+      properties:
+        period: { $ref: '#/components/schemas/AdminAnalyticsPeriod' }
+        trend:
+          type: array
+          description: One item per UTC date in the period, in ascending order; dates without Bookings have count 0.
+          items:
+            type: object
+            required: [date, count]
+            additionalProperties: false
+            properties:
+              date: { type: string, format: date, description: UTC calendar date. }
+              count: { type: integer, minimum: 0 }
 
     AdminCustomerListItem:
       type: object
@@ -864,6 +975,19 @@ components:
                 code: { type: string, example: generic_decline }
                 message: { type: string }
 
+    StripeRefundResult:
+      type: object
+      properties:
+        payment: { $ref: '#/components/schemas/Payment' }
+        refund:
+          type: object
+          properties:
+            id: { type: string, example: re_3Q1abc }
+            status: { type: string, enum: [succeeded, pending], example: succeeded }
+            amountMinor: { type: integer, example: 13500 }
+            currency: { type: string, example: TRY }
+            reason: { type: string, example: requested_by_customer }
+
     Notification:
       type: object
       properties:
@@ -874,6 +998,50 @@ components:
         metadata: { type: object }
         readAt: { type: string, format: date-time, nullable: true }
         createdAt: { type: string, format: date-time }
+
+    PushDevice:
+      type: object
+      description: The full push token is never returned.
+      properties:
+        installationId: { type: string, format: uuid }
+        platform: { type: string, enum: [ios, android] }
+        pushTokenPreview: { type: string, example: 'ExponentPushToken[...a1b2]' }
+        lastRegisteredAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    PushDeviceRegistration:
+      type: object
+      required: [platform, pushToken]
+      additionalProperties: false
+      properties:
+        platform: { type: string, enum: [ios, android] }
+        pushToken:
+          type: string
+          maxLength: 255
+          pattern: '^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$'
+          example: 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'
+
+    PushNotificationData:
+      type: object
+      description: >
+        The `data` object of a system push. Only these fields are sent; ids
+        appear only when the notification has them. Lock-screen title and body
+        are generic text. The app must still be signed in and load the
+        notification or target through the normal authenticated endpoints.
+      required: [v, notificationId, type, target]
+      properties:
+        v: { type: integer, example: 1 }
+        notificationId: { type: string, format: uuid }
+        type: { type: string, example: message_received }
+        target:
+          type: string
+          enum: [conversation, service_request, booking, reference_request, notifications]
+        conversationId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        quoteId: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        paymentId: { type: string, format: uuid }
+        referenceRequestId: { type: string, format: uuid }
 
     SearchResult:
       type: object
@@ -1199,6 +1367,11 @@ components:
       name: limit
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    AdminAnalyticsDays:
+      name: days
+      in: query
+      description: Number of UTC calendar days, including today.
+      schema: { type: integer, enum: [7, 30, 90], default: 30 }
     Id:
       name: id
       in: path
@@ -1943,6 +2116,181 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /feedback:
+    post:
+      tags: [Feedback]
+      summary: Submit feedback
+      description: >
+        Requires an active Customer or Provider. The submitter is taken from
+        the access token, and the new ticket starts in pending status.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, subject, description]
+              additionalProperties: false
+              properties:
+                type: { type: string, enum: [complaint, suggestion, other] }
+                subject: { type: string, minLength: 1, maxLength: 160 }
+                description: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        '201':
+          description: Submitted feedback
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [feedback]
+                properties:
+                  feedback: { $ref: '#/components/schemas/Feedback' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /feedback/me:
+    get:
+      tags: [Feedback]
+      summary: List my feedback
+      description: >
+        Requires an active Customer or Provider. Returns only the authenticated
+        user's tickets, including public admin responses, ordered by creation
+        time and ID descending.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The authenticated user's feedback
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeedbackList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/feedback:
+    get:
+      tags: [Admin Feedback]
+      summary: List all feedback
+      description: >
+        Requires a currently active administrator. Results are ordered by
+        creation time and ID descending. Optional status and type filters
+        can be combined.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          schema: { type: string, enum: [pending, in_progress, resolved] }
+        - name: type
+          in: query
+          schema: { type: string, enum: [complaint, suggestion, other] }
+      responses:
+        '200':
+          description: Matching feedback tickets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminFeedbackList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/feedback/{feedbackId}:
+    patch:
+      tags: [Admin Feedback]
+      summary: Update feedback status or public response
+      description: >
+        Requires a currently active administrator. Allowed status transitions
+        are pending to in_progress or resolved, and in_progress to resolved.
+        Resolved cannot reopen, but its public response may be edited. A
+        response-only request preserves status. A repeated status without a
+        response change succeeds without writing. An actual update records the
+        handling administrator and update time; it does not change other
+        business modules.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: feedbackId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              anyOf:
+                - required: [status]
+                - required: [adminResponse]
+              properties:
+                status: { type: string, enum: [in_progress, resolved] }
+                adminResponse: { type: string, minLength: 1, maxLength: 5000 }
+      responses:
+        '200':
+          description: Current feedback management details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [feedback]
+                properties:
+                  feedback: { $ref: '#/components/schemas/AdminFeedback' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/analytics/overview:
+    get:
+      tags: [Admin Analytics]
+      summary: Platform operational overview
+      description: >
+        Requires a currently active administrator. The period is the most recent
+        days UTC calendar dates, including today, with inclusive startAt and
+        exclusive endAtExclusive. Only totalBookings uses this period; all
+        people, Provider, verification, and feedback counts are current totals.
+        No personal records or financial amounts are returned.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AdminAnalyticsDays'
+      responses:
+        '200':
+          description: Database-backed operational counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAnalyticsOverview' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/analytics/bookings:
+    get:
+      tags: [Admin Analytics]
+      summary: Daily new Booking trend
+      description: >
+        Requires a currently active administrator. Counts Bookings by created_at
+        UTC date, across all statuses, within the inclusive startAt and exclusive
+        endAtExclusive period. Every UTC date appears, including zero-count days.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AdminAnalyticsDays'
+      responses:
+        '200':
+          description: Daily Booking counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminBookingTrend' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /admin/customers:
     get:
@@ -5357,6 +5705,54 @@ paths:
         '502':
           description: Stripe request failed (STRIPE_ERROR)
 
+  /payments/{paymentId}/stripe/refund:
+    post:
+      tags: [Payments]
+      summary: Refund a paid Stripe payment (full refund)
+      description: >
+        Refunds the whole amount of a succeeded Stripe payment to the original
+        card and sets payment.status to refunded. Cancel the booking first
+        (PATCH /bookings/{id} with status cancelled, which applies the 24h
+        cancellation cutoff); admins may refund without cancelling. Allowed
+        for the booking customer, the booking's provider and admins. Both the
+        customer and the provider get a payment_refunded notification.
+        Retrying is safe: Stripe never refunds the same payment twice.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  enum: [requested_by_customer, duplicate, fraudulent]
+                  default: requested_by_customer
+      responses:
+        '200':
+          description: Refunded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StripeRefundResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Stripe payment not found or the caller is not on this booking (PAYMENT_NOT_FOUND)
+        '409':
+          description: >
+            PAYMENT_ALREADY_REFUNDED, PAYMENT_NOT_REFUNDABLE (payment is not
+            succeeded) or BOOKING_NOT_CANCELLED (cancel the booking first)
+        '502':
+          description: Stripe request failed (STRIPE_ERROR) or the refund failed (REFUND_FAILED)
+        '503':
+          description: Stripe is not configured (STRIPE_NOT_CONFIGURED)
+
   /payments/stripe/webhook:
     post:
       tags: [Payments]
@@ -5433,6 +5829,80 @@ paths:
         '200':
           description: Notification marked read
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /push-devices:
+    get:
+      tags: [Push Devices]
+      summary: List the signed-in user's active push devices
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Active devices. pushEnabled shows whether the server sends system pushes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  devices:
+                    type: array
+                    items: { $ref: '#/components/schemas/PushDevice' }
+                  pushEnabled: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /push-devices/{installationId}:
+    parameters:
+      - name: installationId
+        in: path
+        required: true
+        description: Random UUID generated once per app installation. Never a phone number or email.
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Push Devices]
+      summary: Register or update this installation's Expo push token
+      description: >
+        Idempotent. Call after sign-in and whenever the Expo token changes. If
+        the installation was registered by another account, it moves to the
+        current account and the previous account's waiting pushes for it are
+        cancelled. If another installation held the same token, that
+        installation is switched off.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushDeviceRegistration' }
+      responses:
+        '201':
+          description: Installation registered for the first time.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  device: { $ref: '#/components/schemas/PushDevice' }
+                  pushEnabled: { type: boolean }
+        '200':
+          description: Existing installation updated (same body as 201).
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: PUSH_DEVICE_CONFLICT. The same token was being registered by another installation at the same moment; retry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Push Devices]
+      summary: Unbind this installation (call before sign-out)
+      description: >
+        Idempotent. Switches the installation off and cancels its waiting
+        pushes. Unknown installations and installations of other accounts also
+        return 204 and are not changed.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: Unbound (or nothing to unbind).
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /recommendations:
     post:

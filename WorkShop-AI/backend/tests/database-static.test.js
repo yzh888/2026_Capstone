@@ -3,13 +3,13 @@ const { validateDatabaseArtifacts } = require('../database/scripts/validate');
 describe('Database V1 repository artifacts', () => {
   test('migrations, ERD, seeds, constraints, indexes, and commands remain consistent', () => {
     expect(validateDatabaseArtifacts()).toEqual({
-      businessTableCount: 27,
-      foreignKeyCount: 67,
-      functionCount: 10,
-      indexCount: 82,
-      migrationCount: 23,
-      tableCount: 35,
-      triggerCount: 26,
+      businessTableCount: 37,
+      foreignKeyCount: 73,
+      functionCount: 11,
+      indexCount: 93,
+      migrationCount: 25,
+      tableCount: 38,
+      triggerCount: 30,
     });
   });
 });

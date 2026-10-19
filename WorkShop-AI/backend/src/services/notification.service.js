@@ -25,6 +25,7 @@ const NOTIFICATION_TYPES = Object.freeze({
     // reviews / payments
     REVIEW_REMINDER: 'review_reminder',
     PAYMENT_SUCCEEDED: 'payment_succeeded',
+    PAYMENT_REFUNDED: 'payment_refunded',
     // customer references
     REFERENCE_REQUEST_RECEIVED: 'reference_request_received',
     REFERENCE_REQUEST_ACCEPTED: 'reference_request_accepted',
@@ -113,6 +114,10 @@ const TEMPLATES = {
         title: 'Payment successful',
         body: `Payment of ${formatMoney(p.amountMinor, p.currency)} was received.`,
     }),
+    payment_refunded: (p) => ({
+        title: 'Payment refunded',
+        body: `A refund of ${formatMoney(p.amountMinor, p.currency)} was issued to the original card.`,
+    }),
     reference_request_received: () => ({
         title: 'Customer reference requested',
         body: 'Another customer would like to hear about your experience.',
@@ -178,4 +183,4 @@ module.exports = {
     createNotification,
     notifyUsers,
     notifyBookingStatus,
-};
+};
