@@ -34,6 +34,7 @@ const requiredBusinessTables = [
   'review_analyses',
   'payments',
   'notifications',
+  'feedback',
   'favorites',
   'user_interactions',
   'recommendation_logs',
@@ -106,6 +107,18 @@ const requiredColumns = {
     'status',
     'decision_at',
     'answered_at',
+    'created_at',
+    'updated_at',
+  ],
+  feedback: [
+    'id',
+    'user_id',
+    'type',
+    'subject',
+    'description',
+    'status',
+    'admin_response',
+    'handled_by',
     'created_at',
     'updated_at',
   ],
@@ -854,7 +867,7 @@ function validateDatabaseArtifacts() {
   validatePackageScripts();
 
   return {
-    businessTableCount: requiredBusinessTables.length,
+    businessTableCount: tables.size - 1,
     foreignKeyCount: [...tables.values()].reduce((total, table) => total + table.foreignKeys.length, 0),
     functionCount: routines.functionCount,
     indexCount: indexes.size,

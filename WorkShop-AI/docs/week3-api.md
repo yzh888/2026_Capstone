@@ -360,6 +360,55 @@ Both `active → suspended` and `suspended → active` are supported. Sending th
 
 An invalid UUID, query, or body returns `400 VALIDATION_ERROR`. Missing or invalid authentication returns `401`; an authenticated non-admin returns `403`. A missing Provider returns `404 PROVIDER_NOT_FOUND`. An unexpected state change during the update returns `409 PROVIDER_STATE_CHANGED`.
 
+## Week 11 Feedback Ticket System V1
+
+These endpoints are under `/api/v1`. Customer and Provider accounts must be active to submit or read their own feedback. Admin endpoints require a currently active account with the `admin` role; the role and account status are checked against the current database state.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/feedback` | Customer or Provider | Submit feedback. |
+| `GET` | `/feedback/me` | Customer or Provider | List only the authenticated user's feedback and public admin responses. |
+| `GET` | `/admin/feedback` | Admin | List all feedback with pagination and optional filters. |
+| `PATCH` | `/admin/feedback/:feedbackId` | Admin | Update one feedback status and/or public admin response. |
+
+`POST /feedback` accepts only `type` (`complaint`, `suggestion`, or `other`), `subject` (trimmed, 1–160 characters), and `description` (trimmed, 1–5000 characters). The server takes the submitter's `userId` from authentication, sets the initial status to `pending`, and returns `201` with `{ "feedback": ... }`.
+
+`GET /feedback/me` and `GET /admin/feedback` accept `page` (default `1`) and `limit` (default `20`, maximum `100`). The admin list also accepts optional `status` (`pending`, `in_progress`, or `resolved`) and `type` (`complaint`, `suggestion`, or `other`) filters. Both lists return `{ "feedback": [...], "pagination": { "page": ..., "limit": ..., "total": ..., "totalPages": ... } }`, ordered by `createdAt` descending and then `id` descending.
+
+Customer and Provider feedback objects contain `id`, `type`, `subject`, `description`, `status`, `adminResponse`, `createdAt`, and `updatedAt`. The public `adminResponse` is `null` until an Admin writes one. Admin feedback objects also contain `userId` and `handledBy` (`null` before handling).
+
+`PATCH /admin/feedback/:feedbackId` accepts at least one of `status` (`in_progress` or `resolved`) and `adminResponse` (trimmed, 1–5000 characters). It returns `{ "feedback": ... }` using the Admin object shape. Allowed status changes are `pending → in_progress`, `pending → resolved`, and `in_progress → resolved`; `resolved` cannot reopen. A response-only update preserves the current status, including `resolved`. Repeating the current status without changing the response succeeds without another update. An actual update records the handling Admin in `handledBy` and refreshes `updatedAt`.
+
+An invalid UUID, query, or body returns `400 VALIDATION_ERROR`. Missing or invalid authentication, or an inactive account, returns `401`; an authenticated account without the required role returns `403`. A missing feedback ID returns `404 FEEDBACK_NOT_FOUND`. An illegal status change returns `409 INVALID_STATUS_TRANSITION`; an unexpected concurrent change returns `409 FEEDBACK_STATE_CHANGED`.
+
+Users cannot edit or delete submitted feedback. V1 has no attachments, assignment, internal notes, status history, or links to Booking, Provider, or Review. Updating feedback does not change another business module automatically.
+
+## Week 11 Admin Platform Analytics V1
+
+These read-only endpoints are under `/api/v1` and require a currently active account with the `admin` role. Authentication checks current account status and role assignments in the database. Responses contain aggregate counts only, without personal records or payment amounts.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/admin/analytics/overview?days=30` | Admin | Six operational counts, including Bookings created in the selected period. |
+| `GET` | `/admin/analytics/bookings?days=30` | Admin | Daily counts of newly created Bookings. |
+
+Both endpoints accept only the optional `days` query parameter: `7`, `30`, or `90`, defaulting to `30`. A period contains that many UTC calendar dates, including the current UTC date. `period.startAt` is midnight at the beginning of the first date; `period.endAtExclusive` is midnight after the last date. Booking queries use `created_at >= startAt AND created_at < endAtExclusive`. The current date is included even though it may be incomplete.
+
+`GET /admin/analytics/overview` returns `period: { days, startAt, endAtExclusive }` and these non-negative integer fields:
+
+| Field | Database source and rule | Affected by `days`? |
+| --- | --- | --- |
+| `totalCustomers` | Count `user_roles` assigned to the `customer` role. Each User is counted once even if also a Provider or Admin. Unlike `/admin/customers`, this count includes accounts with the Admin role. | No |
+| `totalProviders` | Count all `providers` profiles, regardless of account, operating, or verification status. | No |
+| `verifiedProviders` | Count `providers` where `verification_status = 'verified'`. | No |
+| `totalBookings` | Count `bookings` created in the period, regardless of status, including cancelled and replacement Bookings. | Yes |
+| `pendingVerifications` | Count `provider_verification_submissions` where `status = 'pending'`; Provider verification status alone is not used. | No |
+| `unresolvedFeedback` | Count `feedback` where `status` is `pending` or `in_progress`. | No |
+
+`GET /admin/analytics/bookings` returns the same `period` object and `trend`, an ascending array of `{ "date": "YYYY-MM-DD", "count": integer }`. It has exactly `days` entries. Each date is a UTC date derived from `bookings.created_at`; dates with no new Bookings have `count: 0`. Cancelled Bookings remain in the trend.
+
+Both endpoints read the existing PostgreSQL tables. A missing table or database failure is an error, not a zero count. Invalid or extra query parameters return `400 VALIDATION_ERROR`; missing or invalid authentication and inactive accounts return `401`; authenticated non-admin accounts return `403`.
+
 ## Internal interaction logging
 
 There is no public interaction endpoint. Services record the existing controlled events `view_provider`, `view_service`, `favorite_provider`, `request_quote`, `accept_quote`, `booking`, and `review` on a best-effort basis. Logging failures do not fail critical marketplace operations.
