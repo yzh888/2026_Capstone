@@ -180,6 +180,13 @@
   "form": {
     "required": "Bu alanı doldurun."
   },
+  "CATEGORY_ALREADY_EXISTS": "Bu ada veya kısa ada sahip bir kategori zaten var.",
+  "CATEGORY_PARENT_CYCLE": "Bir kategori kendi alt kategorisi olamaz.",
+  "INVALID_PARENT_CATEGORY": "Üst kategori bulunamadı.",
+  "SERVICE_ADMIN_REMOVED": "Bu hizmet bir yönetici tarafından kaldırıldı, bu nedenle artık kullanılamıyor.",
+  "SERVICE_ALREADY_REMOVED": "Bu hizmet zaten bir yönetici tarafından kaldırıldı.",
+  "SERVICE_CATEGORY_INACTIVE": "Hizmet kategorisi etkin değil; yeni işlem yapılamaz.",
+  "SERVICE_STATE_CHANGED": "Bu istek sırasında hizmetin durumu değişti.",
   "http": {
     "400": "Lütfen girdiğiniz bilgileri kontrol edin.",
     "401": "Oturumunuz geçersiz veya süresi dolmuş.",
