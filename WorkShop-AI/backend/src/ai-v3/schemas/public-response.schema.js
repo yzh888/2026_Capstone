@@ -17,7 +17,10 @@ const publicCardSchema=z.object({
     published_overlap_minutes:z.number().int().nonnegative(),free_overlap_minutes:z.number().int().nonnegative(),
     status:z.enum(['published_overlap','no_overlap','unknown']),reservation_guaranteed:z.literal(false)}).strict().nullable(),
   rationales:z.array(z.object({need_id:z.string().min(1).max(80),relation:z.enum(['supports_need','possible_fit','tradeoff','insufficient_evidence']),
-    evidence_ids:z.array(uuid).min(1).max(8),text:z.string().max(6000)}).strict()).min(1).max(5),
+    evidence_ids:z.array(uuid).min(1).max(8),text:z.string().max(6000),
+    // Optional additive template parameters; older stored responses carry only text.
+    facts:z.array(z.object({path:z.string().min(1).max(80),value:z.string().max(500)}).strict()).min(1).max(8).optional(),
+    need_description:z.string().min(1).max(500).optional()}).strict()).min(1).max(5),
   caveats:z.array(caveatSchema).max(10),evidence_ids:evidenceIds,
   observed_at:timestampSchema,expires_at:timestampSchema,
 }).strict();
