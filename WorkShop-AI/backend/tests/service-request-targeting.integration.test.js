@@ -263,7 +263,7 @@ describe('targeted service request creation', () => {
     expect(response.body.error.code).toBe('INVALID_PROVIDER');
   });
 
-  test('a suspended provider cannot be targeted', async () => {
+  test('a verification-suspended provider cannot be targeted', async () => {
     const response = await createTargetedRequest('customer', {
       providerId: suspendedProviderId,
       serviceId: undefined,
@@ -1502,5 +1502,256 @@ describe('quote decision notifications', () => {
       );
 
     expect(notifications.rowCount).toBe(1);
+  });
+});
+
+describe('operational suspension in request and quote workflow', () => {
+  function operationalRequest(overrides = {}) {
+    return baseRequestBody({
+      providerId: actors.outsider.provider.id,
+      serviceId: undefined,
+      ...overrides,
+    });
+  }
+
+  async function createOperationalRequest(overrides = {}) {
+    return request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(operationalRequest(overrides));
+  }
+
+  async function setOperationalStatus(operationalStatus) {
+    const response = await request(app)
+      .patch(
+        `/api/v1/admin/providers/${actors.outsider.provider.id}/status`,
+      )
+      .set(authorization(actors.admin))
+      .send({ operationalStatus });
+
+    expect(response.status).toBe(200);
+  }
+
+  afterEach(async () => {
+    await setOperationalStatus('active');
+  });
+
+  test('blocks a new request but preserves reads and an identical submission replay', async () => {
+    const body = operationalRequest({
+      submissionId: crypto.randomUUID(),
+      rawQuery: 'Request submitted before operating suspension.',
+    });
+
+    const existing = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+    expect(existing.status).toBe(201);
+
+    await setOperationalStatus('suspended');
+
+    const newRequest = await createOperationalRequest({
+      rawQuery: 'A different request after suspension.',
+    });
+    expect(newRequest.status).toBe(409);
+    expect(newRequest.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+    const replay = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+    expect(replay.status).toBe(200);
+    expect(replay.body.serviceRequest.id)
+      .toBe(existing.body.serviceRequest.id);
+
+    const detail = await request(app)
+      .get(`/api/v1/service-requests/${existing.body.serviceRequest.id}`)
+      .set(authorization(actors.outsider));
+    expect(detail.status).toBe(200);
+    expect(detail.body.serviceRequest.id)
+      .toBe(existing.body.serviceRequest.id);
+
+    const listed = await request(app)
+      .get('/api/v1/service-requests?limit=100')
+      .set(authorization(actors.outsider));
+    expect(listed.status).toBe(200);
+    expect(listed.body.serviceRequests.map((item) => item.id))
+      .toContain(existing.body.serviceRequest.id);
+
+    await setOperationalStatus('active');
+
+    const restored = await createOperationalRequest({
+      rawQuery: 'A new request after operating restoration.',
+    });
+    expect(restored.status).toBe(201);
+  });
+
+  test('blocks opening a draft request after suspension', async () => {
+    const created = await createOperationalRequest({
+      status: 'draft',
+      rawQuery: 'Draft awaiting publication.',
+    });
+    expect(created.status).toBe(201);
+
+    await setOperationalStatus('suspended');
+
+    const opened = await request(app)
+      .patch(`/api/v1/service-requests/${created.body.serviceRequest.id}`)
+      .set(authorization(actors.customer))
+      .send({ status: 'open' });
+
+    expect(opened.status).toBe(409);
+    expect(opened.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+    const stored = await db.query(
+      'SELECT status FROM service_requests WHERE id = $1',
+      [created.body.serviceRequest.id],
+    );
+    expect(stored.rows[0].status).toBe('draft');
+  });
+
+  test('blocks a new quote on a request received before suspension', async () => {
+    const created = await createOperationalRequest();
+    expect(created.status).toBe(201);
+
+    await setOperationalStatus('suspended');
+
+    const quote = await request(app)
+      .post(
+        `/api/v1/service-requests/${created.body.serviceRequest.id}/quotes`,
+      )
+      .set(authorization(actors.outsider))
+      .send({ amountMinor: 12500, currency: 'AUD' });
+
+    expect(quote.status).toBe(409);
+    expect(quote.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+    const stored = await db.query(
+      'SELECT COUNT(*)::int AS count FROM quotes WHERE service_request_id = $1',
+      [created.body.serviceRequest.id],
+    );
+    expect(stored.rows[0].count).toBe(0);
+  });
+
+  test('blocks quote content changes and customer acceptance while preserving the quote', async () => {
+    const created = await createOperationalRequest();
+    expect(created.status).toBe(201);
+
+    const quote = await createQuoteFor(
+      created.body.serviceRequest.id,
+      'outsider',
+    );
+
+    await setOperationalStatus('suspended');
+
+    const edited = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.outsider))
+      .send({ amountMinor: 13500 });
+    expect(edited.status).toBe(409);
+    expect(edited.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+    const mixedWithdrawal = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.outsider))
+      .send({ status: 'withdrawn', amountMinor: 13500 });
+    expect(mixedWithdrawal.status).toBe(409);
+    expect(mixedWithdrawal.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+    const accepted = await request(app)
+      .patch(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.customer))
+      .send({ status: 'accepted' });
+    expect(accepted.status).toBe(409);
+    expect(accepted.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+    const detail = await request(app)
+      .get(`/api/v1/quotes/${quote.id}`)
+      .set(authorization(actors.outsider));
+    expect(detail.status).toBe(200);
+
+    const stored = await db.query(
+      'SELECT status, amount_minor FROM quotes WHERE id = $1',
+      [quote.id],
+    );
+    expect(stored.rows[0].status).toBe('pending');
+    expect(BigInt(stored.rows[0].amount_minor)).toBe(12500n);
+  });
+
+  test('allows information requests and declines but blocks returning to pending', async () => {
+    const clarificationRequest = await createOperationalRequest({
+      rawQuery: 'Clarification needed before suspension.',
+    });
+    const declineRequest = await createOperationalRequest({
+      rawQuery: 'Request to decline after suspension.',
+    });
+    expect(clarificationRequest.status).toBe(201);
+    expect(declineRequest.status).toBe(201);
+
+    await setOperationalStatus('suspended');
+
+    const clarification = await request(app)
+      .post(
+        `/api/v1/service-requests/${clarificationRequest.body.serviceRequest.id}/information-requests`,
+      )
+      .set(authorization(actors.outsider))
+      .send({ message: 'Please clarify the work already requested.' });
+    expect(clarification.status).toBe(201);
+    expect(clarification.body.serviceRequest.providerResponseStatus)
+      .toBe('needs_information');
+
+    const pending = await request(app)
+      .patch(
+        `/api/v1/service-requests/${clarificationRequest.body.serviceRequest.id}/provider-response`,
+      )
+      .set(authorization(actors.outsider))
+      .send({ status: 'pending' });
+    expect(pending.status).toBe(409);
+    expect(pending.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+    const declined = await request(app)
+      .patch(
+        `/api/v1/service-requests/${declineRequest.body.serviceRequest.id}/provider-response`,
+      )
+      .set(authorization(actors.outsider))
+      .send({ status: 'declined', note: 'Unable to take this job.' });
+    expect(declined.status).toBe(200);
+    expect(declined.body.serviceRequest.status).toBe('closed');
+  });
+
+  test('allows pure quote withdrawal and customer rejection', async () => {
+    const withdrawalRequest = await createOperationalRequest({
+      rawQuery: 'Quote to withdraw after suspension.',
+    });
+    const rejectionRequest = await createOperationalRequest({
+      rawQuery: 'Quote for customer rejection after suspension.',
+    });
+    expect(withdrawalRequest.status).toBe(201);
+    expect(rejectionRequest.status).toBe(201);
+
+    const withdrawalQuote = await createQuoteFor(
+      withdrawalRequest.body.serviceRequest.id,
+      'outsider',
+    );
+    const rejectionQuote = await createQuoteFor(
+      rejectionRequest.body.serviceRequest.id,
+      'outsider',
+    );
+
+    await setOperationalStatus('suspended');
+
+    const withdrawn = await request(app)
+      .patch(`/api/v1/quotes/${withdrawalQuote.id}`)
+      .set(authorization(actors.outsider))
+      .send({ status: 'withdrawn' });
+    expect(withdrawn.status).toBe(200);
+    expect(withdrawn.body.quote.status).toBe('withdrawn');
+
+    const rejected = await request(app)
+      .patch(`/api/v1/quotes/${rejectionQuote.id}`)
+      .set(authorization(actors.customer))
+      .send({ status: 'rejected' });
+    expect(rejected.status).toBe(200);
+    expect(rejected.body.quote.status).toBe('rejected');
   });
 });

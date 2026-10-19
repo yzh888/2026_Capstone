@@ -6,6 +6,8 @@ Database V1 uses ordered PostgreSQL SQL files. Run them from `backend/` with:
 npm run db:migrate
 ```
 
+With `backend/docker-compose.yml`, the API service runs migrations before seeding and starting the server. The migrations directory is copied into the API image, so rebuild that image after adding a migration; the running container does not see new SQL files through a bind mount.
+
 The runner:
 
 - sorts files by their three-digit prefix;
@@ -37,5 +39,12 @@ Migration order:
 17. `017_user_profile_image.sql`
 18. `018_location_external_identity_and_privacy.sql`
 19. `019_ai_v3_foundation.sql`
+20. `020_provider_verification_submissions.sql`
+21. `021_provider_verification_snapshots.sql`
+22. `022_customer_account_auth_version.sql`
+23. `023_provider_operational_status.sql`
+24. `024_feedback.sql`
+
+Migration `023` adds `providers.operational_status` with an `active` default, an `active`/`suspended` check, and an index for management queries. It marks Providers whose existing `verification_status` is `suspended` as operationally suspended, while leaving their verification status unchanged. The earlier verification result is not inferred.
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.

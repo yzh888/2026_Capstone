@@ -15,6 +15,7 @@ function mapFavorite(row) {
         verificationStatus: row.verification_status,
         ratingAverage: Number(row.rating_average),
         ratingCount: row.rating_count,
+        isPubliclySelectable: row.is_publicly_selectable,
       }
       : undefined,
   };
@@ -123,19 +124,54 @@ async function listFavorites(customerId, { page, limit }, client) {
     `
       SELECT
         favorites.*,
-        providers.business_name,
+        CASE
+          WHEN approved.submission_id IS NOT NULL
+            THEN approved.business_name
+          ELSE providers.business_name
+        END AS business_name,
         providers.verification_status,
         providers.rating_average,
         providers.rating_count,
+        (
+          providers.operational_status = 'active'
+          AND providers.verification_status NOT IN ('rejected', 'suspended')
+          AND EXISTS (
+            SELECT 1
+            FROM users owner
+            WHERE owner.id = providers.user_id
+              AND owner.account_status = 'active'
+              AND EXISTS (
+                SELECT 1
+                FROM user_roles ur
+                JOIN roles r ON r.id = ur.role_id
+                WHERE ur.user_id = owner.id
+                  AND r.code = 'provider'
+              )
+          )
+        ) AS is_publicly_selectable,
         COUNT(*) OVER()::INTEGER AS total_count
       FROM favorites
-      JOIN providers ON providers.id = favorites.provider_id
+      JOIN providers
+        ON providers.id = favorites.provider_id
+      LEFT JOIN LATERAL (
+        SELECT
+          snapshot.submission_id,
+          snapshot.business_name
+        FROM provider_verification_submissions submission
+        JOIN provider_verification_snapshots snapshot
+          ON snapshot.submission_id = submission.id
+        WHERE submission.provider_id = providers.id
+          AND submission.status = 'verified'
+        ORDER BY submission.submitted_at DESC, submission.id DESC
+        LIMIT 1
+      ) approved ON TRUE
       WHERE favorites.customer_id = $1
       ORDER BY favorites.created_at DESC, favorites.id
       LIMIT $2 OFFSET $3
     `,
     [customerId, limit, (page - 1) * limit],
   );
+
   return {
     items: result.rows.map(mapFavorite),
     total: result.rows[0]?.total_count || 0,

@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import ProviderBookingsScreen from '@/src/screens/provider/ProviderBookingsScreen';
 import ProviderRequestsScreen from '@/src/screens/provider/ProviderRequestsScreen';
 import { customerActivityStyles as styles } from '@/src/styles';
+import { NotificationBell } from '@/src/screens/NotificationsScreen';
 
 type JobsTab = 'requests' | 'bookings';
 
@@ -21,8 +22,7 @@ function MyJobsHeader({
 }) {
   return (
     <View style={styles.header}>
-      <Text style={styles.eyebrow}>PROVIDER WORKSPACE</Text>
-      <Text style={styles.title}>My Jobs</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>PROVIDER WORKSPACE</Text><Text style={styles.title}>My Jobs</Text></View><NotificationBell /></View>
       <Text style={styles.subtitle}>
         Manage assigned requests and confirmed bookings.
       </Text>
