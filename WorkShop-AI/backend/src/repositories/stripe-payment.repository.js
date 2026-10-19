@@ -53,6 +53,7 @@ async function attachExternalId(paymentId, externalPaymentId, client) {
 
 const PARTY_COLUMNS = `
   p.*,
+  b.status AS booking_status,
   b.customer_id AS booking_customer_id,
   pr.user_id AS provider_user_id
 `;
@@ -61,6 +62,7 @@ function mapWithParties(row) {
   if (!row) return null;
   return {
     payment: mapPayment(row),
+    bookingStatus: row.booking_status,
     customerUserId: row.booking_customer_id,
     providerUserId: row.provider_user_id,
   };
@@ -116,6 +118,24 @@ async function applyStatus(paymentId, status, client) {
   return mapPayment(result.rows[0]);
 }
 
+/**
+ * succeeded -> refunded. Returns null when the payment was not succeeded any
+ * more (e.g. a second refund request raced this one), so only one caller
+ * sends the refund notification.
+ */
+async function markRefunded(paymentId, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE payments
+      SET status = 'refunded'
+      WHERE id = $1 AND status = 'succeeded'
+      RETURNING *
+    `,
+    [paymentId],
+  );
+  return mapPayment(result.rows[0]);
+}
+
 module.exports = {
   PROCESSOR,
   applyStatus,
@@ -124,4 +144,5 @@ module.exports = {
   findStripePaymentByExternalId,
   findStripePaymentById,
   hasSucceededPayment,
+  markRefunded,
 };
