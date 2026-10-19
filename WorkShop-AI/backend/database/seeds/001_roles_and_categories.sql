@@ -16,8 +16,6 @@ VALUES
   ('Locksmith', 'locksmith', TRUE),
   ('Air-conditioner Maintenance', 'air-conditioner-maintenance', TRUE),
   ('Home Appliance Repair', 'home-appliance-repair', TRUE)
-ON CONFLICT (slug) DO UPDATE
-SET
-  name = EXCLUDED.name,
-  is_active = EXCLUDED.is_active;
+-- Preserve administrator changes to existing categories on later seed runs.
+ON CONFLICT DO NOTHING;
 

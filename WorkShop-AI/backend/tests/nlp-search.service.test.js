@@ -127,6 +127,38 @@ describe('parseSearchText category intent', () => {
     expect(result.categorySlug).toBeUndefined();
     expect(result.keywords).toBe('gardener needed');
   });
+
+  test.each(['Pet Grooming', 'pet-grooming'])(
+    'recognises available category name or slug "%s" from the catalogue',
+    (phrase) => {
+      const categories = [{ name: 'Pet Grooming', slug: 'pet-grooming' }];
+      const result = parseSearchText(`I need ${phrase}`, now, categories);
+      expect(result.categorySlug).toBe('pet-grooming');
+      expect(result.keywords).toBe('');
+    },
+  );
+
+  test('does not infer a category omitted from the available catalogue', () => {
+    const result = parseSearchText('pet grooming', now, []);
+    expect(result.categorySlug).toBeUndefined();
+    expect(result.keywords).toBe('pet grooming');
+  });
+
+  test('does not infer an explicitly inactive category', () => {
+    const categories = [{ name: 'Pet Grooming', slug: 'pet-grooming', isActive: false }];
+    const result = parseSearchText('pet grooming', now, categories);
+    expect(result.categorySlug).toBeUndefined();
+    expect(result.keywords).toBe('pet grooming');
+  });
+
+  test('keeps a seeded alias only while its category is available', () => {
+    const available = parseSearchText('plumber', now, [{ name: 'Plumbing', slug: 'plumbing' }]);
+    const unavailable = parseSearchText('plumber', now, []);
+    expect(available.categorySlug).toBe('plumbing');
+    expect(available.keywords).toBe('');
+    expect(unavailable.categorySlug).toBeUndefined();
+    expect(unavailable.keywords).toBe('plumber');
+  });
 });
 
 describe('parseSearchText "near me" and "affordable"', () => {

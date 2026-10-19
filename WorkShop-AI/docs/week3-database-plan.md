@@ -34,7 +34,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 7. **categories** - hierarchical service categories with unique name/slug and active state.
 8. **locations** - stores both shared public marketplace geography and customer-owned private service addresses. It contains structured country, city, district, address and paired latitude/longitude values, plus an external geocoding provider/place identity, visibility and optional owner. PostGIS remains deferred.
 9. **provider_service_areas** - many-to-many provider/location coverage plus positive `radius_km`.
-10. **services** - provider offerings with category, title, description, price in minor units, currency, `TEXT[]` skills/tags, status, and timestamps.
+10. **services** - provider offerings with category, title, description, price in minor units, currency, `TEXT[]` skills/tags, status, timestamps, and nullable administrator removal time/reason added by migration `026`. Administrator removal keeps the Service row and its historical references.
 11. **availability** - provider weekly availability windows with weekday, local start/end time, IANA time zone, optional validity dates, and availability state.
 
 ### Requests, quotes, and fulfilment
@@ -84,6 +84,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Booking consistency triggers require its customer, provider, service, price, and currency to agree with the service request and accepted quote.
 - Recommendation result targets are nullable because `ON DELETE SET NULL` must preserve historical logs when a provider or service is removed; application code must supply at least one target when recording a new result.
 - `feedback.type` allows only `complaint`, `suggestion`, or `other`. New rows start at `pending`; the database transition trigger permits `pending → in_progress`, `pending → resolved`, and `in_progress → resolved`. `resolved` is terminal. A handled ticket or one with an administrator response must record `handled_by`.
+- `services.admin_removed_at` and `services.admin_removal_reason` are both null or both present. A recorded reason is non-blank and at most 1000 characters; administrator-removed Services must have `status = 'inactive'`. Provider reactivation must be rejected by application authorization while these fields are set.
 
 ## Foreign-key deletion policy
 
@@ -92,6 +93,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Cascade messages when an explicitly deletable conversation is removed; production retention policy must be reviewed before enabling conversation deletion.
 - Use `SET NULL` for optional analytical targets in interaction/recommendation logs so audit events can remain without blocking lifecycle operations.
 - Both `feedback.user_id` and the nullable `feedback.handled_by` reference `users` with `ON DELETE RESTRICT`, retaining the submitting and handling identities while tickets exist.
+- Administrator removal changes the Service status and records the reason without deleting the Service, its Service Requests, Quotes, Bookings, Reviews, or other historical references.
 
 ## Planned indexes
 
@@ -126,6 +128,7 @@ Indexes will be confirmed against real query shapes before implementation; dupli
 15. `022_customer_account_auth_version.sql`: internal user authentication version for account suspension.
 16. `023_provider_operational_status.sql`: independent Provider operating eligibility, legacy verification-suspended backfill, check constraint, and management-list index.
 17. `024_feedback.sql`: the standalone feedback ticket table, its constraints, query indexes, status-transition trigger, and `updated_at` trigger.
+18. `026_service_admin_removal.sql`: nullable administrator removal time/reason on existing Services, with paired-field, reason, and inactive-status checks.
 
 Each migration is a numbered, forward-only SQL file. The runner applies one file per transaction and refuses changed or missing applied migrations by comparing SHA-256 checksums.
 
