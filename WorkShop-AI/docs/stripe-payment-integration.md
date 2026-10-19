@@ -112,6 +112,40 @@ without any card UI. Only works with a `sk_test_` key (403
 `STRIPE_TEST_MODE_ONLY` otherwise). **Do not use this from the real payment
 screen**; it exists for demos and backend testing.
 
+### 4. Refund
+
+`POST /api/v1/payments/{paymentId}/stripe/refund`
+
+```json
+{ "reason": "requested_by_customer" }   // optional; or "duplicate" / "fraudulent"
+```
+
+Full refund of a paid booking back to the original card. Rules:
+
+- **Cancel the booking first**: `PATCH /api/v1/bookings/{bookingId}` with
+  `{ "status": "cancelled" }`. That call applies the 24h cancellation cutoff,
+  so a refund is only possible when cancelling was allowed. Then call refund.
+  (Admins can refund without cancelling.)
+- Allowed for the booking's customer, its provider, or an admin.
+- Only a `succeeded` payment can be refunded, once. Partial refunds are not
+  supported.
+- On success `payment.status` becomes `refunded`, and both sides get a
+  `payment_refunded` notification. Calling it twice never refunds twice.
+
+Response:
+
+```json
+{
+  "payment": { "id": "...", "status": "refunded", "amountMinor": 13500, "currency": "TRY", "...": "..." },
+  "refund": { "id": "re_...", "status": "succeeded", "amountMinor": 13500, "currency": "TRY", "reason": "requested_by_customer" }
+}
+```
+
+Suggested UI: on a paid booking show **Cancel & refund**, which calls the
+cancel endpoint and then the refund endpoint, and shows "Refunded" when the
+second call returns. In the Stripe Dashboard (test mode) the payment then shows
+as Refunded.
+
 ### Webhook (optional)
 
 `POST /api/v1/payments/stripe/webhook` is called by Stripe, not by the app. It
@@ -126,6 +160,9 @@ step 3 of the flow is enough.
 | 404 `BOOKING_NOT_FOUND` / `PAYMENT_NOT_FOUND` | Wrong id or not yours | Go back |
 | 409 `BOOKING_ALREADY_PAID` | Booking was already paid | Show "already paid", refresh booking |
 | 409 `BOOKING_CANCELLED` | Booking is cancelled | Hide the pay button for cancelled bookings |
+| 409 `BOOKING_NOT_CANCELLED` | Refund called before the booking was cancelled | Cancel the booking first, then refund |
+| 409 `PAYMENT_ALREADY_REFUNDED` | Already refunded | Show "Refunded", refresh |
+| 409 `PAYMENT_NOT_REFUNDABLE` | Payment is not `succeeded` (pending/failed) | Nothing to refund; hide the button |
 | 502 (shown as `INTERNAL_SERVER_ERROR`) | Stripe rejected the request | "Payment service unavailable, try again" |
 | 503 (shown as `INTERNAL_SERVER_ERROR`) | Stripe not configured on this backend | Developer setup issue, see below |
 

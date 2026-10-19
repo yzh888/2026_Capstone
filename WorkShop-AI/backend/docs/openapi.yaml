@@ -580,6 +580,19 @@ components:
                 code: { type: string, example: generic_decline }
                 message: { type: string }
 
+    StripeRefundResult:
+      type: object
+      properties:
+        payment: { $ref: '#/components/schemas/Payment' }
+        refund:
+          type: object
+          properties:
+            id: { type: string, example: re_3Q1abc }
+            status: { type: string, enum: [succeeded, pending], example: succeeded }
+            amountMinor: { type: integer, example: 13500 }
+            currency: { type: string, example: TRY }
+            reason: { type: string, example: requested_by_customer }
+
     Notification:
       type: object
       properties:
@@ -4437,6 +4450,54 @@ paths:
           description: Stripe payment not found or not owned by the caller
         '502':
           description: Stripe request failed (STRIPE_ERROR)
+
+  /payments/{paymentId}/stripe/refund:
+    post:
+      tags: [Payments]
+      summary: Refund a paid Stripe payment (full refund)
+      description: >
+        Refunds the whole amount of a succeeded Stripe payment to the original
+        card and sets payment.status to refunded. Cancel the booking first
+        (PATCH /bookings/{id} with status cancelled, which applies the 24h
+        cancellation cutoff); admins may refund without cancelling. Allowed
+        for the booking customer, the booking's provider and admins. Both the
+        customer and the provider get a payment_refunded notification.
+        Retrying is safe: Stripe never refunds the same payment twice.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  enum: [requested_by_customer, duplicate, fraudulent]
+                  default: requested_by_customer
+      responses:
+        '200':
+          description: Refunded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StripeRefundResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Stripe payment not found or the caller is not on this booking (PAYMENT_NOT_FOUND)
+        '409':
+          description: >
+            PAYMENT_ALREADY_REFUNDED, PAYMENT_NOT_REFUNDABLE (payment is not
+            succeeded) or BOOKING_NOT_CANCELLED (cancel the booking first)
+        '502':
+          description: Stripe request failed (STRIPE_ERROR) or the refund failed (REFUND_FAILED)
+        '503':
+          description: Stripe is not configured (STRIPE_NOT_CONFIGURED)
 
   /payments/stripe/webhook:
     post:
