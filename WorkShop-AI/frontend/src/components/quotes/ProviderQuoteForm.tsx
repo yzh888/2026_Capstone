@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { serviceRequestsApi } from '../../api/serviceRequests';
 import type { CreateQuotePayload, Quote, ServiceRequest } from '../../types/api';
 import { userMessageText, type UserMessage } from '../../utils/errors';
+import { focusFirstInvalid, invalidFieldProps } from '../../utils/formValidation';
 import { currencyFractionDigits, majorToMinorUnits } from '../../utils/quoteRequest';
 
 interface ProviderQuoteFormProps {
@@ -19,6 +20,14 @@ interface QuoteDraft {
 }
 
 type QuoteErrors = Partial<Record<keyof QuoteDraft, UserMessage>>;
+
+const QUOTE_FIELD_IDS: Record<keyof QuoteDraft, string> = {
+  price: 'quote-price',
+  message: 'quote-description',
+  expiresAt: 'quote-expiry',
+  proposedStartAt: 'quote-proposed-start',
+  proposedEndAt: 'quote-proposed-end',
+};
 
 function localDateTimeValueToIso(value: string) {
   if (!value) return null;
@@ -74,7 +83,10 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
     if (submitStatus === 'submitting') return;
     const { next, amountMinor, expiresAt } = validate();
     setErrors(next);
-    if (Object.keys(next).length || amountMinor == null) return;
+    if (Object.keys(next).length || amountMinor == null) {
+      focusFirstInvalid(QUOTE_FIELD_IDS, next);
+      return;
+    }
 
     const payload: CreateQuotePayload = {
       amountMinor,
@@ -97,12 +109,12 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
 
   return <form className="provider-quote-form" onSubmit={submit} noValidate>
     <div className="card-heading"><div><p className="business-kicker">{t('requests.quoteForm.kicker')}</p><h2>{t('requests.quoteForm.title')}</h2><p>{t('requests.quoteForm.subtitle')}</p></div></div>
-    <label className="quote-field" htmlFor="quote-price"><span>{t('requests.quoteForm.price', { currency: request.currency })}</span><input id="quote-price" type="number" min="0.01" step="0.01" value={draft.price} onChange={(event) => update('price', event.target.value)} aria-invalid={Boolean(errors.price)} />{errors.price ? <small className="error-copy">{userMessageText(errors.price)}</small> : null}</label>
-    <label className="quote-field" htmlFor="quote-description"><span>{t('requests.quoteForm.description')} <em>{t('requests.quoteForm.optional')}</em></span><textarea id="quote-description" rows={5} maxLength={3000} value={draft.message} onChange={(event) => update('message', event.target.value)} placeholder={t('requests.quoteForm.descriptionPlaceholder')} />{errors.message ? <small className="error-copy">{userMessageText(errors.message)}</small> : null}<small className="field-count">{t('requests.quoteForm.characterCount', { length: draft.message.length })}</small></label>
-    <label className="quote-field" htmlFor="quote-expiry"><span>{t('requests.quoteForm.expiry')} <em>{t('requests.quoteForm.optional')}</em></span><input id="quote-expiry" type="datetime-local" min={minimumDateTimeValue()} value={draft.expiresAt} onChange={(event) => update('expiresAt', event.target.value)} aria-invalid={Boolean(errors.expiresAt)} />{errors.expiresAt ? <small className="error-copy">{userMessageText(errors.expiresAt)}</small> : null}</label>
+    <label className="quote-field" htmlFor="quote-price"><span>{t('requests.quoteForm.price', { currency: request.currency })}</span><input {...invalidFieldProps(QUOTE_FIELD_IDS.price, errors.price)} type="number" min="0.01" step="0.01" value={draft.price} onChange={(event) => update('price', event.target.value)} />{errors.price ? <small id="quote-price-error" className="error-copy">{userMessageText(errors.price)}</small> : null}</label>
+    <label className="quote-field" htmlFor="quote-description"><span>{t('requests.quoteForm.description')} <em>{t('requests.quoteForm.optional')}</em></span><textarea {...invalidFieldProps(QUOTE_FIELD_IDS.message, errors.message)} rows={5} maxLength={3000} value={draft.message} onChange={(event) => update('message', event.target.value)} placeholder={t('requests.quoteForm.descriptionPlaceholder')} />{errors.message ? <small id="quote-description-error" className="error-copy">{userMessageText(errors.message)}</small> : null}<small className="field-count">{t('requests.quoteForm.characterCount', { length: draft.message.length })}</small></label>
+    <label className="quote-field" htmlFor="quote-expiry"><span>{t('requests.quoteForm.expiry')} <em>{t('requests.quoteForm.optional')}</em></span><input {...invalidFieldProps(QUOTE_FIELD_IDS.expiresAt, errors.expiresAt)} type="datetime-local" min={minimumDateTimeValue()} value={draft.expiresAt} onChange={(event) => update('expiresAt', event.target.value)} />{errors.expiresAt ? <small id="quote-expiry-error" className="error-copy">{userMessageText(errors.expiresAt)}</small> : null}</label>
     <fieldset className="quote-time-fieldset"><legend>{t('requests.quoteForm.suggestTime')} <em>{t('requests.quoteForm.optional')}</em></legend><p>{t('requests.quoteForm.suggestTimeHelp')}</p><div className="quote-time-grid">
-      <label className="quote-field" htmlFor="quote-proposed-start"><span>{t('requests.quoteForm.alternativeStart')}</span><input id="quote-proposed-start" type="datetime-local" value={draft.proposedStartAt} onChange={(event) => update('proposedStartAt', event.target.value)} aria-invalid={Boolean(errors.proposedStartAt)} />{errors.proposedStartAt ? <small className="error-copy">{userMessageText(errors.proposedStartAt)}</small> : null}</label>
-      <label className="quote-field" htmlFor="quote-proposed-end"><span>{t('requests.quoteForm.alternativeEnd')}</span><input id="quote-proposed-end" type="datetime-local" value={draft.proposedEndAt} onChange={(event) => update('proposedEndAt', event.target.value)} aria-invalid={Boolean(errors.proposedEndAt)} />{errors.proposedEndAt ? <small className="error-copy">{userMessageText(errors.proposedEndAt)}</small> : null}</label>
+      <label className="quote-field" htmlFor="quote-proposed-start"><span>{t('requests.quoteForm.alternativeStart')}</span><input {...invalidFieldProps(QUOTE_FIELD_IDS.proposedStartAt, errors.proposedStartAt)} type="datetime-local" value={draft.proposedStartAt} onChange={(event) => update('proposedStartAt', event.target.value)} />{errors.proposedStartAt ? <small id="quote-proposed-start-error" className="error-copy">{userMessageText(errors.proposedStartAt)}</small> : null}</label>
+      <label className="quote-field" htmlFor="quote-proposed-end"><span>{t('requests.quoteForm.alternativeEnd')}</span><input {...invalidFieldProps(QUOTE_FIELD_IDS.proposedEndAt, errors.proposedEndAt)} type="datetime-local" value={draft.proposedEndAt} onChange={(event) => update('proposedEndAt', event.target.value)} />{errors.proposedEndAt ? <small id="quote-proposed-end-error" className="error-copy">{userMessageText(errors.proposedEndAt)}</small> : null}</label>
     </div></fieldset>
     {submitError ? <p className="error" role="alert">{userMessageText(submitError)}</p> : null}
     <div className="quote-form-actions"><button className="primary-action" type="submit" disabled={submitStatus === 'submitting'}>{submitStatus === 'submitting' ? t('requests.quoteForm.sending') : t('requests.quoteForm.send')}</button></div>

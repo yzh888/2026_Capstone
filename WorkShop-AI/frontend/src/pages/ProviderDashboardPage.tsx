@@ -7,6 +7,11 @@ import { useAuth } from "../auth/AuthContext";
 import type { Availability, ProviderProfile, Service } from "../types/api";
 import { userMessageText, type UserMessage } from "../utils/errors";
 import { availabilityTimezone, weekdayName } from "../utils/timezone";
+import { formatLocale } from "../i18n";
+
+function formatRating(value: number) {
+  return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+}
 
 export function ProviderDashboardPage() {
   const { t } = useTranslation();
@@ -94,7 +99,7 @@ export function ProviderDashboardPage() {
             <span>{t("providerWorkspace.dashboard.rating")}</span>
             <strong>
               {provider.ratingAverage
-                ? `${provider.ratingAverage.toFixed(1)} ★`
+                ? `${formatRating(provider.ratingAverage)} ★`
                 : t("providerWorkspace.dashboard.newRating")}
             </strong>
             <small>{t("providerWorkspace.dashboard.reviews", { count: provider.ratingCount })}</small>

@@ -5,6 +5,32 @@ import { providerApi } from "../api/provider";
 import type { Category, ServiceStatus } from "../types/api";
 import { categoryLabel } from "../utils/category";
 import { userMessageText, type UserMessage } from "../utils/errors";
+import { focusFirstInvalid, invalidFieldProps, type FieldErrors } from "../utils/formValidation";
+import { FieldError } from "../components/FieldError";
+
+type ServiceField = "categoryId" | "title" | "description" | "price";
+const SERVICE_FIELD_IDS: Record<ServiceField, string> = {
+  categoryId: "service-category",
+  title: "service-title",
+  description: "service-description",
+  price: "service-price",
+};
+
+function isValidPrice(value: string) {
+  const amount = Number(value);
+  if (value.trim() === "" || !Number.isFinite(amount) || amount < 0) return false;
+  return Math.abs(Math.round(amount * 100) - amount * 100) < 1e-6;
+}
+
+function validateService(form: Record<ServiceField, string>): FieldErrors<ServiceField> {
+  const errors: FieldErrors<ServiceField> = {};
+  if (!form.categoryId) errors.categoryId = { key: "errors.field.categoryId" };
+  if (form.title.trim().length < 2) errors.title = { key: "errors.field.title" };
+  if (!form.description.trim()) errors.description = { key: "errors.field.description" };
+  if (!isValidPrice(form.price)) errors.price = { key: "errors.field.priceMinor" };
+  return errors;
+}
+
 export function ProviderServiceFormPage() {
   const { t } = useTranslation();
   const { id } = useParams();
@@ -19,7 +45,12 @@ export function ProviderServiceFormPage() {
     status: "active" as ServiceStatus,
   });
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState<UserMessage | null>(null);
+    [error, setError] = useState<UserMessage | null>(null),
+    [fieldErrors, setFieldErrors] = useState<FieldErrors<ServiceField>>({});
+  const change = (field: ServiceField, value: string) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setFieldErrors((current) => ({ ...current, [field]: undefined }));
+  };
   useEffect(() => {
     providerApi
       .listCategories()
@@ -42,8 +73,14 @@ export function ProviderServiceFormPage() {
   }, [id]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setError(null);
+    const errors = validateService(form);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) {
+      focusFirstInvalid(SERVICE_FIELD_IDS, errors);
+      return;
+    }
+    setBusy(true);
     try {
       const skills = form.skills
         .split(",")
@@ -77,14 +114,13 @@ export function ProviderServiceFormPage() {
           <p className="business-kicker">{t("providerWorkspace.serviceForm.kicker")}</p>
           <h1>{id ? t("providerWorkspace.serviceForm.editTitle") : t("providerWorkspace.serviceForm.addTitle")}</h1>
           <p>{t("providerWorkspace.serviceForm.intro")}</p>
-          <form className="business-form" onSubmit={submit}>
+          <form className="business-form" onSubmit={submit} noValidate>
             <label>
               {t("providerWorkspace.serviceForm.category")}
               <select
+                {...invalidFieldProps(SERVICE_FIELD_IDS.categoryId, fieldErrors.categoryId)}
                 value={form.categoryId}
-                onChange={(e) =>
-                  setForm({ ...form, categoryId: e.target.value })
-                }
+                onChange={(e) => change("categoryId", e.target.value)}
                 required
               >
                 <option value="">{t("providerWorkspace.serviceForm.selectCategory")}</option>
@@ -95,42 +131,47 @@ export function ProviderServiceFormPage() {
                 ))}
               </select>
             </label>
+            <FieldError inputId={SERVICE_FIELD_IDS.categoryId} error={fieldErrors.categoryId} />
             <label>
               {t("providerWorkspace.serviceForm.serviceName")}
               <input
+                {...invalidFieldProps(SERVICE_FIELD_IDS.title, fieldErrors.title)}
                 minLength={2}
                 maxLength={160}
                 value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                onChange={(e) => change("title", e.target.value)}
                 placeholder={t("providerWorkspace.serviceForm.serviceNamePlaceholder")}
                 required
               />
             </label>
+            <FieldError inputId={SERVICE_FIELD_IDS.title} error={fieldErrors.title} />
             <label>
               {t("providerWorkspace.serviceForm.description")}
               <textarea
+                {...invalidFieldProps(SERVICE_FIELD_IDS.description, fieldErrors.description)}
                 rows={5}
                 maxLength={5000}
                 value={form.description}
-                onChange={(e) =>
-                  setForm({ ...form, description: e.target.value })
-                }
+                onChange={(e) => change("description", e.target.value)}
                 required
               />
             </label>
+            <FieldError inputId={SERVICE_FIELD_IDS.description} error={fieldErrors.description} />
             <label>
               {t("providerWorkspace.serviceForm.price")}
               <input
+                {...invalidFieldProps(SERVICE_FIELD_IDS.price, fieldErrors.price)}
                 type="number"
                 min="0"
                 step="0.01"
                 value={form.price}
-                onChange={(e) => setForm({ ...form, price: e.target.value })}
+                onChange={(e) => change("price", e.target.value)}
                 placeholder={t("providerWorkspace.serviceForm.pricePlaceholder")}
                 required
               />
               <span className="hint">{t("providerWorkspace.serviceForm.priceHint")}</span>
             </label>
+            <FieldError inputId={SERVICE_FIELD_IDS.price} error={fieldErrors.price} />
             <label>
               {t("providerWorkspace.serviceForm.skills")} <span className="hint">{t("providerWorkspace.serviceForm.skillsHint")}</span>
               <input

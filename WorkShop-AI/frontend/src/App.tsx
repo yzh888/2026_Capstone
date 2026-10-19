@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import './bookings.css';
 import { BookingsPage } from './pages/BookingsPage';
 import { NewBookingPage } from './pages/NewBookingPage';
@@ -41,6 +42,9 @@ function BookingNotFound() {
   return <main className="page"><h1>{t('app.bookingNotFound')}</h1></main>;
 }
 
+const AssistantPage = lazy(() => import('./pages/AssistantPage').then(module => ({ default: module.AssistantPage })));
+function AssistantRoute() { return <Suspense fallback={<LoadingScreen />}><AssistantPage /></Suspense>; }
+
 function HomeRedirect() {
   const auth = useAuth();
   if (auth.isLoading) return <LoadingScreen />;
@@ -82,6 +86,8 @@ export default function App() {
           <Route element={<Layout workspace="customer" />}>
             <Route path="/customer" element={<Navigate to="/customer/search" replace />} />
             <Route path="/customer/dashboard" element={<Navigate to="/customer/search" replace />} />
+            <Route path="/customer/assistant" element={<AssistantRoute />} />
+            <Route path="/customer/assistant/:conversationId" element={<AssistantRoute />} />
             <Route path="/customer/account" element={<ProfilePage workspace="customer" />} />
             <Route path="/customer/search" element={<SearchPage />} />
             <Route path="/customer/search/results" element={<SearchResultsPage />} />

@@ -177,6 +177,9 @@
   "VERIFICATION_SUBMISSION_NOT_FOUND": "Verification submission was not found.",
   "AI_V3_INTERRUPTED": "The AI turn was interrupted before it finished. Please try again.",
   "SUBSCRIPTION_SUPERSEDED": "A newer request for this conversation replaced this one.",
+  "form": {
+    "required": "Fill in this field."
+  },
   "http": {
     "400": "Please check the submitted information.",
     "401": "Your session is invalid or has expired.",

@@ -10,6 +10,7 @@ import enProviderWorkspace from './en/providerWorkspace.json';
 import enProfile from './en/profile.json';
 import enPayments from './en/payments.json';
 import enAdmin from './en/admin.json';
+import enRatings from './en/ratings.json';
 import trCommon from './tr/common.json';
 import trErrors from './tr/errors.json';
 import trSearch from './tr/search.json';
@@ -22,6 +23,7 @@ import trProviderWorkspace from './tr/providerWorkspace.json';
 import trProfile from './tr/profile.json';
 import trPayments from './tr/payments.json';
 import trAdmin from './tr/admin.json';
+import trRatings from './tr/ratings.json';
 
-export const en = { ...enCommon, errors: enErrors, search: enSearch, serviceDetail: enServiceDetail, requests: enRequests, bookings: enBookings, messages: enMessages, assistant: enAssistant, providerWorkspace: enProviderWorkspace, profile: enProfile, payments: enPayments, admin: enAdmin };
-export const tr = { ...trCommon, errors: trErrors, search: trSearch, serviceDetail: trServiceDetail, requests: trRequests, bookings: trBookings, messages: trMessages, assistant: trAssistant, providerWorkspace: trProviderWorkspace, profile: trProfile, payments: trPayments, admin: trAdmin };
+export const en = { ...enCommon, errors: enErrors, search: enSearch, serviceDetail: enServiceDetail, requests: enRequests, bookings: enBookings, messages: enMessages, assistant: enAssistant, providerWorkspace: enProviderWorkspace, profile: enProfile, payments: enPayments, admin: enAdmin, ratings: enRatings };
+export const tr = { ...trCommon, errors: trErrors, search: trSearch, serviceDetail: trServiceDetail, requests: trRequests, bookings: trBookings, messages: trMessages, assistant: trAssistant, providerWorkspace: trProviderWorkspace, profile: trProfile, payments: trPayments, admin: trAdmin, ratings: trRatings };

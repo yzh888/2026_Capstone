@@ -193,5 +193,46 @@
   },
   "location": {
     "serviceArea": "Hizmet bölgesi"
+  },
+  "serverText": {
+    "guidance": {
+      "greeting": "Merhaba! Neye ihtiyacınız olduğunu söyleyin, size yerel bir hizmet bulmanızda yardımcı olayım.",
+      "outOfScope": "Yerel hizmet bulmanıza yardımcı olabilirim, ancak bu soruyu burada yanıtlayamam. Lütfen evinizle ilgili ya da yerel bir hizmet gerektiren bir sorunu anlatın.",
+      "needsDetail": "Hangi sorunla ilgili yardıma ihtiyacınız var? Lütfen bir ayrıntı ekleyin ya da bir örnek seçin."
+    },
+    "suggestions": {
+      "plumbing": "Su kaçağı veya tesisat",
+      "electrical": "Elektrik veya güç sorunu",
+      "cleaning": "Ev veya ofis temizliği",
+      "locksmith": "Kapı kilidi veya kayıp anahtar"
+    },
+    "recommendation": {
+      "serviceUnclear": "İstenen hizmeti tam olarak anlayamadım.",
+      "noneNearby": "Yakınlarda uygun hizmet bulunamadı.",
+      "noConfidentMatch": "Güvenilir bir anlamsal eşleşme bulamadım. Lütfen bir ayrıntı daha ekleyin.",
+      "found": "Uygun hizmetler bulundu.",
+      "whatKindOfHelp": "Ne tür bir yardıma ihtiyacınız var? Lütfen sorunu anlatın ya da aşağıdan bir örnek seçin."
+    },
+    "preview": {
+      "noServices": "Şu anda kullanılabilir hizmet yok.",
+      "needsDetail": "Lütfen ihtiyacınız olan hizmet hakkında biraz daha ayrıntı ekleyin.",
+      "matchesChooseLocation": "Bu hizmetler açıklamanızla eşleşiyor. Yakındaki hizmet verenleri görmek için bir konum seçin."
+    },
+    "reasons": {
+      "highSemanticRelevance": "Yüksek anlamsal uygunluk",
+      "relevantSemanticMatch": "Anlamsal olarak uygun eşleşme",
+      "withinServiceArea": "Hizmet alanı içinde ({{distance}} km uzaklıkta)",
+      "availableAtRequestedTime": "İstenen saatte müsait",
+      "partiallyAvailable": "İstenen zaman aralığında kısmen müsait ({{overlap}} örtüşme)",
+      "reportsGeneralAvailability": "Hizmet veren genel olarak müsait olduğunu bildiriyor",
+      "reportsAvailability": "Hizmet veren müsait olduğunu bildiriyor",
+      "priceCloselyFits": "Fiyat istenen bütçeye çok yakın",
+      "pricePartiallyFits": "Fiyat istenen bütçeye kısmen uyuyor",
+      "highlyRatedAndVerified": "Yüksek puanlı ve doğrulanmış hizmet veren",
+      "highlyRated": "Yüksek puanlı hizmet veren",
+      "verified": "Doğrulanmış hizmet veren",
+      "semanticallyRelevant": "Açıklamanızla anlamsal olarak ilgili",
+      "locationNotSelected": "Konum seçilmedi"
+    }
   }
 }

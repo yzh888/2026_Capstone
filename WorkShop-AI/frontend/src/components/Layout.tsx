@@ -117,6 +117,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               aria-label={t("nav.customerNavigation")}
             >
               <NavLink to="/customer/search">{t("nav.search")}</NavLink>
+              <NavLink to="/customer/assistant">{t("nav.aiAssistant")}</NavLink>
               <NavLink aria-current={isMyActivity ? 'page' : undefined} className={isMyActivity ? 'active' : undefined} to="/customer/requests"><span>{t("nav.myActivity")}</span>{hasUnreadActivity && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
               <NavLink to="/customer/messages"><span>{t("nav.messages")}</span>{hasUnreadConversations && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
             </nav>

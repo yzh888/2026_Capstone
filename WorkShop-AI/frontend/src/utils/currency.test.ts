@@ -44,3 +44,14 @@ describe('currencies that share a dollar sign', () => {
     expect(formatMinorCurrencyExact('150005', 'CAD')).toBe(turkish[1].replace('1.500,00', '1.500,05'));
   });
 });
+
+describe('formatMinorCurrencyExact with large and negative amounts', () => {
+  it('preserves large string minor units without rounding', () => {
+    expect(formatMinorCurrencyExact('9007199254740993', 'USD', 'en-US')).toBe('$90,071,992,547,409.93');
+  });
+  it('handles negative sub-unit amounts and currency fraction digits', () => {
+    expect(formatMinorCurrencyExact(-1, 'USD', 'en-US')).toBe('-$0.01');
+    expect(formatMinorCurrencyExact('123', 'JPY', 'en-US')).toContain('123');
+    expect(formatMinorCurrencyExact('1234', 'KWD', 'en-US')).toContain('1.234');
+  });
+});

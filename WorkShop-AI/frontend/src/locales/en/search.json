@@ -193,5 +193,46 @@
   },
   "location": {
     "serviceArea": "Service area"
+  },
+  "serverText": {
+    "guidance": {
+      "greeting": "Hi! Tell me what you need help with, and I can help you find a local service.",
+      "outOfScope": "I can help you find local services, but I cannot answer that question here. Please describe a home or local-service problem.",
+      "needsDetail": "What kind of problem do you need help with? Please add one detail or choose an example."
+    },
+    "suggestions": {
+      "plumbing": "Water leak or plumbing",
+      "electrical": "Electrical or power problem",
+      "cleaning": "Home or office cleaning",
+      "locksmith": "Door lock or lost keys"
+    },
+    "recommendation": {
+      "serviceUnclear": "I could not confidently understand the requested service.",
+      "noneNearby": "No suitable services were found nearby.",
+      "noConfidentMatch": "I found no confident semantic match. Please add one more detail.",
+      "found": "Suitable services were found.",
+      "whatKindOfHelp": "What kind of help do you need? Please describe the problem or choose an example below."
+    },
+    "preview": {
+      "noServices": "No services are currently available.",
+      "needsDetail": "Please add a little more detail about the service you need.",
+      "matchesChooseLocation": "These services match your description. Choose a location to see nearby providers."
+    },
+    "reasons": {
+      "highSemanticRelevance": "High semantic relevance",
+      "relevantSemanticMatch": "Relevant semantic match",
+      "withinServiceArea": "Within service area ({{distance}} km away)",
+      "availableAtRequestedTime": "Available at the requested time",
+      "partiallyAvailable": "Partially available during the requested time ({{overlap}} overlap)",
+      "reportsGeneralAvailability": "Provider reports general availability",
+      "reportsAvailability": "Provider reports availability",
+      "priceCloselyFits": "Price closely fits the requested budget",
+      "pricePartiallyFits": "Price partially fits the requested budget",
+      "highlyRatedAndVerified": "Highly rated and verified provider",
+      "highlyRated": "Highly rated provider",
+      "verified": "Verified provider",
+      "semanticallyRelevant": "Semantically relevant to your description",
+      "locationNotSelected": "Location has not been selected"
+    }
   }
 }

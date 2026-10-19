@@ -1,3 +1,4 @@
+import { ProviderRatings } from '../components/ratings/Ratings';
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,11 @@ import type {
 } from "../types/api";
 import { userMessageText, type UserMessage } from "../utils/errors";
 import { formatMinorCurrency } from "../utils/currency";
+import { formatLocale } from "../i18n";
+
+function formatRating(value: number) {
+  return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+}
 import {
   availabilityTimezone,
   deviceTimezone,
@@ -179,7 +185,7 @@ export function PublicProviderProfilePage() {
             <span>{t("profile.public.rating")}</span>
             <strong>
               {provider.ratingAverage
-                ? `${provider.ratingAverage.toFixed(1)} ★`
+                ? `${formatRating(provider.ratingAverage)} ★`
                 : t("profile.public.newProvider")}
             </strong>
             <small>{t("profile.public.reviewCount", { count: provider.ratingCount })}</small>
@@ -269,7 +275,7 @@ export function PublicProviderProfilePage() {
                           src={i.mediaUrl}
                           alt={i.caption || t("profile.public.recentProject")}
                         />
-                        <figcaption>{i.caption}</figcaption>
+                        <figcaption>{i.caption || t("profile.public.recentProject")}</figcaption>
                       </figure>
                     ),
                 )}
@@ -279,6 +285,7 @@ export function PublicProviderProfilePage() {
               </div>
             </section>
             <section className="business-card">
+              <ProviderRatings key={provider.id} providerId={provider.id} verificationStatus={provider.verificationStatus} />
               <p className="business-kicker">{t("profile.public.reviews")}</p>
               <h2>{t("profile.public.customerFeedback")}</h2>
               {reviews.length ? (

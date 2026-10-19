@@ -10,6 +10,7 @@ import { categoryLabel } from '../../utils/category';
 import { currencyFractionDigits, localDateTimeToIso, majorToMinorUnits } from '../../utils/quoteRequest';
 import type { ServiceRequestUrgency } from '../../types/api';
 import { userMessageText, type UserMessage } from '../../utils/errors';
+import { focusFirstInvalid } from '../../utils/formValidation';
 
 export interface BookingRequestDraft {
   serviceId: string;
@@ -39,6 +40,17 @@ export interface BookingRequestErrors {
   budgetMin?: UserMessage;
   budgetMax?: UserMessage;
 }
+
+const BOOKING_REQUEST_FIELD_IDS: Record<Exclude<keyof BookingRequestErrors, 'service'>, string> = {
+  rawQuery: 'quote-request-summary',
+  preferredDate: 'booking-preferred-date',
+  preferredStartTime: 'booking-preferred-start-time',
+  preferredEndTime: 'booking-preferred-end-time',
+  locationId: 'booking-location',
+  budgetMin: 'quote-budget-min',
+  budgetMax: 'quote-budget-max',
+  description: 'booking-notes',
+};
 
 interface BookingRequestFormProps {
   service: ServicePresentation;
@@ -164,6 +176,7 @@ export function BookingRequestForm({
   const { t } = useTranslation();
   const [errors, setErrors] = useState<BookingRequestErrors>({});
   const listedPrice = formatServicePrice(service.priceMinor, service.currency);
+  const listedPriceLabel = service.referencePrice ? t('serviceDetail.summary.referencePrice', { price: listedPrice }) : listedPrice;
 
   const update = <Key extends keyof BookingRequestDraft>(key: Key, value: BookingRequestDraft[Key]) => {
     onDraftChange({ ...draft, [key]: value });
@@ -186,6 +199,7 @@ export function BookingRequestForm({
     const nextErrors = validateQuoteRequestDraft(draft, locations, service.currency);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length === 0) onContinue();
+    else focusFirstInvalid(BOOKING_REQUEST_FIELD_IDS, nextErrors);
   };
 
   return <form className="booking-request-form" onSubmit={submit} noValidate>
@@ -204,11 +218,11 @@ export function BookingRequestForm({
           <h3>{service.title}</h3>
           <p>{service.businessName}</p>
           <div className="booking-request-summary-meta">
-            {service.ratingCount > 0 && service.ratingAverage !== null ? <span><span aria-hidden="true">★</span> {formatOneDecimal(service.ratingAverage)} ({service.ratingCount})</span> : <span>{t('serviceDetail.summary.noRatings')}</span>}
+            {service.ratingCount > 0 && service.ratingAverage != null ? <span><span aria-hidden="true">★</span> {formatOneDecimal(service.ratingAverage)} ({service.ratingCount})</span> : <span>{service.ratingCount === 0 ? t('serviceDetail.summary.noRatings') : t('serviceDetail.summary.ratingUnavailable')}</span>}
             {service.verificationStatus === 'verified' ? <span><span aria-hidden="true">✓</span> {t('serviceDetail.summary.verified')}</span> : null}
           </div>
         </div>
-        <div className="booking-request-listed-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{listedPrice}</strong></div>
+        <div className="booking-request-listed-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{listedPriceLabel}</strong></div>
       </section>
       {errors.service ? <p className="booking-request-error booking-request-service-error" role="alert">{userMessageText(errors.service)}</p> : null}
 
@@ -413,10 +427,11 @@ export function BookingRequestForm({
           update('budgetMin', event.target.value)
         }
         aria-invalid={Boolean(errors.budgetMin)}
+        aria-describedby={errors.budgetMin ? 'quote-budget-min-error' : undefined}
       />
 
       {errors.budgetMin ? (
-        <small className="booking-request-error">
+        <small className="booking-request-error" id="quote-budget-min-error">
           {userMessageText(errors.budgetMin)}
         </small>
       ) : null}
@@ -440,10 +455,11 @@ export function BookingRequestForm({
           update('budgetMax', event.target.value)
         }
         aria-invalid={Boolean(errors.budgetMax)}
+        aria-describedby={errors.budgetMax ? 'quote-budget-max-error' : undefined}
       />
 
       {errors.budgetMax ? (
-        <small className="booking-request-error">
+        <small className="booking-request-error" id="quote-budget-max-error">
           {userMessageText(errors.budgetMax)}
         </small>
       ) : null}
@@ -466,10 +482,10 @@ export function BookingRequestForm({
             placeholder={t('serviceDetail.form.notesPlaceholder')}
             onChange={(event) => update('description', event.target.value)}
             aria-invalid={Boolean(errors.description)}
-            aria-describedby="booking-notes-count"
+            aria-describedby={errors.description ? 'booking-notes-count booking-notes-error' : 'booking-notes-count'}
           />
           <small className="booking-request-count" id="booking-notes-count">{draft.description.length.toLocaleString(formatLocale())} / {(5000).toLocaleString(formatLocale())}</small>
-          {errors.description ? <small className="booking-request-error">{userMessageText(errors.description)}</small> : null}
+          {errors.description ? <small className="booking-request-error" id="booking-notes-error">{userMessageText(errors.description)}</small> : null}
         </label>
       </section>
     </div>

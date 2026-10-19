@@ -67,4 +67,24 @@ describe('RegisterPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Name must contain at least 2 characters.');
     expect(screen.getByRole('button', { name: 'Create customer account' })).toBeInTheDocument();
   });
+
+  it('checks every field before submitting and keeps typed values when the language changes', async () => {
+    render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+    await userEvent.type(screen.getByLabelText('Ad soyad'), 'Ayşe Çelik');
+    await userEvent.type(screen.getByLabelText(/^Şifre/), 'kısa');
+    await userEvent.click(screen.getByRole('button', { name: 'Müşteri hesabı oluştur' }));
+
+    expect(register).not.toHaveBeenCalled();
+    const email = screen.getByLabelText('E-posta adresi');
+    expect(email).toHaveFocus();
+    expect(email).toHaveAccessibleDescription('Geçerli bir e-posta adresi girin.');
+    expect(screen.getByLabelText(/^Şifre/)).toHaveAccessibleDescription('Şifre en az 12 karakter olmalıdır.');
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Dil' }), 'en');
+
+    expect(screen.getByLabelText('Name')).toHaveValue('Ayşe Çelik');
+    expect(screen.getByLabelText(/^Password/)).toHaveValue('kısa');
+    expect(screen.getByLabelText('Email address')).toHaveAccessibleDescription('Enter a valid email address.');
+    expect(screen.getByLabelText(/^Password/)).toHaveAccessibleDescription('Password must contain at least 12 characters.');
+  });
 });

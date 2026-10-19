@@ -3,6 +3,8 @@
     "selectedService": "Selected service",
     "listedPrice": "Listed price",
     "noRatings": "No ratings yet",
+    "ratingUnavailable": "Rating unavailable",
+    "referencePrice": "{{price}} reference price — request a quote",
     "verified": "Verified"
   },
   "detail": {
@@ -12,13 +14,16 @@
     "ratingAria": "Rated {{rating}} out of 5 from {{count}} reviews",
     "ratingSummary": "{{rating}} ({{count}} reviews)",
     "kmAway": "{{distance}} km away",
+    "kmToCentre": "{{distance}} km to service-area centre",
     "aboutEyebrow": "About this service",
     "includesHeading": "What this service includes",
+    "noDescription": "Ask the provider for service details and a quote.",
     "infoEyebrow": "Service information",
     "atAGlance": "At a glance",
     "category": "Category",
     "provider": "Provider",
     "distance": "Distance",
+    "distanceToCentre": "Distance to service-area centre",
     "message": "Message",
     "requestQuote": "Request a Quote"
   },

@@ -1,3 +1,4 @@
+import { BookingReviewForm } from '../components/ratings/Ratings';
 import { Modal } from '../components/Modal';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
@@ -54,6 +55,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
   const [paymentLoading, setPaymentLoading] = useState(false), [paymentUnavailable, setPaymentUnavailable] = useState(false);
   const [quote, setQuote] = useState<Quote>();
   const [request, setRequest] = useState<ServiceRequest>();
+  const [verificationStatus, setVerificationStatus] = useState<string>();
   const [providerName, setProviderName] = useState(''), [location, setLocation] = useState('');
   const [error, setError] = useState<UserMessage | null>(null), [extraError, setExtraError] = useState<UserMessage | null>(null), [actionError, setActionError] = useState<UserMessage | null>(null);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
@@ -115,6 +117,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
         const [q, p, l, r] = extras;
         setQuote(q.status === 'fulfilled' ? q.value.quote : undefined);
         setProviderName(p.status === 'fulfilled' ? p.value.provider.businessName : '');
+        setVerificationStatus(p.status === 'fulfilled' ? p.value.provider.verificationStatus : undefined);
         const matchedLocation = l.status === 'fulfilled' ? l.value.find(item => item.id === b.locationId) : undefined;
         setLocation(matchedLocation ? formatLocationLabel(matchedLocation) : '');
         setRequest(r.status === 'fulfilled' && r.value?.serviceRequest.customerId === userId ? r.value.serviceRequest : undefined);
@@ -422,16 +425,11 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                     </p>
                   )}
 
-                  {role === 'customer' &&
-                    booking.status === 'completed' && (
-                      <p>
-                        <button disabled>
-                          {t('bookings.detail.review')}
-                        </button>
-                      </p>
-                    )}
                 </section>
 
+                {role === 'customer' && booking.status === 'completed' && (
+                  <BookingReviewForm key={booking.id} bookingId={booking.id} providerId={booking.providerId} verificationStatus={verificationStatus} />
+                )}
                 <BookingContact booking={booking} role={role} />
               </>
             )}

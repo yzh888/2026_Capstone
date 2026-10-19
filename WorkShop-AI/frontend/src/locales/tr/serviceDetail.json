@@ -3,6 +3,8 @@
     "selectedService": "Seçilen hizmet",
     "listedPrice": "Liste fiyatı",
     "noRatings": "Henüz değerlendirme yok",
+    "ratingUnavailable": "Puan kullanılamıyor",
+    "referencePrice": "{{price}} referans fiyat — teklif isteyin",
     "verified": "Doğrulanmış"
   },
   "detail": {
@@ -12,13 +14,16 @@
     "ratingAria": "{{count}} değerlendirmeye göre 5 üzerinden {{rating}} puan",
     "ratingSummary": "{{rating}} ({{count}} değerlendirme)",
     "kmAway": "{{distance}} km uzaklıkta",
+    "kmToCentre": "Hizmet bölgesi merkezine {{distance}} km",
     "aboutEyebrow": "Bu hizmet hakkında",
     "includesHeading": "Bu hizmete neler dahil",
+    "noDescription": "Hizmet ayrıntıları ve teklif için hizmet sağlayıcıya sorun.",
     "infoEyebrow": "Hizmet bilgileri",
     "atAGlance": "Bir bakışta",
     "category": "Kategori",
     "provider": "Hizmet sağlayıcı",
     "distance": "Mesafe",
+    "distanceToCentre": "Hizmet bölgesi merkezine mesafe",
     "message": "Mesaj gönder",
     "requestQuote": "Teklif İste"
   },

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -70,4 +70,23 @@ it('shows the public profile in Turkish', async () => {
   expect(await screen.findByRole('heading', { name: 'Profesyonel tanıtım' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Teklif iste' })).toBeInTheDocument();
   expect(screen.getByText('0 müşteri değerlendirmesi')).toBeInTheDocument();
+});
+
+it('formats the rating and portfolio caption fallback for the selected language', async () => {
+  vi.mocked(providerApi.getPublic).mockResolvedValueOnce({ provider: { id: 'provider-42', businessName: 'Test Provider', ratingAverage: 4.5, ratingCount: 2, verificationStatus: 'verified' } } as never);
+  vi.mocked(providerApi.listPortfolio).mockResolvedValueOnce({ items: [
+    { id: 'item-1', caption: null, mediaUrl: '/portfolio/1.jpg' },
+    { id: 'item-2', caption: 'Banyo yenileme', mediaUrl: '/portfolio/2.jpg' },
+  ] } as never);
+  render(<MemoryRouter initialEntries={['/providers/provider-42']}><Routes>
+    <Route path="/providers/:id" element={<PublicProviderProfilePage />} />
+  </Routes></MemoryRouter>);
+  expect(await screen.findByText('4.5 ★')).toBeInTheDocument();
+  expect(await screen.findByText('Recent project')).toBeInTheDocument();
+  expect(screen.getByText('Banyo yenileme')).toBeInTheDocument();
+
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByText('4,5 ★')).toBeInTheDocument();
+  expect(screen.getByText('Son proje')).toBeInTheDocument();
+  expect(screen.getByText('Banyo yenileme')).toBeInTheDocument();
 });

@@ -13,6 +13,7 @@ import type { AssistantGuidanceResponse, Category, RecommendationResponse, Searc
 import { searchLocationFromParams } from '../utils/searchLocation';
 import { cacheSearchResponse, cachedSearchResponse, comparisonSelectionIds, setComparisonSelection } from '../utils/searchComparison';
 import { userMessageText, type UserMessage } from '../utils/errors';
+import { serverText } from '../utils/serverText';
 
 function optionalNumber(params: URLSearchParams, key: string) {
   const value = params.get(key);
@@ -63,7 +64,7 @@ export function searchQueryFromParams(params: URLSearchParams): SearchQuery {
 }
 
 export function SearchResultsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -450,7 +451,7 @@ export function SearchResultsPage() {
               <section className="search-ai-clarification" aria-live="polite">
                 <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
                 <p className="search-eyebrow">{t('search.results.assistantEyebrow')}</p>
-                <h2>{guidanceResponse.message}</h2>
+                <h2>{serverText(i18n, 'guidance', guidanceResponse.messageCode, guidanceResponse.message ?? '')}</h2>
                 <div className="search-ai-suggestions" aria-label={t('search.results.suggestedSearches')}>
                   {guidanceResponse.suggestedQueries.map((suggestion) => (
                     <button
@@ -458,7 +459,7 @@ export function SearchResultsPage() {
                       onClick={() => applySuggestedQuery(suggestion.query)}
                       key={suggestion.label}
                     >
-                      {suggestion.label}
+                      {serverText(i18n, 'suggestions', suggestion.code, suggestion.label)}
                     </button>
                   ))}
                 </div>
@@ -468,8 +469,8 @@ export function SearchResultsPage() {
               <section className="search-ai-clarification" aria-live="polite">
                 <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
                 <p className="search-eyebrow">{t('search.results.clarificationEyebrow')}</p>
-                <h2>{aiResponse.clarificationQuestion}</h2>
-                <p>{aiResponse.message}</p>
+                <h2>{serverText(i18n, 'recommendation', aiResponse.clarificationQuestionCode, aiResponse.clarificationQuestion ?? '')}</h2>
+                <p>{serverText(i18n, 'recommendation', aiResponse.messageCode, aiResponse.message)}</p>
                 <div className="search-ai-suggestions" aria-label={t('search.results.suggestedSearches')}>
                   {aiResponse.suggestedQueries.map((suggestion) => (
                     <button
@@ -477,14 +478,14 @@ export function SearchResultsPage() {
                       onClick={() => applySuggestedQuery(suggestion.query)}
                       key={suggestion.label}
                     >
-                      {suggestion.label}
+                      {serverText(i18n, 'suggestions', suggestion.code, suggestion.label)}
                     </button>
                   ))}
                 </div>
               </section>
             ) : null}
             {status === 'success' && previewResponse ? (
-              <p role="status">{previewResponse.message}</p>
+              <p role="status">{serverText(i18n, 'preview', previewResponse.messageCode, previewResponse.message)}</p>
             ) : null}
             {status === 'success' && results.length === 0 && !showAiClarification && !guidanceResponse && !previewResponse ? <SearchEmptyState onClear={clearFilters} /> : null}
             {status === 'success' && results.length > 0 ? <div className="search-results-list">

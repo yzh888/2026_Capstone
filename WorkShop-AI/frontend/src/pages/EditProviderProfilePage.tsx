@@ -13,6 +13,8 @@ type AreaDraft = {
   district: string;
   radius: number;
 };
+type FieldName = "businessName" | "displayName" | "experience" | "city" | "radius";
+type FieldErrors = Partial<Record<FieldName, string>>;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -27,9 +29,34 @@ function uploadValidationMessage(file: File, kind: "avatar" | "credential" | "po
   return null;
 }
 
+function isIntegerInRange(value: string, min: number, max: number) {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= min && number <= max;
+}
+
+function profileFieldErrors(form: { businessName: string; displayName: string; experience: string }): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!form.businessName.trim()) errors.businessName = "profile.editor.validation.required";
+  if (!form.displayName.trim()) errors.displayName = "profile.editor.validation.required";
+  if (form.experience.trim() && !isIntegerInRange(form.experience, 0, 100)) {
+    errors.experience = "profile.editor.validation.experienceRange";
+  }
+  return errors;
+}
+
+function areaFieldErrors(area: { city: string; radius: string }): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!area.city.trim()) errors.city = "profile.editor.validation.required";
+  const radius = Number(area.radius);
+  if (!area.radius.trim() || !Number.isFinite(radius) || radius <= 0 || radius > 10000) errors.radius = "profile.editor.validation.radiusRange";
+  return errors;
+}
+
 export function EditProviderProfilePage({ accountMode = false, embedded = false, onProviderLoaded }: { accountMode?: boolean; embedded?: boolean; onProviderLoaded?: (provider: ProviderProfile) => void }) {
   const { t } = useTranslation();
   const auth = useAuth();
+  const credentialTypeLabel = (code: string) =>
+    t(`admin.credentialTypes.${code}` as never, { defaultValue: code.replace(/_/g, " ") }) as string;
   const [provider, setProvider] = useState<ProviderProfile | null>(null);
   const [form, setForm] = useState({
     businessName: "",
@@ -47,6 +74,24 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   });
   const [areaDrafts, setAreaDrafts] = useState<AreaDraft[]>([]);
   const [deletedAreaIds, setDeletedAreaIds] = useState<string[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const fieldProps = (name: FieldName) => ({
+    "aria-invalid": fieldErrors[name] ? true : undefined,
+    "aria-describedby": fieldErrors[name] ? `provider-profile-${name}-error` : undefined,
+  });
+  const fieldError = (name: FieldName) =>
+    fieldErrors[name] ? (
+      <span className="error-copy" id={`provider-profile-${name}-error`}>
+        {t(fieldErrors[name] as never)}
+      </span>
+    ) : null;
+  const clearFieldError = (name: FieldName) =>
+    setFieldErrors((current) => {
+      if (!current[name]) return current;
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState<UserMessage | null>(null),
     [error, setError] = useState<UserMessage | null>(null);
@@ -98,9 +143,9 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   const addArea = () => {
     const city = areaForm.city.trim();
     const district = areaForm.district.trim();
-    const radius = Number(areaForm.radius);
-    if (!city || !Number.isFinite(radius) || radius <= 0) {
-      setError({ key: "profile.editor.areaInvalid" });
+    const errors = areaFieldErrors(areaForm);
+    if (Object.keys(errors).length) {
+      setFieldErrors((current) => ({ ...current, city: errors.city, radius: errors.radius }));
       return;
     }
     const duplicate = areaDrafts.some(
@@ -114,7 +159,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
     }
     setAreaDrafts([
       ...areaDrafts,
-      { key: crypto.randomUUID(), city, district, radius },
+      { key: crypto.randomUUID(), city, district, radius: Number(areaForm.radius) },
     ]);
     setAreaForm({ city: "Istanbul", district: "", radius: "15" });
     setError(null);
@@ -141,6 +186,14 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const errors = profileFieldErrors(form);
+    setFieldErrors((current) => ({
+      ...current,
+      businessName: errors.businessName,
+      displayName: errors.displayName,
+      experience: errors.experience,
+    }));
+    if (Object.keys(errors).length) return;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -193,7 +246,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         );
         setCredentials((current) => [credential, ...current]);
       } else {
-        const { item } = await providerApi.uploadPortfolio(provider.id, file, "Recent project");
+        const { item } = await providerApi.uploadPortfolio(provider.id, file, "");
         setPortfolio((current) => [item, ...current]);
       }
       setMessage({
@@ -232,7 +285,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         </section>}
         {error && <p className="error">{userMessageText(error)}</p>}
         {message && <p className="success">{userMessageText(message)}</p>}
-        <form className="profile-editor" onSubmit={submit}>
+        <form className="profile-editor" onSubmit={submit} noValidate>
           <section className="business-card editor-main">
             <h2>{t("profile.editor.detailsHeading")}</h2>
             <div className="avatar-editor">
@@ -259,21 +312,27 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                 {t("profile.editor.businessName")}
                 <input
                   value={form.businessName}
-                  onChange={(e) =>
-                    setForm({ ...form, businessName: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setForm({ ...form, businessName: e.target.value });
+                    clearFieldError("businessName");
+                  }}
                   required
+                  {...fieldProps("businessName")}
                 />
+                {fieldError("businessName")}
               </label>
               <label>
                 {t("profile.editor.displayName")}
                 <input
                   value={form.displayName}
-                  onChange={(e) =>
-                    setForm({ ...form, displayName: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setForm({ ...form, displayName: e.target.value });
+                    clearFieldError("displayName");
+                  }}
                   required
+                  {...fieldProps("displayName")}
                 />
+                {fieldError("displayName")}
               </label>
             </div>
             <label>
@@ -295,10 +354,13 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                   min="0"
                   max="100"
                   value={form.experience}
-                  onChange={(e) =>
-                    setForm({ ...form, experience: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setForm({ ...form, experience: e.target.value });
+                    clearFieldError("experience");
+                  }}
+                  {...fieldProps("experience")}
                 />
+                {fieldError("experience")}
               </label>
               <label>
                 {t("profile.editor.phone")}
@@ -323,10 +385,13 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                 <input
                   required
                   value={areaForm.city}
-                  onChange={(e) =>
-                    setAreaForm({ ...areaForm, city: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setAreaForm({ ...areaForm, city: e.target.value });
+                    clearFieldError("city");
+                  }}
+                  {...fieldProps("city")}
                 />
+                {fieldError("city")}
               </label>
               <label>
                 {t("profile.editor.district")} <span className="hint">{t("profile.editor.optional")}</span>
@@ -346,10 +411,13 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                   max="10000"
                   required
                   value={areaForm.radius}
-                  onChange={(e) =>
-                    setAreaForm({ ...areaForm, radius: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setAreaForm({ ...areaForm, radius: e.target.value });
+                    clearFieldError("radius");
+                  }}
+                  {...fieldProps("radius")}
                 />
+                {fieldError("radius")}
               </label>
               <button type="button" className="secondary" onClick={addArea}>
                 {t("profile.editor.addArea")}
@@ -405,7 +473,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                     <li key={c.id}>
                       <div>
                         <strong>
-                          {c.credentialName || c.credentialTypeCode}
+                          {c.credentialName || credentialTypeLabel(c.credentialTypeCode)}
                         </strong>
                         <span>{c.originalFilename}</span>
                       </div>
