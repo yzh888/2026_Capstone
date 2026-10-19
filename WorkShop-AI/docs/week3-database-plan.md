@@ -52,6 +52,8 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 19. **notifications** - per-user notification records with type, title, body, flexible metadata, read timestamp, and creation timestamp. Delivery infrastructure is deferred.
 20. **favorites** - customer's many-to-many provider favorites with a uniqueness constraint on `(customer_id, provider_id)`.
 
+**Week 11 extension — feedback** - one ticket submitted by a Customer or Provider, with an optional public administrator response and the last handling administrator. Migration `024` adds this table without linking it to bookings, providers, or reviews.
+
 ### AI-ready event foundation (logging only)
 
 21. **user_interactions** - lightweight events for `search`, `view_provider`, `view_service`, `favorite_provider`, `request_quote`, `accept_quote`, `booking`, and `review`, with nullable provider, service, category, and request target foreign keys plus small `JSONB` metadata.
@@ -81,6 +83,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Cached provider rating summary fields are derived from reviews and updated in the same transaction as review changes; reviews remain the source of truth.
 - Booking consistency triggers require its customer, provider, service, price, and currency to agree with the service request and accepted quote.
 - Recommendation result targets are nullable because `ON DELETE SET NULL` must preserve historical logs when a provider or service is removed; application code must supply at least one target when recording a new result.
+- `feedback.type` allows only `complaint`, `suggestion`, or `other`. New rows start at `pending`; the database transition trigger permits `pending → in_progress`, `pending → resolved`, and `in_progress → resolved`. `resolved` is terminal. A handled ticket or one with an administrator response must record `handled_by`.
 
 ## Foreign-key deletion policy
 
@@ -88,6 +91,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Restrict deletion of users/providers/services/locations referenced by requests, quotes, bookings, payments, or reviews. Prefer status changes and anonymization.
 - Cascade messages when an explicitly deletable conversation is removed; production retention policy must be reviewed before enabling conversation deletion.
 - Use `SET NULL` for optional analytical targets in interaction/recommendation logs so audit events can remain without blocking lifecycle operations.
+- Both `feedback.user_id` and the nullable `feedback.handled_by` reference `users` with `ON DELETE RESTRICT`, retaining the submitting and handling identities while tickets exist.
 
 ## Planned indexes
 
@@ -99,6 +103,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Event indexes on `(user_id, created_at DESC)`, `(interaction_type, created_at DESC)`, optional interaction targets, and recommendation request/user/provider/service timestamps.
 - Partial unique indexes deduplicate external public locations by `(geocoding_provider, external_place_id)` and private locations by `(owner_user_id, geocoding_provider, external_place_id)`.
 - A partial `(owner_user_id, visibility)` index supports customer-owned private-location lookups without exposing them through public location queries.
+- Feedback uses `(user_id, created_at DESC, id DESC)` for owner history; `(created_at DESC, id DESC)` for the full admin list; separate status and type indexes with the same ordering for filtered lists; and a partial `handled_by` index for its foreign key.
 
 Indexes will be confirmed against real query shapes before implementation; duplicate indexes created implicitly by unique constraints will not be repeated.
 
@@ -120,6 +125,7 @@ Indexes will be confirmed against real query shapes before implementation; dupli
 14. `021_provider_verification_snapshots.sql`: submission-time provider business snapshots.
 15. `022_customer_account_auth_version.sql`: internal user authentication version for account suspension.
 16. `023_provider_operational_status.sql`: independent Provider operating eligibility, legacy verification-suspended backfill, check constraint, and management-list index.
+17. `024_feedback.sql`: the standalone feedback ticket table, its constraints, query indexes, status-transition trigger, and `updated_at` trigger.
 
 Each migration is a numbered, forward-only SQL file. The runner applies one file per transaction and refuses changed or missing applied migrations by comparing SHA-256 checksums.
 
