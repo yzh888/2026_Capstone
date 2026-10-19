@@ -698,3 +698,205 @@ describe('Google sign-in role handling', () => {
     expect(response.body.error.code).toBe('PROVIDER_PROFILE_EXISTS');
   });
 });
+
+describe('administrator permissions use current database state', () => {
+  let candidateNumber = 0;
+
+  async function registerCandidate() {
+    candidateNumber += 1;
+
+    const response = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        name: 'Admin Auth Candidate',
+        email: `admin-auth-candidate-${candidateNumber}@example.test`,
+        password: 'Admin-Auth-Candidate-Password-42',
+      });
+
+    expect(response.status).toBe(201);
+
+    return {
+      userId: response.body.user.id,
+      accessToken: response.body.tokens.accessToken,
+      refreshToken: response.body.tokens.refreshToken,
+    };
+  }
+
+  async function grantAdminRole(userId) {
+    await databaseClient.query(
+      `
+        INSERT INTO user_roles (user_id, role_id)
+        SELECT $1, id
+        FROM roles
+        WHERE code = 'admin'
+        ON CONFLICT (user_id, role_id) DO NOTHING
+      `,
+      [userId],
+    );
+  }
+
+  async function refreshCandidate(candidate) {
+    const response = await request(app)
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken: candidate.refreshToken });
+
+    expect(response.status).toBe(200);
+
+    return {
+      ...candidate,
+      accessToken: response.body.tokens.accessToken,
+      refreshToken: response.body.tokens.refreshToken,
+      roles: response.body.user.roles,
+    };
+  }
+
+  async function createAdminCandidate() {
+    const candidate = await registerCandidate();
+    await grantAdminRole(candidate.userId);
+
+    const admin = await refreshCandidate(candidate);
+    expect(admin.roles).toContain('admin');
+
+    return admin;
+  }
+
+  function asBearer(accessToken) {
+    return { Authorization: `Bearer ${accessToken}` };
+  }
+
+  test('anonymous, customer and provider cannot list verification applications', async () => {
+    const customer = await registerCandidate();
+
+    const anonymous = await request(app)
+      .get('/api/v1/admin/provider-verifications');
+
+    const customerResponse = await request(app)
+      .get('/api/v1/admin/provider-verifications')
+      .set(asBearer(customer.accessToken));
+
+    const providerResponse = await request(app)
+      .get('/api/v1/admin/provider-verifications')
+      .set(asBearer(providerActorAccessToken));
+
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body.error.code).toBe('AUTHENTICATION_REQUIRED');
+
+    for (const response of [customerResponse, providerResponse]) {
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
+    }
+  });
+
+  test('a newly granted admin role requires a refreshed token', async () => {
+    const candidate = await registerCandidate();
+
+    await grantAdminRole(candidate.userId);
+
+    const oldTokenResponse = await request(app)
+      .get('/api/v1/admin/provider-verifications')
+      .set(asBearer(candidate.accessToken));
+
+    expect(oldTokenResponse.status).toBe(403);
+    expect(oldTokenResponse.body.error.code).toBe('FORBIDDEN');
+
+    const admin = await refreshCandidate(candidate);
+    expect(admin.roles).toContain('admin');
+
+    const newTokenResponse = await request(app)
+      .get('/api/v1/admin/provider-verifications')
+      .set(asBearer(admin.accessToken));
+
+    expect(newTokenResponse.status).toBe(200);
+    expect(newTokenResponse.body.submissions).toEqual([]);
+  });
+
+  test('revoking admin blocks the old token across administrator entry points', async () => {
+    const admin = await createAdminCandidate();
+
+    const beforeRevocation = await request(app)
+      .get('/api/v1/services')
+      .query({ status: 'draft' })
+      .set(asBearer(admin.accessToken));
+
+    expect(beforeRevocation.status).toBe(200);
+
+    await databaseClient.query(
+      `
+        DELETE FROM user_roles
+        WHERE user_id = $1
+          AND role_id = (
+            SELECT id
+            FROM roles
+            WHERE code = 'admin'
+          )
+      `,
+      [admin.userId],
+    );
+
+    const responses = await Promise.all([
+      request(app)
+        .get('/api/v1/admin/provider-verifications')
+        .set(asBearer(admin.accessToken)),
+
+      request(app)
+        .get('/api/v1/review-analyses/reviews/not-a-uuid')
+        .set(asBearer(admin.accessToken)),
+
+      request(app)
+        .get('/api/v1/services')
+        .query({ status: 'draft' })
+        .set(asBearer(admin.accessToken)),
+
+      request(app)
+        .patch(
+          '/api/v1/locations/00000000-0000-4000-8000-000000000001',
+        )
+        .set(asBearer(admin.accessToken))
+        .send({ city: 'Sydney' }),
+    ]);
+
+    for (const response of responses) {
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('FORBIDDEN');
+    }
+
+    const refreshed = await refreshCandidate(admin);
+    expect(refreshed.roles).not.toContain('admin');
+  });
+
+  test('suspending admin blocks the old token and refresh token', async () => {
+    const admin = await createAdminCandidate();
+
+    await databaseClient.query(
+      `
+        UPDATE users
+        SET account_status = 'suspended'
+        WHERE id = $1
+      `,
+      [admin.userId],
+    );
+
+    const verificationResponse = await request(app)
+      .get('/api/v1/admin/provider-verifications')
+      .set(asBearer(admin.accessToken));
+
+    const analysisResponse = await request(app)
+      .get('/api/v1/review-analyses/reviews/not-a-uuid')
+      .set(asBearer(admin.accessToken));
+
+    for (const response of [
+      verificationResponse,
+      analysisResponse,
+    ]) {
+      expect(response.status).toBe(401);
+      expect(response.body.error.code).toBe('ACCOUNT_NOT_AVAILABLE');
+    }
+
+    const refreshResponse = await request(app)
+      .post('/api/v1/auth/refresh')
+      .send({ refreshToken: admin.refreshToken });
+
+    expect(refreshResponse.status).toBe(401);
+    expect(refreshResponse.body.error.code).toBe('INVALID_REFRESH_TOKEN');
+  });
+});

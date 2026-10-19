@@ -33,11 +33,11 @@ File-upload endpoints use `multipart/form-data` with a binary field named `file`
 | `GET` | `/auth/me` | Authenticated | Current user and roles. |
 | `GET` | `/users/me` | Authenticated | Current account profile. |
 | `PATCH` | `/users/me` | Authenticated | Update `displayName` and/or `phone`. |
-| `GET` | `/providers` | Public | Paginated public provider profiles; optional filters: `verificationStatus` and `minRating`. |
+| `GET` | `/providers` | Public | Paginated public profiles of operationally active Providers whose owner account is active, who retain the Provider role, and whose verification status is neither `rejected` nor `suspended`; optional filters: `verificationStatus` and `minRating`. |
 | `POST` | `/providers` | Authenticated | Create the caller's provider profile and assign the provider role. |
 | `GET` | `/providers/me` | Provider | Return the authenticated provider's own profile. |
 | `PATCH` | `/providers/me` | Provider | Update the authenticated provider's own profile. |
-| `GET` | `/providers/:id` | Public | Public provider profile. |
+| `GET` | `/providers/:id` | Public | Public profile subject to the same eligibility rules; an ineligible Provider returns `404`. |
 | `PATCH` | `/providers/:id` | Provider or admin | Update an owned provider profile; admin may override ownership. |
 | `PUT` | `/providers/:id/avatar` | Provider owner or admin | Upload or replace the public provider avatar. |
 | `DELETE` | `/providers/:id/avatar` | Provider owner or admin | Remove the current provider avatar. |
@@ -109,7 +109,9 @@ Create a service:
 }
 ```
 
-Service statuses are `draft`, `active`, `inactive`, and `archived`. Active services are public. A non-active status filter requires authentication: providers are restricted to their own records, while admins may inspect any provider. Supplying an invalid bearer token to either read endpoint returns `401`.
+Service statuses are `draft`, `active`, `inactive`, and `archived`; creation defaults to `draft`. An `active` Service is publicly visible only while its Provider meets the public eligibility rules. A non-active status filter requires authentication: Providers are restricted to their own records, while Admins may inspect any Provider. Supplying an invalid bearer token to either read endpoint returns `401`.
+
+An operationally suspended Provider may create or edit an unpublished Service, and an existing Service may be moved out of `active`. Creating an `active` Service, publishing or reactivating an existing Service, and editing a Service that remains `active` return `409 PROVIDER_SUSPENDED`. Admin use of the ordinary Service update endpoint does not bypass this rule. An unavailable account is normally rejected by authentication with `401 ACCOUNT_NOT_AVAILABLE`, and a caller without an allowed role receives `403 FORBIDDEN`. If an authorized write reaches the business eligibility check and another eligibility condition fails, it returns `409 PROVIDER_NOT_ELIGIBLE`. These checks and the Service write share a transaction that locks the Provider row. Restoring operating status permits publication only when the other eligibility checks also pass.
 
 ## Locations, service areas, and availability
 
@@ -157,24 +159,29 @@ A newly persisted private location returns `201` with `created: true`. Resolving
 
 The resolve endpoint does not accept client-supplied address fields or coordinates. The server verifies the signed token and persists the normalized Geoapify values. Private locations belong to the authenticated customer and are not returned by public location list/detail endpoints.
 
-Manually created public Location coordinates must be supplied as a latitude/longitude pair. Private Geoapify coordinates come from the verified selection token and cannot be overridden by the client. Service-area radius must be positive. Creating availability requires an explicit IANA `timezone`; the provider UI starts with the device zone and lets the provider choose another zone. Weekly hours remain in the provider's selected zone, while dated availability and bookings may be rendered in the viewer's device zone. Overnight availability should be represented by two rows because `endTime` must be later than `startTime`.
+Manually created public Location coordinates must be supplied as a latitude/longitude pair. Private Geoapify coordinates come from the verified selection token and cannot be overridden by the client. Service-area radius must be positive. Creating availability requires an explicit IANA `timezone`; the provider UI starts with the device zone and lets the provider choose another zone. Weekly hours remain in the provider's selected zone, while dated availability and bookings may be rendered in the viewer's device zone. Overnight availability should be represented by two rows because `endTime` must be later than `startTime`. While a Provider is operationally suspended, creating a Service Area or increasing an existing `radiusKm` returns `409 PROVIDER_SUSPENDED`. Reducing a radius or deleting an area remains allowed. Creating an Availability row with `isAvailable: true` (including the default when omitted), or updating a row whose resulting `isAvailable` is true, is blocked with the same error. Creating an unavailable row, setting an existing row to `isAvailable: false`, and deleting a row remain allowed. Authentication and role checks can return `401 ACCOUNT_NOT_AVAILABLE` or `403 FORBIDDEN` before a business write begins. An eligibility failure detected after authorization returns `409 PROVIDER_NOT_ELIGIBLE`. These checks and writes share a transaction that locks the Provider row. Public Service Area and Availability lists remain hidden while the Provider is suspended; stored rows are not automatically deleted.
 
 ## Service requests and quotes
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/service-requests` | Customer | Create a request; `rawQuery` is stored unchanged. |
-| `GET` | `/service-requests` | Authenticated | Customers see their own; providers see discoverable requests without `customerId`; admins see all. |
-| `GET` | `/service-requests/:id` | Owner, eligible provider, or admin | Request detail with the same disclosure rules. |
-| `PATCH` | `/service-requests/:id` | Customer owner | Update safe structured fields or allowed status. `rawQuery` is immutable. |
-| `POST` | `/service-requests/:requestId/quotes` | Provider | Submit one quote per provider/request. |
-| `GET` | `/service-requests/:requestId/quotes` | Request customer, quoting provider, or admin | Customer sees all request quotes; provider sees only their own. |
-| `PATCH` | `/service-requests/:id/provider-response` | Addressed provider | Decline an open request; the request becomes closed and the customer is notified. |
-| `GET` | `/quotes` | Provider | List the authenticated provider's own quotes with request summaries. |
-| `GET` | `/quotes/:id` | Request customer, quote provider, or admin | Quote detail. |
-| `PATCH` | `/quotes/:id` | Request customer, quote provider, or admin | Provider edits/withdraws pending quote; customer accepts/rejects it. |
+| `POST` | `/service-requests` | Customer | Create a request addressed to one Provider; `rawQuery` is stored unchanged. |
+| `GET` | `/service-requests` | Authenticated | Customers see their own requests; Providers see requests addressed to them without `customerId`; Admins see all. |
+| `GET` | `/service-requests/:id` | Owner, addressed Provider, or Admin | Read request detail under the same disclosure rules. |
+| `PATCH` | `/service-requests/:id` | Customer owner | Update allowed fields or status; `rawQuery`, `providerId`, and `serviceId` are immutable. |
+| `POST` | `/service-requests/:id/information-requests` | Addressed Provider | Ask the customer for information about an existing request. |
+| `PATCH` | `/service-requests/:id/provider-response` | Addressed Provider | Decline an open request or return a request awaiting information to `pending`. |
+| `POST` | `/service-requests/:requestId/quotes` | Provider | Submit one quote per Provider and request. |
+| `GET` | `/service-requests/:requestId/quotes` | Request customer, quoting Provider, or Admin | Customer sees all request quotes; Provider sees only their own. |
+| `GET` | `/quotes` | Provider | List the authenticated Provider's quotes with request summaries. |
+| `GET` | `/quotes/:id` | Request customer, quote Provider, or Admin | Read quote detail. |
+| `PATCH` | `/quotes/:id` | Request customer, quote Provider, or Admin | Edit or decide a pending quote according to the existing role and status rules. |
 
-An addressed provider may decline only an `open` service request. Declining sets `providerResponseStatus` to `declined`, records the optional provider note and response timestamp, changes the request status to `closed`, and creates one `request_declined` notification for the customer. Repeating the decline is idempotent. A declined request cannot receive a quote; selecting another provider requires creating a new service request.
+A new Service Request requires `providerId`. The selected Provider must have `operational_status = active`, an active owner account, a Provider role, and a qualification status allowed by the existing targeting rules. Those rules still allow `unverified` and `pending`; they exclude `rejected` and qualification `suspended`. An optional `serviceId` must name an active service owned by that Provider. Neither target can be changed after creation. A new request targeting an operationally suspended Provider returns `409 PROVIDER_SUSPENDED`.
+
+An identical retry using an existing `submissionId` returns the original request with `200`, including after the Provider is suspended; it does not create another request. Reusing that key with a different payload returns `409 SUBMISSION_PAYLOAD_MISMATCH`. Opening an existing `draft` request is also blocked with `409 PROVIDER_SUSPENDED` while its targeted Provider is suspended.
+
+An addressed Provider may continue reading requests received before suspension. The Provider may request information or decline an open request. Declining records the optional note, closes the request, and notifies the customer; repeating a decline is idempotent. Returning a request from `needs_information` to `pending` is blocked during operational suspension because it advances the transaction.
 
 Create a service request:
 
@@ -184,6 +191,7 @@ Create a service request:
   "description": "The kitchen circuit trips intermittently.",
   "categoryId": "00000000-0000-0000-0000-000000000000",
   "locationId": "00000000-0000-0000-0000-000000000000",
+  "providerId": "00000000-0000-0000-0000-000000000000",
   "budgetMinMinor": 10000,
   "budgetMaxMinor": 20000,
   "currency": "AUD",
@@ -193,29 +201,26 @@ Create a service request:
 }
 ```
 
-`locationId` may identify an existing public location or a private location
-owned by the authenticated customer. Existing clients continue to submit
-`locationId` exactly as before. Service Request responses retain `locationId`
-and additionally include the resolved `location` object, so providers involved
-in the request do not need to query the public Location endpoint for a private
-address.
+`locationId` may identify an existing public location or a private location owned by the authenticated customer. Responses retain `locationId` and include the resolved `location` object, allowing involved Providers to read a private request address without querying the public Location endpoint. No AI parsing is performed.
 
-No AI parsing is performed. Customer request transitions are intentionally limited. Pending quotes can be edited by their provider, withdrawn by their provider, or accepted/rejected by the request customer. Accepting a quote rejects other pending quotes for the request.
+A suspended Provider cannot create a Quote, even for a Request received before suspension. The Provider and Admin cannot change Quote content to form a new commitment, and the customer cannot accept a pending Quote from that Provider. These attempts return `409 PROVIDER_SUSPENDED`. Authorized participants may still read historical Quotes. A Provider may withdraw a pending Quote without changing its content, and a customer may reject one. The existing Quote status transitions remain in effect. Accepting a Quote rejects other pending Quotes for the request.
 
-When a quote includes a proposed time, `proposedStartAt` and `proposedEndAt` must be supplied together. The window must be fully covered by the provider's published availability and must not overlap a pending, confirmed, or in-progress booking. Providers without published availability may still quote, but existing booking conflicts are always checked. Updating either proposed time revalidates the final merged window.
+When a Quote includes a proposed time, `proposedStartAt` and `proposedEndAt` must be supplied together. The window must be fully covered by the Provider's published availability and must not overlap a pending, confirmed, or in-progress Booking. Providers without published availability may still quote when otherwise eligible, but existing Booking conflicts are checked. Updating either proposed time revalidates the final merged window.
 
 ## Bookings
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/bookings` | Request customer | Create a booking from an accepted quote. |
-| `GET` | `/bookings` | Authenticated participant or admin | Paginated participant bookings; optional `status`. |
-| `GET` | `/bookings/:id` | Customer, involved provider, or admin | Booking detail. |
-| `PATCH` | `/bookings/:id` | Customer, involved provider, or admin | Apply a safe status transition. |
+| `POST` | `/bookings` | Request customer | Create a Booking from an accepted Quote when its Provider remains eligible for new business. |
+| `GET` | `/bookings` | Authenticated participant or Admin | List participant Bookings with optional `status`. |
+| `GET` | `/bookings/:id` | Customer, involved Provider, or Admin | Read Booking detail. |
+| `PATCH` | `/bookings/:id` | Customer, involved Provider, or Admin | Apply an allowed status transition to an existing Booking. |
 
-Booking creation accepts only `quoteId`, `locationId`, `startsAt`, and `endsAt`. The location may be public or privately owned by the booking customer; another customer's private location is rejected. Customer, provider, service, request, amount, and currency are derived from the accepted quote and checked by service logic plus Database V1 triggers. Booking responses retain `locationId` and additionally include the resolved `location` object.
+Booking creation accepts only `quoteId`, `locationId`, `startsAt`, and `endsAt`. The location may be public or privately owned by the Booking customer; another customer's private location is rejected. Customer, Provider, service, Request, amount, and currency are derived from the accepted Quote and checked by service logic plus Database V1 triggers. Booking responses retain `locationId` and include the resolved `location` object.
 
-Provider transitions are `pending → confirmed → in_progress → completed`, with cancellation allowed from pending/confirmed. Customers may cancel pending or confirmed bookings.
+An accepted Quote does not bypass a later Provider operating suspension. `POST /bookings` checks the Provider's current operating status, active owner account, Provider role, and existing qualification eligibility in the same transaction as Booking creation. If the Provider is operationally suspended, it returns `409 PROVIDER_SUSPENDED` without creating a Booking or changing the Quote or Request. Other eligibility failures return `409 PROVIDER_NOT_ELIGIBLE`. Restoring operating status permits a new Booking only if all other existing checks still pass.
+
+Operating suspension does not cancel or hide an existing Booking. Authorized participants may read it, and the Provider may confirm and fulfil it. The existing Provider transitions remain `pending → confirmed → in_progress → completed`, with cancellation allowed from pending or confirmed. Customers may cancel pending or confirmed Bookings under the existing cancellation rules.
 
 ## Favorites
 
@@ -282,6 +287,78 @@ The server selects the previous customer; the caller never supplies a previous-c
 The status paths are `pending → accepted → answered` and `pending → declined`. Responses expose `id`, `providerId`, `requestMessage`, `responseText`, `status`, `decisionAt`, `answeredAt`, `createdAt`, and `updatedAt`; `serviceRequestId` is exposed only to the requester or admin. The previous customer's identity and booking are never in the response. A provider cannot read a reference merely because it concerns their business.
 
 Each successful transition writes a notification in the same database transaction, using one of `reference_request_received`, `reference_request_accepted`, `reference_request_declined`, or `reference_response_received`. Each reference notification's metadata is `{ "referenceRequestId": "uuid", "providerId": "uuid" }`, with no customer identity or booking ID. The notification deduplication key is `<type>:<referenceRequestId>`. The existing `GET /notifications` and `PATCH /notifications/:id/read` endpoints support polling and read state; this feature does not add WebSocket delivery.
+
+## Admin Customer Management V1
+
+The original Week 11 requirement says administrators should manage Customers. The team-selected V1 scope is a paginated Customer list, limited management detail, and account suspension/reactivation. These endpoints are under `/api/v1` and require a current, active `admin` role. A Customer may also have the `provider` role; accounts with an `admin` role are excluded from Customer Management.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/admin/customers` | Admin | List Customer accounts with pagination, name/email search, and account-status filtering. |
+| `GET` | `/admin/customers/:customerId` | Admin | Read limited management details for one Customer account. |
+| `PATCH` | `/admin/customers/:customerId/status` | Admin | Suspend or reactivate an eligible Customer account. |
+
+`GET /admin/customers` accepts optional `page` (default `1`), `limit` (default `20`, maximum `100`), `status` (`pending`, `active`, `suspended`, or `closed`), and `q` (trimmed, 1–200 characters). Search matches a case-insensitive part of `displayName` or email. Results are ordered by `createdAt` descending, then `id` descending. For example, `GET /admin/customers?page=1&limit=20&status=active&q=Alex` returns:
+
+```json
+{
+  "customers": [
+    {
+      "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "displayName": "Alex Chen",
+      "accountStatus": "active",
+      "roles": ["customer"],
+      "createdAt": "2026-10-01T00:00:00.000Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+The list does not return email, phone, password hashes, refresh tokens, addresses, private conversations, payment details, or booking counts. `GET /admin/customers/:customerId` returns `{ "customer": ... }` with the list fields plus `email` and `updatedAt`. The PATCH response uses the same detail shape.
+
+The status request body accepts only:
+
+```json
+{
+  "accountStatus": "suspended"
+}
+```
+
+The supported transitions are `active → suspended` and `suspended → active`. Sending the account's current `active` or `suspended` status again succeeds without another status change. `pending` and `closed` accounts cannot be changed through this V1 endpoint and return `409 INVALID_STATUS_TRANSITION`. An invalid UUID, query, or request body returns `400 VALIDATION_ERROR`. Missing or invalid authentication returns `401`; an authenticated non-admin returns `403`. A missing account, an account without the Customer role, or an account with the Admin role returns `404 CUSTOMER_NOT_FOUND`.
+
+Suspension applies to the whole user account, including any Provider role. Existing refresh tokens are revoked, access tokens issued before suspension stay invalid after reactivation, and connected sockets are disconnected. After reactivation the user must log in again. Booking, Review, and other historical records remain stored.
+
+## Admin Provider Management V1
+
+These endpoints are under `/api/v1` and require a currently active account with the `admin` role. Provider operating status is separate from the owner's account status and the Provider's qualification review status.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/admin/providers` | Admin | List Provider profiles with pagination, search, and status filters. |
+| `GET` | `/admin/providers/:providerId` | Admin | Read one Provider's management details, including suspended Providers. |
+| `PATCH` | `/admin/providers/:providerId/status` | Admin | Suspend or restore operating eligibility. |
+
+`GET /admin/providers` accepts optional `page` (default `1`), `limit` (default `20`, maximum `100`), `operationalStatus` (`active` or `suspended`), `verificationStatus` (`unverified`, `pending`, `verified`, `rejected`, or `suspended`), `accountStatus` (`pending`, `active`, `suspended`, or `closed`), and `q` (trimmed, 1–200 characters). Search matches a case-insensitive literal part of the business name, owner's display name, or owner's email. Results are ordered by `createdAt` descending, then `id` descending. Admin results include Provider rows even when their operating status or owner account is suspended.
+
+The list response contains `providers` and `pagination`. Each list item has `id`, `userId`, `businessName`, `ownerDisplayName`, `accountStatus`, `hasProviderRole`, `verificationStatus`, `operationalStatus`, and `createdAt`. It does not expose the owner's email. The detail response is `{ "provider": ... }` and additionally includes `ownerEmail`, `profileDescription`, `experienceYears`, `ratingAverage`, `ratingCount`, and `updatedAt`.
+
+The PATCH request body accepts only:
+
+```json
+{
+  "operationalStatus": "suspended"
+}
+```
+
+Both `active → suspended` and `suspended → active` are supported. Sending the current status again succeeds without another change. The PATCH response uses the detail shape. This operation changes only `providers.operational_status`: it does not change `users.account_status`, `providers.verification_status`, roles, tokens, or historical records. Restoring `active` does not approve qualifications or activate the owner account.
+
+An invalid UUID, query, or body returns `400 VALIDATION_ERROR`. Missing or invalid authentication returns `401`; an authenticated non-admin returns `403`. A missing Provider returns `404 PROVIDER_NOT_FOUND`. An unexpected state change during the update returns `409 PROVIDER_STATE_CHANGED`.
 
 ## Internal interaction logging
 
