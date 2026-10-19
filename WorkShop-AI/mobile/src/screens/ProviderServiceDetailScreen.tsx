@@ -1,3 +1,4 @@
+import { ProviderRatings } from '@/src/components/ratings/Ratings';
 import { providerServiceDetailStyles as styles } from '@/src/styles';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
@@ -364,6 +365,7 @@ export default function ProviderServiceDetailScreen() {
         </View>
 
         <View style={styles.section}>
+          <ProviderRatings key={provider.id} providerId={provider.id} verificationStatus={provider.verificationStatus} />
           <SectionHeading title="Customer reviews" />
           {data.reviews.length ? data.reviews.map((review) => (
             <View key={review.id} style={styles.reviewCard}>
