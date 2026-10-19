@@ -150,6 +150,22 @@ function getIo() {
   return io;
 }
 
+// Called after a suspension commits. Disconnect every currently connected socket for this user, including sockets outside the personal room.
+function disconnectUserSockets(userId) {
+  if (!io) return 0;
+
+  let disconnected = 0;
+
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.data.auth?.userId === userId) {
+      socket.disconnect(true);
+      disconnected += 1;
+    }
+  }
+
+  return disconnected;
+}
+
 // Disconnects every client and closes the HTTP server the realtime server is
 // attached to, so callers must not close that HTTP server as well. A second
 // call does nothing.
@@ -167,4 +183,9 @@ function closeRealtime() {
   });
 }
 
-module.exports = { attachRealtime, closeRealtime, getIo };
+module.exports = {
+  attachRealtime,
+  closeRealtime,
+  disconnectUserSockets,
+  getIo,
+};

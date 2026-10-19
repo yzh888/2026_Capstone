@@ -34,6 +34,7 @@ const requiredBusinessTables = [
   'review_analyses',
   'payments',
   'notifications',
+  'feedback',
   'favorites',
   'user_interactions',
   'recommendation_logs',
@@ -52,6 +53,7 @@ const requiredColumns = {
     'profile_image_storage_key',
     'experience_years',
     'verification_status',
+    'operational_status',
     'rating_average',
     'rating_count',
     'created_at',
@@ -105,6 +107,18 @@ const requiredColumns = {
     'status',
     'decision_at',
     'answered_at',
+    'created_at',
+    'updated_at',
+  ],
+  feedback: [
+    'id',
+    'user_id',
+    'type',
+    'subject',
+    'description',
+    'status',
+    'admin_response',
+    'handled_by',
     'created_at',
     'updated_at',
   ],
@@ -692,6 +706,38 @@ function validateRequiredSchema(tables, combinedSql) {
   assert(!tables.get('providers').columns.has('email'), 'providers must not duplicate user email');
   assert(!tables.get('providers').columns.has('phone'), 'providers must not duplicate user phone');
   assert(!tables.get('providers').columns.has('password_hash'), 'providers must not contain passwords');
+  const providerOperationalStatus = tables
+    .get('providers')
+    .columns.get('operational_status');
+
+  assert(
+    providerOperationalStatus.type === 'VARCHAR(20)',
+    'providers.operational_status must use VARCHAR(20)',
+  );
+  assert(
+    !providerOperationalStatus.nullable,
+    'providers.operational_status must be NOT NULL',
+  );
+  assert(
+    /ADD\s+COLUMN\s+operational_status\s+VARCHAR\s*\(\s*20\s*\)\s+NOT\s+NULL\s+DEFAULT\s+'active'/i
+      .test(combinedSql),
+    "providers.operational_status must default to 'active'",
+  );
+  assert(
+    /ADD\s+CONSTRAINT\s+providers_operational_status_check\s+CHECK\s*\(\s*operational_status\s+IN\s*\(\s*'active'\s*,\s*'suspended'\s*\)\s*\)/i
+      .test(combinedSql),
+    'providers.operational_status must allow only active and suspended',
+  );
+  assert(
+    /UPDATE\s+providers\s+SET\s+operational_status\s*=\s*'suspended'\s+WHERE\s+verification_status\s*=\s*'suspended'\s*;/i
+      .test(combinedSql),
+    'Legacy verification-suspended Providers must remain operationally suspended',
+  );
+  assert(
+    /CREATE\s+INDEX\s+idx_providers_operational_created\s+ON\s+providers\s*\(\s*operational_status\s*,\s*created_at\s+DESC\s*,\s*id\s+DESC\s*\)/i
+      .test(combinedSql),
+    'Missing Provider operating-status admin-list index',
+  );
   assert(
     tables.get('auth_accounts').columns.get('password_hash').nullable,
     'auth_accounts.password_hash must be nullable for OAuth accounts',
@@ -821,7 +867,7 @@ function validateDatabaseArtifacts() {
   validatePackageScripts();
 
   return {
-    businessTableCount: requiredBusinessTables.length,
+    businessTableCount: tables.size - 1,
     foreignKeyCount: [...tables.values()].reduce((total, table) => total + table.foreignKeys.length, 0),
     functionCount: routines.functionCount,
     indexCount: indexes.size,

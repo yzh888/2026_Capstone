@@ -6,6 +6,7 @@ process.env.JWT_REFRESH_SECRET = 'search-http-test-refresh-secret-different-32-m
 
 const request = require('supertest');
 const searchService = require('../src/services/search.service');
+const userRepository = require('../src/repositories/user.repository');
 const { createTokenPair } = require('../src/services/token.service');
 const { app } = require('../src/app');
 
@@ -75,12 +76,24 @@ describe('GET /api/v1/search authentication', () => {
   test('an authenticated search passes the userId taken from the access token', async () => {
     searchService.search.mockResolvedValue(fakeSearchResponse());
 
-    const response = await request(app)
-      .get('/api/v1/search')
-      .set('Authorization', `Bearer ${accessTokenFor(authenticatedUserId)}`);
+    const authLookup = jest.spyOn(userRepository, 'findAuthStateById').mockResolvedValue({
+      id: authenticatedUserId,
+      accountStatus: 'active',
+      authVersion: 0,
+      roles: ['customer'],
+    });
 
-    expect(response.status).toBe(200);
-    expect(searchService.search).toHaveBeenCalledWith(expect.any(Object), authenticatedUserId);
+    try {
+      const response = await request(app)
+        .get('/api/v1/search')
+        .set('Authorization', `Bearer ${accessTokenFor(authenticatedUserId)}`);
+
+      expect(response.status).toBe(200);
+      expect(authLookup).toHaveBeenCalledWith(authenticatedUserId);
+      expect(searchService.search).toHaveBeenCalledWith(expect.any(Object), authenticatedUserId);
+    } finally {
+      authLookup.mockRestore();
+    }
   });
 
   test('a userId supplied in the query string is rejected rather than trusted', async () => {

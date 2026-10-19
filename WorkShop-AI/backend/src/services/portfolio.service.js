@@ -87,7 +87,7 @@ async function addPortfolioItem(providerId, userId, roles, file, body) {
 }
 
 async function listPortfolio(providerId, query) {
-  const provider = await providerRepository.findProviderById(providerId);
+  const provider = await providerRepository.findPublicProviderById(providerId);
   if (!provider) {
     throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
   }
