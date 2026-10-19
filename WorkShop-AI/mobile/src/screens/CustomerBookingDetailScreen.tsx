@@ -1,3 +1,4 @@
+import { BookingReviewForm } from '@/src/components/ratings/Ratings';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useStripe } from '@stripe/stripe-react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -743,6 +744,8 @@ export default function CustomerBookingDetailScreen({
           counterpartyName={provider?.businessName || 'Service provider'}
           title={request?.rawQuery || 'Service booking'}
         />
+
+        {booking.status === 'completed' && booking.customerId === userId && <BookingReviewForm key={booking.id} bookingId={booking.id} providerId={booking.providerId} verificationStatus={provider?.verificationStatus} />}
 
         {booking.status === 'pending' ? (
           <View style={styles.pendingBanner}>
