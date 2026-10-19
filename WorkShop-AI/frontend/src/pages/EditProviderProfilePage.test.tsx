@@ -110,6 +110,8 @@ it('shows localized validation messages tied to fields and keeps typed input whe
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
   expect(businessName).toHaveAttribute('aria-invalid', 'true');
+  expect(businessName).toHaveFocus();
+  expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
   expect(businessName).toHaveAccessibleDescription('This field is required.');
   expect(experience).toHaveAccessibleDescription('Enter whole years between 0 and 100.');
   expect(providerApi.updateCurrent).not.toHaveBeenCalled();
@@ -131,4 +133,30 @@ it('validates the service area radius with a translated message', async () => {
   await userEvent.click(screen.getByRole('button', { name: '＋ Bölge ekle' }));
   expect(radius).toHaveAttribute('aria-invalid', 'true');
   expect(radius).toHaveAccessibleDescription("0'dan büyük ve en fazla 10.000 km olan bir hizmet yarıçapı girin.");
+});
+
+it('does not save unfinished number text such as "-" as 0 years', async () => {
+  renderEditor();
+  const experience = await screen.findByLabelText('Years of experience');
+  // The browser keeps "-" or "1e" out of the value and sets badInput; jsdom cannot type it, so mark it.
+  Object.defineProperty(experience, 'validity', { value: { badInput: true } });
+  await userEvent.clear(experience);
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  expect(experience).toHaveFocus();
+  expect(experience).toHaveAttribute('aria-invalid', 'true');
+  expect(experience).toHaveAccessibleDescription('Enter whole years between 0 and 100.');
+  expect(providerApi.updateCurrent).not.toHaveBeenCalled();
+  await act(() => i18n.changeLanguage('tr'));
+  expect(experience).toHaveAccessibleDescription('0 ile 100 arasında tam yıl girin.');
+});
+
+it('does not add a service area when the radius holds unfinished number text', async () => {
+  renderEditor();
+  const radius = await screen.findByLabelText(/^Travel radius/);
+  Object.defineProperty(radius, 'validity', { value: { badInput: true } });
+  await userEvent.clear(radius);
+  await userEvent.click(screen.getByRole('button', { name: /Add area/ }));
+  expect(radius).toHaveFocus();
+  expect(radius).toHaveAttribute('aria-invalid', 'true');
 });
