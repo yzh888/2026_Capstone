@@ -99,7 +99,7 @@ docker compose ps
 docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report 22 applied migrations with zero pending for the current repository checkout.
+The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report every migration in the checkout as applied with zero pending.
 
 **`db:migrate` and `db:seed` are both required.** Migrations create the tables; the seed inserts the baseline roles. Running only `db:migrate` leaves the `roles` table empty, and every registration then fails with a 500 and `Required role is not seeded: customer`. This is easy to hit after resetting the database with `docker compose down -v`, which deletes the volume along with the seeded rows.
 
@@ -374,6 +374,8 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Provider credentials | `GET/POST /providers/:providerId/credentials`, `GET .../:credentialId/file`, `PATCH/DELETE .../:credentialId` | Filtered public listing; provider-owner/admin management and private download. |
 | Categories | `GET /categories`, `GET /categories/:id` | Public. |
 | Services | `POST/GET /services`, `GET/PATCH/DELETE /services/:id` | Active reads are public; unpublished reads and writes are provider-owner/admin scoped; delete deactivates. |
+| Admin categories | `GET/POST /admin/categories`, `GET/PATCH /admin/categories/:categoryId` | Active Admin creates, searches, renames, reparents and deactivates shared Categories. Inactive ancestors make descendants unavailable publicly without deleting history. |
+| Admin content | `GET /admin/services`, `GET /admin/services/:serviceId`, `PATCH /admin/services/:serviceId/remove` | Active Admin inspects all Provider Services and soft-removes a Service with a required reason; the Provider can read the reason but cannot reactivate the listing. |
 | Locations | `GET /location-suggestions`, `POST/GET /locations`, `POST /locations/resolve`, `GET/PATCH /locations/:id` | Geoapify suggestions are public; resolving a signed selection into a private location requires the customer role; manual public-location creation requires provider/admin; public list/detail endpoints exclude private customer addresses; updates require admin. |
 | Service areas | `POST/GET /providers/:providerId/service-areas`, `PATCH/DELETE /provider-service-areas/:id` | Public list; provider-owner/admin writes. |
 | Availability | `POST/GET /providers/:providerId/availability`, `PATCH/DELETE /availability/:id` | Public list; provider-owner/admin writes. |
@@ -393,6 +395,8 @@ For a new Service Request address, the client calls `GET /location-suggestions?q
 include resolved `location` data.
 
 All routes above are under `/api/v1`. Growing list endpoints use `?page=1&limit=20` pagination and controlled module-specific filters.
+
+The Admin Category and Content Management request fields, response shapes, errors and public-visibility rules are detailed in [docs/week3-api.md](docs/week3-api.md). The same contracts are described in the local [OpenAPI specification](backend/docs/openapi.yaml).
 
 Example provider service creation:
 
@@ -499,5 +503,3 @@ docker-compose.yml
 ## Database design status
 
 The implemented schema, constraints, deletion rules, index strategy, migration order, and later pgvector extension path are documented in [docs/week3-database-plan.md](docs/week3-database-plan.md). The matching Mermaid diagram is in [docs/week3-erd.md](docs/week3-erd.md), and the concise table reference is [docs/week3-database-dictionary.md](docs/week3-database-dictionary.md). Final requirement-by-requirement evidence is recorded in [docs/WEEK3_COMPLETION_CHECKLIST.md](docs/WEEK3_COMPLETION_CHECKLIST.md).
-
-The repository currently contains 22 ordered migration files through `022_customer_account_auth_version.sql`. Use `npm run db:status` against the target PostgreSQL instance to confirm that all 22 are applied with zero pending before running the updated backend.

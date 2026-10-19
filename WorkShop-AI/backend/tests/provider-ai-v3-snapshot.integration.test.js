@@ -12,6 +12,9 @@ const { absolutePathFor } = require('../src/config/storage');
 const {
   createProviderEvidenceRepository,
 } = require('../src/ai-v3/repositories/provider-evidence.repository');
+const {
+  createCatalogRepository,
+} = require('../src/ai-v3/repositories/catalog.repository');
 
 jest.setTimeout(60_000);
 
@@ -159,6 +162,7 @@ async function readAiEvidence(
   providerId,
   serviceId,
   categoryId,
+  verified = true,
 ) {
   const location = {
     latitude: -33.8688,
@@ -169,7 +173,7 @@ async function readAiEvidence(
   const searched = await evidenceRepository.search(
     {
       categories: [categoryId],
-      verified: true,
+      verified,
       location,
       query: null,
       after: null,
@@ -183,7 +187,7 @@ async function readAiEvidence(
     [serviceId],
     {
       category_ids: [categoryId],
-      verified_only: true,
+      verified_only: verified,
     },
     location,
     client,
@@ -388,5 +392,100 @@ describe('AI V3 provider evidence approved snapshot', () => {
       await readAiEvidence(provider.id, serviceId, categoryId),
       updatedIdentity,
     );
+  });
+
+  it('excludes a Service from AI V3 taxonomy and evidence while an ancestor is inactive', async () => {
+    const provider = await createProvider();
+    const admin = await createAdmin();
+    const createCategory = (name, slug, parentId) => request(app)
+      .post('/api/v1/admin/categories')
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ name, slug, ...(parentId ? { parentId } : {}) });
+
+    const parent = await createCategory('AI V3 Ancestor Parent', 'ai-v3-ancestor-parent');
+    expect(parent.status).toBe(201);
+    const child = await createCategory(
+      'AI V3 Ancestor Child',
+      'ai-v3-ancestor-child',
+      parent.body.category.id,
+    );
+    expect(child.status).toBe(201);
+    const grandchild = await createCategory(
+      'AI V3 Ancestor Grandchild',
+      'ai-v3-ancestor-grandchild',
+      child.body.category.id,
+    );
+    expect(grandchild.status).toBe(201);
+    const categoryId = grandchild.body.category.id;
+
+    const createdService = await request(app)
+      .post('/api/v1/services')
+      .set('Authorization', `Bearer ${provider.token}`)
+      .send({
+        categoryId,
+        title: 'AI V3 Ancestor Service',
+        description: 'Service for ancestor eligibility checks.',
+        priceMinor: 5000,
+        currency: 'TRY',
+        status: 'active',
+      });
+    expect(createdService.status).toBe(201);
+    const serviceId = createdService.body.service.id;
+    const location = await getPool().query(
+      `INSERT INTO locations (country_code, city, latitude, longitude)
+       VALUES ('AU', 'Sydney', -33.8688, 151.2093) RETURNING id`,
+    );
+    await getPool().query(
+      `INSERT INTO provider_service_areas (provider_id, location_id, radius_km)
+       VALUES ($1, $2, 20)`,
+      [provider.id, location.rows[0].id],
+    );
+
+    const catalog = createCatalogRepository();
+    const categoriesBefore = await catalog.categories(null, 100, getPool());
+    expect(categoriesBefore.map((category) => category.id)).toContain(categoryId);
+    const evidenceBefore = await readAiEvidence(provider.id, serviceId, categoryId, false);
+    expect(evidenceBefore.searchRow).toMatchObject({ service_id: serviceId });
+    expect(evidenceBefore.detailRow).toMatchObject({ service_id: serviceId });
+
+    const stopped = await request(app)
+      .patch(`/api/v1/admin/categories/${parent.body.category.id}`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ isActive: false });
+    expect(stopped.status).toBe(200);
+    const stored = await getPool().query(
+      `SELECT s.category_id, s.status, leaf.is_active AS leaf_active,
+              child.is_active AS child_active
+       FROM services s JOIN categories leaf ON leaf.id = s.category_id
+       JOIN categories child ON child.id = leaf.parent_id
+       WHERE s.id = $1`,
+      [serviceId],
+    );
+    expect(stored.rowCount).toBe(1);
+    expect(stored.rows[0]).toMatchObject({
+      category_id: categoryId,
+      status: 'active',
+      leaf_active: true,
+      child_active: true,
+    });
+
+    const categoriesAfter = await catalog.categories(null, 100, getPool());
+    expect(categoriesAfter.map((category) => category.id)).not.toContain(categoryId);
+    const activeAfter = await catalog.activeCategories([categoryId], getPool());
+    expect(activeAfter).toEqual([]);
+    const hidden = await readAiEvidence(provider.id, serviceId, categoryId, false);
+    expect(hidden.searchRow).toBeUndefined();
+    expect(hidden.detailRow).toBeUndefined();
+
+    const resumed = await request(app)
+      .patch(`/api/v1/admin/categories/${parent.body.category.id}`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ isActive: true });
+    expect(resumed.status).toBe(200);
+    const activeAgain = await catalog.activeCategories([categoryId], getPool());
+    expect(activeAgain.map((category) => category.id)).toEqual([categoryId]);
+    const visibleAgain = await readAiEvidence(provider.id, serviceId, categoryId, false);
+    expect(visibleAgain.searchRow).toMatchObject({ service_id: serviceId });
+    expect(visibleAgain.detailRow).toMatchObject({ service_id: serviceId });
   });
 });

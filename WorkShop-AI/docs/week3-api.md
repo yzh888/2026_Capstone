@@ -109,9 +109,15 @@ Create a service:
 }
 ```
 
-Service statuses are `draft`, `active`, `inactive`, and `archived`; creation defaults to `draft`. An `active` Service is publicly visible only while its Provider meets the public eligibility rules. A non-active status filter requires authentication: Providers are restricted to their own records, while Admins may inspect any Provider. Supplying an invalid bearer token to either read endpoint returns `401`.
+Service statuses are `draft`, `active`, `inactive`, and `archived`; creation defaults to `draft`. An `active` Service is publicly visible only while its Provider meets the public eligibility rules and its Category and every ancestor are active. A non-active status filter requires authentication: Providers are restricted to their own records, while Admins may inspect any Provider. Supplying an invalid bearer token to either read endpoint returns `401`.
+
+`GET /categories` defaults to `active=true` and returns only categories whose entire ancestor chain is active. Explicit `active=false` filters the category's own `isActive` flag; an active child of an inactive parent is therefore not included in either filtered result. `GET /categories/:id` returns `404 CATEGORY_NOT_FOUND` while the category or any ancestor is inactive. The admin category endpoints below expose the stored hierarchy independently of effective public availability.
+
+Service creation and a Service `categoryId` change require an existing Category whose entire ancestor chain is active; otherwise they return `400 INVALID_CATEGORY`. An inactive ancestor hides existing linked Services from public lists, detail, search and recommendations without deleting or changing their historical records. The Provider may move an existing Service to another available Category through `PATCH /services/:id`. If the old Category path becomes available again, public eligibility is reevaluated from the current Service and Provider state.
 
 An operationally suspended Provider may create or edit an unpublished Service, and an existing Service may be moved out of `active`. Creating an `active` Service, publishing or reactivating an existing Service, and editing a Service that remains `active` return `409 PROVIDER_SUSPENDED`. Admin use of the ordinary Service update endpoint does not bypass this rule. An unavailable account is normally rejected by authentication with `401 ACCOUNT_NOT_AVAILABLE`, and a caller without an allowed role receives `403 FORBIDDEN`. If an authorized write reaches the business eligibility check and another eligibility condition fails, it returns `409 PROVIDER_NOT_ELIGIBLE`. These checks and the Service write share a transaction that locks the Provider row. Restoring operating status permits publication only when the other eligibility checks also pass.
+
+Service responses include `adminRemovedAt` and `adminRemovalReason`, both `null` until administrator soft removal. An owning Provider can read their unpublished or removed Service and its reason with the authorized `GET /services/:id`. The ordinary Service update endpoint cannot restore a removed Service to an active status; it returns `409 SERVICE_ADMIN_REMOVED`. Administrator removal is described below.
 
 ## Locations, service areas, and availability
 
@@ -287,6 +293,51 @@ The server selects the previous customer; the caller never supplies a previous-c
 The status paths are `pending → accepted → answered` and `pending → declined`. Responses expose `id`, `providerId`, `requestMessage`, `responseText`, `status`, `decisionAt`, `answeredAt`, `createdAt`, and `updatedAt`; `serviceRequestId` is exposed only to the requester or admin. The previous customer's identity and booking are never in the response. A provider cannot read a reference merely because it concerns their business.
 
 Each successful transition writes a notification in the same database transaction, using one of `reference_request_received`, `reference_request_accepted`, `reference_request_declined`, or `reference_response_received`. Each reference notification's metadata is `{ "referenceRequestId": "uuid", "providerId": "uuid" }`, with no customer identity or booking ID. The notification deduplication key is `<type>:<referenceRequestId>`. The existing `GET /notifications` and `PATCH /notifications/:id/read` endpoints support polling and read state; this feature does not add WebSocket delivery.
+
+## Admin Category Management V1
+
+All paths in this section are under `/api/v1` and require a currently active account with the `admin` role. These endpoints manage the shared Category tree; they do not delete Categories or rewrite linked historical Services.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/admin/categories` | Paginated list, including inactive Categories. |
+| `POST` | `/admin/categories` | Create a root or child Category. |
+| `GET` | `/admin/categories/:categoryId` | Read stored Category detail, even when publicly unavailable. |
+| `PATCH` | `/admin/categories/:categoryId` | Change name, parent or own active flag. |
+
+`GET /admin/categories` accepts `page` (default `1`), `limit` (default `20`, maximum `100`), `active` (`true` or `false`, checking the row's own `isActive` value), and `q` (trimmed, 1–200 characters, case-insensitive literal match on name or slug). Filters may be combined. Results are ordered by name ascending, then ID ascending. Unlike the public list, this admin list includes active descendants of inactive parents and inactive rows. It returns `{ "categories": [...], "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 } }`; an empty result has `totalPages: 0`. Detail, creation and update return `{ "category": ... }` (HTTP `200`, `201`, and `200` respectively). Each Category has `id`, `parentId`, `name`, `slug`, `isActive`, `createdAt`, and `updatedAt`.
+
+`POST /admin/categories` accepts only `name` (trimmed, 1–100 characters), `slug` (1–120 lowercase ASCII letters/digits with single hyphens between segments), optional `parentId` (UUID or `null`), and optional `isActive` (boolean, default `true`). `PATCH /admin/categories/:categoryId` requires at least one of `name`, `parentId` (UUID or `null`, which moves the Category to the root), and `isActive`. Slug cannot be edited. Parent must exist; the API rejects self-parenting and descendant cycles. An existing inactive parent may be selected, but the child cannot become publicly available until the parent path is active. Repeating an unchanged PATCH succeeds without updating its timestamp.
+
+`isActive` records only the Category's own flag. Effective availability requires it **and every ancestor** to be active. Disabling a parent therefore hides its descendants and linked Services from public discovery without flipping each child's flag or deleting Service, Service Request, Quote, Booking or Review history. Enabling the parent again can restore availability if the descendant, Service and Provider still meet their own rules. Providers may reclassify their own existing Services into an available Category with `PATCH /services/:id`; they cannot create or move a Service into a Category with an inactive ancestor.
+
+Invalid input returns `400 VALIDATION_ERROR`; a missing parent returns `400 INVALID_PARENT_CATEGORY`; a proposed hierarchy cycle returns `400 CATEGORY_PARENT_CYCLE`. Missing/invalid authentication or an inactive account returns `401`; an authenticated non-admin returns `403 FORBIDDEN`. Missing Category detail/update returns `404 CATEGORY_NOT_FOUND`. Duplicate names or slugs return `409 CATEGORY_ALREADY_EXISTS`.
+
+## Admin Content Management V1
+
+Content Management here means administrator moderation of Provider Services. All paths are under `/api/v1` and require a currently active `admin` account. Removal is soft: the Service row and historical references remain.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/admin/services` | Paginated list across all Providers and Service states. |
+| `GET` | `/admin/services/:serviceId` | Read Service management detail, including removal metadata. |
+| `PATCH` | `/admin/services/:serviceId/remove` | Remove a Service from public discovery and record a reason. |
+
+`GET /admin/services` accepts `page` (default `1`), `limit` (default `20`, maximum `100`), `providerId` (UUID), `status` (`draft`, `active`, `inactive`, `archived`), and `q` (trimmed, 1–200 characters). `q` matches a case-insensitive literal part of Service title, Provider business name or Provider owner's display name. Filters may be combined. Results include removed and otherwise unpublished Services, ordered by creation time descending, then ID descending. The list returns `{ "services": [...], "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 } }`; an empty result has `totalPages: 0`. Detail and removal return `{ "service": ... }` with HTTP `200`.
+
+The admin Service object contains the ordinary Service fields (`id`, `providerId`, `categoryId`, `title`, `description`, `priceMinor`, `currency`, `skills`, `status`, `adminRemovedAt`, `adminRemovalReason`, `createdAt`, `updatedAt`) plus `provider: { "businessName": string, "ownerDisplayName": string }`. The removal fields are `null` before removal. The Provider owner can read a removed Service and its reason through authorized `GET /services/:id`; unrelated public callers receive `404`.
+
+The removal request accepts only a trimmed, nonblank `reason` of at most 1000 characters:
+
+```json
+{
+  "reason": "Unsafe wiring reported."
+}
+```
+
+Successful removal sets `status` to `inactive`, sets `adminRemovedAt`, stores the trimmed `adminRemovalReason`, and returns the updated admin Service object. It does not physically delete the Service or its Service Requests, Quotes, Bookings and Reviews. The Service no longer appears in public Service lists, details, search and recommendations. Provider or admin edits through the ordinary `PATCH /services/:id` cannot reactivate it (`409 SERVICE_ADMIN_REMOVED`); V1 has no restoration endpoint. Existing history remains readable according to each module's authorization, but a removed Service cannot be used to create a new business commitment from an old request or accepted Quote.
+
+Invalid UUID, query or reason returns `400 VALIDATION_ERROR`; missing/invalid authentication or an inactive account returns `401`; an authenticated non-admin returns `403 FORBIDDEN`. A missing Service returns `404 SERVICE_NOT_FOUND`. Removing the same Service again returns `409 SERVICE_ALREADY_REMOVED`; a concurrent state change may return `409 SERVICE_STATE_CHANGED`.
 
 ## Admin Customer Management V1
 
