@@ -4,7 +4,7 @@ const path = require('path');
 // Schema isolation must be installed before the app is required.
 const { dropTestSchema, installTestSchema } = require('./helpers/test-schema');
 const { app } = require('../src/app');
-const { closePool } = require('../src/config/database');
+const { closePool, getPool } = require('../src/config/database');
 const { UPLOAD_ROOT } = require('../src/config/storage');
 
 jest.setTimeout(60_000);
@@ -27,6 +27,16 @@ function listFiles() {
 
 function countFiles() {
   return listFiles().length;
+}
+
+async function expectFileCountEventually(expected, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+
+  while (countFiles() !== expected && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+
+  expect(countFiles()).toBe(expected);
 }
 
 // Only files this suite created are removed; pre-existing ones are left alone.
@@ -110,6 +120,41 @@ describe('provider portfolio', () => {
     expect(res.body.pagination).toMatchObject({ page: 1, total: 1, totalPages: 1 });
   });
 
+  it('hides a suspended provider portfolio and restores it without deleting items', async () => {
+    const url = `/api/v1/providers/${providerId}/portfolio`;
+    const before = await request(app).get(url);
+
+    expect(before.status).toBe(200);
+    expect(before.body.items).toHaveLength(1);
+    const itemId = before.body.items[0].id;
+
+    await getPool().query(
+      `UPDATE providers SET operational_status = 'suspended' WHERE id = $1`,
+      [providerId],
+    );
+
+    try {
+      const whileSuspended = await request(app).get(url);
+      expect(whileSuspended.status).toBe(404);
+      expect(whileSuspended.body.error.code).toBe('PROVIDER_NOT_FOUND');
+
+      const stored = await getPool().query(
+        'SELECT id FROM provider_portfolio_items WHERE id = $1',
+        [itemId],
+      );
+      expect(stored.rows).toHaveLength(1);
+    } finally {
+      await getPool().query(
+        `UPDATE providers SET operational_status = 'active' WHERE id = $1`,
+        [providerId],
+      );
+    }
+
+    const afterRestoration = await request(app).get(url);
+    expect(afterRestoration.status).toBe(200);
+    expect(afterRestoration.body.items.map((item) => item.id)).toContain(itemId);
+  });
+
   it('rejects an unauthenticated upload', async () => {
     const res = await request(app)
       .post(`/api/v1/providers/${providerId}/portfolio`)
@@ -179,7 +224,7 @@ describe('provider portfolio', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
-    expect(countFiles()).toBe(before);
+    await expectFileCountEventually(before);
   });
 
   it('does not leave an orphan when the caller is not the owner', async () => {

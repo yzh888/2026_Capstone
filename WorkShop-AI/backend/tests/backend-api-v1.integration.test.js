@@ -357,6 +357,68 @@ describe('Backend API V1 marketplace flow', () => {
     expect(invalidOptionalToken.status).toBe(401);
   });
 
+  test('7a. operational suspension hides active services but preserves authorized history', async () => {
+    const providerId = actors.providerOne.provider.id;
+
+    const suspended = await request(app)
+      .patch(`/api/v1/admin/providers/${providerId}/status`)
+      .set(authorization(actors.admin))
+      .send({ operationalStatus: 'suspended' });
+
+    expect(suspended.status).toBe(200);
+
+    try {
+      const publicList = await request(app)
+        .get('/api/v1/services')
+        .query({
+          categoryId: category.id,
+          providerId,
+          status: 'active',
+        });
+      expect(publicList.status).toBe(200);
+      expect(publicList.body.services).toEqual([]);
+      expect(publicList.body.pagination.total).toBe(0);
+
+      const anonymousDetail = await request(app)
+        .get(`/api/v1/services/${service.id}`);
+      expect(anonymousDetail.status).toBe(404);
+
+      const customerDetail = await request(app)
+        .get(`/api/v1/services/${service.id}`)
+        .set(authorization(actors.customer));
+      expect(customerDetail.status).toBe(404);
+
+      const ownerDetail = await request(app)
+        .get(`/api/v1/services/${service.id}`)
+        .set(authorization(actors.providerOne));
+      expect(ownerDetail.status).toBe(200);
+
+      const adminDetail = await request(app)
+        .get(`/api/v1/services/${service.id}`)
+        .set(authorization(actors.admin));
+      expect(adminDetail.status).toBe(200);
+
+      const ownerDraftList = await request(app)
+        .get('/api/v1/services')
+        .set(authorization(actors.providerOne))
+        .query({ status: 'draft' });
+      expect(ownerDraftList.status).toBe(200);
+      expect(ownerDraftList.body.services.map((item) => item.id))
+        .toContain(draftService.id);
+    } finally {
+      const restored = await request(app)
+        .patch(`/api/v1/admin/providers/${providerId}/status`)
+        .set(authorization(actors.admin))
+        .send({ operationalStatus: 'active' });
+
+      expect(restored.status).toBe(200);
+    }
+
+    const publicAgain = await request(app)
+      .get(`/api/v1/services/${service.id}`);
+    expect(publicAgain.status).toBe(200);
+  });
+
   test('8. provider updates an owned service; another provider is denied', async () => {
     const updated = await request(app)
       .patch(`/api/v1/services/${service.id}`)
@@ -468,6 +530,48 @@ describe('Backend API V1 marketplace flow', () => {
       .send({ endTime: '16:00' });
     expect(updated.status).toBe(200);
     expect(updated.body.availability.endTime).toMatch(/^16:00/);
+  });
+
+  test('12a. suspension hides public service areas and availability without deleting them', async () => {
+    const providerId = actors.providerOne.provider.id;
+    const areasUrl = `/api/v1/providers/${providerId}/service-areas`;
+    const availabilityUrl = `/api/v1/providers/${providerId}/availability?available=true`;
+
+    const areasBefore = await request(app).get(areasUrl);
+    const availabilityBefore = await request(app).get(availabilityUrl);
+    expect(areasBefore.status).toBe(200);
+    expect(areasBefore.body.serviceAreas.map((item) => item.id)).toContain(serviceArea.id);
+    expect(availabilityBefore.status).toBe(200);
+    expect(availabilityBefore.body.availability.map((item) => item.id)).toContain(availability.id);
+
+    const suspended = await request(app)
+      .patch(`/api/v1/admin/providers/${providerId}/status`)
+      .set(authorization(actors.admin))
+      .send({ operationalStatus: 'suspended' });
+    expect(suspended.status).toBe(200);
+
+    try {
+      const areasWhileSuspended = await request(app).get(areasUrl);
+      const availabilityWhileSuspended = await request(app).get(availabilityUrl);
+
+      expect(areasWhileSuspended.status).toBe(404);
+      expect(areasWhileSuspended.body.error.code).toBe('PROVIDER_NOT_FOUND');
+      expect(availabilityWhileSuspended.status).toBe(404);
+      expect(availabilityWhileSuspended.body.error.code).toBe('PROVIDER_NOT_FOUND');
+    } finally {
+      const restored = await request(app)
+        .patch(`/api/v1/admin/providers/${providerId}/status`)
+        .set(authorization(actors.admin))
+        .send({ operationalStatus: 'active' });
+      expect(restored.status).toBe(200);
+    }
+
+    const areasAfter = await request(app).get(areasUrl);
+    const availabilityAfter = await request(app).get(availabilityUrl);
+    expect(areasAfter.status).toBe(200);
+    expect(areasAfter.body.serviceAreas.map((item) => item.id)).toContain(serviceArea.id);
+    expect(availabilityAfter.status).toBe(200);
+    expect(availabilityAfter.body.availability.map((item) => item.id)).toContain(availability.id);
   });
 
   test('13. customer creates a request while rawQuery remains exact', async () => {
@@ -854,5 +958,223 @@ describe('Backend API V1 marketplace flow', () => {
       .get(`/api/v1/services/${service.id}`)
       .set(authorization(actors.providerOne));
     expect(ownerInactiveService.status).toBe(200);
+  });
+
+  test('33. operating suspension blocks new public opportunities but permits closing them', async () => {
+    const providerId = actors.providerOne.provider.id;
+    const providerAuth = authorization(actors.providerOne);
+    const adminAuth = authorization(actors.admin);
+
+    const activeService = await request(app)
+      .post('/api/v1/services')
+      .set(providerAuth)
+      .send({
+        categoryId: category.id,
+        title: 'Suspension Guard Active Service',
+        description: 'A listing created before operating suspension.',
+        priceMinor: 8000,
+        status: 'active',
+      });
+    expect(activeService.status).toBe(201);
+
+    const existingArea = await request(app)
+      .post(`/api/v1/providers/${providerId}/service-areas`)
+      .set(providerAuth)
+      .send({ locationId: location.id, radiusKm: 5 });
+    expect(existingArea.status).toBe(201);
+
+    const spareLocation = await request(app)
+      .post('/api/v1/locations')
+      .set(providerAuth)
+      .send({
+        countryCode: 'AU',
+        city: 'Sydney',
+        address: 'Suspension Guard Test Location',
+      });
+    expect(spareLocation.status).toBe(201);
+
+    const existingAvailability = await request(app)
+      .post(`/api/v1/providers/${providerId}/availability`)
+      .set(providerAuth)
+      .send({
+        dayOfWeek: 3,
+        startTime: '10:00',
+        endTime: '11:00',
+        timezone: 'Australia/Sydney',
+        isAvailable: true,
+      });
+    expect(existingAvailability.status).toBe(201);
+
+    const suspended = await request(app)
+      .patch(`/api/v1/admin/providers/${providerId}/status`)
+      .set(adminAuth)
+      .send({ operationalStatus: 'suspended' });
+    expect(suspended.status).toBe(200);
+
+    let disabledAvailability;
+
+    try {
+      const newActiveService = await request(app)
+        .post('/api/v1/services')
+        .set(providerAuth)
+        .send({
+          categoryId: category.id,
+          title: 'Blocked While Suspended',
+          description: 'This listing must not be inserted.',
+          priceMinor: 9000,
+          status: 'active',
+        });
+      expect(newActiveService.status).toBe(409);
+      expect(newActiveService.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+      const savedDraft = await request(app)
+        .post('/api/v1/services')
+        .set(providerAuth)
+        .send({
+          categoryId: category.id,
+          title: 'Suspended Provider Draft',
+          description: 'Unpublished work may be saved.',
+          priceMinor: 9000,
+          status: 'draft',
+        });
+      expect(savedDraft.status).toBe(201);
+      expect(savedDraft.body.service.status).toBe('draft');
+
+      const publishDraft = await request(app)
+        .patch(`/api/v1/services/${savedDraft.body.service.id}`)
+        .set(providerAuth)
+        .send({ status: 'active' });
+      expect(publishDraft.status).toBe(409);
+      expect(publishDraft.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+      const editActive = await request(app)
+        .patch(`/api/v1/services/${activeService.body.service.id}`)
+        .set(providerAuth)
+        .send({ priceMinor: 9500 });
+      expect(editActive.status).toBe(409);
+      expect(editActive.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+      const adminPublish = await request(app)
+        .patch(`/api/v1/services/${service.id}`)
+        .set(adminAuth)
+        .send({ status: 'active' });
+      expect(adminPublish.status).toBe(409);
+      expect(adminPublish.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+      const newArea = await request(app)
+        .post(`/api/v1/providers/${providerId}/service-areas`)
+        .set(providerAuth)
+        .send({ locationId: spareLocation.body.location.id, radiusKm: 5 });
+      expect(newArea.status).toBe(409);
+      expect(newArea.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+      const expandArea = await request(app)
+        .patch(`/api/v1/provider-service-areas/${existingArea.body.serviceArea.id}`)
+        .set(providerAuth)
+        .send({ radiusKm: 10 });
+      expect(expandArea.status).toBe(409);
+      expect(expandArea.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+      const shrinkArea = await request(app)
+        .patch(`/api/v1/provider-service-areas/${existingArea.body.serviceArea.id}`)
+        .set(providerAuth)
+        .send({ radiusKm: 4 });
+      expect(shrinkArea.status).toBe(200);
+      expect(shrinkArea.body.serviceArea.radiusKm).toBe(4);
+
+      const newAvailableWindow = await request(app)
+        .post(`/api/v1/providers/${providerId}/availability`)
+        .set(providerAuth)
+        .send({
+          dayOfWeek: 4,
+          startTime: '10:00',
+          endTime: '11:00',
+          timezone: 'Australia/Sydney',
+          isAvailable: true,
+        });
+      expect(newAvailableWindow.status).toBe(409);
+      expect(newAvailableWindow.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+      const editAvailableWindow = await request(app)
+        .patch(`/api/v1/availability/${existingAvailability.body.availability.id}`)
+        .set(providerAuth)
+        .send({ endTime: '12:00' });
+      expect(editAvailableWindow.status).toBe(409);
+      expect(editAvailableWindow.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+      const createdDisabled = await request(app)
+        .post(`/api/v1/providers/${providerId}/availability`)
+        .set(providerAuth)
+        .send({
+          dayOfWeek: 4,
+          startTime: '10:00',
+          endTime: '11:00',
+          timezone: 'Australia/Sydney',
+          isAvailable: false,
+        });
+      expect(createdDisabled.status).toBe(201);
+      disabledAvailability = createdDisabled.body.availability;
+
+      const enableWindow = await request(app)
+        .patch(`/api/v1/availability/${disabledAvailability.id}`)
+        .set(providerAuth)
+        .send({ isAvailable: true });
+      expect(enableWindow.status).toBe(409);
+      expect(enableWindow.body.error.code).toBe('PROVIDER_SUSPENDED');
+
+      const disableExisting = await request(app)
+        .patch(`/api/v1/availability/${existingAvailability.body.availability.id}`)
+        .set(providerAuth)
+        .send({ isAvailable: false });
+      expect(disableExisting.status).toBe(200);
+      expect(disableExisting.body.availability.isAvailable).toBe(false);
+
+      const removeArea = await request(app)
+        .delete(`/api/v1/provider-service-areas/${existingArea.body.serviceArea.id}`)
+        .set(providerAuth);
+      expect(removeArea.status).toBe(200);
+
+      const removeAvailability = await request(app)
+        .delete(`/api/v1/availability/${existingAvailability.body.availability.id}`)
+        .set(providerAuth);
+      expect(removeAvailability.status).toBe(200);
+
+      const deactivate = await request(app)
+        .delete(`/api/v1/services/${activeService.body.service.id}`)
+        .set(providerAuth);
+      expect(deactivate.status).toBe(200);
+      expect(deactivate.body.service.status).toBe('inactive');
+
+      const forbiddenInsert = await databaseClient.query(
+        'SELECT COUNT(*)::int AS count FROM services WHERE provider_id = $1 AND title = $2',
+        [providerId, 'Blocked While Suspended'],
+      );
+      expect(forbiddenInsert.rows[0].count).toBe(0);
+    } finally {
+      const restored = await request(app)
+        .patch(`/api/v1/admin/providers/${providerId}/status`)
+        .set(adminAuth)
+        .send({ operationalStatus: 'active' });
+      expect(restored.status).toBe(200);
+    }
+
+    const restoredListing = await request(app)
+      .patch(`/api/v1/services/${draftService.id}`)
+      .set(providerAuth)
+      .send({ status: 'active' });
+    expect(restoredListing.status).toBe(200);
+
+    const restoredArea = await request(app)
+      .post(`/api/v1/providers/${providerId}/service-areas`)
+      .set(providerAuth)
+      .send({ locationId: spareLocation.body.location.id, radiusKm: 5 });
+    expect(restoredArea.status).toBe(201);
+
+    const restoredAvailability = await request(app)
+      .patch(`/api/v1/availability/${disabledAvailability.id}`)
+      .set(providerAuth)
+      .send({ isAvailable: true });
+    expect(restoredAvailability.status).toBe(200);
+    expect(restoredAvailability.body.availability.isAvailable).toBe(true);
   });
 });

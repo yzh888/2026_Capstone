@@ -6,6 +6,8 @@ Database V1 uses ordered PostgreSQL SQL files. Run them from `backend/` with:
 npm run db:migrate
 ```
 
+With `backend/docker-compose.yml`, the API service runs migrations before seeding and starting the server. The migrations directory is copied into the API image, so rebuild that image after adding a migration; the running container does not see new SQL files through a bind mount.
+
 The runner:
 
 - sorts files by their three-digit prefix;
@@ -37,19 +39,21 @@ Migration order:
 17. `017_user_profile_image.sql`
 18. `018_location_external_identity_and_privacy.sql`
 19. `019_ai_v3_foundation.sql`
-20. `025_push_notifications.sql`
+20. `020_provider_verification_submissions.sql`
+21. `021_provider_verification_snapshots.sql`
+22. `022_customer_account_auth_version.sql`
+23. `023_provider_operational_status.sql`
+24. `024_feedback.sql`
+25. `025_push_notifications.sql`
 
-Numbers 020-024 belong to migrations on other team branches and are not in this
-branch yet. Numbering rules:
+Migration `023` adds `providers.operational_status` with an `active` default, an `active`/`suspended` check, and an index for management queries. It marks Providers whose existing `verification_status` is `suspended` as operationally suspended, while leaving their verification status unchanged. The earlier verification result is not inferred.
 
-- `npm run db:validate` only requires migration numbers to be unique and
-  increasing. Gaps are allowed (this rule used to require consecutive numbers;
-  it was relaxed so 025 could leave 020-024 free).
-- `npm run db:migrate` does not fail just because a number is missing. It
-  fails when a database has already applied a later migration and an earlier,
-  unapplied one appears afterwards. For example, if 025 runs first and
-  020-024 are merged later, the runner stops with "Migration history has a gap".
-- For the shared database, merge all migration files first, then apply them
-  in order: 020 -> 024 -> 025.
+Migration `025` adds device registration and delivery records for mobile push notifications.
+
+Migration numbers must be unique and increasing; unused numbers are allowed.
+The runner rejects an earlier unapplied migration when a later migration has
+already been applied. For example, applying `025` before adding `020`-`024`
+causes a migration-history gap once those earlier files appear. Keep the complete
+shared migration set and apply pending files in order.
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.

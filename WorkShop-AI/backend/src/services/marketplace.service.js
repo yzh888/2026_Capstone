@@ -1,3 +1,4 @@
+const { withTransaction } = require('../config/database');
 const marketplaceRepository = require('../repositories/marketplace.repository');
 const providerRepository = require('../repositories/provider.repository');
 const { AppError } = require('../utils/app-error');
@@ -22,6 +23,35 @@ async function requireOwnedProvider(providerId, userId, roles) {
     throw new AppError(403, 'FORBIDDEN', 'You cannot modify another provider resource.');
   }
   return provider;
+}
+
+async function withLockedProvider(providerId, work) {
+  return withTransaction(async (client) => {
+    const provider = await providerRepository.lockProviderById(client, providerId);
+    if (!provider) {
+      throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
+    }
+    return work(provider, client);
+  });
+}
+
+async function requireProviderMayOffer(provider, client) {
+  if (provider.operationalStatus !== 'active') {
+    throw new AppError(
+      409,
+      'PROVIDER_SUSPENDED',
+      'Provider operations are suspended.',
+    );
+  }
+
+  const eligible = await providerRepository.findPublicProviderById(provider.id, client);
+  if (!eligible) {
+    throw new AppError(
+      409,
+      'PROVIDER_NOT_ELIGIBLE',
+      'Provider is not eligible for new business.',
+    );
+  }
 }
 
 async function requireCategory(categoryId) {
@@ -61,8 +91,14 @@ async function getCategory(id) {
 
 async function createService(userId, service) {
   const provider = await requireProviderProfile(userId);
-  await requireCategory(service.categoryId);
-  return marketplaceRepository.createService(undefined, provider.id, service);
+
+  return withLockedProvider(provider.id, async (lockedProvider, client) => {
+    if (service.status === 'active') {
+      await requireProviderMayOffer(lockedProvider, client);
+    }
+    await requireCategory(service.categoryId);
+    return marketplaceRepository.createService(client, provider.id, service);
+  });
 }
 
 async function listServices(query, auth) {
@@ -89,22 +125,32 @@ async function listServices(query, auth) {
     }
   }
 
-  const result = await marketplaceRepository.listServices(effectiveQuery);
+  const result = await marketplaceRepository.listServices({
+    ...effectiveQuery,
+    publicOnly: effectiveQuery.status === 'active',
+  });
   return { services: result.items, pagination: paginationMeta(query, result.total) };
 }
 
 async function getService(id, auth) {
-  const service = await marketplaceRepository.findServiceById(id);
-  if (!service) throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
+  let service = await marketplaceRepository.findPublicServiceById(id);
 
-  if (service.status !== 'active') {
+  if (!service) {
+    const historicalService = await marketplaceRepository.findServiceById(id);
+    if (!historicalService) {
+      throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
+    }
+
     const isAdmin = auth?.roles.includes('admin');
     const provider = auth?.roles.includes('provider')
       ? await providerRepository.findProviderByUserId(auth.userId)
       : null;
-    if (!isAdmin && provider?.id !== service.providerId) {
+
+    if (!isAdmin && provider?.id !== historicalService.providerId) {
       throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
     }
+
+    service = historicalService;
   }
 
   await recordInteraction({
@@ -121,8 +167,21 @@ async function updateService(id, userId, roles, changes) {
   const service = await marketplaceRepository.findServiceById(id);
   if (!service) throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
   await requireOwnedProvider(service.providerId, userId, roles);
-  if (changes.categoryId) await requireCategory(changes.categoryId);
-  return marketplaceRepository.updateService(id, changes);
+
+  return withLockedProvider(service.providerId, async (provider, client) => {
+    const current = await marketplaceRepository.findServiceById(id, client);
+    if (!current) {
+      throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
+    }
+
+    const nextStatus = changes.status ?? current.status;
+    if (nextStatus === 'active') {
+      await requireProviderMayOffer(provider, client);
+    }
+
+    if (changes.categoryId) await requireCategory(changes.categoryId);
+    return marketplaceRepository.updateService(id, changes, client);
+  });
 }
 
 async function deactivateService(id, userId, roles) {
@@ -185,8 +244,12 @@ async function updateLocation(id, changes) {
 async function createServiceArea(providerId, userId, roles, area) {
   await requireOwnedProvider(providerId, userId, roles);
   await requireLocation(area.locationId);
+
   try {
-    return await marketplaceRepository.createServiceArea(providerId, area);
+    return await withLockedProvider(providerId, async (provider, client) => {
+      await requireProviderMayOffer(provider, client);
+      return marketplaceRepository.createServiceArea(providerId, area, client);
+    });
   } catch (error) {
     if (error?.code === '23505' && error.constraint === 'provider_service_areas_pair_unique') {
       throw new AppError(409, 'SERVICE_AREA_EXISTS', 'This location is already a provider service area.');
@@ -196,7 +259,7 @@ async function createServiceArea(providerId, userId, roles, area) {
 }
 
 async function listServiceAreas(providerId, query) {
-  const provider = await providerRepository.findProviderById(providerId);
+  const provider = await providerRepository.findPublicProviderById(providerId);
   if (!provider) throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
   const result = await marketplaceRepository.listServiceAreas(providerId, query);
   return { serviceAreas: result.items, pagination: paginationMeta(query, result.total) };
@@ -206,7 +269,17 @@ async function updateServiceArea(id, userId, roles, changes) {
   const area = await marketplaceRepository.findServiceAreaById(id);
   if (!area) throw new AppError(404, 'SERVICE_AREA_NOT_FOUND', 'Service area was not found.');
   await requireOwnedProvider(area.providerId, userId, roles);
-  return marketplaceRepository.updateServiceArea(id, changes);
+
+  return withLockedProvider(area.providerId, async (provider, client) => {
+    const current = await marketplaceRepository.findServiceAreaById(id, client);
+    if (!current) {
+      throw new AppError(404, 'SERVICE_AREA_NOT_FOUND', 'Service area was not found.');
+    }
+    if (changes.radiusKm > current.radiusKm) {
+      await requireProviderMayOffer(provider, client);
+    }
+    return marketplaceRepository.updateServiceArea(id, changes, client);
+  });
 }
 
 async function deleteServiceArea(id, userId, roles) {
@@ -218,11 +291,17 @@ async function deleteServiceArea(id, userId, roles) {
 
 async function createAvailability(providerId, userId, roles, availability) {
   await requireOwnedProvider(providerId, userId, roles);
-  return marketplaceRepository.createAvailability(providerId, availability);
+
+  return withLockedProvider(providerId, async (provider, client) => {
+    if (availability.isAvailable !== false) {
+      await requireProviderMayOffer(provider, client);
+    }
+    return marketplaceRepository.createAvailability(providerId, availability, client);
+  });
 }
 
 async function listAvailability(providerId, query) {
-  const provider = await providerRepository.findProviderById(providerId);
+  const provider = await providerRepository.findPublicProviderById(providerId);
   if (!provider) throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider profile was not found.');
   const result = await marketplaceRepository.listAvailability(providerId, query);
   return { availability: result.items, pagination: paginationMeta(query, result.total) };
@@ -234,14 +313,26 @@ async function updateAvailability(id, userId, roles, changes) {
     throw new AppError(404, 'AVAILABILITY_NOT_FOUND', 'Availability window was not found.');
   }
   await requireOwnedProvider(availability.providerId, userId, roles);
-  const merged = { ...availability, ...changes };
-  if (merged.endTime <= merged.startTime) {
-    throw new AppError(400, 'INVALID_TIME_WINDOW', 'End time must be later than start time.');
-  }
-  if (merged.validFrom && merged.validUntil && merged.validUntil < merged.validFrom) {
-    throw new AppError(400, 'INVALID_DATE_WINDOW', 'Valid-until must not be earlier than valid-from.');
-  }
-  return marketplaceRepository.updateAvailability(id, changes);
+
+  return withLockedProvider(availability.providerId, async (provider, client) => {
+    const current = await marketplaceRepository.findAvailabilityById(id, client);
+    if (!current) {
+      throw new AppError(404, 'AVAILABILITY_NOT_FOUND', 'Availability window was not found.');
+    }
+
+    const merged = { ...current, ...changes };
+    if (merged.endTime <= merged.startTime) {
+      throw new AppError(400, 'INVALID_TIME_WINDOW', 'End time must be later than start time.');
+    }
+    if (merged.validFrom && merged.validUntil && merged.validUntil < merged.validFrom) {
+      throw new AppError(400, 'INVALID_DATE_WINDOW', 'Valid-until must not be earlier than valid-from.');
+    }
+
+    if (merged.isAvailable) {
+      await requireProviderMayOffer(provider, client);
+    }
+    return marketplaceRepository.updateAvailability(id, changes, client);
+  });
 }
 
 async function deleteAvailability(id, userId, roles) {

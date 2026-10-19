@@ -10,9 +10,13 @@ const { rateLimit } = require('express-rate-limit');
 const { serverConfig } = require('./config/env');
 const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
+const { adminAnalyticsRouter } = require('./routes/admin-analytics.routes');
+const { adminCustomerRouter } = require('./routes/admin-customer.routes');
+const { adminProviderRouter } = require('./routes/admin-provider.routes');
 const { authRouter } = require('./routes/auth.routes');
 const { healthRouter } = require('./routes/health.routes');
 const { credentialRouter } = require('./routes/credential.routes');
+const { adminFeedbackRouter, feedbackRouter } = require('./routes/feedback.routes');
 const { recommendationRouter} = require('./routes/recommendation.routes');
 const { locationSuggestionRouter } = require('./routes/location-suggestion.routes');
 
@@ -27,6 +31,10 @@ const {
 const { cleanupFailedUploads } = require('./middleware/upload');
 const { portfolioRouter } = require('./routes/portfolio.routes');
 const { providerAlternativeRouter } = require('./routes/provider-alternative.routes');
+const {
+  adminProviderVerificationRouter,
+  providerVerificationRouter,
+} = require('./routes/provider-verification.routes');
 const { providerRouter } = require('./routes/provider.routes');
 const { requestAttachmentRouter } = require('./routes/request-attachment.routes');
 const { reviewAnalysisRouter } = require('./routes/review-analysis.routes');
@@ -42,6 +50,11 @@ const {
 } = require('./routes/support.routes');
 const { pushDeviceRouter } = require('./routes/push-device.routes');
 const { userRouter } = require('./routes/user.routes');
+const {
+  bookingStripeRouter,
+  stripePaymentRouter,
+  stripeWebhookHandler,
+} = require('./routes/stripe-payment.routes');
 const { bookingRouter, quoteRouter, serviceRequestRouter } = require('./routes/workflow.routes');
 
 const { referenceRequestRouter, serviceRequestReferenceRouter } = require('./routes/reference-request.routes');
@@ -56,6 +69,9 @@ app.use(
     credentials: true,
   }),
 );
+// Stripe webhook needs the raw request body for signature checks, so it is
+// registered before the global JSON parser.
+app.post('/api/v1/payments/stripe/webhook', ...stripeWebhookHandler);
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
@@ -117,16 +133,28 @@ app.use('/api/v1/quotes', quoteRouter);
 app.use('/api/v1/reference-requests', referenceRequestRouter);
 app.use('/api/v1/bookings', bookingRouter);
 app.use('/api/v1/bookings', bookingSupportRouter);
+app.use('/api/v1/bookings', bookingStripeRouter);
 app.use('/api/v1/favorites', favoriteRouter);
 app.use('/api/v1/conversations', conversationRouter);
 app.use('/api/v1/payments', paymentRouter);
+app.use('/api/v1/payments', stripePaymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
 app.use('/api/v1/push-devices', pushDeviceRouter);
 app.use('/api/v1/review-analyses', reviewAnalysisRouter);
+app.use('/api/v1/feedback', feedbackRouter);
+app.use('/api/v1/admin/analytics', adminAnalyticsRouter);
+app.use('/api/v1/admin/customers', adminCustomerRouter);
+app.use('/api/v1/admin/feedback', adminFeedbackRouter);
+app.use('/api/v1/admin/providers', adminProviderRouter);
+app.use(
+  '/api/v1/admin/provider-verifications',
+  adminProviderVerificationRouter,
+);
 app.use('/api/v1/providers', providerMarketplaceRouter);
 app.use('/api/v1/providers', providerSupportRouter);
 app.use('/api/v1/providers', portfolioRouter);
 app.use('/api/v1/providers', credentialRouter );
+app.use('/api/v1/providers', providerVerificationRouter);
 app.use('/api/v1/providers', providerRouter);
 app.use('/api/v1/providers', providerAlternativeRouter);
 

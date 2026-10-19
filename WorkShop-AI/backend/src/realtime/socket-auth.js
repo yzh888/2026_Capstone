@@ -1,3 +1,4 @@
+const userRepository = require('../repositories/user.repository');
 const { verifyAccessToken } = require('../services/token.service');
 
 // The access token travels in the handshake payload (io(url, { auth: { token } }))
@@ -16,7 +17,7 @@ function readHandshakeToken(socket) {
 
 // Identity comes only from the verified token; anything the client says about
 // itself in an event payload is ignored.
-function authenticateSocket(socket, next) {
+async function authenticateSocket(socket, next) {
   const token = readHandshakeToken(socket);
 
   if (!token) {
@@ -31,9 +32,20 @@ function authenticateSocket(socket, next) {
       throw new Error('Access token has no expiry.');
     }
 
+    const authState = await userRepository.findAuthStateById(payload.sub);
+    if (
+      !authState
+      || authState.accountStatus !== 'active'
+      || authState.authVersion !== payload.authVersion
+    ) {
+      throw new Error('Account is unavailable.');
+    }
+
+    const currentRoles = new Set(authState.roles);
+
     socket.data.auth = {
-      userId: payload.sub,
-      roles: payload.roles,
+      userId: authState.id,
+      roles: payload.roles.filter((role) => currentRoles.has(role)),
       expiresAt: payload.exp * 1000,
     };
     return next();
