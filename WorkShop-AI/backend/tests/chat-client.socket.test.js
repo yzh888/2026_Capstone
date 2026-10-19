@@ -11,6 +11,7 @@ const { getAuthConfig } = require('../src/config/env');
 const { attachRealtime, closeRealtime, getIo } = require('../src/realtime/realtime.server');
 const publisher = require('../src/realtime/publisher');
 const supportService = require('../src/services/support.service');
+const userRepository = require('../src/repositories/user.repository');
 const { AppError } = require('../src/utils/app-error');
 const { createChatClient } = require('../../chat-client');
 const { createFakeApi } = require('./helpers/chat-client-fakes');
@@ -82,6 +83,19 @@ function stubAuthorization() {
       throw new AppError(403, 'FORBIDDEN', 'You are not a participant in this conversation.');
     }
     return { conversation: { id }, isParticipant: true, provider: null };
+  });
+}
+
+function stubAccountState() {
+  jest.spyOn(userRepository, 'findAuthStateById').mockImplementation(async (userId) => {
+    if (!Object.values(users).includes(userId)) return null;
+
+    return {
+      id: userId,
+      accountStatus: 'active',
+      authVersion: 0,
+      roles: userId === users.provider ? ['customer', 'provider'] : ['customer'],
+    };
   });
 }
 
@@ -159,6 +173,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  stubAccountState();
   stubAuthorization();
 });
 

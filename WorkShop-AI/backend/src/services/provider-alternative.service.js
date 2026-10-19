@@ -16,7 +16,7 @@ async function resolveCategory(query, parsed, providerId) {
   }
 
   if (query.serviceId) {
-    const service = await marketplaceRepository.findServiceById(query.serviceId);
+    const service = await marketplaceRepository.findPublicServiceById(query.serviceId);
     // serviceId is meant to be the service the customer is looking at on this
     // provider's page, so it has to exist, still be on sale, and belong to that
     // provider. All three failures give the same 404, so a caller cannot use
@@ -52,7 +52,7 @@ function chooseSort(query) {
 }
 
 async function listAlternatives(providerId, query) {
-  const provider = await providerRepository.findProviderById(providerId);
+  const provider = await providerRepository.findPublicProviderById(providerId);
   if (!provider) {
     throw new AppError(404, 'PROVIDER_NOT_FOUND', 'Provider was not found.');
   }
