@@ -197,6 +197,11 @@ export function BookingRequestForm({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const nextErrors = validateQuoteRequestDraft(draft, locations, service.currency);
+    // A number input reports non-numeric text as an empty value, so check the browser's flag too.
+    const form = event.currentTarget;
+    const budgetAmountError = { key: 'serviceDetail.validation.budgetAmount', values: { digits: currencyFractionDigits(service.currency) ?? 2 } };
+    if (form.querySelector<HTMLInputElement>('#quote-budget-min')?.validity.badInput) nextErrors.budgetMin = budgetAmountError;
+    if (form.querySelector<HTMLInputElement>('#quote-budget-max')?.validity.badInput) nextErrors.budgetMax = budgetAmountError;
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length === 0) onContinue();
     else focusFirstInvalid(BOOKING_REQUEST_FIELD_IDS, nextErrors);
