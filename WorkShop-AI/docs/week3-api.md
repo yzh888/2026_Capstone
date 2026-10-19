@@ -383,6 +383,32 @@ An invalid UUID, query, or body returns `400 VALIDATION_ERROR`. Missing or inval
 
 Users cannot edit or delete submitted feedback. V1 has no attachments, assignment, internal notes, status history, or links to Booking, Provider, or Review. Updating feedback does not change another business module automatically.
 
+## Week 11 Admin Platform Analytics V1
+
+These read-only endpoints are under `/api/v1` and require a currently active account with the `admin` role. Authentication checks current account status and role assignments in the database. Responses contain aggregate counts only, without personal records or payment amounts.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/admin/analytics/overview?days=30` | Admin | Six operational counts, including Bookings created in the selected period. |
+| `GET` | `/admin/analytics/bookings?days=30` | Admin | Daily counts of newly created Bookings. |
+
+Both endpoints accept only the optional `days` query parameter: `7`, `30`, or `90`, defaulting to `30`. A period contains that many UTC calendar dates, including the current UTC date. `period.startAt` is midnight at the beginning of the first date; `period.endAtExclusive` is midnight after the last date. Booking queries use `created_at >= startAt AND created_at < endAtExclusive`. The current date is included even though it may be incomplete.
+
+`GET /admin/analytics/overview` returns `period: { days, startAt, endAtExclusive }` and these non-negative integer fields:
+
+| Field | Database source and rule | Affected by `days`? |
+| --- | --- | --- |
+| `totalCustomers` | Count `user_roles` assigned to the `customer` role. Each User is counted once even if also a Provider or Admin. Unlike `/admin/customers`, this count includes accounts with the Admin role. | No |
+| `totalProviders` | Count all `providers` profiles, regardless of account, operating, or verification status. | No |
+| `verifiedProviders` | Count `providers` where `verification_status = 'verified'`. | No |
+| `totalBookings` | Count `bookings` created in the period, regardless of status, including cancelled and replacement Bookings. | Yes |
+| `pendingVerifications` | Count `provider_verification_submissions` where `status = 'pending'`; Provider verification status alone is not used. | No |
+| `unresolvedFeedback` | Count `feedback` where `status` is `pending` or `in_progress`. | No |
+
+`GET /admin/analytics/bookings` returns the same `period` object and `trend`, an ascending array of `{ "date": "YYYY-MM-DD", "count": integer }`. It has exactly `days` entries. Each date is a UTC date derived from `bookings.created_at`; dates with no new Bookings have `count: 0`. Cancelled Bookings remain in the trend.
+
+Both endpoints read the existing PostgreSQL tables. A missing table or database failure is an error, not a zero count. Invalid or extra query parameters return `400 VALIDATION_ERROR`; missing or invalid authentication and inactive accounts return `401`; authenticated non-admin accounts return `403`.
+
 ## Internal interaction logging
 
 There is no public interaction endpoint. Services record the existing controlled events `view_provider`, `view_service`, `favorite_provider`, `request_quote`, `accept_quote`, `booking`, and `review` on a best-effort basis. Logging failures do not fail critical marketplace operations.
