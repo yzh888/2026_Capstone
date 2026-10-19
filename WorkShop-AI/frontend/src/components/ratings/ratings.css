@@ -1,0 +1,14 @@
+.week9-ratings { min-width: 0; overflow-wrap: anywhere; }
+.week9-ratings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 16px; }
+.week9-ratings fieldset { border: 0; padding: 0; margin: 16px 0; }
+.week9-stars { display: flex; flex-wrap: wrap; gap: 4px; }
+.week9-stars label { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border: 1px solid #d5dfd8; border-radius: 10px; cursor: pointer; }
+.week9-stars .selected { background: #dfece2; color: #356c63; }
+.week9-stars input { position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.week9-stars label:focus-within { outline: 2px solid #356c63; outline-offset: 2px; }
+.week9-stars span[aria-hidden] { font-size: 24px; }
+.week9-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.week9-ratings textarea { display: block; width: 100%; box-sizing: border-box; min-height: 100px; margin: 10px 0 16px; }
+.week9-distribution { display: grid; grid-template-columns: 36px minmax(0, 1fr) 40px; gap: 8px; align-items: center; margin: 8px 0; }
+.week9-distribution progress { width: 100%; accent-color: #356c63; }
+.week9-score { font-size: 2rem; font-weight: 700; }

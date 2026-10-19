@@ -50,6 +50,13 @@
         }
       ],
       "expo-document-picker",
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "",
+          "enableGooglePay": false
+        }
+      ],
       "@react-native-google-signin/google-signin",
       "@react-native-community/datetimepicker"
     ],
