@@ -1,7 +1,12 @@
 import { UpcomingBookings } from '../components/bookings/BookingShared';
 import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { providerApi } from '../api/provider';
+import { paymentsApi } from '../api/payments';
 import { useAuth } from '../auth/AuthContext';
-import type { UserRole } from '../types/api';
+import type { Payment, UserRole } from '../types/api';
+import { formatMinorCurrency } from '../utils/currency';
+import { messageForError } from '../utils/errors';
 
 function ArrowIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5" /></svg>;
@@ -117,6 +122,43 @@ function ProviderDashboard({ name, status }: { name: string; status: string }) {
   </main>;
 }
 
+function AdminDashboard({ name }: { name: string }) {
+  const [stats, setStats] = useState({ providers: 0, services: 0, payments: 0 });
+  const [recentPayments, setRecentPayments] = useState<Payment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.all([
+      providerApi.listProfiles({ page: 1, limit: 1, signal: controller.signal }),
+      providerApi.listAdminServices({ page: 1, limit: 1, status: 'active', signal: controller.signal }),
+      paymentsApi.list({ page: 1, limit: 5, signal: controller.signal }),
+    ]).then(([providerResult, serviceResult, paymentResult]) => {
+      setStats({ providers: providerResult.pagination.total, services: serviceResult.pagination.total, payments: paymentResult.pagination.total });
+      setRecentPayments(paymentResult.payments);
+    }).catch((caught) => {
+      if (!controller.signal.aborted) setError(messageForError(caught));
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, []);
+
+  return <main className="admin-page"><div className="admin-shell">
+    <section className="admin-dashboard-hero"><div><p className="admin-kicker">Admin workspace</p><h1>Welcome back, {name}</h1><p>Monitor the platform records available through the current administration APIs.</p></div><Link className="admin-secondary-action" to="/admin/account">My account</Link></section>
+    {error && <div className="admin-state admin-state--error" role="alert">{error}</div>}
+    <section className="admin-stat-grid" aria-label="Platform overview">
+      <Link to="/admin/providers"><span>Visible Providers</span><strong>{loading ? '…' : stats.providers}</strong><small>Profiles visible through the provider API</small></Link>
+      <Link to="/admin/services?status=active"><span>Active Services</span><strong>{loading ? '…' : stats.services}</strong><small>Active service listings</small></Link>
+      <Link to="/admin/payments"><span>Payment Records</span><strong>{loading ? '…' : stats.payments}</strong><small>Platform payment rows</small></Link>
+    </section>
+    <section className="admin-dashboard-grid"><article className="admin-panel"><header><div><p className="admin-kicker">Latest activity</p><h2>Recent Payments</h2></div><Link to="/admin/payments">View all</Link></header>
+      {loading ? <div className="admin-state" role="status">Loading current records…</div> : recentPayments.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Payment</th><th>Status</th><th>Amount</th><th>Created</th></tr></thead><tbody>{recentPayments.map((payment) => <tr key={payment.id}><td>{payment.id.length > 12 ? `${payment.id.slice(0, 8)}…` : payment.id}</td><td><span className={`status-chip ${payment.status === 'succeeded' ? 'completed' : payment.status === 'failed' ? 'rejected' : payment.status}`}>{payment.status}</span></td><td>{formatMinorCurrency(payment.amountMinor, payment.currency)}</td><td>{new Intl.DateTimeFormat('en-AU', { dateStyle: 'medium' }).format(new Date(payment.createdAt))}</td></tr>)}</tbody></table></div> : <div className="admin-state">No payment records are available.</div>}
+    </article><aside className="admin-panel admin-shortcuts"><p className="admin-kicker">Direct access</p><h2>Browse Records</h2><Link to="/admin/providers">Service providers <ArrowIcon /></Link><Link to="/admin/services">Service listings <ArrowIcon /></Link><Link to="/admin/credentials">Provider credentials <ArrowIcon /></Link><Link to="/admin/payments">Payment records <ArrowIcon /></Link></aside></section>
+  </div></main>;
+}
+
 export function DashboardPage({ role }: { role: UserRole }) {
   const { user } = useAuth();
   const name = user?.displayName || 'there';
@@ -125,5 +167,5 @@ export function DashboardPage({ role }: { role: UserRole }) {
   if (role === 'customer') return <CustomerDashboard name={name} status={status} />;
   if (role === 'provider') return <ProviderDashboard name={name} status={status} />;
 
-  return <main className="page"><section className="hero-card"><p className="eyebrow">Authenticated workspace</p><h1>Admin Dashboard</h1><p>Welcome, {name}.</p><Link className="button-link" to="/customer/account">View profile</Link></section></main>;
+  return <AdminDashboard name={name} />;
 }

@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { serviceRequestsApi } from '../../api/serviceRequests';
 import type { LocationsStatus } from '../../hooks/useLocations';
-import type { Location, SearchResult } from '../../types/api';
-import { formatMinorCurrency } from '../../utils/currency';
+import type { Location } from '../../types/api';
+import type { ServicePresentation } from '../../types/servicePresentation';
+import { formatMinorCurrencyExact } from '../../utils/currency';
 import { formatLocationLabel } from '../../utils/location';
 import { messageForError } from '../../utils/errors';
 import { buildServiceRequestPayload } from '../../utils/quoteRequest';
@@ -30,7 +31,7 @@ function categoryMark(categoryName: string) {
 }
 
 interface ServiceDetailModalProps {
-  service: SearchResult;
+  service: ServicePresentation;
   locations: Location[];
   locationsStatus: LocationsStatus;
   onClose: () => void;
@@ -69,7 +70,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
   const titleId = `service-${step}-title-${service.serviceId}`;
   const descriptionId = `service-detail-description-${service.serviceId}`;
   const tone = categoryStyles[service.categoryName] ?? 'sage';
-  const formattedPrice = formatMinorCurrency(service.priceMinor, service.currency);
+  const formattedPrice = formatMinorCurrencyExact(service.priceMinor, service.currency);
   const selectedBookingLocation = locations.find((location) => location.id === draft.locationId);
 
   useEffect(() => {
@@ -204,11 +205,11 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
                 <Link className="service-detail-profile-link" to={`/providers/${service.providerId}`}>View profile</Link>
               </div>
               <div className="service-detail-meta">
-                {service.ratingCount > 0
+                {service.ratingCount > 0 && service.ratingAverage != null
                   ? <span className="service-detail-rating" aria-label={`Rated ${service.ratingAverage.toFixed(1)} out of 5 from ${service.ratingCount} reviews`}><span aria-hidden="true">★</span> {service.ratingAverage.toFixed(1)} ({service.ratingCount} reviews)</span>
-                  : <span className="service-detail-rating service-detail-rating--empty">No ratings yet</span>}
+                  : <span className="service-detail-rating service-detail-rating--empty">{service.ratingCount === 0 ? 'No ratings yet' : 'Rating unavailable'}</span>}
                 {service.verificationStatus === 'verified' ? <span className="service-detail-verified"><span aria-hidden="true">✓</span> Verified</span> : null}
-                {service.distanceKm !== null ? <span>{service.distanceKm.toFixed(1)} km away</span> : null}
+                {service.distanceKm != null ? <span>{service.distanceKm.toFixed(1)} km {service.distanceBasis === 'service_area_centre' ? 'to service-area centre' : 'away'}</span> : null}
               </div>
             </div>
           </header>
@@ -216,7 +217,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
           <section className="service-detail-section">
             <p className="search-eyebrow">About this service</p>
             <h3>What this service includes</h3>
-            <p className="service-detail-description" id={descriptionId}>{service.description}</p>
+            <p className="service-detail-description" id={descriptionId}>{service.description || 'Ask the provider for service details and a quote.'}</p>
           </section>
 
           <section className="service-detail-section">
@@ -225,14 +226,14 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
             <dl className="service-detail-info-grid">
               <div><dt>Category</dt><dd>{service.categoryName}</dd></div>
               <div><dt>Provider</dt><dd>{service.businessName}</dd></div>
-              <div><dt>Listed price</dt><dd>{formattedPrice}</dd></div>
-              {service.distanceKm !== null ? <div><dt>Distance</dt><dd>{service.distanceKm.toFixed(1)} km away</dd></div> : null}
+              <div><dt>Listed price</dt><dd>{formattedPrice}{service.referencePrice ? ' reference price — request a quote' : ''}</dd></div>
+              {service.distanceKm != null ? <div><dt>{service.distanceBasis === 'service_area_centre' ? 'Distance to service-area centre' : 'Distance'}</dt><dd>{service.distanceKm.toFixed(1)} km {service.distanceBasis === 'service_area_centre' ? 'to service-area centre' : 'away'}</dd></div> : null}
             </dl>
           </section>
         </div>
 
           <footer className="service-detail-footer">
-            <div className="service-detail-price"><span>Listed price</span><strong>{formattedPrice}</strong></div>
+            <div className="service-detail-price"><span>Listed price</span><strong>{formattedPrice}{service.referencePrice ? ' reference price — request a quote' : ''}</strong></div>
             <button className="service-detail-message-button" type="button" onClick={() => { onClose(); navigate(`/customer/messages/new?providerId=${encodeURIComponent(service.providerId)}`); }}>Message</button>
             <button className="service-detail-booking-button" type="button" onClick={() => setStep('booking')}>Request a Quote</button>
           </footer></> : null}
@@ -259,7 +260,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
 
             <section className="booking-request-summary" aria-label="Selected service">
               <div><span>{service.categoryName}</span><h3>{service.title}</h3><p>{service.businessName}</p></div>
-              <div className="booking-request-listed-price"><span>Listed price</span><strong>{formattedPrice}</strong></div>
+              <div className="booking-request-listed-price"><span>Listed price</span><strong>{formattedPrice}{service.referencePrice ? ' reference price — request a quote' : ''}</strong></div>
             </section>
 
             <section className="booking-review-card" aria-label="Quote request details">

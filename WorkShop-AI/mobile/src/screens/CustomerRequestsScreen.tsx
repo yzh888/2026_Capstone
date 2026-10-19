@@ -213,6 +213,7 @@ export default function CustomerRequestsScreen({
             page: 1,
             limit: PAGE_SIZE,
             status: statusFilter,
+            excludeStatus: statusFilter ? undefined : 'booked',
             signal,
           }),
           searchApi.categories(signal),
@@ -270,6 +271,7 @@ export default function CustomerRequestsScreen({
         page: pagination.page + 1,
         limit: PAGE_SIZE,
         status: statusFilter,
+        excludeStatus: statusFilter ? undefined : 'booked',
       });
       setRequests((current) => [
         ...current,
