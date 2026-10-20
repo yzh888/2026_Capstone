@@ -2,16 +2,24 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useAiConversation } from '../hooks/useAiConversation';
-import { useLocations } from '../hooks/useLocations';
+import { recentConversations } from '../storage/aiRecent';
 import { ConversationAssistant } from '../components/assistant/ConversationAssistant';
 import { toServicePresentation } from '../components/assistant/AiV3RecommendationCard';
 import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import type { AiRecommendation } from '../types/aiV3';
 import type { SearchLocation } from '../types/api';
+import { useTranslation } from 'react-i18next';
+import { useLocations } from '../hooks/useLocations';
 import '../search.css';
 import '../assistant.css';
 
-function AssistantWorkspace() {
+function AssistantServiceDetail({ recommendation, onClose }: { recommendation: AiRecommendation; onClose: () => void }) {
+  const { locations, status } = useLocations();
+  return <ServiceDetailModal service={toServicePresentation(recommendation)} locations={locations} locationsStatus={status} onClose={onClose} />;
+}
+
+function AssistantWorkspace({ owner }: { owner: string }) {
+  const { t } = useTranslation();
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -20,18 +28,19 @@ function AssistantWorkspace() {
     if (!conversationId) navigate(`/customer/assistant/${encodeURIComponent(id)}`, { replace: true });
   });
   const [selected, setSelected] = useState<{ conversationId: string; recommendation: AiRecommendation } | null>(null);
-  const { locations, status } = useLocations();
-  useEffect(() => { if (!conversationId && initial?.assistantDraft) c.setDraft(initial.assistantDraft.slice(0, 2000)); }, []);
+  const recents = recentConversations(owner);
+  useEffect(() => { if (!conversationId && initial?.assistantDraft) c.setDraft(initial.assistantDraft.slice(0, 2000)); }, [conversationId, initial?.assistantDraft, c.setDraft]);
   useEffect(() => { setSelected(previous => previous && previous.conversationId !== c.conversation?.id ? null : previous); }, [c.conversation?.id]);
-  return <main className="assistant-page"><header className="assistant-header"><div><p className="search-eyebrow">Local service help</p><h1>AI Assistant</h1></div>
-    <Link to="/customer/assistant" onClick={() => c.startNew()}>New AI conversation</Link>
-    {c.conversation && <button type="button" disabled={['sending', 'processing', 'loading', 'uncertain'].includes(c.phase)} onClick={async () => { if (await c.remove()) navigate('/customer/assistant', { replace: true }); }}>Delete AI conversation</button>}
+  return <main className="assistant-page"><header className="assistant-header"><div><p className="search-eyebrow">{t('assistant.page.eyebrow')}</p><h1>{t('assistant.page.title')}</h1></div>
+    <Link to="/customer/assistant" onClick={() => c.startNew()}>{t('assistant.page.newConversation')}</Link>
+    {c.conversation && <button type="button" disabled={['sending', 'processing', 'loading', 'uncertain'].includes(c.phase)} onClick={async () => { if (await c.remove()) navigate('/customer/assistant', { replace: true }); }}>{t('assistant.page.deleteConversation')}</button>}
   </header>
+    {recents.length > 0 && <details className="assistant-recents"><summary>{t('assistant.recents.title')}</summary><p>{t('assistant.recents.notice')}</p><ul>{recents.map(id => <li key={id}><Link to={`/customer/assistant/${id}`}>{t('assistant.recents.conversation', { id: id.slice(0, 8) })}</Link></li>)}</ul></details>}
     <ConversationAssistant key={c.conversation?.id ?? 'new'} controller={c} onDetails={r => { if (c.conversation) setSelected({ conversationId: c.conversation.id, recommendation: r }); }} initialLocation={initial?.assistantLocation ?? null} />
-    {selected && selected.conversationId === c.conversation?.id && <ServiceDetailModal service={toServicePresentation(selected.recommendation)} locations={locations} locationsStatus={status} onClose={() => setSelected(null)} />}
+    {selected && selected.conversationId === c.conversation?.id && <AssistantServiceDetail recommendation={selected.recommendation} onClose={() => setSelected(null)} />}
   </main>;
 }
 export function AssistantPage() {
   const { user } = useAuth();
-  return <AssistantWorkspace key={user?.id ?? 'signed-out'} />;
+  return user ? <AssistantWorkspace key={user.id} owner={user.id} /> : null;
 }

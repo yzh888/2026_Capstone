@@ -29,3 +29,7 @@
 .assistant-page button:disabled { cursor: default; opacity: .55; }
 .assistant-search-entry { margin-top: 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 640px) { .assistant-page { padding: 20px 12px; } .conversation-assistant { padding: 12px; } .assistant-bubble { max-width: 100%; } .assistant-recommendation dl { grid-template-columns: 1fr; } }
+.assistant-recents { margin-bottom: 20px; overflow-wrap: anywhere; }
+.assistant-recents ul { display: flex; flex-wrap: wrap; gap: 12px 28px; padding-left: 20px; }
+.assistant-composer textarea { max-height: 240px; }
+@media (max-width: 640px) { .assistant-header h1 { font-size: 1.8rem; } .assistant-recommendation { padding: 12px; } }
