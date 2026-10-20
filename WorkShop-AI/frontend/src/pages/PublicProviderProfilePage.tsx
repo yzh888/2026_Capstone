@@ -1,5 +1,7 @@
+import { ProviderRatings } from '../components/ratings/Ratings';
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { providerApi } from "../api/provider";
 import type {
   Availability,
@@ -11,23 +13,29 @@ import type {
   Service,
   ServiceArea,
 } from "../types/api";
-import { messageForError } from "../utils/errors";
+import { userMessageText, type UserMessage } from "../utils/errors";
 import { formatMinorCurrency } from "../utils/currency";
+import { formatLocale } from "../i18n";
+
+function formatRating(value: number) {
+  return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+}
 import {
   availabilityTimezone,
   deviceTimezone,
   formatTimeRangeInZone,
 } from "../utils/timezone";
-const days = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
+const dayKeys = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
 export function PublicProviderProfilePage() {
+  const { t, i18n } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
   const [provider, setProvider] = useState<ProviderProfile | null>(null),
@@ -38,8 +46,8 @@ export function PublicProviderProfilePage() {
     [credentials, setCredentials] = useState<Credential[]>([]),
     [portfolio, setPortfolio] = useState<PortfolioItem[]>([]),
     [reviews, setReviews] = useState<Review[]>([]),
-    [error, setError] = useState(""),
-    [partialError, setPartialError] = useState("");
+    [error, setError] = useState<UserMessage | null>(null),
+    [failedSections, setFailedSections] = useState(0);
   useEffect(() => {
     if (!id) return;
     providerApi
@@ -64,11 +72,9 @@ export function PublicProviderProfilePage() {
         if (po.status === "fulfilled") setPortfolio(po.value.items);
         if (r.status === "fulfilled") setReviews(r.value.reviews);
         const failedCount = results.filter((result) => result.status === "rejected").length;
-        if (failedCount) {
-          setPartialError(`${failedCount} profile section${failedCount === 1 ? " is" : "s are"} temporarily unavailable.`);
-        }
+        setFailedSections(failedCount);
       })
-      .catch((e) => setError(messageForError(e)));
+      .catch((e) => setError({ error: e }));
   }, [id]);
   const areaNames = areas
     .map((a) => {
@@ -112,7 +118,7 @@ export function PublicProviderProfilePage() {
     ? todayAvailability
         .map((item) => `${item.startTime.slice(0, 5)}–${item.endTime.slice(0, 5)}`)
         .join(", ")
-    : "Unavailable today";
+    : t("profile.public.unavailableToday");
   const todayDeviceSummary = todayAvailability.length
     ? todayAvailability
         .map((item) => formatTimeRangeInZone(
@@ -123,31 +129,31 @@ export function PublicProviderProfilePage() {
           viewingTimezone,
         ))
         .join(", ")
-    : "Unavailable today";
+    : t("profile.public.unavailableToday");
   if (error)
     return (
-      <main className="public-profile-page">
-        <p className="error">{error}</p>
+      <main className="public-profile-page" lang={i18n.language}>
+        <p className="error">{userMessageText(error)}</p>
       </main>
     );
   if (!provider)
     return (
-      <main className="public-profile-page">
-        <p>Loading provider profile…</p>
+      <main className="public-profile-page" lang={i18n.language}>
+        <p>{t("profile.public.loading")}</p>
       </main>
     );
   return (
-    <main className="public-profile-page">
+    <main className="public-profile-page" lang={i18n.language}>
       <header className="public-header">
         <Link className="brand" to="/">
           WorkShop AI
         </Link>
         <Link className="secondary-action" to="/">
-          Back to marketplace
+          {t("profile.public.backToMarketplace")}
         </Link>
       </header>
       <div className="public-shell">
-        {partialError && <p className="warning" role="status">{partialError} The remaining information is shown below.</p>}
+        {failedSections > 0 && <p className="warning" role="status">{t("profile.public.partialError", { count: failedSections })} {t("profile.public.remainingShown")}</p>}
         <section className="public-hero">
           <div className="public-avatar">
             {provider.profileImageUrl ? (
@@ -158,84 +164,83 @@ export function PublicProviderProfilePage() {
           </div>
           <div className="public-identity">
             <div className="status-row">
-              <span>Local professional</span>
+              <span>{t("profile.public.localProfessional")}</span>
             </div>
             <h1>{provider.businessName}</h1>
             <p className="public-hero-copy">
-              View services, pricing, coverage and availability before getting
-              in touch.
+              {t("profile.public.heroCopy")}
             </p>
           </div>
           <div className="public-actions">
-            <button className="primary">Request quote</button>
+            <button className="primary">{t("profile.public.requestQuote")}</button>
             <button
               className="secondary"
               type="button"
               onClick={() => navigate(`/customer/messages/new?providerId=${encodeURIComponent(provider.id)}`)}
-            >Message</button>
+            >{t("profile.public.message")}</button>
           </div>
         </section>
-        <section className="public-key-facts" aria-label="Provider summary">
+        <section className="public-key-facts" aria-label={t("profile.public.summaryLabel")}>
           <article>
-            <span>Rating</span>
+            <span>{t("profile.public.rating")}</span>
             <strong>
               {provider.ratingAverage
-                ? `${provider.ratingAverage.toFixed(1)} ★`
-                : "New provider"}
+                ? `${formatRating(provider.ratingAverage)} ★`
+                : t("profile.public.newProvider")}
             </strong>
-            <small>{provider.ratingCount} customer reviews</small>
+            <small>{t("profile.public.reviewCount", { count: provider.ratingCount })}</small>
           </article>
           <article>
-            <span>Verification</span>
+            <span>{t("profile.public.verification")}</span>
             <strong className={`verification-text ${provider.verificationStatus}`}>
               {provider.verificationStatus === "verified"
-                ? "✓ Verified"
-                : provider.verificationStatus}
+                ? t("profile.public.verifiedBadge")
+                : t(`profile.verificationStatus.${provider.verificationStatus}`, { defaultValue: provider.verificationStatus })}
             </strong>
-            <small>Identity and credentials status</small>
+            <small>{t("profile.public.verificationHint")}</small>
           </article>
           <article>
-            <span>Distance</span>
-            <strong>Shown in search</strong>
-            <small>Calculated from customer location</small>
+            <span>{t("profile.public.distance")}</span>
+            <strong>{t("profile.public.shownInSearch")}</strong>
+            <small>{t("profile.public.distanceHint")}</small>
           </article>
           <article>
-            <span>Availability</span>
+            <span>{t("profile.public.availability")}</span>
             <strong>{todaySummary}</strong>
-            <small>Provider time · {scheduleTimezone}</small>
+            <small>{t("profile.public.providerTime", { timezone: scheduleTimezone })}</small>
             {viewingTimezone !== scheduleTimezone && (
-              <small>Your time · {todayDeviceSummary} · {viewingTimezone}</small>
+              <small>{t("profile.public.yourTime", { summary: todayDeviceSummary, timezone: viewingTimezone })}</small>
             )}
           </article>
           <article>
-            <span>Starting price</span>
+            <span>{t("profile.public.startingPrice")}</span>
             <strong>
               {startingPrice === null
-                ? "Not listed"
+                ? t("profile.public.notListed")
                 : formatMinorCurrency(startingPrice, activeServices[0]?.currency || "TRY")}
             </strong>
-            <small>See service details below</small>
+            <small>{t("profile.public.seeServices")}</small>
           </article>
         </section>
         <div className="public-grid">
           <div className="public-main">
             <section className="business-card">
-              <p className="business-kicker">About</p>
-              <h2>Professional introduction</h2>
+              <p className="business-kicker">{t("profile.public.about")}</p>
+              <h2>{t("profile.public.introduction")}</h2>
               <p className="long-copy">
                 {provider.profileDescription ||
-                  "This provider has not added an introduction yet."}
+                  t("profile.public.noIntroduction")}
               </p>
               <div className="fact-row">
-                <span>Experience</span>
-                <strong>{provider.experienceYears} years</strong>
+                <span>{t("profile.public.experience")}</span>
+                <strong>{t("profile.public.experienceYears", { count: provider.experienceYears })}</strong>
               </div>
             </section>
             <section className="business-card">
               <div className="card-heading">
                 <div>
-                  <p className="business-kicker">Services</p>
-                  <h2>Services &amp; pricing</h2>
+                  <p className="business-kicker">{t("profile.public.services")}</p>
+                  <h2>{t("profile.public.servicesPricing")}</h2>
                 </div>
               </div>
               {activeServices.length ? (
@@ -251,14 +256,14 @@ export function PublicProviderProfilePage() {
                   ))}
                 </div>
               ) : (
-                <p className="empty-copy">No active services listed.</p>
+                <p className="empty-copy">{t("profile.public.noServices")}</p>
               )}
             </section>
             <section className="business-card">
               <div className="card-heading">
                 <div>
-                  <p className="business-kicker">Portfolio</p>
-                  <h2>Recent work</h2>
+                  <p className="business-kicker">{t("profile.public.portfolio")}</p>
+                  <h2>{t("profile.public.recentWork")}</h2>
                 </div>
               </div>
               <div className="public-portfolio">
@@ -268,46 +273,47 @@ export function PublicProviderProfilePage() {
                       <figure key={i.id}>
                         <img
                           src={i.mediaUrl}
-                          alt={i.caption || "Recent project"}
+                          alt={i.caption || t("profile.public.recentProject")}
                         />
-                        <figcaption>{i.caption}</figcaption>
+                        <figcaption>{i.caption || t("profile.public.recentProject")}</figcaption>
                       </figure>
                     ),
                 )}
                 {!portfolio.length && (
-                  <p className="empty-copy">No portfolio images yet.</p>
+                  <p className="empty-copy">{t("profile.public.noPortfolio")}</p>
                 )}
               </div>
             </section>
             <section className="business-card">
-              <p className="business-kicker">Reviews</p>
-              <h2>Customer feedback</h2>
+              <ProviderRatings key={provider.id} providerId={provider.id} verificationStatus={provider.verificationStatus} />
+              <p className="business-kicker">{t("profile.public.reviews")}</p>
+              <h2>{t("profile.public.customerFeedback")}</h2>
               {reviews.length ? (
                 <div className="review-list">
                   {reviews.map((r) => (
                     <article key={r.id}>
                       <strong>{"★".repeat(r.overallRating)}</strong>
-                      <p>{r.reviewText || "Customer rating"}</p>
+                      <p>{r.reviewText || t("profile.public.customerRating")}</p>
                     </article>
                   ))}
                 </div>
               ) : (
-                <p className="empty-copy">No customer reviews yet.</p>
+                <p className="empty-copy">{t("profile.public.noReviews")}</p>
               )}
             </section>
           </div>
           <aside className="public-side">
             <section className="business-card">
-              <h2>Service area</h2>
+              <h2>{t("profile.public.serviceArea")}</h2>
               <p>
                 {areaNames.length
                   ? areaNames.join(", ")
-                  : "Service area not added"}
+                  : t("profile.public.noServiceArea")}
               </p>
-              {areas[0] && <small>Travels up to {areas[0].radiusKm} km</small>}
+              {areas[0] && <small>{t("profile.public.travelsUpTo", { radius: areas[0].radiusKm })}</small>}
             </section>
             <section className="business-card">
-              <h2>Availability</h2>
+              <h2>{t("profile.public.availability")}</h2>
               {availability.filter((item) => !item.validFrom).length ? (
                 <>
                   <ul className="clean-list">
@@ -315,21 +321,21 @@ export function PublicProviderProfilePage() {
                       .filter((a) => a.isAvailable && !a.validFrom)
                       .map((a) => (
                         <li key={a.id}>
-                          <strong>{days[a.dayOfWeek]}</strong>
+                          <strong>{t(`profile.public.days.${dayKeys[a.dayOfWeek]}`)}</strong>
                           <span>
                             {a.startTime.slice(0, 5)}–{a.endTime.slice(0, 5)}
                           </span>
                         </li>
                       ))}
                   </ul>
-                  <p className="availability-timezone">Weekly hours are shown in {scheduleTimezone}.</p>
+                  <p className="availability-timezone">{t("profile.public.weeklyTimezone", { timezone: scheduleTimezone })}</p>
                 </>
               ) : (
-                <p className="empty-copy">Availability not added.</p>
+                <p className="empty-copy">{t("profile.public.noAvailability")}</p>
               )}
             </section>
             <section className="business-card">
-              <h2>Certificates</h2>
+              <h2>{t("profile.public.certificates")}</h2>
               {credentials.length ? (
                 <ul className="document-list">
                   {credentials.map((c) => (
@@ -337,18 +343,18 @@ export function PublicProviderProfilePage() {
                       <div>
                         <strong>
                           {c.verificationStatus === "verified" ? "✓ " : ""}
-                          {c.credentialName || "Professional credential"}
+                          {c.credentialName || t("profile.public.professionalCredential")}
                         </strong>
-                        <span>{c.issuer || "Issuer not provided"}</span>
+                        <span>{c.issuer || t("profile.public.issuerMissing")}</span>
                       </div>
                       <span className={`status-chip ${c.verificationStatus}`}>
-                        {c.verificationStatus}
+                        {t(`profile.verificationStatus.${c.verificationStatus}`, { defaultValue: c.verificationStatus })}
                       </span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="empty-copy">No public verified certificates.</p>
+                <p className="empty-copy">{t("profile.public.noCertificates")}</p>
               )}
             </section>
           </aside>

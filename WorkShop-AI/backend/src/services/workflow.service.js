@@ -1302,6 +1302,7 @@ async function createBooking(userId, bookingInput) {
             body: 'A customer created a booking from your accepted quote.',
             metadata: {
               bookingId: created.id,
+              params: { origin: 'accepted_quote' },
             },
           },
           client,
@@ -1485,7 +1486,7 @@ async function updateBooking(id, userId, roles, { status }) {
       type: `booking_${status}`,
       title: `Booking ${label}`,
       body: `Booking ${booking.id} is now ${label}.`,
-      metadata: { bookingId: booking.id, status },
+      metadata: { bookingId: booking.id, status, params: { bookingId: booking.id, status } },
     });
   }
 

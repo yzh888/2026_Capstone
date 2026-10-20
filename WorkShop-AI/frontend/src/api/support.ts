@@ -54,6 +54,7 @@ const sentReferenceNotificationTypes = new Set([
   'reference_response_received',
 ]);
 const providerRequestNotificationTypes = new Set([
+  'service_request_received',
   'quote_accepted',
   'quote_rejected',
 ]);
@@ -199,11 +200,31 @@ export const supportApi = {
 
     return {
       requests: requestCandidates.filter((notification) => {
-        const quoteId = notification.metadata?.quoteId;
         const requestId = notification.metadata?.requestId;
-        const quote = typeof quoteId === 'string' ? providerQuotes.get(quoteId) : undefined;
-        return Boolean(quote && typeof requestId === 'string' && quote.serviceRequestId === requestId && accessibleRequestIds.has(requestId));
+
+        if (
+          typeof requestId !== 'string'
+          || !accessibleRequestIds.has(requestId)
+        ) {
+          return false;
+        }
+
+        if (notification.type === 'service_request_received') {
+          return true;
+        }
+
+        const quoteId = notification.metadata?.quoteId;
+        const quote =
+          typeof quoteId === 'string'
+            ? providerQuotes.get(quoteId)
+            : undefined;
+
+        return Boolean(
+          quote
+          && quote.serviceRequestId === requestId
+        );
       }),
+
       bookings: candidates.filter((notification) => {
         if (!providerBookingNotificationTypes.has(notification.type)) return false;
         const bookingId = notification.metadata?.bookingId;

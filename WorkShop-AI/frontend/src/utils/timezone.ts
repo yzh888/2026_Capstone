@@ -1,3 +1,4 @@
+import { formatLocale } from "../i18n";
 import type { Availability } from "../types/api";
 
 export const FALLBACK_PROVIDER_TIMEZONE = "Australia/Sydney";
@@ -99,7 +100,7 @@ export function formatTimeRangeInZone(
   sourceTimeZone: string,
   displayTimeZone: string,
 ) {
-  const formatter = new Intl.DateTimeFormat(undefined, {
+  const formatter = new Intl.DateTimeFormat(formatLocale(), {
     timeZone: displayTimeZone,
     weekday: "short",
     day: "numeric",
@@ -110,4 +111,12 @@ export function formatTimeRangeInZone(
   const start = zonedDateTime(dateKey, startTime, sourceTimeZone);
   const end = zonedDateTime(dateKey, endTime, sourceTimeZone);
   return `${formatter.format(start)} – ${formatter.format(end)}`;
+}
+
+// Weekday name in the current language. dayOfWeek follows Date#getDay (0 = Sunday);
+// 4 January 2026 was a Sunday, so it is used as the reference week.
+export function weekdayName(dayOfWeek: number, style: "long" | "short") {
+  return new Intl.DateTimeFormat(formatLocale(), { weekday: style }).format(
+    new Date(2026, 0, 4 + dayOfWeek, 12),
+  );
 }

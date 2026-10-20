@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { providerApi } from "../api/provider";
 import type { ProviderProfile, Service } from "../types/api";
-import { messageForError } from "../utils/errors";
+import { userMessageText, type UserMessage } from "../utils/errors";
 import { formatMinorCurrency } from "../utils/currency";
 export function ProviderServicesPage({ embedded = false }: { embedded?: boolean }) {
+  const { t } = useTranslation();
   const [provider, setProvider] = useState<ProviderProfile | null>(null),
     [services, setServices] = useState<Service[]>([]),
-    [error, setError] = useState("");
+    [error, setError] = useState<UserMessage | null>(null);
   const load = () =>
     providerApi
       .getCurrent()
@@ -20,17 +22,17 @@ export function ProviderServicesPage({ embedded = false }: { embedded?: boolean 
         );
         setServices(groups.flatMap((g) => g.services));
       })
-      .catch((e) => setError(messageForError(e)));
+      .catch((e) => setError({ error: e }));
   useEffect(() => {
     void load();
   }, []);
   const remove = async (id: string) => {
-    if (!window.confirm("Remove this service from public listings?")) return;
+    if (!window.confirm(t("providerWorkspace.services.confirmRemove"))) return;
     try {
       const { service } = await providerApi.deactivateService(id);
       setServices((current) => current.map((item) => item.id === id ? service : item));
     } catch (caught) {
-      setError(messageForError(caught));
+      setError({ error: caught });
     }
   };
   return (
@@ -38,28 +40,25 @@ export function ProviderServicesPage({ embedded = false }: { embedded?: boolean 
       <div className="business-shell">
         <section className="page-title-row">
           <div>
-            <p className="business-kicker">Service listings</p>
-            <h1>My services</h1>
-            <p>Show customers what you offer and set clear prices.</p>
+            <p className="business-kicker">{t("providerWorkspace.services.kicker")}</p>
+            <h1>{t("providerWorkspace.services.title")}</h1>
+            <p>{t("providerWorkspace.services.intro")}</p>
           </div>
           <Link className="primary-action" to="/provider/services/new">
-            ＋ Add service
+            {t("providerWorkspace.services.addService")}
           </Link>
         </section>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error">{userMessageText(error)}</p>}
         <section className="business-card">
           {!provider ? (
-            <p>Loading services…</p>
+            <p>{t("providerWorkspace.services.loading")}</p>
           ) : services.length === 0 ? (
             <div className="empty-panel">
               <b>＋</b>
-              <strong>No services yet</strong>
-              <p>
-                Add your first service so customers can understand what you
-                offer.
-              </p>
+              <strong>{t("providerWorkspace.services.emptyTitle")}</strong>
+              <p>{t("providerWorkspace.services.emptyCopy")}</p>
               <Link className="primary-action" to="/provider/services/new">
-                Add your first service
+                {t("providerWorkspace.services.addFirst")}
               </Link>
             </div>
           ) : (
@@ -69,7 +68,7 @@ export function ProviderServicesPage({ embedded = false }: { embedded?: boolean 
                   <div>
                     <div className="status-row">
                       <span className={`status-chip ${s.status}`}>
-                        {s.status}
+                        {t(`providerWorkspace.serviceStatus.${s.status}`)}
                       </span>
                     </div>
                     <h2>{s.title}</h2>
@@ -86,14 +85,14 @@ export function ProviderServicesPage({ embedded = false }: { embedded?: boolean 
                       className="secondary-action"
                       to={`/provider/services/${s.id}/edit`}
                     >
-                      Edit
+                      {t("providerWorkspace.services.edit")}
                     </Link>
                     {s.status !== "inactive" && (
                       <button
                         className="text-danger"
                         onClick={() => remove(s.id)}
                       >
-                        Remove
+                        {t("providerWorkspace.common.remove")}
                       </button>
                     )}
                   </div>
