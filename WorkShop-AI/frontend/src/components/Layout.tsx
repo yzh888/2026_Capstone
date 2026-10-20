@@ -194,6 +194,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
 
               {activeRole === "admin" && <>
                 <NavLink to="/admin" end>Overview</NavLink>
+                <NavLink to="/admin/customers">Customers</NavLink>
                 <NavLink to="/admin/providers">Providers</NavLink>
                 <NavLink to="/admin/services">Service Listings</NavLink>
                 <NavLink to="/admin/credentials">Provider Credentials</NavLink>
