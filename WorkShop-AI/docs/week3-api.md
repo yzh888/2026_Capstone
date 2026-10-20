@@ -265,7 +265,9 @@ All five rating dimensions are required integers from 1 to 5: `overallRating`, `
 | `POST` | `/bookings/:bookingId/payments` | Booking customer | Create a pending internal mock lifecycle record using booking amount/currency. |
 | `GET` | `/payments` | Booking participant or admin | Paginated visible payment records; optional `status`. |
 
-Every payment response includes `mode: "mock_lifecycle_only"`. No money is processed, no external payment ID is generated, and no payment status-success endpoint is exposed. Real gateway integration is deferred to Week 11.
+The original Week 3 mock lifecycle remains available for demos. The later Stripe integration also writes to `payments` with `processor = 'stripe'`, synchronizes payment status, and supports full refunds; see `docs/stripe-payment-integration.md`. `GET /payments` lists records from both processors and exposes each record's `processor`.
+
+The list response's `mode` describes only the returned page: it is `mock_lifecycle_only` when the page is non-empty and contains only mock records, and `payment_records` when the page includes Stripe records or is empty. Use each record's `processor` to identify its source.
 
 ## Notifications
 
@@ -486,6 +488,25 @@ Both endpoints accept only the optional `days` query parameter: `7`, `30`, or `9
 `GET /admin/analytics/bookings` returns the same `period` object and `trend`, an ascending array of `{ "date": "YYYY-MM-DD", "count": integer }`. It has exactly `days` entries. Each date is a UTC date derived from `bookings.created_at`; dates with no new Bookings have `count: 0`. Cancelled Bookings remain in the trend.
 
 Both endpoints read the existing PostgreSQL tables. A missing table or database failure is an error, not a zero count. Invalid or extra query parameters return `400 VALIDATION_ERROR`; missing or invalid authentication and inactive accounts return `401`; authenticated non-admin accounts return `403`.
+
+## Admin Financial Reporting V1
+
+Financial Reporting is a separate, read-only view of stored Payment records. It does not change Platform Analytics, Payment, or Booking state. Both endpoints are under `/api/v1` and require a currently active Admin; current account status and role assignments are checked against the database.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/admin/financial/summary?days=30&currency=AUD` | Exact succeeded Payment amount and counts for every Payment status. |
+| `GET` | `/admin/financial/trend?days=30&currency=AUD` | Daily succeeded Payment amounts, including zero-amount dates. |
+
+`currency` is required and is one case-insensitive three-letter code, normalized to uppercase. No currency is chosen implicitly, and amounts from different currencies are never added together. `days` accepts only `7`, `30`, or `90` and defaults to `30`. The period contains that many UTC calendar dates, including today: `period.startAt` is inclusive UTC midnight, and `period.endAtExclusive` is the next UTC midnight after the last date. Both queries filter `payments.created_at`, not `paid_at`, so a payment created earlier and settled during the period is excluded.
+
+Summary returns `currency`, `period: { days, startAt, endAtExclusive }`, `succeededAmountMinor`, `succeededCount`, and `statusCounts`. `statusCounts` contains non-negative counts for `pending`, `authorized`, `succeeded`, `failed`, `refunded`, and `cancelled`, including zero for statuses with no records. `succeededAmountMinor` is the exact sum of `amount_minor` for records whose **current** status is `succeeded`, represented as a base-10 integer string (for example, `"13500"` or `"0"`). Failed, pending, authorized, cancelled, and refunded records do not contribute to that amount. `succeededCount` equals `statusCounts.succeeded`.
+
+Trend returns `currency`, the same `period`, and exactly `days` ascending entries of `{ "date": "YYYY-MM-DD", "succeededAmountMinor": "0" }`. Each date comes from Payment `created_at` in UTC. Dates without a currently succeeded Payment have amount `"0"`. Because a Stripe refund changes the Payment's current status to `refunded`, a later refund can change a previously reported summary or trend value; V1 does not reconstruct historical balances.
+
+Both Mock and Stripe Payment records are included. `processor` identifies the source of an individual record, but the table does not distinguish Stripe test mode from live mode. The aggregate response therefore omits `paymentSource` and must not be presented as verified live revenue. Payment Records reuse the existing paginated `GET /payments` endpoint; it accepts `page`, `limit`, and optional `status`, but does not filter by the Financial Reporting `days` or `currency` parameters.
+
+Invalid, missing, duplicate, or extra query parameters return `400 VALIDATION_ERROR`; missing or invalid authentication and inactive accounts return `401`; authenticated non-admin accounts, including former admins whose role was revoked, return `403`. No payment credentials, tokens, or personal records are returned by these aggregate endpoints.
 
 ## Internal interaction logging
 
