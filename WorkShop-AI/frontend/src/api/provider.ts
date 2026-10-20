@@ -16,6 +16,24 @@ import type {
 } from "../types/api";
 
 export const providerApi = {
+  listProfiles: ({
+    page = 1,
+    limit = 20,
+    verificationStatus,
+    signal,
+  }: {
+    page?: number;
+    limit?: number;
+    verificationStatus?: string;
+    signal?: AbortSignal;
+  } = {}) => {
+    const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (verificationStatus) query.set("verificationStatus", verificationStatus);
+    return apiRequest<{ providers: ProviderProfile[]; pagination: Pagination }>(
+      `/providers?${query}`,
+      { signal },
+    );
+  },
   createProfile: (payload: CreateProviderRequest) =>
     apiRequest<{ provider: ProviderProfile }>("/providers", {
       method: "POST",
@@ -44,6 +62,27 @@ export const providerApi = {
     apiRequest<{ services: Service[]; pagination: Pagination }>(
       `/services?providerId=${providerId}&status=${status}`,
     ),
+  listAdminServices: ({
+    page = 1,
+    limit = 20,
+    status = "active",
+    signal,
+  }: {
+    page?: number;
+    limit?: number;
+    status?: string;
+    signal?: AbortSignal;
+  } = {}) => {
+    const query = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+      status,
+    });
+    return apiRequest<{ services: Service[]; pagination: Pagination }>(
+      `/services?${query}`,
+      { signal },
+    );
+  },
   getService: (id: string) =>
     apiRequest<{ service: Service }>(`/services/${id}`),
   createService: (payload: ServicePayload) =>
@@ -143,6 +182,14 @@ export const providerApi = {
       `/providers/${id}/credentials?limit=50`,
       {},
       authenticated,
+    ),
+  listCredentialsPage: (
+    id: string,
+    { page = 1, limit = 20, signal }: { page?: number; limit?: number; signal?: AbortSignal } = {},
+  ) =>
+    apiRequest<{ credentials: Credential[]; pagination: Pagination }>(
+      `/providers/${encodeURIComponent(id)}/credentials?page=${page}&limit=${limit}`,
+      { signal },
     ),
   uploadCredential: (id: string, file: File, name: string) => {
     const body = new FormData();

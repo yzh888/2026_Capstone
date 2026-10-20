@@ -1,3 +1,4 @@
+import { ProviderRatings } from '../components/ratings/Ratings';
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { providerApi } from "../api/provider";
@@ -280,6 +281,7 @@ export function PublicProviderProfilePage() {
               </div>
             </section>
             <section className="business-card">
+              <ProviderRatings key={provider.id} providerId={provider.id} verificationStatus={provider.verificationStatus} />
               <p className="business-kicker">Reviews</p>
               <h2>Customer feedback</h2>
               {reviews.length ? (

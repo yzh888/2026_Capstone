@@ -4,7 +4,7 @@ import type {
   LoginRequest,
   RegisterRequest,
   User,
-} from '@/src/types/auth';
+} from '../types/auth';
 
 export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_BASE_URL || 'http://localhost:3001/api/v1'
@@ -14,7 +14,7 @@ interface ApiErrorBody {
   error?: {
     code?: string;
     message?: string;
-    details?: { field?: string; message: string }[];
+    details?: { field?: string; message: string }[] | { turn_id?: string };
   };
 }
 
@@ -24,6 +24,7 @@ export class ApiError extends Error {
     public readonly status: number | null,
     public readonly code: string,
     public readonly details?: ApiErrorBody['error'],
+    public readonly retryAfterMs = 0,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -48,6 +49,7 @@ interface ApiClientMutationOptions extends ApiClientOptions {
 }
 
 interface ApiTokenStore {
+  getAccountId(): string | null;
   getTokens(): AuthTokens | null;
   setSession(session: AuthSession): Promise<void>;
   clear(): Promise<void>;
@@ -130,9 +132,9 @@ async function parseError(response: Response) {
     429: 'Too many requests. Please wait a moment and try again.',
     500: 'The server encountered an error. Please try again.',
   };
-  const details = body?.error?.details
-    ?.map((detail) => detail.message)
-    .join(' ');
+  const details = Array.isArray(body?.error?.details) ? body.error.details.map(detail => detail.message).join(' ') : '';
+  const retry = response.headers.get('Retry-After');
+  const retryAfterMs = retry ? (/^\d+$/.test(retry) ? Number(retry) * 1000 : Math.max(0, Date.parse(retry) - Date.now())) : 60_000;
 
   return new ApiError(
     details ||
@@ -142,6 +144,7 @@ async function parseError(response: Response) {
     response.status,
     body?.error?.code || 'HTTP_ERROR',
     body?.error,
+    response.status === 429 && Number.isFinite(retryAfterMs) ? retryAfterMs : 0,
   );
 }
 
@@ -191,6 +194,7 @@ async function rotateTokens() {
     method: 'POST',
     body: JSON.stringify({ refreshToken }),
   });
+  if (tokenStore?.getTokens()?.refreshToken !== refreshToken) throw new ApiError('The signed-in account changed.', null, 'SESSION_CHANGED');
   await tokenStore?.setSession(session);
   return session;
 }
@@ -200,13 +204,20 @@ async function requestWithRefresh<T>(
   options: RequestInit,
   authenticated: boolean,
 ) {
+  const requestAccount = tokenStore?.getAccountId();
+  const assertAiSession = () => {
+    if (authenticated && path.startsWith('/ai-v3/') && tokenStore?.getAccountId() !== requestAccount) throw new ApiError('The signed-in account changed.', null, 'SESSION_CHANGED');
+  };
   const accessToken = authenticated
     ? tokenStore?.getTokens()?.accessToken
     : null;
 
   try {
-    return await rawRequest<T>(path, options, accessToken);
+    const result = await rawRequest<T>(path, options, accessToken);
+    assertAiSession();
+    return result;
   } catch (error) {
+    assertAiSession();
     if (
       !authenticated ||
       !(error instanceof ApiError) ||
@@ -221,13 +232,16 @@ async function requestWithRefresh<T>(
         refreshPromise = null;
       });
       const session = await refreshPromise;
-      return await rawRequest<T>(
+      assertAiSession();
+      const result = await rawRequest<T>(
         path,
         options,
         session.tokens.accessToken,
       );
+      assertAiSession();
+      return result;
     } catch (refreshError) {
-      await tokenStore?.clear();
+      if (!(refreshError instanceof ApiError && refreshError.code === 'SESSION_CHANGED')) await tokenStore?.clear();
       throw refreshError;
     }
   }
