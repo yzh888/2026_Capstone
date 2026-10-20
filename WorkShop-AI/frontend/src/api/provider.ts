@@ -1,5 +1,8 @@
 import { apiRequest } from "./client";
 import type {
+  AdminProviderListQuery,
+  AdminProviderResponse,
+  AdminProvidersResponse,
   Availability,
   AvailabilityPayload,
   Category,
@@ -13,9 +16,45 @@ import type {
   Service,
   ServiceArea,
   ServicePayload,
+  UpdateAdminProviderStatusRequest,
 } from "../types/api";
 
+type AdminProviderListOptions = AdminProviderListQuery & {
+  signal?: AbortSignal;
+};
+
 export const providerApi = {
+  listAdminProfiles: ({
+    page = 1,
+    limit = 20,
+    operationalStatus,
+    accountStatus,
+    verificationStatus,
+    q,
+    signal,
+  }: AdminProviderListOptions = {}) => {
+    const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (operationalStatus) query.set("operationalStatus", operationalStatus);
+    if (accountStatus) query.set("accountStatus", accountStatus);
+    if (verificationStatus) query.set("verificationStatus", verificationStatus);
+    if (q) query.set("q", q);
+    return apiRequest<AdminProvidersResponse>(`/admin/providers?${query}`, { signal });
+  },
+  getAdminProfile: (providerId: string, signal?: AbortSignal) =>
+    apiRequest<AdminProviderResponse>(
+      `/admin/providers/${encodeURIComponent(providerId)}`,
+      { signal },
+    ),
+  updateAdminOperationalStatus: (
+    providerId: string,
+    payload: UpdateAdminProviderStatusRequest,
+  ) => apiRequest<AdminProviderResponse>(
+    `/admin/providers/${encodeURIComponent(providerId)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  ),
   listProfiles: ({
     page = 1,
     limit = 20,
@@ -40,8 +79,8 @@ export const providerApi = {
       body: JSON.stringify(payload),
     }),
   getCurrent: () => apiRequest<{ provider: ProviderProfile }>("/providers/me"),
-  getPublic: (id: string) =>
-    apiRequest<{ provider: ProviderProfile }>(`/providers/${id}`, {}, false),
+  getPublic: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ provider: ProviderProfile }>(`/providers/${id}`, { signal }, false),
   updateCurrent: (payload: Partial<CreateProviderRequest>) =>
     apiRequest<{ provider: ProviderProfile }>("/providers/me", {
       method: "PATCH",
@@ -58,6 +97,11 @@ export const providerApi = {
       },
     );
   },
+  removeAvatar: (id: string) =>
+    apiRequest<{ provider: ProviderProfile }>(
+      `/providers/${encodeURIComponent(id)}/avatar`,
+      { method: "DELETE" },
+    ),
   listServices: (providerId: string, status: string = "active") =>
     apiRequest<{ services: Service[]; pagination: Pagination }>(
       `/services?providerId=${providerId}&status=${status}`,

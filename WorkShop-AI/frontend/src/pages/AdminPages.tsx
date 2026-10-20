@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { adminCustomerApi } from '../api/adminCustomer';
+import { ApiError } from '../api/client';
 import { providerApi } from '../api/provider';
 import { paymentsApi } from '../api/payments';
 import { useAuth } from '../auth/AuthContext';
-import type { Credential, Pagination, Payment, PaymentStatus, ProviderProfile, Service, ServiceStatus } from '../types/api';
+import type { AdminCustomerDetail, AdminCustomerListItem, AdminProviderDetail, AdminProviderListItem, AdminProviderOperationalStatus, AdminProviderVerificationStatus, Credential, CustomerAccountStatus, MutableCustomerAccountStatus, Pagination, Payment, PaymentStatus, ProviderProfile, Service, ServiceStatus } from '../types/api';
 import { formatMinorCurrency } from '../utils/currency';
 import { messageForError } from '../utils/errors';
 
@@ -52,49 +54,473 @@ function StatusChip({ status, tone = status }: { status: string; tone?: string }
   return <span className={`status-chip ${tone}`}>{readable(status)}</span>;
 }
 
-export function AdminProvidersPage() {
+const CUSTOMER_STATUSES: CustomerAccountStatus[] = ['pending', 'active', 'suspended', 'closed'];
+const CUSTOMER_STATUS_CHIP: Record<CustomerAccountStatus, string> = {
+  pending: 'pending',
+  active: 'active',
+  suspended: 'rejected',
+  closed: 'inactive',
+};
+
+function nextCustomerAccountStatus(status: CustomerAccountStatus): MutableCustomerAccountStatus | null {
+  if (status === 'active') return 'suspended';
+  if (status === 'suspended') return 'active';
+  return null;
+}
+
+function customerStatusConfirmation(
+  customer: Pick<AdminCustomerListItem, 'displayName' | 'roles'>,
+  targetStatus: MutableCustomerAccountStatus,
+) {
+  const hasProviderRole = customer.roles.includes('provider');
+  return targetStatus === 'suspended'
+    ? `Suspend the account for ${customer.displayName}?\n\nThe customer will be unable to sign in or use authenticated features.${hasProviderRole ? ' This user also has the Provider role, so their entire account, including Provider access and operations, will be affected.' : ''} Existing requests, bookings, and account history will not be deleted.`
+    : `Reactivate the account for ${customer.displayName}?\n\nThe account will be able to sign in again, but previously invalidated credentials will not be restored and the user must log in again.${hasProviderRole ? " This will not automatically restore the Provider's operational or verification status." : ''}`;
+}
+
+export function AdminCustomersPage() {
   const [search, setSearch] = useSearchParams();
   const page = pageFrom(search.get('page'));
-  const status = search.get('status') || '';
-  const [providers, setProviders] = useState<ProviderProfile[]>([]);
+  const rawStatus = search.get('status');
+  const status = CUSTOMER_STATUSES.includes(rawStatus as CustomerAccountStatus)
+    ? rawStatus as CustomerAccountStatus
+    : undefined;
+  const q = search.get('q')?.trim() || '';
+  const [query, setQuery] = useState(q);
+  const [customers, setCustomers] = useState<AdminCustomerListItem[]>([]);
   const [pagination, setPagination] = useState(EMPTY_PAGE);
-  const [expanded, setExpanded] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [busyCustomerIds, setBusyCustomerIds] = useState<Set<string>>(() => new Set());
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const customerStatusLocks = useRef(new Set<string>());
+
+  useEffect(() => setQuery(q), [q]);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError('');
-    void providerApi.listProfiles({ page, limit: 20, verificationStatus: status || undefined, signal: controller.signal })
+    void adminCustomerApi.list({ page, limit: 10, status, q: q || undefined, signal: controller.signal })
+      .then((response) => {
+        const lastPage = Math.max(1, response.pagination.totalPages);
+        if (page > lastPage) {
+          const next = new URLSearchParams();
+          if (q) next.set('q', q);
+          if (status) next.set('status', status);
+          if (lastPage > 1) next.set('page', String(lastPage));
+          setSearch(next, { replace: true });
+          return;
+        }
+        setCustomers(response.customers); setPagination(response.pagination);
+      })
+      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [page, q, reloadVersion, setSearch, status]);
+
+  const applyFilters = (nextQuery: string, nextStatus?: CustomerAccountStatus) => {
+    setActionError(''); setSuccess('');
+    const next = new URLSearchParams();
+    const trimmed = nextQuery.trim();
+    if (trimmed) next.set('q', trimmed);
+    if (nextStatus) next.set('status', nextStatus);
+    setSearch(next);
+  };
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
+    applyFilters(query, status);
+  };
+  const goToPage = (nextPage: number) => {
+    setActionError(''); setSuccess('');
+    const next = new URLSearchParams(search);
+    next.set('page', String(nextPage));
+    setSearch(next);
+  };
+  const listQuery = search.toString();
+
+  const updateCustomerStatus = async (customer: AdminCustomerListItem) => {
+    const targetStatus = nextCustomerAccountStatus(customer.accountStatus);
+    if (!targetStatus || customerStatusLocks.current.has(customer.id)) return;
+    if (!window.confirm(customerStatusConfirmation(customer, targetStatus))) return;
+
+    customerStatusLocks.current.add(customer.id);
+    setBusyCustomerIds((current) => new Set(current).add(customer.id));
+    setActionError(''); setSuccess('');
+    try {
+      const response = await adminCustomerApi.updateStatus(customer.id, { accountStatus: targetStatus });
+      setCustomers((current) => current.map((item) => item.id === customer.id ? response.customer : item));
+      setSuccess(targetStatus === 'suspended'
+        ? `${customer.displayName}'s account was suspended successfully.`
+        : `${customer.displayName}'s account was reactivated successfully.`);
+      setReloadVersion((current) => current + 1);
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'INVALID_STATUS_TRANSITION') {
+        setActionError('The account status changed before this action completed. The latest customer list is being loaded.');
+        setReloadVersion((current) => current + 1);
+      } else {
+        setActionError(messageForError(caught));
+      }
+    } finally {
+      customerStatusLocks.current.delete(customer.id);
+      setBusyCustomerIds((current) => {
+        const next = new Set(current);
+        next.delete(customer.id);
+        return next;
+      });
+    }
+  };
+
+  return <main className="admin-page"><div className="admin-shell">
+    <PageHeader eyebrow="Admin workspace" title="Customers" copy="Find customer accounts and review their current account details." />
+    <form className="admin-toolbar admin-customer-toolbar" onSubmit={submitSearch}>
+      <label>Search<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or email" /></label>
+      <label>Account status<select value={status || ''} onChange={(event) => applyFilters(query, event.target.value ? event.target.value as CustomerAccountStatus : undefined)}><option value="">All statuses</option>{CUSTOMER_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label>
+      <button className="admin-primary-action" type="submit">Search</button>
+    </form>
+    {success && <p className="success" role="status">{success}</p>}
+    {actionError && <p className="error" role="alert">{actionError}</p>}
+    <PageState loading={loading} error={error} empty={!customers.length}>
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Customer</th><th>Account</th><th>Roles</th><th>Created</th><th>Account Actions</th><th>Action</th></tr></thead><tbody>{customers.map((customer) => {
+        const targetStatus = nextCustomerAccountStatus(customer.accountStatus);
+        const busy = busyCustomerIds.has(customer.id);
+        return <tr key={customer.id}>
+        <td><strong>{customer.displayName}</strong><small>{shortId(customer.id)}</small></td>
+        <td><StatusChip status={customer.accountStatus} tone={CUSTOMER_STATUS_CHIP[customer.accountStatus]} /></td>
+        <td>{customer.roles.length ? customer.roles.map(readable).join(', ') : 'None'}</td>
+        <td>{formatDate(customer.createdAt)}</td>
+        <td>{targetStatus ? <button className={customer.accountStatus === 'active' ? 'danger-action' : 'admin-primary-action'} type="button" disabled={busy} onClick={() => void updateCustomerStatus(customer)}>{busy ? customer.accountStatus === 'active' ? 'Suspending…' : 'Reactivating…' : customer.accountStatus === 'active' ? 'Suspend Account' : 'Reactivate Account'}</button> : '—'}</td>
+        <td><div className="admin-table-actions"><Link to={`/admin/customers/${encodeURIComponent(customer.id)}${listQuery ? `?${listQuery}` : ''}`}>View details</Link></div></td>
+      </tr>;})}</tbody></table></div>
+      <Pager pagination={pagination} onPage={goToPage} />
+    </PageState>
+  </div></main>;
+}
+
+export function AdminCustomerDetailPage() {
+  const { customerId = '' } = useParams();
+  const [search] = useSearchParams();
+  const [customer, setCustomer] = useState<AdminCustomerDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const statusUpdateLock = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true); setError(''); setActionError(''); setSuccess(''); setCustomer(null);
+    void adminCustomerApi.get(customerId, controller.signal)
+      .then((response) => setCustomer(response.customer))
+      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [customerId]);
+
+  const updateAccountStatus = async () => {
+    if (!customer || statusUpdateLock.current) return;
+    const targetStatus = nextCustomerAccountStatus(customer.accountStatus);
+    if (!targetStatus) return;
+    if (!window.confirm(customerStatusConfirmation(customer, targetStatus))) return;
+
+    statusUpdateLock.current = true;
+    setStatusBusy(true);
+    setActionError('');
+    setSuccess('');
+    try {
+      const response = await adminCustomerApi.updateStatus(customer.id, { accountStatus: targetStatus });
+      setCustomer(response.customer);
+      setSuccess(targetStatus === 'suspended'
+        ? 'Customer account suspended successfully.'
+        : 'Customer account reactivated successfully. The customer must log in again.');
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'INVALID_STATUS_TRANSITION') {
+        let conflictMessage = 'The account status changed before this action completed.';
+        try {
+          const response = await adminCustomerApi.get(customer.id);
+          setCustomer(response.customer);
+          conflictMessage += ' The latest customer details have been loaded.';
+        } catch (refreshError) {
+          conflictMessage += ` The latest details could not be loaded: ${messageForError(refreshError)}`;
+        }
+        setActionError(conflictMessage);
+      } else {
+        setActionError(messageForError(caught));
+      }
+    } finally {
+      statusUpdateLock.current = false;
+      setStatusBusy(false);
+    }
+  };
+
+  const listQuery = search.toString();
+  const canUpdateStatus = customer?.accountStatus === 'active' || customer?.accountStatus === 'suspended';
+  return <main className="admin-page"><div className="admin-shell">
+    <Link className="back-link" to={`/admin/customers${listQuery ? `?${listQuery}` : ''}`}>← Back to customers</Link>
+    <PageHeader eyebrow="Admin workspace" title="Customer Details" copy="View the account information currently available to administrators." />
+    {success && <p className="success" role="status">{success}</p>}
+    {actionError && <p className="error" role="alert">{actionError}</p>}
+    <PageState loading={loading} error={error} empty={!customer}>
+      {customer && <div className="admin-provider-detail">
+        <section className="admin-panel admin-provider-identity">
+          <header><div><p className="admin-kicker">Customer identity</p><h2>{customer.displayName}</h2><p>{customer.email}</p></div></header>
+          <p>Customer since {formatDate(customer.createdAt)} · {customer.roles.length ? customer.roles.map(readable).join(', ') : 'No assigned roles'}</p>
+        </section>
+        <section className="admin-panel">
+          <header><div><p className="admin-kicker">Account overview</p><h2>Current standing</h2></div></header>
+          <dl className="admin-provider-detail-list"><div><dt>Account status</dt><dd><StatusChip status={customer.accountStatus} tone={CUSTOMER_STATUS_CHIP[customer.accountStatus]} /></dd></div><div><dt>Roles</dt><dd>{customer.roles.length ? customer.roles.map(readable).join(', ') : 'None'}</dd></div></dl>
+          {canUpdateStatus && <footer className="admin-row-actions"><button className={customer.accountStatus === 'active' ? 'danger-action' : 'admin-primary-action'} type="button" disabled={statusBusy} onClick={() => void updateAccountStatus()}>{statusBusy ? customer.accountStatus === 'active' ? 'Suspending…' : 'Reactivating…' : customer.accountStatus === 'active' ? 'Suspend Account' : 'Reactivate Account'}</button></footer>}
+        </section>
+        <section className="admin-panel admin-provider-detail-wide">
+          <header><div><p className="admin-kicker">Account record</p><h2>Record details</h2></div></header>
+          <dl className="admin-provider-detail-grid"><div><dt>Customer ID</dt><dd>{customer.id}</dd></div><div><dt>Created</dt><dd>{formatDate(customer.createdAt)}</dd></div><div><dt>Last updated</dt><dd>{formatDate(customer.updatedAt)}</dd></div></dl>
+        </section>
+      </div>}
+    </PageState>
+  </div></main>;
+}
+
+const PROVIDER_OPERATIONAL_STATUSES: AdminProviderOperationalStatus[] = ['active', 'suspended'];
+const PROVIDER_VERIFICATION_STATUSES: AdminProviderVerificationStatus[] = ['unverified', 'pending', 'verified', 'rejected', 'suspended'];
+const PROVIDER_STATUS_CHIP: Record<string, string> = {
+  active: 'active',
+  verified: 'verified',
+  pending: 'pending',
+  unverified: 'unverified',
+  suspended: 'rejected',
+  rejected: 'rejected',
+  closed: 'inactive',
+};
+
+export function AdminProvidersPage() {
+  const [search, setSearch] = useSearchParams();
+  const page = pageFrom(search.get('page'));
+  const rawOperationalStatus = search.get('operationalStatus');
+  const operationalStatus = PROVIDER_OPERATIONAL_STATUSES.includes(rawOperationalStatus as AdminProviderOperationalStatus)
+    ? rawOperationalStatus as AdminProviderOperationalStatus
+    : undefined;
+  const rawAccountStatus = search.get('accountStatus');
+  const accountStatus = CUSTOMER_STATUSES.includes(rawAccountStatus as CustomerAccountStatus)
+    ? rawAccountStatus as CustomerAccountStatus
+    : undefined;
+  const rawVerificationStatus = search.get('verificationStatus');
+  const verificationStatus = PROVIDER_VERIFICATION_STATUSES.includes(rawVerificationStatus as AdminProviderVerificationStatus)
+    ? rawVerificationStatus as AdminProviderVerificationStatus
+    : undefined;
+  const q = search.get('q')?.trim() || '';
+  const [query, setQuery] = useState(q);
+  const [providers, setProviders] = useState<AdminProviderListItem[]>([]);
+  const [pagination, setPagination] = useState(EMPTY_PAGE);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => setQuery(q), [q]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true); setError(''); setProviders([]);
+    void providerApi.listAdminProfiles({ page, limit: 10, operationalStatus, accountStatus, verificationStatus, q: q || undefined, signal: controller.signal })
       .then((response) => { setProviders(response.providers); setPagination(response.pagination); })
       .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [page, status]);
+  }, [accountStatus, operationalStatus, page, q, verificationStatus]);
 
-  const update = (nextStatus: string) => {
+  const applyFilters = ({
+    nextQuery = query,
+    nextOperationalStatus = operationalStatus,
+    nextAccountStatus = accountStatus,
+    nextVerificationStatus = verificationStatus,
+  }: {
+    nextQuery?: string;
+    nextOperationalStatus?: AdminProviderOperationalStatus | null;
+    nextAccountStatus?: CustomerAccountStatus | null;
+    nextVerificationStatus?: AdminProviderVerificationStatus | null;
+  } = {}) => {
     const next = new URLSearchParams();
-    if (nextStatus) next.set('status', nextStatus);
+    const trimmed = nextQuery.trim();
+    if (trimmed) next.set('q', trimmed);
+    if (nextOperationalStatus) next.set('operationalStatus', nextOperationalStatus);
+    if (nextAccountStatus) next.set('accountStatus', nextAccountStatus);
+    if (nextVerificationStatus) next.set('verificationStatus', nextVerificationStatus);
     setSearch(next);
+  };
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
+    applyFilters();
   };
   const goToPage = (nextPage: number) => {
     const next = new URLSearchParams(search);
     next.set('page', String(nextPage)); setSearch(next);
   };
+  const listQuery = search.toString();
 
   return <main className="admin-page"><div className="admin-shell">
-    <PageHeader eyebrow="Admin workspace" title="Service Providers" copy="View provider profiles currently visible through the platform API." />
-    <div className="admin-toolbar"><label>Verification status<select value={status} onChange={(event) => update(event.target.value)}><option value="">All visible</option><option value="unverified">Unverified</option><option value="pending">Pending</option><option value="verified">Verified</option></select></label><span>{pagination.total} visible records</span></div>
+    <PageHeader eyebrow="Admin workspace" title="Service Providers" copy="Search and review every provider record available to administrators." />
+    <form className="admin-toolbar admin-provider-toolbar" onSubmit={submitSearch}>
+      <label>Search<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Business, owner or email" /></label>
+      <label>Operational status<select value={operationalStatus || ''} onChange={(event) => applyFilters({ nextOperationalStatus: event.target.value ? event.target.value as AdminProviderOperationalStatus : null })}><option value="">All statuses</option>{PROVIDER_OPERATIONAL_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label>
+      <label>Account status<select value={accountStatus || ''} onChange={(event) => applyFilters({ nextAccountStatus: event.target.value ? event.target.value as CustomerAccountStatus : null })}><option value="">All statuses</option>{CUSTOMER_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label>
+      <label>Verification status<select value={verificationStatus || ''} onChange={(event) => applyFilters({ nextVerificationStatus: event.target.value ? event.target.value as AdminProviderVerificationStatus : null })}><option value="">All statuses</option>{PROVIDER_VERIFICATION_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label>
+      <button className="admin-primary-action" type="submit">Search</button>
+    </form>
     <PageState loading={loading} error={error} empty={!providers.length}>
-      <div className="admin-record-list">
-        {providers.map((provider) => <article className="admin-record-card" key={provider.id}>
-          <div className="admin-record-main"><div><h2>{provider.businessName}</h2><p>{provider.profileDescription || 'No profile description provided.'}</p></div><StatusChip status={provider.verificationStatus} /></div>
-          <dl className="admin-facts"><div><dt>Rating</dt><dd>{provider.ratingCount ? `${provider.ratingAverage?.toFixed(1) ?? '—'} (${provider.ratingCount})` : 'No ratings'}</dd></div><div><dt>Experience</dt><dd>{provider.experienceYears} years</dd></div><div><dt>Joined</dt><dd>{formatDate(provider.createdAt)}</dd></div></dl>
-          {expanded === provider.id && <div className="admin-inline-details"><p><strong>Provider ID</strong> {provider.id}</p><p><strong>User ID</strong> {provider.userId}</p><Link to={`/providers/${provider.id}`}>Open public profile</Link></div>}
-          <footer className="admin-row-actions"><button type="button" className="admin-secondary-action" aria-expanded={expanded === provider.id} onClick={() => setExpanded(expanded === provider.id ? null : provider.id)}>{expanded === provider.id ? 'Hide details' : 'Details'}</button><Link className="admin-primary-action" to={`/admin/credentials?providerId=${encodeURIComponent(provider.id)}`}>Credentials</Link></footer>
-        </article>)}
-      </div>
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Provider</th><th>Operations</th><th>Account</th><th>Verification</th><th>Created</th><th>Actions</th></tr></thead><tbody>{providers.map((provider) => <tr key={provider.id}>
+        <td><strong>{provider.businessName}</strong><small>{provider.ownerDisplayName}</small></td>
+        <td><StatusChip status={provider.operationalStatus} tone={PROVIDER_STATUS_CHIP[provider.operationalStatus]} /></td>
+        <td><StatusChip status={provider.accountStatus} tone={PROVIDER_STATUS_CHIP[provider.accountStatus]} /></td>
+        <td><StatusChip status={provider.verificationStatus} tone={PROVIDER_STATUS_CHIP[provider.verificationStatus]} /></td>
+        <td>{formatDate(provider.createdAt)}</td>
+        <td><div className="admin-table-actions"><Link to={`/admin/providers/${encodeURIComponent(provider.id)}${listQuery ? `?${listQuery}` : ''}`}>View details</Link><Link to={`/admin/credentials?providerId=${encodeURIComponent(provider.id)}`}>Credentials</Link></div></td>
+      </tr>)}</tbody></table></div>
       <Pager pagination={pagination} onPage={goToPage} />
+    </PageState>
+    {!loading && !error && <p className="admin-limit-note">{pagination.total} provider records match the current filters.</p>}
+  </div></main>;
+}
+
+export function AdminProviderDetailPage() {
+  const { providerId = '' } = useParams();
+  const [search] = useSearchParams();
+  const [provider, setProvider] = useState<AdminProviderDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [publicProvider, setPublicProvider] = useState<ProviderProfile | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const statusUpdateLock = useRef(false);
+  const avatarDeleteLock = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true); setError(''); setActionError(''); setSuccess(''); setProvider(null);
+    void providerApi.getAdminProfile(providerId, controller.signal)
+      .then((response) => setProvider(response.provider))
+      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [providerId]);
+
+  const publicAvatarEligible = !!provider
+    && provider.hasProviderRole
+    && provider.accountStatus === 'active'
+    && provider.operationalStatus === 'active'
+    && provider.verificationStatus !== 'rejected'
+    && provider.verificationStatus !== 'suspended';
+
+  useEffect(() => {
+    setPublicProvider(null);
+    if (!provider || !publicAvatarEligible) return;
+    const controller = new AbortController();
+    void providerApi.getPublic(provider.id, controller.signal)
+      .then((response) => setPublicProvider(response.provider))
+      .catch(() => { /* Public visibility failure must not affect the Admin detail. */ });
+    return () => controller.abort();
+  }, [provider, publicAvatarEligible]);
+
+  const updateOperationalStatus = async () => {
+    if (!provider || statusUpdateLock.current) return;
+    const targetStatus: AdminProviderOperationalStatus = provider.operationalStatus === 'active' ? 'suspended' : 'active';
+    const confirmation = targetStatus === 'suspended'
+      ? 'Suspend this provider\'s operations?\n\nThe provider will be unable to accept new business normally and may no longer appear in public search or service listings. This will not disable account login or delete historical requests, quotes, or bookings.'
+      : 'Resume this provider\'s operations?\n\nResuming operations does not approve verification or change the owner account status. Public visibility and eligibility for new business still depend on the provider\'s other qualification requirements.';
+    if (!window.confirm(confirmation)) return;
+
+    statusUpdateLock.current = true;
+    setStatusBusy(true);
+    setActionError('');
+    setSuccess('');
+    try {
+      const response = await providerApi.updateAdminOperationalStatus(provider.id, { operationalStatus: targetStatus });
+      setProvider(response.provider);
+      setSuccess(targetStatus === 'suspended'
+        ? 'Provider operations suspended successfully.'
+        : 'Provider operations resumed successfully.');
+    } catch (caught) {
+      if (caught instanceof ApiError && (caught.code === 'PROVIDER_STATE_CHANGED' || caught.status === 409)) {
+        let conflictMessage = 'The provider operational status changed before this action completed.';
+        try {
+          const response = await providerApi.getAdminProfile(provider.id);
+          setProvider(response.provider);
+          conflictMessage += ' The latest provider details have been loaded.';
+        } catch (refreshError) {
+          conflictMessage += ` The latest details could not be loaded: ${messageForError(refreshError)}`;
+        }
+        setActionError(conflictMessage);
+      } else {
+        setActionError(messageForError(caught));
+      }
+    } finally {
+      statusUpdateLock.current = false;
+      setStatusBusy(false);
+    }
+  };
+
+  const removeAvatar = async () => {
+    if (!provider || !publicProvider?.profileImageUrl || avatarDeleteLock.current) return;
+    const confirmation = `Remove the current avatar for ${provider.businessName}?\n\nThe image will be removed from the provider profile. Other provider details and statuses will not be changed.`;
+    if (!window.confirm(confirmation)) return;
+
+    avatarDeleteLock.current = true;
+    setAvatarBusy(true);
+    setActionError(''); setSuccess('');
+    try {
+      const response = await providerApi.removeAvatar(provider.id);
+      setPublicProvider(response.provider);
+      setSuccess('Provider avatar removed successfully.');
+    } catch (caught) {
+      setActionError(messageForError(caught));
+    } finally {
+      avatarDeleteLock.current = false;
+      setAvatarBusy(false);
+    }
+  };
+
+  const listQuery = search.toString();
+  const publicProfileAvailable = provider?.hasProviderRole
+    && provider.accountStatus === 'active'
+    && provider.operationalStatus === 'active'
+    && provider.verificationStatus === 'verified';
+
+  return <main className="admin-page"><div className="admin-shell">
+    <Link className="back-link" to={`/admin/providers${listQuery ? `?${listQuery}` : ''}`}>← Back to providers</Link>
+    <PageHeader eyebrow="Provider management" title="Provider Details" copy="Review provider identity, account state and business information." />
+    {success && <p className="success" role="status">{success}</p>}
+    {actionError && <p className="error" role="alert">{actionError}</p>}
+    <PageState loading={loading} error={error} empty={!provider}>
+      {provider && <div className="admin-provider-detail">
+        <section className="admin-panel admin-provider-identity">
+          <header><div><p className="admin-kicker">Provider identity</p><h2>{provider.businessName}</h2><p>{provider.ownerDisplayName} · {provider.ownerEmail}</p></div></header>
+          {publicProvider?.profileImageUrl && <div className="admin-provider-avatar"><img src={publicProvider.profileImageUrl} alt={`${provider.businessName} avatar`} /><div><strong>Current avatar</strong><p>Public provider profile image</p></div><button className="danger-action" type="button" disabled={avatarBusy} onClick={() => void removeAvatar()}>{avatarBusy ? 'Removing…' : 'Remove Avatar'}</button></div>}
+          <p>{provider.profileDescription || 'No profile description provided.'}</p>
+          <div className="admin-row-actions">{publicProfileAvailable && <Link className="admin-secondary-action" to={`/providers/${encodeURIComponent(provider.id)}`}>Open public profile</Link>}<Link className="admin-primary-action" to={`/admin/credentials?providerId=${encodeURIComponent(provider.id)}`}>View credentials</Link></div>
+        </section>
+        <section className="admin-panel">
+          <header><div><p className="admin-kicker">Status overview</p><h2>Current standing</h2></div></header>
+          <dl className="admin-provider-detail-list">
+            <div><dt>Operational status</dt><dd><StatusChip status={provider.operationalStatus} tone={PROVIDER_STATUS_CHIP[provider.operationalStatus]} /></dd></div>
+            <div><dt>Account status</dt><dd><StatusChip status={provider.accountStatus} tone={PROVIDER_STATUS_CHIP[provider.accountStatus]} /></dd></div>
+            <div><dt>Verification status</dt><dd><StatusChip status={provider.verificationStatus} tone={PROVIDER_STATUS_CHIP[provider.verificationStatus]} /></dd></div>
+            <div><dt>Provider role</dt><dd>{provider.hasProviderRole ? 'Assigned' : 'Missing'}</dd></div>
+          </dl>
+          <footer className="admin-row-actions"><button className={provider.operationalStatus === 'active' ? 'danger-action' : 'admin-primary-action'} type="button" disabled={statusBusy} onClick={() => void updateOperationalStatus()}>{statusBusy ? provider.operationalStatus === 'active' ? 'Suspending…' : 'Resuming…' : provider.operationalStatus === 'active' ? 'Suspend Operations' : 'Resume Operations'}</button></footer>
+        </section>
+        <section className="admin-panel admin-provider-detail-wide">
+          <header><div><p className="admin-kicker">Business record</p><h2>Profile and record details</h2></div></header>
+          <dl className="admin-provider-detail-grid">
+            <div><dt>Experience</dt><dd>{provider.experienceYears} years</dd></div>
+            <div><dt>Rating</dt><dd>{provider.ratingCount ? `${provider.ratingAverage.toFixed(1)} from ${provider.ratingCount} reviews` : 'No ratings'}</dd></div>
+            <div><dt>Provider ID</dt><dd>{provider.id}</dd></div>
+            <div><dt>User ID</dt><dd>{provider.userId}</dd></div>
+            <div><dt>Created</dt><dd>{formatDate(provider.createdAt)}</dd></div>
+            <div><dt>Last updated</dt><dd>{formatDate(provider.updatedAt)}</dd></div>
+          </dl>
+        </section>
+      </div>}
     </PageState>
   </div></main>;
 }
