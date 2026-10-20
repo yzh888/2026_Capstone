@@ -37,6 +37,8 @@ tags:
     description: Active administrators can list and handle feedback tickets.
   - name: Admin Analytics
     description: Active administrators can read platform operational counts and Booking trends.
+  - name: Admin Financial
+    description: Active administrators can read currency-specific Payment summaries and trends.
   - name: Portfolio
     description: >
       Provider portfolio media. Binary assets live on the filesystem, not in the
@@ -83,6 +85,10 @@ tags:
     description: Administrator-only category creation, hierarchy and availability management.
   - name: Admin Services
     description: Administrator-only Service lookup and soft removal with a recorded reason.
+  - name: Campaigns
+    description: Public, currently displayable Service promotion Campaigns.
+  - name: Admin Campaigns
+    description: Campaign creation, editing and publication by currently active administrators.
 
 components:
   securitySchemes:
@@ -115,6 +121,100 @@ components:
         limit: { type: integer, example: 20 }
         total: { type: integer }
         totalPages: { type: integer }
+
+    PublicCampaign:
+      type: object
+      required: [id, title, description, targetType, startsAt, endsAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        targetType: { type: string, enum: [category, service] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+
+    AdminCampaign:
+      type: object
+      description: Exactly one target ID array is nonempty; IDs are ordered by UUID.
+      required: [id, title, description, targetType, categoryIds, serviceIds, startsAt, endsAt, isPublished, createdBy, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        targetType: { type: string, enum: [category, service] }
+        categoryIds:
+          type: array
+          items: { type: string, format: uuid }
+        serviceIds:
+          type: array
+          items: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        isPublished: { type: boolean }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CampaignCreateInput:
+      type: object
+      additionalProperties: false
+      required: [title, description, startsAt, endsAt]
+      description: >
+        Campaigns start unpublished. The server derives targetType and createdBy.
+        endsAt must be later than startsAt. Category targets include descendants.
+      oneOf:
+        - required: [categoryIds]
+        - required: [serviceIds]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160, description: Trimmed before validation. }
+        description: { type: string, minLength: 1, maxLength: 5000, description: Trimmed before validation. }
+        startsAt: { type: string, format: date-time, description: ISO 8601 with offset. }
+        endsAt: { type: string, format: date-time, description: ISO 8601 with offset. }
+        categoryIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        serviceIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, format: uuid }
+
+    CampaignUpdateInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: >
+        A supplied target array replaces the entire target set and can switch
+        targetType. Supply at most one target array. The resulting time window
+        must have endsAt later than startsAt.
+      not:
+        required: [categoryIds, serviceIds]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160, description: Trimmed before validation. }
+        description: { type: string, minLength: 1, maxLength: 5000, description: Trimmed before validation. }
+        startsAt: { type: string, format: date-time, description: ISO 8601 with offset. }
+        endsAt: { type: string, format: date-time, description: ISO 8601 with offset. }
+        isPublished: { type: boolean }
+        categoryIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        serviceIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, format: uuid }
+
+    CampaignCategory:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
 
     Feedback:
       type: object
@@ -219,6 +319,53 @@ components:
             properties:
               date: { type: string, format: date, description: UTC calendar date. }
               count: { type: integer, minimum: 0 }
+
+    AdminFinancialSummary:
+      type: object
+      required: [currency, period, succeededAmountMinor, succeededCount, statusCounts]
+      additionalProperties: false
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: AUD }
+        period: { $ref: '#/components/schemas/AdminAnalyticsPeriod' }
+        succeededAmountMinor:
+          type: string
+          pattern: '^[0-9]+$'
+          example: '13500'
+          description: Exact sum of current succeeded Payment amounts in minor units; zero is "0".
+        succeededCount: { type: integer, minimum: 0 }
+        statusCounts:
+          type: object
+          required: [pending, authorized, succeeded, failed, refunded, cancelled]
+          additionalProperties: { type: integer, minimum: 0 }
+          properties:
+            pending: { type: integer, minimum: 0 }
+            authorized: { type: integer, minimum: 0 }
+            succeeded: { type: integer, minimum: 0 }
+            failed: { type: integer, minimum: 0 }
+            refunded: { type: integer, minimum: 0 }
+            cancelled: { type: integer, minimum: 0 }
+
+    AdminFinancialTrend:
+      type: object
+      required: [currency, period, trend]
+      additionalProperties: false
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: AUD }
+        period: { $ref: '#/components/schemas/AdminAnalyticsPeriod' }
+        trend:
+          type: array
+          description: One item for every UTC date in the period, ordered ascending; missing dates have amount "0".
+          items:
+            type: object
+            required: [date, succeededAmountMinor]
+            additionalProperties: false
+            properties:
+              date: { type: string, format: date, description: Payment created_at UTC date. }
+              succeededAmountMinor:
+                type: string
+                pattern: '^[0-9]+$'
+                example: '0'
+                description: Exact current succeeded Payment amount in minor units.
 
     AdminCustomerListItem:
       type: object
@@ -1393,6 +1540,12 @@ components:
       in: query
       description: Number of UTC calendar days, including today.
       schema: { type: integer, enum: [7, 30, 90], default: 30 }
+    AdminFinancialCurrency:
+      name: currency
+      in: query
+      required: true
+      description: One three-letter currency code; case-insensitive input is normalized to uppercase.
+      schema: { type: string, pattern: '^[A-Za-z]{3}$', example: AUD }
     Id:
       name: id
       in: path
@@ -2309,6 +2462,53 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminBookingTrend' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/financial/summary:
+    get:
+      tags: [Admin Financial]
+      summary: Payment amount and status summary
+      description: >
+        Requires a currently active administrator. Filters Payment records by
+        currency and created_at in the inclusive startAt, exclusive endAtExclusive
+        UTC period. Counts all current Payment statuses; only currently succeeded
+        records contribute to succeededAmountMinor. Refunded records are excluded
+        from that amount. Mock and Stripe records are both included, so this is a
+        summary of stored Payment records rather than verified live revenue.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AdminAnalyticsDays'
+        - $ref: '#/components/parameters/AdminFinancialCurrency'
+      responses:
+        '200':
+          description: Currency-specific Payment summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminFinancialSummary' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/financial/trend:
+    get:
+      tags: [Admin Financial]
+      summary: Daily succeeded Payment amounts
+      description: >
+        Uses the same currency, current-status, and Payment created_at UTC period
+        as the summary. Each UTC date appears, including dates with zero amount.
+        A later refund changes the current status and can change past trend values.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AdminAnalyticsDays'
+        - $ref: '#/components/parameters/AdminFinancialCurrency'
+      responses:
+        '200':
+          description: Daily exact amounts in minor units
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminFinancialTrend' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -5834,8 +6034,8 @@ paths:
       description: >
         Creates an internal pending lifecycle record using the booking amount
         and currency. No money is processed and no external payment ID is
-        generated. Every payment response carries mode mock_lifecycle_only.
-        Real gateway integration is deferred to Week 11.
+        generated. This mock endpoint returns mode mock_lifecycle_only. Stripe
+        payment endpoints coexist with this flow.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/BookingId'
@@ -5857,6 +6057,11 @@ paths:
     get:
       tags: [Payments]
       summary: List visible payment records
+      description: >
+        Returns a page of records visible to a booking participant or Admin,
+        including both mock and Stripe payments. The mode describes this page
+        only: mock_lifecycle_only when it contains only mock records, otherwise
+        payment_records. Each record's processor is the authoritative source.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Page'
@@ -5876,7 +6081,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Payment' }
                   pagination: { $ref: '#/components/schemas/Pagination' }
-                  mode: { type: string, example: mock_lifecycle_only }
+                  mode: { type: string, enum: [mock_lifecycle_only, payment_records] }
 
   /payments/{paymentId}/confirm:
     post:
@@ -6772,3 +6977,211 @@ paths:
         '504':
           description: AI_V3_TIMEOUT
           content: { application/json: { schema: { $ref: '#/components/schemas/AiV3Error' } } }
+
+  /admin/campaigns:
+    get:
+      tags: [Admin Campaigns]
+      summary: List all Campaigns for administrators
+      description: >
+        Requires a currently active account with a current admin role, checked
+        against the database. Includes drafts, future, current and ended
+        Campaigns. Ordered by createdAt descending, then ID descending.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: All Campaigns and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaigns, pagination]
+                properties:
+                  campaigns:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminCampaign' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Campaigns]
+      summary: Create an unpublished Campaign
+      description: >
+        Requires a currently active administrator. Select one or more Categories
+        or one or more Services, never both. Selected Category descendants are
+        included when eligible Services are displayed. Prices are unaffected.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignCreateInput' }
+      responses:
+        '201':
+          description: Created Campaign with isPublished false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaign]
+                properties:
+                  campaign: { $ref: '#/components/schemas/AdminCampaign' }
+        '400':
+          description: VALIDATION_ERROR or INVALID_CAMPAIGN_TARGET for a nonexistent target
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/campaigns/{campaignId}:
+    patch:
+      tags: [Admin Campaigns]
+      summary: Edit or publish a Campaign
+      description: >
+        Requires a currently active administrator. A target array replaces the
+        entire target set; content-only and publication-only updates preserve
+        existing targets. There is no physical delete endpoint.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignUpdateInput' }
+      responses:
+        '200':
+          description: Updated Campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaign]
+                properties:
+                  campaign: { $ref: '#/components/schemas/AdminCampaign' }
+        '400':
+          description: VALIDATION_ERROR or INVALID_CAMPAIGN_TARGET for a nonexistent target
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: CAMPAIGN_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /campaigns:
+    get:
+      tags: [Campaigns]
+      summary: List currently displayable Campaigns
+      description: >
+        Uses current database time: published, startsAt <= now < endsAt, and
+        at least one currently eligible Service. Eligible Services follow the
+        public Search rules for Service status, admin removal, Category ancestry,
+        Provider operational status, owner account and role, and verification.
+        Unverified and pending Providers remain eligible. Ordered by startsAt
+        descending, then ID descending.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Displayable Campaigns and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaigns, pagination]
+                properties:
+                  campaigns:
+                    type: array
+                    items: { $ref: '#/components/schemas/PublicCampaign' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /campaigns/{campaignId}:
+    get:
+      tags: [Campaigns]
+      summary: Get a displayable Campaign and Category filters
+      description: >
+        Categories are the distinct current Categories of eligible Campaign
+        Services, ordered by name and ID ascending. An unpublished, future,
+        ended or empty Campaign returns CAMPAIGN_NOT_FOUND.
+      security: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Campaign and available Category filters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaign, categories]
+                properties:
+                  campaign: { $ref: '#/components/schemas/PublicCampaign' }
+                  categories:
+                    type: array
+                    items: { $ref: '#/components/schemas/CampaignCategory' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: CAMPAIGN_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /campaigns/{campaignId}/services:
+    get:
+      tags: [Campaigns]
+      summary: List eligible Service cards in a Campaign
+      description: >
+        Category targets include selected Categories and descendants, with
+        duplicate Services removed. A Service target includes only its selected
+        Services, even if their Category later changes. Ineligible Services are
+        omitted; an empty Campaign returns 404. categoryId matches the current
+        Service Category exactly, and a valid filter with no matches returns an
+        empty list. Ordered by Service createdAt descending and ID descending.
+        distanceKm and matchedLocation are null because no location is supplied.
+      security: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Eligible Service cards and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results, pagination]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/SearchResult' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: CAMPAIGN_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

@@ -114,7 +114,13 @@ async function listPayments(request, response) {
     request.auth.roles,
     request.validated.query,
   );
-  response.status(200).json({ ...result, mode: 'mock_lifecycle_only' });
+  // The mode describes this page only; each payment's processor is authoritative.
+  const mockOnly = result.payments.length > 0
+    && result.payments.every((payment) => payment.processor === 'workshop_ai_mock');
+  response.status(200).json({
+    ...result,
+    mode: mockOnly ? 'mock_lifecycle_only' : 'payment_records',
+  });
 }
 
 async function listNotifications(request, response) {

@@ -85,6 +85,8 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Recommendation result targets are nullable because `ON DELETE SET NULL` must preserve historical logs when a provider or service is removed; application code must supply at least one target when recording a new result.
 - `feedback.type` allows only `complaint`, `suggestion`, or `other`. New rows start at `pending`; the database transition trigger permits `pending → in_progress`, `pending → resolved`, and `in_progress → resolved`. `resolved` is terminal. A handled ticket or one with an administrator response must record `handled_by`.
 - `services.admin_removed_at` and `services.admin_removal_reason` are both null or both present. A recorded reason is non-blank and at most 1000 characters; administrator-removed Services must have `status = 'inactive'`. Provider reactivation must be rejected by application authorization while these fields are set.
+- A Campaign has a non-blank title and description, a bounded description length, `ends_at > starts_at`, and `is_published = FALSE` by default. `target_type` is `category` or `service`; the junction tables' type checks and composite foreign keys prevent mixing target modes. Composite primary keys prevent repeated target IDs, while deferred constraint triggers require at least one target of the chosen mode at transaction commit. Target replacement and mode changes must occur in one transaction.
+- Public Campaign eligibility is evaluated at query time using database time: published, started, not ended, and containing at least one currently public Service. Category targets include selected Categories and all descendants, with duplicate Services removed. Only eligible Service cards are returned; inactive Category branches, administrator-removed or otherwise non-public Services, and Providers failing the existing public Service rules are excluded. An empty Campaign is hidden, while its historical record remains.
 
 ## Foreign-key deletion policy
 
@@ -94,6 +96,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Use `SET NULL` for optional analytical targets in interaction/recommendation logs so audit events can remain without blocking lifecycle operations.
 - Both `feedback.user_id` and the nullable `feedback.handled_by` reference `users` with `ON DELETE RESTRICT`, retaining the submitting and handling identities while tickets exist.
 - Administrator removal changes the Service status and records the reason without deleting the Service, its Service Requests, Quotes, Bookings, Reviews, or other historical references.
+- Campaign target rows cascade if their Campaign is deleted at the database level; target Category and Service foreign keys and the Campaign creator foreign key use `ON DELETE RESTRICT`. Campaign Management V1 exposes no physical-delete API, and status changes to a target do not delete Campaign history.
 
 ## Planned indexes
 
@@ -106,6 +109,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Partial unique indexes deduplicate external public locations by `(geocoding_provider, external_place_id)` and private locations by `(owner_user_id, geocoding_provider, external_place_id)`.
 - A partial `(owner_user_id, visibility)` index supports customer-owned private-location lookups without exposing them through public location queries.
 - Feedback uses `(user_id, created_at DESC, id DESC)` for owner history; `(created_at DESC, id DESC)` for the full admin list; separate status and type indexes with the same ordering for filtered lists; and a partial `handled_by` index for its foreign key.
+- Campaigns use `(created_at DESC, id DESC)` for stable administrator pagination, a published-only `(ends_at, starts_at DESC, id DESC)` index for public time-window filtering, and a `created_by` foreign-key index. Each target junction table has a composite primary key for Campaign lookup and a reverse Category or Service index.
 
 Indexes will be confirmed against real query shapes before implementation; duplicate indexes created implicitly by unique constraints will not be repeated.
 
@@ -129,6 +133,7 @@ Indexes will be confirmed against real query shapes before implementation; dupli
 16. `023_provider_operational_status.sql`: independent Provider operating eligibility, legacy verification-suspended backfill, check constraint, and management-list index.
 17. `024_feedback.sql`: the standalone feedback ticket table, its constraints, query indexes, status-transition trigger, and `updated_at` trigger.
 18. `026_service_admin_removal.sql`: nullable administrator removal time/reason on existing Services, with paired-field, reason, and inactive-status checks.
+19. `027_campaigns.sql`: Campaign promotion windows, exclusive Category/Service target junctions, deferred nonempty-target checks, lookup indexes, and `updated_at` maintenance.
 
 Each migration is a numbered, forward-only SQL file. The runner applies one file per transaction and refuses changed or missing applied migrations by comparing SHA-256 checksums.
 
