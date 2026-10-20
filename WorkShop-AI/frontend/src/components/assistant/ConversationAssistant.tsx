@@ -19,47 +19,51 @@ function AssistantResponse({ response, active, disabled, answer, onDetails }: { 
     </section>}
     {response.status === 'recommendations' && <AiV3RecommendationList recommendations={response.recommendations} onDetails={onDetails} />}
     {'caveats' in response && response.caveats.length > 0 && <ul aria-label="Response caveats">{response.caveats.map((c, i) => <li key={i}>{c.message}</li>)}</ul>}
+    {'coverage' in response && <p>Results cover an eligible database subset. {response.coverage.search_complete ? 'This search completed.' : 'Candidate coverage is incomplete.'}</p>}
     {response.status === 'no_match' && <p>You can continue this conversation to adjust your requirements or location.</p>}
   </>;
 }
 export function ConversationAssistant({ controller: c, onDetails, initialLocation = null }: { controller: AiConversationController; onDetails: (r: AiRecommendation) => void; initialLocation?: SearchLocation | null }) {
   const history = useRef<HTMLDivElement>(null);
+  const followBottom = useRef(true);
   const [location, setLocation] = useState(initialLocation);
   const [date, setDate] = useState(''), [start, setStart] = useState(''), [end, setEnd] = useState(''), [timezone, setTimezone] = useState('');
   const [scheduleError, setScheduleError] = useState('');
   const send = (text: string) => {
     if (!c.canSend) return;
     let schedule;
-    try { schedule = assistantSchedule(date, start, end, timezone); }
+    try { schedule = assistantSchedule(date, start, end, timezone, Boolean(c.conversation?.task_state.starts_at)); }
     catch (error) { setScheduleError((error as Error).message); return; }
     setScheduleError('');
     const context: AiContext | null = location || schedule ? {
       ...(location ? { location: { latitude: location.latitude, longitude: location.longitude, label: location.label.slice(0, 160), precision: 'area_centre' as const } } : {}),
       ...schedule,
     } : null;
-    c.setDraft(text); void c.send(text, context);
+    followBottom.current = true; c.setDraft(text); void c.send(text, context);
   };
   const submit = (event: FormEvent) => { event.preventDefault(); send(c.draft); };
   useEffect(() => {
     const el = history.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && followBottom.current) el.scrollTop = el.scrollHeight;
   }, [c.messages.length, c.phase]);
   const latest = [...c.messages].reverse().find(m => m.role === 'assistant' && m.response);
   const replayPresent = c.messages.some(m => m.role === 'assistant' && m.turn_id === c.turn?.turn_id);
   return <section className="conversation-assistant" aria-label="AI service assistant">
-    {c.freshness === 'unconfirmed' && <p role="status">Previously loaded history is unconfirmed. Recover saved state before sending another message.</p>}
-    <div className="assistant-history" ref={history} role="log" aria-label="AI conversation">
-      {!c.messages.length && c.phase === 'empty' && <div className="assistant-empty"><h2>What can we help you with?</h2><p>Describe your service need. I can ask follow-up questions and show grounded listing options.</p></div>}
+    <div className="assistant-history" ref={history} onScroll={event => { const el = event.currentTarget; followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }} role="log" aria-label="AI conversation">
+      {!c.messages.length && ['empty', 'idle'].includes(c.phase) && <div className="assistant-empty"><h2>What can we help you with?</h2><p>Describe your service need. I can ask follow-up questions and show grounded listing options.</p></div>}
       {c.messages.map(m => <article className={`assistant-bubble assistant-bubble--${m.role}`} key={m.id} aria-label={m.role === 'user' ? 'Your message' : 'Assistant response'}>
         <strong>{m.role === 'user' ? 'You' : 'AI Assistant'}</strong>
-        {m.role === 'user' ? <><p>{m.text}</p>{m.status === 'failed' || m.status === 'interrupted' ? <small>This turn did not complete.</small> : null}</> : m.response ? <AssistantResponse response={m.response} active={m.id === latest?.id} disabled={!c.canSend} answer={send} onDetails={onDetails} /> : null}
+        {m.role === 'user' ? <><p>{m.text}</p>{m.status === 'failed' || m.status === 'interrupted' ? <small>This turn did not complete.</small> : null}</> : m.response ? <AssistantResponse response={m.response} active={m.id === latest?.id} disabled={!c.canSend} answer={c.setDraft} onDetails={onDetails} /> : null}
       </article>)}
-      {c.turn?.response && !replayPresent && !['sending', 'loading'].includes(c.phase) && <article className="assistant-bubble assistant-bubble--assistant"><strong>AI Assistant</strong><AssistantResponse response={c.turn.response} active disabled={!c.canSend} answer={send} onDetails={onDetails} /></article>}
+      {c.turn?.response && !replayPresent && !['sending', 'loading'].includes(c.phase) && <article className="assistant-bubble assistant-bubble--assistant"><strong>AI Assistant</strong><AssistantResponse response={c.turn.response} active disabled={!c.canSend} answer={c.setDraft} onDetails={onDetails} /></article>}
       {['loading', 'sending', 'processing'].includes(c.phase) && <p role="status">{c.phase === 'loading' ? 'Loading saved conversation…' : c.phase === 'sending' ? 'Sending your request…' : 'Your AI turn is processing…'}</p>}
     </div>
+    {c.nextCursor && <button type="button" disabled={["loading", "sending", "processing"].includes(c.phase) || c.cooldownUntil > Date.now()} onClick={() => void c.loadMore()}>Load next messages</button>}
+    {c.nextCursor && <p role="status">More saved messages are available. Load them before continuing this conversation.</p>}
+    {c.cooldownUntil > Date.now() && <p role="status">Request limit reached. Please wait until {new Date(c.cooldownUntil).toLocaleTimeString()} before retrying.</p>}
     {c.notice && <div className="assistant-notice" role="alert"><p>{c.notice}</p></div>}
     <div className="assistant-recovery">
-      {(c.conversation || c.recoveryAvailable) && <button type="button" disabled={['loading', 'sending', 'processing'].includes(c.phase)} onClick={() => void c.reload()}>Reload saved conversation</button>}
+      {(c.conversation || c.recoveryAvailable) && <button type="button" disabled={['loading', 'sending', 'processing'].includes(c.phase) || c.cooldownUntil > Date.now()} onClick={() => void c.reload()}>Reload saved conversation</button>}
       {c.canRetry && <button type="button" onClick={() => void c.retry()}>Retry same request</button>}
       <Link to="/customer/search">Browse services manually</Link>
     </div>

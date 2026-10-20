@@ -14,8 +14,18 @@ export function LoginPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const from = (location.state as { from?: { pathname?: string; search?: string; hash?: string } } | null)?.from;
-  const requested = from?.pathname?.startsWith('/') && !from.pathname.startsWith('//') && from.pathname !== '/login'
-    ? `${from.pathname}${from.search || ''}${from.hash || ''}` : undefined;
+
+  // const requested = from?.pathname?.startsWith('/') && !from.pathname.startsWith('//') && from.pathname !== '/login'
+  //   ? `${from.pathname}${from.search || ''}${from.hash || ''}` : undefined;
+
+  const requested =
+    from?.pathname?.startsWith('/') &&
+      !from.pathname.startsWith('//') &&
+      from.pathname !== '/login' &&
+      from.pathname !== '/forbidden'
+      ? `${from.pathname}${from.search || ''}${from.hash || ''}`
+      : undefined;
+
   if (!auth.isLoading && auth.user) return <Navigate to={requested || dashboardPath(auth.user)} replace />;
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(''); setBusy(true);

@@ -14,8 +14,8 @@ interface ListBookingsOptions {
 }
 
 export const bookingsApi = {
-  get: (bookingId: string, signal?: AbortSignal) =>
-    apiClient.get<{ booking: Booking }>(
+  get: (bookingId: string, signal?: AbortSignal, fresh = false) =>
+    apiClient[fresh ? 'getFresh' : 'get']<{ booking: Booking }>(
       `/bookings/${encodeURIComponent(bookingId)}`,
       { signal },
     ),
