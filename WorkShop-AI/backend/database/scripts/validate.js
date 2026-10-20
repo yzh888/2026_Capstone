@@ -37,6 +37,9 @@ const requiredBusinessTables = [
   'push_devices',
   'push_deliveries',
   'feedback',
+  'campaigns',
+  'campaign_categories',
+  'campaign_services',
   'favorites',
   'user_interactions',
   'recommendation_logs',
@@ -124,6 +127,20 @@ const requiredColumns = {
     'created_at',
     'updated_at',
   ],
+  campaigns: [
+    'id',
+    'title',
+    'description',
+    'target_type',
+    'starts_at',
+    'ends_at',
+    'is_published',
+    'created_by',
+    'created_at',
+    'updated_at',
+  ],
+  campaign_categories: ['campaign_id', 'target_type', 'category_id'],
+  campaign_services: ['campaign_id', 'target_type', 'service_id'],
   reviews: [
     'booking_id',
     'customer_id',
@@ -566,16 +583,37 @@ function validateRoutinesAndTriggers(sqlSources, tables) {
   }
 
   const triggers = new Set();
-  const triggerRegex = /CREATE\s+TRIGGER\s+([a-z_][a-z0-9_]*)[\s\S]*?\bON\s+([a-z_][a-z0-9_]*)[\s\S]*?EXECUTE\s+FUNCTION\s+([a-z_][a-z0-9_]*)\s*\(\s*\)\s*;/gi;
+  const triggerDefinitions = new Map();
+  const triggerRegex = /CREATE\s+(CONSTRAINT\s+)?TRIGGER\s+([a-z_][a-z0-9_]*)\s+([^;]*);/gi;
   while ((match = triggerRegex.exec(combinedSql))) {
-    const triggerName = match[1].toLowerCase();
-    const tableName = match[2].toLowerCase();
-    const functionName = match[3].toLowerCase();
+    const triggerName = match[2].toLowerCase();
+    const definition = match[3];
+    const tableMatch = definition.match(/\bON\s+([a-z_][a-z0-9_]*)\b/i);
+    const functionMatch = definition.match(/\bEXECUTE\s+FUNCTION\s+([a-z_][a-z0-9_]*)\s*\(\s*\)/i);
+    assert(tableMatch, `${triggerName}: trigger table is missing`);
+    assert(functionMatch, `${triggerName}: trigger function is missing`);
+    const tableName = tableMatch[1].toLowerCase();
+    const functionName = functionMatch[1].toLowerCase();
     const triggerKey = `${tableName}.${triggerName}`;
     assert(!triggers.has(triggerKey), `Duplicate trigger ${triggerKey}`);
     assert(tables.has(tableName), `${triggerName}: trigger table does not exist: ${tableName}`);
     assert(functions.has(functionName), `${triggerName}: trigger function does not exist: ${functionName}`);
     triggers.add(triggerKey);
+    triggerDefinitions.set(triggerKey, { constraint: Boolean(match[1]), definition, functionName });
+  }
+
+  for (const tableName of ['campaigns', 'campaign_categories', 'campaign_services']) {
+    const triggerKey = `${tableName}.${tableName}_require_target`;
+    const trigger = triggerDefinitions.get(triggerKey);
+    assert(trigger?.constraint, `${triggerKey}: missing Campaign constraint trigger`);
+    assert(
+      /\bDEFERRABLE\s+INITIALLY\s+DEFERRED\b/i.test(trigger.definition),
+      `${triggerKey}: Campaign target check must be deferred to transaction commit`,
+    );
+    assert(
+      trigger.functionName === 'validate_campaign_has_target',
+      `${triggerKey}: wrong Campaign target validation function`,
+    );
   }
 
   for (const [tableName, table] of tables) {
