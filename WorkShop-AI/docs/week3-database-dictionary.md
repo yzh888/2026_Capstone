@@ -1,6 +1,6 @@
 # Week 3 Database V1 Dictionary
 
-This dictionary began with the 22 business tables created by migrations `002` through `006` and the technical `schema_migrations` table created by the migration runner. It also records later extensions, including `customer_reference_requests` from migration `014`, notification deduplication from migration `015`, `review_analyses` from migration `016`, user profile images from migration `017`, location external identity and privacy from migration `018`, `feedback` from migration `024`, and service administrator removal fields from migration `026`. PostgreSQL migration SQL is authoritative for full types, defaults, index definitions, and trigger bodies. All business UUID primary keys default to `gen_random_uuid()`; monetary amounts use `BIGINT` minor units, never floating point; audit timestamps use `TIMESTAMPTZ`.
+This dictionary began with the 22 business tables created by migrations `002` through `006` and the technical `schema_migrations` table created by the migration runner. It also records later extensions, including `customer_reference_requests` from migration `014`, notification deduplication from migration `015`, `review_analyses` from migration `016`, user profile images from migration `017`, location external identity and privacy from migration `018`, `feedback` from migration `024`, service administrator removal fields from migration `026`, and Campaign Management tables from migration `027`. PostgreSQL migration SQL is authoritative for full types, defaults, index definitions, and trigger bodies. Business UUID primary keys default to `gen_random_uuid()`; Campaign target junctions instead use composite UUID primary keys. Monetary amounts use `BIGINT` minor units, never floating point; audit timestamps use `TIMESTAMPTZ`.
 
 ## Migration and identity
 
@@ -23,6 +23,33 @@ This dictionary began with the 22 business tables created by migrations `002` th
 | `provider_service_areas` | Defines provider coverage around a location. | `id` | `provider_id`, `location_id`, `radius_km`, `created_at` | `provider_id → providers` (`CASCADE`); `location_id → locations` (`RESTRICT`) | Unique provider/location pair; radius must be positive. | Many-to-many bridge between providers and locations, with radius metadata. |
 | `services` | Stores provider service listings and administrator removal details without deleting the listing. | `id` | `provider_id`, `category_id`, `title`, `description`, `price_minor`, `currency`, `skills`, `status`, nullable `admin_removed_at` and `admin_removal_reason` (026), timestamps | `provider_id → providers`; `category_id → categories` (both `RESTRICT`) | Non-empty title/description; non-negative price; uppercase three-letter currency; no null skill elements; controlled draft/active/inactive/archived status. Administrator removal time and reason are both present or both null; a reason is non-blank and at most 1000 characters; a removed service must have `status = 'inactive'`. | Many services belong to a provider/category; optionally referenced by service requests, quotes, bookings, portfolio items, and event logs. Removal retains those historical references. |
 | `availability` | Stores recurring weekly provider availability. | `id` | `provider_id`, `day_of_week`, local `start_time`/`end_time`, `timezone`, validity dates, `is_available`, timestamps | `provider_id → providers` (`CASCADE`) | Day 0–6; end after start; non-empty timezone; valid-until not before valid-from. API validation additionally requires an accepted IANA time-zone identifier. | Many windows belong to one provider. |
+
+### Campaign Management extension
+
+| Table | Purpose | Primary key | Important columns | Foreign keys | Important constraints | Relationships |
+| --- | --- | --- | --- | --- | --- | --- |
+| `campaigns` | Stores administrator-authored promotion content, target mode, publication flag, and display window. | `id` | `title`, `description`, `target_type`, `starts_at`, `ends_at`, `is_published`, `created_by`, `created_at`, `updated_at` | `created_by → users` (`RESTRICT`) | Non-blank title and description; description at most 5000 characters; `target_type` is `category` or `service`; end after start; unpublished by default. Unique `(id, target_type)` supports typed target foreign keys. Deferred constraint triggers require at least one target in the selected mode at transaction commit. | One Campaign has one or more Category targets or one or more Service targets, never both. Its creator is retained. |
+| `campaign_categories` | Links a category-mode Campaign to selected Categories. | (`campaign_id`, `category_id`) | `target_type` | (`campaign_id`, `target_type`) `→ campaigns` (`CASCADE`); `category_id → categories` (`RESTRICT`) | `target_type = 'category'`; composite primary key prevents duplicate selections. The composite Campaign foreign key rejects rows for service-mode Campaigns. | A selected Category contributes eligible Services in itself and all descendants at public query time. |
+| `campaign_services` | Links a service-mode Campaign to selected Services. | (`campaign_id`, `service_id`) | `target_type` | (`campaign_id`, `target_type`) `→ campaigns` (`CASCADE`); `service_id → services` (`RESTRICT`) | `target_type = 'service'`; composite primary key prevents duplicate selections. The composite Campaign foreign key rejects rows for category-mode Campaigns. | Each selected Service remains a historical target even if it later loses public eligibility. |
+
+| Table | Column | PostgreSQL type | Nullability and default | Additional rule |
+| --- | --- | --- | --- | --- |
+| `campaigns` | `id` | `UUID` | Not null; `gen_random_uuid()` | Primary key. |
+| `campaigns` | `title` | `VARCHAR(160)` | Not null | Must be non-blank after trimming. |
+| `campaigns` | `description` | `TEXT` | Not null | Must be non-blank after trimming and at most 5000 characters. |
+| `campaigns` | `target_type` | `VARCHAR(10)` | Not null | `category` or `service`; unique together with `id`. |
+| `campaigns` | `starts_at`, `ends_at` | `TIMESTAMPTZ` | Both not null | `ends_at > starts_at`. |
+| `campaigns` | `is_published` | `BOOLEAN` | Not null; `FALSE` | Publication alone does not guarantee public visibility. |
+| `campaigns` | `created_by` | `UUID` | Not null | References `users.id` with `ON DELETE RESTRICT`. |
+| `campaigns` | `created_at`, `updated_at` | `TIMESTAMPTZ` | Both not null; `NOW()` | Shared `set_updated_at()` trigger maintains `updated_at`. |
+| `campaign_categories` | `campaign_id` | `UUID` | Not null | Composite primary key with `category_id`; typed Campaign foreign key. |
+| `campaign_categories` | `target_type` | `VARCHAR(10)` | Not null; `'category'` | Fixed by check constraint; participates in typed Campaign foreign key. |
+| `campaign_categories` | `category_id` | `UUID` | Not null | References `categories.id` with `ON DELETE RESTRICT`. |
+| `campaign_services` | `campaign_id` | `UUID` | Not null | Composite primary key with `service_id`; typed Campaign foreign key. |
+| `campaign_services` | `target_type` | `VARCHAR(10)` | Not null; `'service'` | Fixed by check constraint; participates in typed Campaign foreign key. |
+| `campaign_services` | `service_id` | `UUID` | Not null | References `services.id` with `ON DELETE RESTRICT`. |
+
+Public Campaign queries use database time, the existing public Service eligibility rules, and distinct Service IDs. They return only eligible cards and omit Campaigns with no eligible Services. Target deactivation does not delete Campaign history; Campaign Management V1 has no physical-delete API.
 
 ## Request and booking workflow
 
@@ -62,3 +89,4 @@ The Week 8 reference extension is defined by `014_customer_reference_requests.sq
 Migration `023_provider_operational_status.sql` adds the independent `providers.operational_status` column and the `idx_providers_operational_created` index on `(operational_status, created_at DESC, id DESC)`. Existing Providers whose `verification_status` is `suspended` are marked operationally suspended; their verification status is left unchanged because the earlier review outcome is unknown. `users.account_status` controls the whole account, `providers.verification_status` records qualification review, and `providers.operational_status` controls operating eligibility. Changing one does not automatically change the other two.
 Migration `024_feedback.sql` adds the standalone `feedback` table, five lookup indexes, a status-transition trigger, and an `updated_at` trigger. It adds no status-history table or foreign keys to other marketplace records.
 Migration `026_service_admin_removal.sql` adds `services.admin_removed_at` and `services.admin_removal_reason` with paired-nullability, non-blank length, and inactive-status checks. It does not delete services or their historical relationships.
+Migration `027_campaigns.sql` adds the three Campaign tables, five explicit lookup indexes, three deferred nonempty-target constraint triggers, and one `updated_at` trigger. The Campaign indexes cover administrator pagination, published time-window filtering, creator lookup, and reverse Category/Service target lookup. Target replacement must occur within one transaction so the deferred check sees the final target set.

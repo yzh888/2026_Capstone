@@ -1,4 +1,5 @@
 const { getPool } = require('../config/database');
+const { publicServiceEligibilitySql } = require('./marketplace.repository');
 
 function escapeLikePattern(value) {
   return value.replace(/[\\%_]/g, '\\$&');
@@ -131,38 +132,6 @@ const publicBusinessNameColumn = `
   END AS business_name
 `;
 
-const publicProviderEligibilitySql = `
-  p.operational_status = 'active'
-  AND EXISTS (
-    SELECT 1
-    FROM users u
-    WHERE u.id = p.user_id
-      AND u.account_status = 'active'
-      AND EXISTS (
-        SELECT 1
-        FROM user_roles ur
-        JOIN roles r ON r.id = ur.role_id
-        WHERE ur.user_id = u.id
-          AND r.code = 'provider'
-      )
-  )
-`;
-
-const activeCategoryPathSql = `
-  NOT EXISTS (
-    WITH RECURSIVE category_path AS (
-      SELECT root.id, root.parent_id, root.is_active
-      FROM categories root
-      WHERE root.id = c.id
-      UNION
-      SELECT parent.id, parent.parent_id, parent.is_active
-      FROM categories parent
-      JOIN category_path child ON child.parent_id = parent.id
-    )
-    SELECT 1 FROM category_path WHERE is_active = FALSE
-  )
-`;
-
 async function search(filters, client) {
   const values = [];
   function param(value) {
@@ -172,10 +141,7 @@ async function search(filters, client) {
 
   const hasLocation = filters.lat !== undefined && filters.lng !== undefined;
   const conditions = [
-    "s.status = 'active'",
-    activeCategoryPathSql,
-    "p.verification_status NOT IN ('rejected', 'suspended')",
-    publicProviderEligibilitySql,
+    publicServiceEligibilitySql,
   ];
 
   if (filters.categoryId) conditions.push(`s.category_id = ${param(filters.categoryId)}`);
@@ -288,10 +254,7 @@ async function findAlternativeProviders(filters, client) {
 
   const hasLocation = filters.lat !== undefined && filters.lng !== undefined;
   const conditions = [
-    "s.status = 'active'",
-    activeCategoryPathSql,
-    "p.verification_status NOT IN ('rejected', 'suspended')",
-    publicProviderEligibilitySql,
+    publicServiceEligibilitySql,
     `p.id <> ${param(filters.excludeProviderId)}`,
   ];
 
