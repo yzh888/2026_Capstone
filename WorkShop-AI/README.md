@@ -376,6 +376,8 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Services | `POST/GET /services`, `GET/PATCH/DELETE /services/:id` | Active reads are public; unpublished reads and writes are provider-owner/admin scoped; delete deactivates. |
 | Admin categories | `GET/POST /admin/categories`, `GET/PATCH /admin/categories/:categoryId` | Active Admin creates, searches, renames, reparents and deactivates shared Categories. Inactive ancestors make descendants unavailable publicly without deleting history. |
 | Admin content | `GET /admin/services`, `GET /admin/services/:serviceId`, `PATCH /admin/services/:serviceId/remove` | Active Admin inspects all Provider Services and soft-removes a Service with a required reason; the Provider can read the reason but cannot reactivate the listing. |
+| Admin campaigns | `GET/POST /admin/campaigns`, `PATCH /admin/campaigns/:campaignId` | Active Admin lists all Campaigns, creates drafts, edits targets and time windows, and publishes or unpublishes them. |
+| Public campaigns | `GET /campaigns`, `GET /campaigns/:campaignId`, `GET /campaigns/:campaignId/services` | Public listing and detail show only currently displayable Campaigns; Service cards support pagination and an exact `categoryId` filter. |
 | Locations | `GET /location-suggestions`, `POST/GET /locations`, `POST /locations/resolve`, `GET/PATCH /locations/:id` | Geoapify suggestions are public; resolving a signed selection into a private location requires the customer role; manual public-location creation requires provider/admin; public list/detail endpoints exclude private customer addresses; updates require admin. |
 | Service areas | `POST/GET /providers/:providerId/service-areas`, `PATCH/DELETE /provider-service-areas/:id` | Public list; provider-owner/admin writes. |
 | Availability | `POST/GET /providers/:providerId/availability`, `PATCH/DELETE /availability/:id` | Public list; provider-owner/admin writes. |
@@ -396,7 +398,9 @@ include resolved `location` data.
 
 All routes above are under `/api/v1`. Growing list endpoints use `?page=1&limit=20` pagination and controlled module-specific filters.
 
-The Admin Category and Content Management request fields, response shapes, errors and public-visibility rules are detailed in [docs/week3-api.md](docs/week3-api.md). The same contracts are described in the local [OpenAPI specification](backend/docs/openapi.yaml).
+The Admin Category, Content and Campaign Management request fields, response shapes, errors and public-visibility rules are detailed in [docs/week3-api.md](docs/week3-api.md). The same contracts are described in the local [OpenAPI specification](backend/docs/openapi.yaml).
+
+Campaign Management V1 promotes either one or more Categories (including descendants) or one or more selected Services. A Campaign starts unpublished. Public Campaigns must be within their time window and contain at least one currently eligible Service; ineligible Services are omitted, and an empty Campaign is hidden. Eligibility follows the existing public Service rules, including Category ancestry, administrator removal, Provider operating status, account and role status, and verification. Campaigns do not change prices or payment calculations. The Campaign tables are added by migration `027_campaigns.sql`; run `npm run db:migrate` from `backend/` against the configured PostgreSQL database before using these endpoints.
 
 Example provider service creation:
 

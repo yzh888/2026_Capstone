@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `026`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `027`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -119,6 +119,31 @@ erDiagram
         text admin_removal_reason
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    CAMPAIGNS {
+        uuid id PK
+        varchar title
+        text description
+        varchar target_type
+        timestamptz starts_at
+        timestamptz ends_at
+        boolean is_published
+        uuid created_by FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    CAMPAIGN_CATEGORIES {
+        uuid campaign_id PK,FK
+        varchar target_type FK
+        uuid category_id PK,FK
+    }
+
+    CAMPAIGN_SERVICES {
+        uuid campaign_id PK,FK
+        varchar target_type FK
+        uuid service_id PK,FK
     }
 
     AVAILABILITY {
@@ -541,6 +566,11 @@ erDiagram
     LOCATIONS ||--o{ PROVIDER_SERVICE_AREAS : defines_area
     PROVIDERS ||--o{ SERVICES : offers
     CATEGORIES ||--o{ SERVICES : classifies
+    USERS ||--o{ CAMPAIGNS : creates
+    CAMPAIGNS ||--o{ CAMPAIGN_CATEGORIES : selects_categories
+    CATEGORIES ||--o{ CAMPAIGN_CATEGORIES : is_selected
+    CAMPAIGNS ||--o{ CAMPAIGN_SERVICES : selects_services
+    SERVICES ||--o{ CAMPAIGN_SERVICES : is_selected
     PROVIDERS ||--o{ AVAILABILITY : schedules
 
     USERS ||--o{ SERVICE_REQUESTS : creates
@@ -630,6 +660,9 @@ erDiagram
 - `PUSH_DELIVERIES` holds one push task per notification and device (unique pair). `user_id` records the recipient when the task was queued, so a task is cancelled if the device later moves to another account.
 - A feedback ticket belongs to one submitting `USER`; an optional handling `USER` records the last administrator who processed it.
 - An administrator-removed `SERVICE` keeps its existing row and historical relationships. `admin_removed_at` and `admin_removal_reason` must both be set or both be null; a removed service has `status = 'inactive'`.
+- A `CAMPAIGN` selects at least one Category or at least one Service, never both. The junction tables use composite keys to prevent duplicate selections and a constrained target type to prevent mixed modes. A deferred constraint trigger checks the nonempty target set at transaction commit.
+- Category-targeted Campaigns include Services in each selected Category and its descendants at read time; overlapping branches yield each eligible Service once. Service-targeted Campaigns include only selected Services. Public eligibility also depends on the Campaign time window, publication flag, and each Service's current public availability. The Campaign row and selected targets remain when visibility changes.
+- Campaign target junction rows cascade if a Campaign is physically deleted; referenced Categories, Services and the creator `USER` are restricted from deletion while referenced. V1 exposes no Campaign deletion endpoint.
 - A verification submission has at most one business snapshot. Its `submission_id` is both the primary key and a foreign key; existing submissions created before migration `021` may have no snapshot. Each snapshot records the business details and registered location captured for that application.
 - An `AI_CONVERSATION` belongs to one customer `USER` and cascades on user deletion. Each `AI_MESSAGES` assistant reply and each `AI_TOOL_EVENTS` row points to the user turn (`turn_id`) in the same conversation.
 - Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.

@@ -16,6 +16,7 @@ const { adminCustomerRouter } = require('./routes/admin-customer.routes');
 const { adminProviderRouter } = require('./routes/admin-provider.routes');
 const { adminServiceRouter } = require('./routes/admin-service.routes');
 const { authRouter } = require('./routes/auth.routes');
+const { adminCampaignRouter, campaignRouter } = require('./routes/campaign.routes');
 const { healthRouter } = require('./routes/health.routes');
 const { credentialRouter } = require('./routes/credential.routes');
 const { adminFeedbackRouter, feedbackRouter } = require('./routes/feedback.routes');
@@ -122,6 +123,7 @@ app.use(
 );
 app.use('/api/v1/locations', locationRouter);
 app.use('/api/v1/search', searchRouter);
+app.use('/api/v1/campaigns', campaignRouter);
 // AI recommend
 app.use('/api/v1/recommendations', recommendationRouter);
 app.use('/api/v1/ai-v3', aiV3Router);
@@ -145,6 +147,7 @@ app.use('/api/v1/push-devices', pushDeviceRouter);
 app.use('/api/v1/review-analyses', reviewAnalysisRouter);
 app.use('/api/v1/feedback', feedbackRouter);
 app.use('/api/v1/admin/analytics', adminAnalyticsRouter);
+app.use('/api/v1/admin/campaigns', adminCampaignRouter);
 app.use('/api/v1/admin/categories', adminCategoryRouter);
 app.use('/api/v1/admin/customers', adminCustomerRouter);
 app.use('/api/v1/admin/feedback', adminFeedbackRouter);

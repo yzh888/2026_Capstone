@@ -314,6 +314,13 @@ const publicServiceProviderEligibility = `
 
 const publicServiceCategoryEligibility = categoryPathActiveSql('s.category_id');
 
+const publicServiceEligibilitySql = `
+  s.status = 'active'
+  AND s.admin_removed_at IS NULL
+  AND ${publicServiceProviderEligibility}
+  AND ${publicServiceCategoryEligibility}
+`;
+
 async function findServiceById(id, client) {
   const result = await queryable(client).query(
     'SELECT * FROM services WHERE id = $1',
@@ -351,9 +358,7 @@ async function findPublicServiceById(id, client) {
       SELECT s.*
       FROM services s
       WHERE s.id = $1
-        AND s.status = 'active'
-        AND ${publicServiceProviderEligibility}
-        AND ${publicServiceCategoryEligibility}
+        AND ${publicServiceEligibilitySql}
     `,
     [id],
   );
@@ -377,9 +382,7 @@ async function listServices(filters, client) {
   }
 
   if (filters.publicOnly === true) {
-    conditions.push("s.status = 'active'");
-    conditions.push(publicServiceProviderEligibility);
-    conditions.push(publicServiceCategoryEligibility);
+    conditions.push(publicServiceEligibilitySql);
   }
 
   values.push(filters.limit, (filters.page - 1) * filters.limit);
@@ -888,6 +891,7 @@ module.exports = {
   listServices,
   lockCategoryById,
   lockServiceById,
+  publicServiceEligibilitySql,
   removeServiceByAdmin,
   updateAvailability,
   updateCategory,
