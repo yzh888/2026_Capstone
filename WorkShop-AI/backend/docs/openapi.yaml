@@ -37,6 +37,8 @@ tags:
     description: Active administrators can list and handle feedback tickets.
   - name: Admin Analytics
     description: Active administrators can read platform operational counts and Booking trends.
+  - name: Admin Financial
+    description: Active administrators can read currency-specific Payment summaries and trends.
   - name: Portfolio
     description: >
       Provider portfolio media. Binary assets live on the filesystem, not in the
@@ -317,6 +319,53 @@ components:
             properties:
               date: { type: string, format: date, description: UTC calendar date. }
               count: { type: integer, minimum: 0 }
+
+    AdminFinancialSummary:
+      type: object
+      required: [currency, period, succeededAmountMinor, succeededCount, statusCounts]
+      additionalProperties: false
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: AUD }
+        period: { $ref: '#/components/schemas/AdminAnalyticsPeriod' }
+        succeededAmountMinor:
+          type: string
+          pattern: '^[0-9]+$'
+          example: '13500'
+          description: Exact sum of current succeeded Payment amounts in minor units; zero is "0".
+        succeededCount: { type: integer, minimum: 0 }
+        statusCounts:
+          type: object
+          required: [pending, authorized, succeeded, failed, refunded, cancelled]
+          additionalProperties: { type: integer, minimum: 0 }
+          properties:
+            pending: { type: integer, minimum: 0 }
+            authorized: { type: integer, minimum: 0 }
+            succeeded: { type: integer, minimum: 0 }
+            failed: { type: integer, minimum: 0 }
+            refunded: { type: integer, minimum: 0 }
+            cancelled: { type: integer, minimum: 0 }
+
+    AdminFinancialTrend:
+      type: object
+      required: [currency, period, trend]
+      additionalProperties: false
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: AUD }
+        period: { $ref: '#/components/schemas/AdminAnalyticsPeriod' }
+        trend:
+          type: array
+          description: One item for every UTC date in the period, ordered ascending; missing dates have amount "0".
+          items:
+            type: object
+            required: [date, succeededAmountMinor]
+            additionalProperties: false
+            properties:
+              date: { type: string, format: date, description: Payment created_at UTC date. }
+              succeededAmountMinor:
+                type: string
+                pattern: '^[0-9]+$'
+                example: '0'
+                description: Exact current succeeded Payment amount in minor units.
 
     AdminCustomerListItem:
       type: object
@@ -1491,6 +1540,12 @@ components:
       in: query
       description: Number of UTC calendar days, including today.
       schema: { type: integer, enum: [7, 30, 90], default: 30 }
+    AdminFinancialCurrency:
+      name: currency
+      in: query
+      required: true
+      description: One three-letter currency code; case-insensitive input is normalized to uppercase.
+      schema: { type: string, pattern: '^[A-Za-z]{3}$', example: AUD }
     Id:
       name: id
       in: path
@@ -2407,6 +2462,53 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminBookingTrend' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/financial/summary:
+    get:
+      tags: [Admin Financial]
+      summary: Payment amount and status summary
+      description: >
+        Requires a currently active administrator. Filters Payment records by
+        currency and created_at in the inclusive startAt, exclusive endAtExclusive
+        UTC period. Counts all current Payment statuses; only currently succeeded
+        records contribute to succeededAmountMinor. Refunded records are excluded
+        from that amount. Mock and Stripe records are both included, so this is a
+        summary of stored Payment records rather than verified live revenue.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AdminAnalyticsDays'
+        - $ref: '#/components/parameters/AdminFinancialCurrency'
+      responses:
+        '200':
+          description: Currency-specific Payment summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminFinancialSummary' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/financial/trend:
+    get:
+      tags: [Admin Financial]
+      summary: Daily succeeded Payment amounts
+      description: >
+        Uses the same currency, current-status, and Payment created_at UTC period
+        as the summary. Each UTC date appears, including dates with zero amount.
+        A later refund changes the current status and can change past trend values.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AdminAnalyticsDays'
+        - $ref: '#/components/parameters/AdminFinancialCurrency'
+      responses:
+        '200':
+          description: Daily exact amounts in minor units
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminFinancialTrend' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -5932,8 +6034,8 @@ paths:
       description: >
         Creates an internal pending lifecycle record using the booking amount
         and currency. No money is processed and no external payment ID is
-        generated. Every payment response carries mode mock_lifecycle_only.
-        Real gateway integration is deferred to Week 11.
+        generated. This mock endpoint returns mode mock_lifecycle_only. Stripe
+        payment endpoints coexist with this flow.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/BookingId'
@@ -5955,6 +6057,11 @@ paths:
     get:
       tags: [Payments]
       summary: List visible payment records
+      description: >
+        Returns a page of records visible to a booking participant or Admin,
+        including both mock and Stripe payments. The mode describes this page
+        only: mock_lifecycle_only when it contains only mock records, otherwise
+        payment_records. Each record's processor is the authoritative source.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Page'
@@ -5974,7 +6081,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Payment' }
                   pagination: { $ref: '#/components/schemas/Pagination' }
-                  mode: { type: string, example: mock_lifecycle_only }
+                  mode: { type: string, enum: [mock_lifecycle_only, payment_records] }
 
   /payments/{paymentId}/confirm:
     post:
