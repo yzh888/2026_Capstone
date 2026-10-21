@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { AuthLogo } from '../components/AuthLayout';
+import { trackMarketing, type MarketingSource } from '../lib/analytics';
 
 const categories = [
   ['Cleaning', '✦'],
@@ -11,24 +12,28 @@ const categories = [
 ];
 
 export function LandingPage() {
-  return <main className="landing-page">
+  return <main id="landing-main" className="landing-page" onClick={event => {
+    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[data-marketing-source]');
+    if (link) trackMarketing('landing_cta', link.dataset.marketingSource as MarketingSource);
+  }}>
+    <a className="skip-link" href="#landing-content">Skip to content</a>
     <header className="public-header">
       <Link className="public-brand" to="/" ><AuthLogo /></Link>
-      <nav className="public-links">
-        <a href="#services">Find services</a><a href="#how-it-works">How it works</a><a href="#providers">Become a provider</a>
+      <nav className="public-links" aria-label="Main navigation">
+        <a href="#services">Find services</a><a href="#how-it-works">How it works</a><a href="#providers">Become a provider</a><Link to="/help">Help Center</Link>
       </nav>
-      <div className="public-actions"><Link to="/login">Log in</Link><Link className="public-signup" to="/register">Sign up</Link></div>
+      <div className="public-actions"><Link to="/login">Log in</Link><Link data-marketing-source="header" className="public-signup" to="/register">Sign up</Link></div>
     </header>
 
-    <section className="landing-hero">
+    <section className="landing-hero" id="landing-content" tabIndex={-1}>
       <div className="landing-hero-copy">
         <p className="landing-eyebrow">Local help Less guess</p>
         <h1>Find the right local professional for the job.</h1>
         <p>Describe what you need, compare trusted service providers, and move from quote to booking in one clear place.</p>
-        <div className="landing-hero-actions"><Link className="landing-primary" to="/register">Find local services <span>→</span></Link><a className="landing-secondary" href="#how-it-works">See how it works</a></div>
+        <div className="landing-hero-actions"><Link data-marketing-source="hero" className="landing-primary" to="/register">Find local services <span>→</span></Link><a className="landing-secondary" href="#how-it-works">See how it works</a></div>
         <small>Service discovery is available as part of the customer journey after sign-up.</small>
       </div>
-      <div className="landing-visual" >
+      <div className="landing-visual" aria-hidden="true">
         <div className="visual-house"><span className="house-roof" /><span className="house-door" /><i className="house-window window-one" /><i className="house-window window-two" /></div>
         <div className="visual-person"><span className="person-head" /><span className="person-body" /></div>
 
@@ -41,7 +46,7 @@ export function LandingPage() {
     <section className="landing-section landing-services" id="services">
       <div className="landing-section-heading"><p className="landing-eyebrow">Services near you</p><h2>Help for the jobs that keep life moving</h2><p>Explore the service categories currently available through WorkShop AI.</p></div>
       <div className="category-list">{categories.map(([name, icon]) => <div className="category-item" key={name}><span aria-hidden="true">{icon}</span><strong>{name}</strong></div>)}</div>
-      <Link className="landing-text-link" to="/register">Start finding a provider <span>→</span></Link>
+      <Link data-marketing-source="services" className="landing-text-link" to="/register">Start finding a provider <span>→</span></Link>
     </section>
 
     <section className="landing-how" id="how-it-works">
@@ -59,12 +64,12 @@ export function LandingPage() {
     </section>
 
     <section className="provider-cta" id="providers">
-      <div><p className="landing-eyebrow">For local professionals</p><h2>Turn your skills into trusted local work.</h2><p>Create a provider profile, showcase your services, respond to customer needs, and build your reputation over time.</p><Link className="landing-secondary light" to="/register">Become a provider <span>→</span></Link></div>
+      <div><p className="landing-eyebrow">For local professionals</p><h2>Turn your skills into trusted local work.</h2><p>Create a provider profile, showcase your services, respond to customer needs, and build your reputation over time.</p><Link data-marketing-source="provider" className="landing-secondary light" to="/register">Become a provider <span>→</span></Link></div>
       <div className="provider-cta-art" aria-hidden="true"><span /><span /><span /></div>
     </section>
 
-    <section className="landing-final"><h2>Ready to get that job sorted?</h2><p>Join WorkShop AI and take the first step toward the right local help.</p><Link className="landing-primary" to="/register">Get started <span>→</span></Link></section>
+    <section className="landing-final"><h2>Ready to get that job sorted?</h2><p>Join WorkShop AI and take the first step toward the right local help.</p><Link data-marketing-source="final" className="landing-primary" to="/register">Get started <span>→</span></Link></section>
 
-    <footer className="public-footer"><div><AuthLogo /><p>Trusted local services, made simpler.</p></div><nav><a href="#services">Find services</a><a href="#how-it-works">How it works</a><a href="#providers">For providers</a><Link to="/login">Log in</Link><Link to="/register">Sign up</Link></nav><small>© {new Date().getFullYear()} WorkShop AI</small></footer>
+    <footer className="public-footer"><div><AuthLogo /><p>Trusted local services, made simpler.</p></div><nav aria-label="Footer navigation"><a href="#services">Find services</a><a href="#how-it-works">How it works</a><a href="#providers">For providers</a><Link to="/help">Help Center</Link><Link to="/faq">FAQ</Link><Link to="/help#contact-support">Contact Support</Link><Link to="/login">Log in</Link><Link data-marketing-source="footer" to="/register">Sign up</Link></nav><small>© {new Date().getFullYear()} WorkShop AI</small></footer>
   </main>;
 }
