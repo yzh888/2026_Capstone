@@ -107,13 +107,17 @@ Care categories should not be activated until enhanced screening, privacy, safeg
 - Duplicate names and slugs must not be permitted.
 - A category must not reference itself as its parent.
 - Category slugs should remain stable after release to avoid breaking API or analytics references.
+- Admins may move a category under another existing category or back to the root, but moves that would create an ancestor cycle are rejected.
+- `isActive` records the category's own state. Public availability requires that category and every ancestor be active; an inactive parent hides its descendants from public category detail and active lists even when their own flags stay true.
+- An unavailable category path hides linked Services from public lists, detail, search and recommendations without deleting the category, Service or historical Service Request, Quote, Booking and Review rows. Restoring the ancestor can restore eligibility if all other Service and Provider rules still hold.
+- Providers may change an existing Service to another available category. Creating or moving a Service into a category with an inactive ancestor is rejected.
 - A provider may offer multiple service listings across permitted categories.
 - Category-specific required credentials should be configured separately from public category names.
 - AI classification confidence should be recorded, and customers must be able to correct the selected category.
 
 ## 10. Decisions Requiring Client Confirmation
 
-1. Whether the six seeded categories are approved as the final MVP category set.
+1. Which additional categories, if any, should be pre-seeded for the MVP; administrators can add categories later through the API.
 2. Which subcategories should be included in the first user interface.
 3. Which categories require mandatory certificates or licences.
 4. Whether any category requires instant booking rather than quotation-first booking.

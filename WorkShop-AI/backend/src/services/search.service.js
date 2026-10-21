@@ -1,4 +1,5 @@
 const searchRepository = require('../repositories/search.repository');
+const marketplaceRepository = require('../repositories/marketplace.repository');
 const { parseSearchText } = require('./nlp-search.service');
 const { recordInteraction } = require('./interaction.service');
 const { paginationMeta } = require('../validators/common.validators');
@@ -34,7 +35,11 @@ function buildSearchMetadata(filters, effectiveFilters, resultCount) {
 }
 
 async function search(filters, userId = null) {
-  const parsed = filters.q ? parseSearchText(filters.q) : {};
+  let parsed = {};
+  if (filters.q) {
+    const categories = await marketplaceRepository.listAvailableCategoryTerms();
+    parsed = parseSearchText(filters.q, new Date(), categories);
+  }
 
   let inferredSort = parsed.sort; // "affordable" -> price_asc
 

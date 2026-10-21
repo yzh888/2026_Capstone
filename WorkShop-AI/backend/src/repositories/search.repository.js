@@ -1,4 +1,5 @@
 const { getPool } = require('../config/database');
+const { publicServiceEligibilitySql } = require('./marketplace.repository');
 
 function escapeLikePattern(value) {
   return value.replace(/[\\%_]/g, '\\$&');
@@ -131,23 +132,6 @@ const publicBusinessNameColumn = `
   END AS business_name
 `;
 
-const publicProviderEligibilitySql = `
-  p.operational_status = 'active'
-  AND EXISTS (
-    SELECT 1
-    FROM users u
-    WHERE u.id = p.user_id
-      AND u.account_status = 'active'
-      AND EXISTS (
-        SELECT 1
-        FROM user_roles ur
-        JOIN roles r ON r.id = ur.role_id
-        WHERE ur.user_id = u.id
-          AND r.code = 'provider'
-      )
-  )
-`;
-
 async function search(filters, client) {
   const values = [];
   function param(value) {
@@ -157,9 +141,7 @@ async function search(filters, client) {
 
   const hasLocation = filters.lat !== undefined && filters.lng !== undefined;
   const conditions = [
-    "s.status = 'active'",
-    "p.verification_status NOT IN ('rejected', 'suspended')",
-    publicProviderEligibilitySql,
+    publicServiceEligibilitySql,
   ];
 
   if (filters.categoryId) conditions.push(`s.category_id = ${param(filters.categoryId)}`);
@@ -272,9 +254,7 @@ async function findAlternativeProviders(filters, client) {
 
   const hasLocation = filters.lat !== undefined && filters.lng !== undefined;
   const conditions = [
-    "s.status = 'active'",
-    "p.verification_status NOT IN ('rejected', 'suspended')",
-    publicProviderEligibilitySql,
+    publicServiceEligibilitySql,
     `p.id <> ${param(filters.excludeProviderId)}`,
   ];
 

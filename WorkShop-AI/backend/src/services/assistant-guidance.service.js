@@ -1,13 +1,16 @@
 const EXAMPLE_QUERIES = Object.freeze([
   {
+    code: 'plumbing',
     label: 'Water leak or plumbing',
     query: 'Water is leaking under my kitchen sink.',
   },
   {
+    code: 'electrical',
     label: 'Electrical or power problem',
     query: 'The lights in my room keep flickering.',
   },
   {
+    code: 'cleaning',
     label: 'Home or office cleaning',
     query: 'My office needs a thorough clean.',
   },
@@ -26,6 +29,7 @@ function guideRequest(text) {
   if (GREETING.test(normalized) || SMALL_TALK.test(normalized)) {
     return {
       intent: 'greeting',
+      messageCode: 'greeting',
       message: 'Hi! Tell me what you need help with, and I can help you find a local service.',
       suggestedQueries: EXAMPLE_QUERIES,
     };
@@ -37,6 +41,7 @@ function guideRequest(text) {
   ) {
     return {
       intent: 'out_of_scope',
+      messageCode: 'outOfScope',
       message: 'I can help you find local services, but I cannot answer that question here. Please describe a home or local-service problem.',
       suggestedQueries: EXAMPLE_QUERIES,
     };
@@ -48,6 +53,7 @@ function guideRequest(text) {
   ) {
     return {
       intent: 'needs_detail',
+      messageCode: 'needsDetail',
       message: 'What kind of problem do you need help with? Please add one detail or choose an example.',
       suggestedQueries: EXAMPLE_QUERIES,
     };
@@ -55,6 +61,7 @@ function guideRequest(text) {
 
   return {
     intent: 'service_request',
+    messageCode: null,
     message: null,
     suggestedQueries: [],
   };

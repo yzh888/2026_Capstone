@@ -109,9 +109,15 @@ Create a service:
 }
 ```
 
-Service statuses are `draft`, `active`, `inactive`, and `archived`; creation defaults to `draft`. An `active` Service is publicly visible only while its Provider meets the public eligibility rules. A non-active status filter requires authentication: Providers are restricted to their own records, while Admins may inspect any Provider. Supplying an invalid bearer token to either read endpoint returns `401`.
+Service statuses are `draft`, `active`, `inactive`, and `archived`; creation defaults to `draft`. An `active` Service is publicly visible only while its Provider meets the public eligibility rules and its Category and every ancestor are active. A non-active status filter requires authentication: Providers are restricted to their own records, while Admins may inspect any Provider. Supplying an invalid bearer token to either read endpoint returns `401`.
+
+`GET /categories` defaults to `active=true` and returns only categories whose entire ancestor chain is active. Explicit `active=false` filters the category's own `isActive` flag; an active child of an inactive parent is therefore not included in either filtered result. `GET /categories/:id` returns `404 CATEGORY_NOT_FOUND` while the category or any ancestor is inactive. The admin category endpoints below expose the stored hierarchy independently of effective public availability.
+
+Service creation and a Service `categoryId` change require an existing Category whose entire ancestor chain is active; otherwise they return `400 INVALID_CATEGORY`. An inactive ancestor hides existing linked Services from public lists, detail, search and recommendations without deleting or changing their historical records. The Provider may move an existing Service to another available Category through `PATCH /services/:id`. If the old Category path becomes available again, public eligibility is reevaluated from the current Service and Provider state.
 
 An operationally suspended Provider may create or edit an unpublished Service, and an existing Service may be moved out of `active`. Creating an `active` Service, publishing or reactivating an existing Service, and editing a Service that remains `active` return `409 PROVIDER_SUSPENDED`. Admin use of the ordinary Service update endpoint does not bypass this rule. An unavailable account is normally rejected by authentication with `401 ACCOUNT_NOT_AVAILABLE`, and a caller without an allowed role receives `403 FORBIDDEN`. If an authorized write reaches the business eligibility check and another eligibility condition fails, it returns `409 PROVIDER_NOT_ELIGIBLE`. These checks and the Service write share a transaction that locks the Provider row. Restoring operating status permits publication only when the other eligibility checks also pass.
+
+Service responses include `adminRemovedAt` and `adminRemovalReason`, both `null` until administrator soft removal. An owning Provider can read their unpublished or removed Service and its reason with the authorized `GET /services/:id`. The ordinary Service update endpoint cannot restore a removed Service to an active status; it returns `409 SERVICE_ADMIN_REMOVED`. Administrator removal is described below.
 
 ## Locations, service areas, and availability
 
@@ -259,7 +265,9 @@ All five rating dimensions are required integers from 1 to 5: `overallRating`, `
 | `POST` | `/bookings/:bookingId/payments` | Booking customer | Create a pending internal mock lifecycle record using booking amount/currency. |
 | `GET` | `/payments` | Booking participant or admin | Paginated visible payment records; optional `status`. |
 
-Every payment response includes `mode: "mock_lifecycle_only"`. No money is processed, no external payment ID is generated, and no payment status-success endpoint is exposed. Real gateway integration is deferred to Week 11.
+The original Week 3 mock lifecycle remains available for demos. The later Stripe integration also writes to `payments` with `processor = 'stripe'`, synchronizes payment status, and supports full refunds; see `docs/stripe-payment-integration.md`. `GET /payments` lists records from both processors and exposes each record's `processor`.
+
+The list response's `mode` describes only the returned page: it is `mock_lifecycle_only` when the page is non-empty and contains only mock records, and `payment_records` when the page includes Stripe records or is empty. Use each record's `processor` to identify its source.
 
 ## Notifications
 
@@ -287,6 +295,78 @@ The server selects the previous customer; the caller never supplies a previous-c
 The status paths are `pending → accepted → answered` and `pending → declined`. Responses expose `id`, `providerId`, `requestMessage`, `responseText`, `status`, `decisionAt`, `answeredAt`, `createdAt`, and `updatedAt`; `serviceRequestId` is exposed only to the requester or admin. The previous customer's identity and booking are never in the response. A provider cannot read a reference merely because it concerns their business.
 
 Each successful transition writes a notification in the same database transaction, using one of `reference_request_received`, `reference_request_accepted`, `reference_request_declined`, or `reference_response_received`. Each reference notification's metadata is `{ "referenceRequestId": "uuid", "providerId": "uuid" }`, with no customer identity or booking ID. The notification deduplication key is `<type>:<referenceRequestId>`. The existing `GET /notifications` and `PATCH /notifications/:id/read` endpoints support polling and read state; this feature does not add WebSocket delivery.
+
+## Admin Category Management V1
+
+All paths in this section are under `/api/v1` and require a currently active account with the `admin` role. These endpoints manage the shared Category tree; they do not delete Categories or rewrite linked historical Services.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/admin/categories` | Paginated list, including inactive Categories. |
+| `POST` | `/admin/categories` | Create a root or child Category. |
+| `GET` | `/admin/categories/:categoryId` | Read stored Category detail, even when publicly unavailable. |
+| `PATCH` | `/admin/categories/:categoryId` | Change name, parent or own active flag. |
+
+`GET /admin/categories` accepts `page` (default `1`), `limit` (default `20`, maximum `100`), `active` (`true` or `false`, checking the row's own `isActive` value), and `q` (trimmed, 1–200 characters, case-insensitive literal match on name or slug). Filters may be combined. Results are ordered by name ascending, then ID ascending. Unlike the public list, this admin list includes active descendants of inactive parents and inactive rows. It returns `{ "categories": [...], "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 } }`; an empty result has `totalPages: 0`. Detail, creation and update return `{ "category": ... }` (HTTP `200`, `201`, and `200` respectively). Each Category has `id`, `parentId`, `name`, `slug`, `isActive`, `createdAt`, and `updatedAt`.
+
+`POST /admin/categories` accepts only `name` (trimmed, 1–100 characters), `slug` (1–120 lowercase ASCII letters/digits with single hyphens between segments), optional `parentId` (UUID or `null`), and optional `isActive` (boolean, default `true`). `PATCH /admin/categories/:categoryId` requires at least one of `name`, `parentId` (UUID or `null`, which moves the Category to the root), and `isActive`. Slug cannot be edited. Parent must exist; the API rejects self-parenting and descendant cycles. An existing inactive parent may be selected, but the child cannot become publicly available until the parent path is active. Repeating an unchanged PATCH succeeds without updating its timestamp.
+
+`isActive` records only the Category's own flag. Effective availability requires it **and every ancestor** to be active. Disabling a parent therefore hides its descendants and linked Services from public discovery without flipping each child's flag or deleting Service, Service Request, Quote, Booking or Review history. Enabling the parent again can restore availability if the descendant, Service and Provider still meet their own rules. Providers may reclassify their own existing Services into an available Category with `PATCH /services/:id`; they cannot create or move a Service into a Category with an inactive ancestor.
+
+Invalid input returns `400 VALIDATION_ERROR`; a missing parent returns `400 INVALID_PARENT_CATEGORY`; a proposed hierarchy cycle returns `400 CATEGORY_PARENT_CYCLE`. Missing/invalid authentication or an inactive account returns `401`; an authenticated non-admin returns `403 FORBIDDEN`. Missing Category detail/update returns `404 CATEGORY_NOT_FOUND`. Duplicate names or slugs return `409 CATEGORY_ALREADY_EXISTS`.
+
+## Admin Content Management V1
+
+Content Management here means administrator moderation of Provider Services. All paths are under `/api/v1` and require a currently active `admin` account. Removal is soft: the Service row and historical references remain.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/admin/services` | Paginated list across all Providers and Service states. |
+| `GET` | `/admin/services/:serviceId` | Read Service management detail, including removal metadata. |
+| `PATCH` | `/admin/services/:serviceId/remove` | Remove a Service from public discovery and record a reason. |
+
+`GET /admin/services` accepts `page` (default `1`), `limit` (default `20`, maximum `100`), `providerId` (UUID), `status` (`draft`, `active`, `inactive`, `archived`), and `q` (trimmed, 1–200 characters). `q` matches a case-insensitive literal part of Service title, Provider business name or Provider owner's display name. Filters may be combined. Results include removed and otherwise unpublished Services, ordered by creation time descending, then ID descending. The list returns `{ "services": [...], "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 } }`; an empty result has `totalPages: 0`. Detail and removal return `{ "service": ... }` with HTTP `200`.
+
+The admin Service object contains the ordinary Service fields (`id`, `providerId`, `categoryId`, `title`, `description`, `priceMinor`, `currency`, `skills`, `status`, `adminRemovedAt`, `adminRemovalReason`, `createdAt`, `updatedAt`) plus `provider: { "businessName": string, "ownerDisplayName": string }`. The removal fields are `null` before removal. The Provider owner can read a removed Service and its reason through authorized `GET /services/:id`; unrelated public callers receive `404`.
+
+The removal request accepts only a trimmed, nonblank `reason` of at most 1000 characters:
+
+```json
+{
+  "reason": "Unsafe wiring reported."
+}
+```
+
+Successful removal sets `status` to `inactive`, sets `adminRemovedAt`, stores the trimmed `adminRemovalReason`, and returns the updated admin Service object. It does not physically delete the Service or its Service Requests, Quotes, Bookings and Reviews. The Service no longer appears in public Service lists, details, search and recommendations. Provider or admin edits through the ordinary `PATCH /services/:id` cannot reactivate it (`409 SERVICE_ADMIN_REMOVED`); V1 has no restoration endpoint. Existing history remains readable according to each module's authorization, but a removed Service cannot be used to create a new business commitment from an old request or accepted Quote.
+
+Invalid UUID, query or reason returns `400 VALIDATION_ERROR`; missing/invalid authentication or an inactive account returns `401`; an authenticated non-admin returns `403 FORBIDDEN`. A missing Service returns `404 SERVICE_NOT_FOUND`. Removing the same Service again returns `409 SERVICE_ALREADY_REMOVED`; a concurrent state change may return `409 SERVICE_STATE_CHANGED`.
+
+## Campaign Management V1
+
+Campaign Management is separate from administrator Service moderation. A Campaign promotes either one or more Categories, including their descendant Categories, or one or more specifically selected Services. The two target types cannot be mixed in one Campaign. Campaigns provide a discovery entry point for a Search screen; V1 does not change Service prices, payment calculations or ordinary search ranking. There are no coupons, discounts, enrolments, rewards, banner uploads, marketing statistics or physical deletion. All paths below are under `/api/v1`.
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/admin/campaigns` | Admin | Paginated list of all Campaigns, including drafts, future, current and ended Campaigns. |
+| `POST` | `/admin/campaigns` | Admin | Create an unpublished Campaign with Category or Service targets. |
+| `PATCH` | `/admin/campaigns/:campaignId` | Admin | Edit content, time window or the complete target set; publish or unpublish. |
+| `GET` | `/campaigns` | Public | Paginated list of Campaigns currently eligible for display. |
+| `GET` | `/campaigns/:campaignId` | Public | Displayable Campaign detail and current Category filter options. |
+| `GET` | `/campaigns/:campaignId/services` | Public | Paginated eligible Service cards in the Campaign, optionally filtered by Category. |
+
+Admin routes require a currently active account with a current `admin` role. Authentication checks account state and role assignments in the database; a historical JWT role alone is insufficient. The public routes require no authentication. `GET /admin/campaigns` and `GET /campaigns` accept only `page` (default `1`) and `limit` (default `20`, maximum `100`). Both return `{ "campaigns": [...], "pagination": { "page": 1, "limit": 20, "total": 1, "totalPages": 1 } }`, with `totalPages: 0` when empty. The admin list is ordered by `createdAt` descending, then `id` descending. The public list is ordered by `startsAt` descending, then `id` descending. Pagination totals reflect the eligible rows in the particular list.
+
+`POST /admin/campaigns` accepts `title` (trimmed, 1–160 characters), `description` (trimmed, 1–5000 characters), `startsAt` and `endsAt` (ISO 8601 timestamps with offsets), and exactly one of `categoryIds` or `serviceIds`. The selected field must be a nonempty array of distinct UUIDs; the other field must be omitted. `endsAt` must be later than `startsAt`. `categoryIds` selects Categories and all of their descendants; overlapping selections do not duplicate Services. `serviceIds` selects only those Service rows. The server derives `targetType` (`category` or `service`) from the selected field, obtains `createdBy` from the authenticated administrator, and sets `isPublished` to `false`. None of these server-managed fields can be supplied on creation. The response is `201 { "campaign": ... }`.
+
+`PATCH /admin/campaigns/:campaignId` accepts at least one of `title`, `description`, `startsAt`, `endsAt`, `isPublished`, `categoryIds` or `serviceIds`. Content and time fields use the creation rules, and the resulting time window must remain valid. `isPublished` is a boolean. If either target array is supplied, it must be nonempty and contain distinct UUIDs; the other target array must be omitted. The supplied array **replaces the entire target set** and may switch the Campaign's target type. A content-only or publication-only PATCH preserves the target set. Repeating the current values succeeds without another change. The response is `200 { "campaign": ... }`.
+
+An admin Campaign object contains `id`, `title`, `description`, `targetType`, `categoryIds`, `serviceIds`, `startsAt`, `endsAt`, `isPublished`, `createdBy`, `createdAt` and `updatedAt`. Exactly one target ID array is nonempty; the other is empty. Target IDs are returned in a stable UUID order. A public Campaign object contains `id`, `title`, `description`, `targetType`, `startsAt` and `endsAt`. No scheduled, active or expired status is stored or returned.
+
+The public routes evaluate eligibility using the current database time on every request: `isPublished = true`, `startsAt <=` the database time and the database time `< endsAt`. A Category-targeted Campaign includes Services whose current Category is one of the selected Categories or a descendant; an inactive Category or ancestor excludes that branch. A Service-targeted Campaign includes only selected Services, even if a selected Service later changes Category. In both modes, each Service must satisfy the existing public Service rules: active status, no administrator removal, active Category ancestry, and an operationally active Provider whose owner account is active and still has the provider role. Verification status must be neither `rejected` nor `suspended`; existing public rules allow `unverified` and `pending`. Only eligible Services appear, and a Campaign with no eligible Services is absent from the public list and returns `404` from both public Campaign-specific routes. A Campaign may remain published while temporarily ineligible and reappear if eligibility returns before its end time. Its stored targets and history are retained.
+
+`GET /campaigns/:campaignId` returns `{ "campaign": ..., "categories": [...] }`. `categories` contains the distinct **actual** Categories of currently eligible Campaign Services, each with `id`, `name` and `slug`, ordered by name and then ID ascending. These are the filter choices for the activity screen. `GET /campaigns/:campaignId/services` accepts `page` and `limit` with the same defaults and limits as other lists, plus optional `categoryId` (UUID). The filter matches a Service's current Category exactly, including a descendant Category in a Category-targeted Campaign. A valid Category ID with no matching Campaign Services returns an empty list, not an error. The response is `{ "results": [...], "pagination": ... }`; each result uses the existing public `/search` Service-card fields, including `serviceId`, Category and Provider labels, rating and reference price. Without location input, `distanceKm` and `matchedLocation` are `null`. Results are ordered by Service `createdAt` descending and then Service ID descending, with no duplicate Service cards.
+
+Invalid UUIDs, unknown fields, duplicate or empty target arrays, mixed target types and invalid time windows return `400 VALIDATION_ERROR`. A well-formed Category or Service target ID that does not exist returns `400 INVALID_CAMPAIGN_TARGET`. Missing or invalid authentication, or an inactive admin account, returns `401`; an authenticated non-admin returns `403 FORBIDDEN`. A missing Campaign returns `404 CAMPAIGN_NOT_FOUND`; the same public error is used for an unpublished, out-of-window or empty Campaign so private activity is not disclosed.
 
 ## Admin Customer Management V1
 
@@ -408,6 +488,25 @@ Both endpoints accept only the optional `days` query parameter: `7`, `30`, or `9
 `GET /admin/analytics/bookings` returns the same `period` object and `trend`, an ascending array of `{ "date": "YYYY-MM-DD", "count": integer }`. It has exactly `days` entries. Each date is a UTC date derived from `bookings.created_at`; dates with no new Bookings have `count: 0`. Cancelled Bookings remain in the trend.
 
 Both endpoints read the existing PostgreSQL tables. A missing table or database failure is an error, not a zero count. Invalid or extra query parameters return `400 VALIDATION_ERROR`; missing or invalid authentication and inactive accounts return `401`; authenticated non-admin accounts return `403`.
+
+## Admin Financial Reporting V1
+
+Financial Reporting is a separate, read-only view of stored Payment records. It does not change Platform Analytics, Payment, or Booking state. Both endpoints are under `/api/v1` and require a currently active Admin; current account status and role assignments are checked against the database.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/admin/financial/summary?days=30&currency=AUD` | Exact succeeded Payment amount and counts for every Payment status. |
+| `GET` | `/admin/financial/trend?days=30&currency=AUD` | Daily succeeded Payment amounts, including zero-amount dates. |
+
+`currency` is required and is one case-insensitive three-letter code, normalized to uppercase. No currency is chosen implicitly, and amounts from different currencies are never added together. `days` accepts only `7`, `30`, or `90` and defaults to `30`. The period contains that many UTC calendar dates, including today: `period.startAt` is inclusive UTC midnight, and `period.endAtExclusive` is the next UTC midnight after the last date. Both queries filter `payments.created_at`, not `paid_at`, so a payment created earlier and settled during the period is excluded.
+
+Summary returns `currency`, `period: { days, startAt, endAtExclusive }`, `succeededAmountMinor`, `succeededCount`, and `statusCounts`. `statusCounts` contains non-negative counts for `pending`, `authorized`, `succeeded`, `failed`, `refunded`, and `cancelled`, including zero for statuses with no records. `succeededAmountMinor` is the exact sum of `amount_minor` for records whose **current** status is `succeeded`, represented as a base-10 integer string (for example, `"13500"` or `"0"`). Failed, pending, authorized, cancelled, and refunded records do not contribute to that amount. `succeededCount` equals `statusCounts.succeeded`.
+
+Trend returns `currency`, the same `period`, and exactly `days` ascending entries of `{ "date": "YYYY-MM-DD", "succeededAmountMinor": "0" }`. Each date comes from Payment `created_at` in UTC. Dates without a currently succeeded Payment have amount `"0"`. Because a Stripe refund changes the Payment's current status to `refunded`, a later refund can change a previously reported summary or trend value; V1 does not reconstruct historical balances.
+
+Both Mock and Stripe Payment records are included. `processor` identifies the source of an individual record, but the table does not distinguish Stripe test mode from live mode. The aggregate response therefore omits `paymentSource` and must not be presented as verified live revenue. Payment Records reuse the existing paginated `GET /payments` endpoint; it accepts `page`, `limit`, and optional `status`, but does not filter by the Financial Reporting `days` or `currency` parameters.
+
+Invalid, missing, duplicate, or extra query parameters return `400 VALIDATION_ERROR`; missing or invalid authentication and inactive accounts return `401`; authenticated non-admin accounts, including former admins whose role was revoked, return `403`. No payment credentials, tokens, or personal records are returned by these aggregate endpoints.
 
 ## Internal interaction logging
 

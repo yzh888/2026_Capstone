@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { categoriesApi } from '../api/categories';
 import { searchApi, type SearchQuery } from '../api/search';
 import { SearchActiveFilters, SearchFiltersSidebar, type SearchFilterUpdates } from '../components/search/SearchFilters';
@@ -11,6 +12,8 @@ import { recommendationApi } from '../api/recommendations';
 import type { AssistantGuidanceResponse, Category, RecommendationResponse, SearchLocation, SearchResponse, SearchResult, SemanticPreviewResponse } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
 import { cacheSearchResponse, cachedSearchResponse, comparisonSelectionIds, setComparisonSelection } from '../utils/searchComparison';
+import { userMessageText, type UserMessage } from '../utils/errors';
+import { serverText } from '../utils/serverText';
 
 function optionalNumber(params: URLSearchParams, key: string) {
   const value = params.get(key);
@@ -61,6 +64,7 @@ export function searchQueryFromParams(params: URLSearchParams): SearchQuery {
 }
 
 export function SearchResultsPage() {
+  const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -77,7 +81,7 @@ export function SearchResultsPage() {
   const [selectedService, setSelectedService] = useState<SearchResult | null>(null);
   const [selectedServiceStep, setSelectedServiceStep] = useState<'detail' | 'booking'>('detail');
   const [comparisonIds, setComparisonIds] = useState<string[]>(() => comparisonSelectionIds(searchParams.toString()));
-  const [comparisonMessage, setComparisonMessage] = useState('');
+  const [comparisonMessage, setComparisonMessage] = useState<UserMessage | null>(null);
   const serviceDetailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
   const { locations: bookingLocations, status: locationsStatus } = useLocations();
@@ -88,7 +92,7 @@ export function SearchResultsPage() {
 
   useEffect(() => {
     setComparisonIds(comparisonSelectionIds(serializedParams));
-    setComparisonMessage('');
+    setComparisonMessage(null);
   }, [serializedParams]);
 
   useEffect(() => {
@@ -333,7 +337,7 @@ export function SearchResultsPage() {
   const toggleComparison = (service: SearchResult) => {
     const isSelected = comparisonIds.includes(service.serviceId);
     if (!isSelected && comparisonIds.length >= 3) {
-      setComparisonMessage('You can compare up to 3 services.');
+      setComparisonMessage({ key: 'search.results.compareLimit' });
       return;
     }
     const next = isSelected
@@ -341,12 +345,12 @@ export function SearchResultsPage() {
       : [...comparisonIds, service.serviceId];
     setComparisonIds(next);
     setComparisonSelection(serializedParams, next);
-    setComparisonMessage('');
+    setComparisonMessage(null);
   };
 
   const openComparison = () => {
     if (comparisonIds.length < 2) {
-      setComparisonMessage('Choose at least 2 services to compare.');
+      setComparisonMessage({ key: 'search.results.compareMinimum' });
       return;
     }
     navigate(`/customer/search/compare${location.search}`);
@@ -362,7 +366,7 @@ export function SearchResultsPage() {
   const lng = optionalNumber(searchParams, 'lng');
   const hasCoordinates = lat !== undefined && lng !== undefined;
   const selectedSearchLocation = searchLocationFromParams(searchParams);
-  const locationLabel = selectedSearchLocation?.label || (hasCoordinates ? 'Selected location' : '');
+  const locationLabel = selectedSearchLocation?.label || (hasCoordinates ? t('search.common.selectedLocation') : '');
   const sort = optionalSort(searchParams, hasCoordinates) ?? 'newest';
   const isGuidance = response !== null && 'intent' in response;
   const guidanceResponse = isGuidance ? response as AssistantGuidanceResponse : null;
@@ -381,17 +385,17 @@ export function SearchResultsPage() {
 
   return <><main className="search-results-page">
     <div className="search-results-shell">
-      <div className="search-results-breadcrumb"><Link to={`/customer/search${serializedParams ? `?${serializedParams}` : ''}`}>← Search Home</Link></div>
+      <div className="search-results-breadcrumb"><Link to={`/customer/search${serializedParams ? `?${serializedParams}` : ''}`}>{t('search.results.backHome')}</Link></div>
 
-      <section className="search-results-toolbar" aria-label="Update service search">
+      <section className="search-results-toolbar" aria-label={t('search.results.toolbarLabel')}>
         <form onSubmit={submitSearch} noValidate>
           <svg className="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></svg>
           <label className="search-results-query" htmlFor="results-search-query">
-            <span>Service search</span>
-            <input id="results-search-query" value={queryInput} onChange={(event) => { setQueryInput(event.target.value); setQueryError(''); }} placeholder="Search for a service" aria-invalid={Boolean(queryError)} />
+            <span>{t('search.results.queryLabel')}</span>
+            <input id="results-search-query" value={queryInput} onChange={(event) => { setQueryInput(event.target.value); setQueryError(''); }} placeholder={t('search.results.queryPlaceholder')} aria-invalid={Boolean(queryError)} />
           </label>
-          {locationLabel ? <div className="search-results-location"><span>Near</span><strong>{locationLabel}</strong></div> : null}
-          <button type="submit">Search</button>
+          {locationLabel ? <div className="search-results-location"><span>{t('search.results.near')}</span><strong>{locationLabel}</strong></div> : null}
+          <button type="submit">{t('search.common.search')}</button>
         </form>
         {queryError ? <p className="search-error" role="alert">{queryError}</p> : null}
       </section>
@@ -399,10 +403,10 @@ export function SearchResultsPage() {
       <div className="search-results-main" ref={resultsTopRef}>
         <header className="search-results-summary">
           <div>
-            <p className="search-eyebrow">Local service discovery</p>
-            <h1>{guidanceResponse ? 'How can we help?' : query ? <>Results for “{query}”</> : 'Available services'}</h1>
+            <p className="search-eyebrow">{t('search.results.eyebrow')}</p>
+            <h1>{guidanceResponse ? t('search.results.guidanceTitle') : query ? t('search.results.resultsFor', { query }) : t('search.results.availableServices')}</h1>
           </div>
-          {status === 'success' && pagination ? <p><strong>{pagination.total}</strong> {pagination.total === 1 ? 'service' : 'services'} found</p> : null}
+          {status === 'success' && pagination ? <p><strong>{pagination.total}</strong> {t('search.results.servicesFound', { count: pagination.total })}</p> : null}
         </header>
 
         {!guidanceResponse ? <SearchActiveFilters params={searchParams} categories={categories}  hasCoordinates={hasCoordinates} onChange={changeFilters} onClear={clearFilters} /> : null}
@@ -419,43 +423,43 @@ export function SearchResultsPage() {
             onClear={clearFilters}
           /> : null}
 
-          <section className="search-results-content" aria-label="Search results">
+          <section className="search-results-content" aria-label={t('search.results.resultsLabel')}>
             {!guidanceResponse ? <div className="search-results-controls">
               {isAiResults ? (
                 <span className="search-ai-status">
-                  ⭐ Results ranked by AI-recommendation
+                  {t('search.results.aiRanked')}
                 </span>
               ) : null}
-              {isSemanticPreview ? <span className="search-ai-status">Semantic matches · not filtered by location</span> : null}
+              {isSemanticPreview ? <span className="search-ai-status">{t('search.results.semanticPreview')}</span> : null}
 
-              <label className="search-sort" htmlFor="search-sort-select"><span>Sort by</span>
+              <label className="search-sort" htmlFor="search-sort-select"><span>{t('search.results.sortBy')}</span>
                 <select id="search-sort-select" value={sort} onChange={(event) => changeFilters({ sort: event.target.value === 'newest' ? null : event.target.value })}>
-                  <option value="newest">Newest</option>
-                  <option value="price_asc">Price: Low to High</option>
-                  <option value="price_desc">Price: High to Low</option>
-                  <option value="rating_desc">Rating</option>
-                  <option value="distance_asc" disabled={!hasCoordinates}>Distance</option>
+                  <option value="newest">{t('search.results.sortNewest')}</option>
+                  <option value="price_asc">{t('search.results.sortPriceAsc')}</option>
+                  <option value="price_desc">{t('search.results.sortPriceDesc')}</option>
+                  <option value="rating_desc">{t('search.results.sortRating')}</option>
+                  <option value="distance_asc" disabled={!hasCoordinates}>{t('search.results.sortDistance')}</option>
                 </select>
               </label>
-              {results.length ? <div className="search-compare-control"><span>{comparisonIds.length}/3 selected</span><button type="button" onClick={openComparison}>Compare</button></div> : null}
+              {results.length ? <div className="search-compare-control"><span>{t('search.results.compareSelected', { selected: comparisonIds.length })}</span><button type="button" onClick={openComparison}>{t('search.common.compare')}</button></div> : null}
             </div> : null}
-            {comparisonMessage ? <p className="search-error" role="status">{comparisonMessage}</p> : null}
+            {comparisonMessage ? <p className="search-error" role="status">{userMessageText(comparisonMessage)}</p> : null}
 
             {status === 'loading' ? <SearchResultsSkeleton /> : null}
             {status === 'error' ? <SearchErrorState onRetry={() => setRetryCount((count) => count + 1)} /> : null}
             {status === 'success' && guidanceResponse ? (
               <section className="search-ai-clarification" aria-live="polite">
                 <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
-                <p className="search-eyebrow">Service search assistant</p>
-                <h2>{guidanceResponse.message}</h2>
-                <div className="search-ai-suggestions" aria-label="Suggested searches">
+                <p className="search-eyebrow">{t('search.results.assistantEyebrow')}</p>
+                <h2>{serverText(i18n, 'guidance', guidanceResponse.messageCode, guidanceResponse.message ?? '')}</h2>
+                <div className="search-ai-suggestions" aria-label={t('search.results.suggestedSearches')}>
                   {guidanceResponse.suggestedQueries.map((suggestion) => (
                     <button
                       type="button"
                       onClick={() => applySuggestedQuery(suggestion.query)}
                       key={suggestion.label}
                     >
-                      {suggestion.label}
+                      {serverText(i18n, 'suggestions', suggestion.code, suggestion.label)}
                     </button>
                   ))}
                 </div>
@@ -464,34 +468,34 @@ export function SearchResultsPage() {
             {showAiClarification && aiResponse ? (
               <section className="search-ai-clarification" aria-live="polite">
                 <span className="search-ai-clarification-icon" aria-hidden="true">?</span>
-                <p className="search-eyebrow">A little more detail would help</p>
-                <h2>{aiResponse.clarificationQuestion}</h2>
-                <p>{aiResponse.message}</p>
-                <div className="search-ai-suggestions" aria-label="Suggested searches">
+                <p className="search-eyebrow">{t('search.results.clarificationEyebrow')}</p>
+                <h2>{serverText(i18n, 'recommendation', aiResponse.clarificationQuestionCode, aiResponse.clarificationQuestion ?? '')}</h2>
+                <p>{serverText(i18n, 'recommendation', aiResponse.messageCode, aiResponse.message)}</p>
+                <div className="search-ai-suggestions" aria-label={t('search.results.suggestedSearches')}>
                   {aiResponse.suggestedQueries.map((suggestion) => (
                     <button
                       type="button"
                       onClick={() => applySuggestedQuery(suggestion.query)}
                       key={suggestion.label}
                     >
-                      {suggestion.label}
+                      {serverText(i18n, 'suggestions', suggestion.code, suggestion.label)}
                     </button>
                   ))}
                 </div>
               </section>
             ) : null}
             {status === 'success' && previewResponse ? (
-              <p role="status">{previewResponse.message}</p>
+              <p role="status">{serverText(i18n, 'preview', previewResponse.messageCode, previewResponse.message)}</p>
             ) : null}
             {status === 'success' && results.length === 0 && !showAiClarification && !guidanceResponse && !previewResponse ? <SearchEmptyState onClear={clearFilters} /> : null}
             {status === 'success' && results.length > 0 ? <div className="search-results-list">
               {results.map((result) => <SearchResultCard result={result} onViewDetails={openServiceDetails} onToggleCompare={toggleComparison} compared={comparisonIds.includes(result.serviceId)} compareDisabled={comparisonIds.length >= 3} key={result.serviceId} />)}
             </div> : null}
 
-            {status === 'success' && pagination && pagination.totalPages > 1 ? <nav className="search-pagination" aria-label="Search results pages">
-              <button type="button" onClick={() => changePage(pagination.page - 1)} disabled={pagination.page <= 1}>← Previous</button>
-              <span>Page <strong>{pagination.page}</strong> of {pagination.totalPages}</span>
-              <button type="button" onClick={() => changePage(pagination.page + 1)} disabled={pagination.page >= pagination.totalPages}>Next →</button>
+            {status === 'success' && pagination && pagination.totalPages > 1 ? <nav className="search-pagination" aria-label={t('search.results.paginationLabel')}>
+              <button type="button" onClick={() => changePage(pagination.page - 1)} disabled={pagination.page <= 1}>{t('search.results.previous')}</button>
+              <span>{t('search.results.page')} <strong>{pagination.page}</strong> {t('search.results.ofTotal', { total: pagination.totalPages })}</span>
+              <button type="button" onClick={() => changePage(pagination.page + 1)} disabled={pagination.page >= pagination.totalPages}>{t('search.results.next')}</button>
             </nav> : null}
           </section>
         </div>
