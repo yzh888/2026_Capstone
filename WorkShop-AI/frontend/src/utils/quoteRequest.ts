@@ -1,3 +1,4 @@
+import { preferenceErrors, preferredInterval, serviceTitleError } from './quotePreference';
 import type { CreateServiceRequestPayload } from '../types/api';
 import type { ServicePresentation } from '../types/servicePresentation';
 import type { BookingRequestDraft } from '../components/booking/BookingRequestForm';
@@ -26,67 +27,21 @@ export function majorToMinorUnits(value: string, fractionDigits = 2): number | n
   return Number.isSafeInteger(result) ? result : null;
 }
 
-export function localDateTimeToIso(date: string, time: string): string | null {
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  const timeMatch = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!dateMatch || !timeMatch) return null;
-
-  const [, yearText, monthText, dayText] = dateMatch;
-  const [, hourText, minuteText] = timeMatch;
-  const year = Number(yearText);
-  const month = Number(monthText);
-  const day = Number(dayText);
-  const hour = Number(hourText);
-  const minute = Number(minuteText);
-  const value = new Date(year, month - 1, day, hour, minute, 0, 0);
-
-  if (
-    value.getFullYear() !== year ||
-    value.getMonth() !== month - 1 ||
-    value.getDate() !== day ||
-    value.getHours() !== hour ||
-    value.getMinutes() !== minute
-  ) return null;
-
-  return value.toISOString();
-}
-
 export function buildServiceRequestPayload(
   service: ServicePresentation,
   draft: BookingRequestDraft,
 ): CreateServiceRequestPayload {
-  const fractionDigits = currencyFractionDigits(service.currency);
-  const preferredStartAt = localDateTimeToIso(draft.preferredDate, draft.preferredStartTime);
-  const preferredEndAt = localDateTimeToIso(draft.preferredDate, draft.preferredEndTime);
-
-  if (!preferredStartAt || !preferredEndAt) {
-    throw new Error('Enter a valid preferred date and time range.');
-  }
-
-  const budgetMinMinor = draft.budgetMin
-    ? majorToMinorUnits(draft.budgetMin, fractionDigits)
-    : null;
-  const budgetMaxMinor = draft.budgetMax
-    ? majorToMinorUnits(draft.budgetMax, fractionDigits)
-    : null;
-
-  if ((draft.budgetMin && budgetMinMinor === null) || (draft.budgetMax && budgetMaxMinor === null)) {
-    throw new Error('Enter a valid budget.');
-  }
-
+  const titleError = serviceTitleError(service.title);
+  if (titleError) throw new Error(titleError);
+  if (service.serviceId !== draft.serviceId || service.providerId !== draft.providerId) throw new Error('The selected service changed. Reopen the quote request.');
+  const errors = preferenceErrors(draft.preferredDate, draft.preferredWindow);
+  if (Object.keys(errors).length) throw new Error(Object.values(errors)[0]);
+  const interval = preferredInterval(draft.preferredDate, draft.preferredWindow)!;
   return {
-    rawQuery: draft.rawQuery.trim(),
-    description: draft.description.trim() || null,
-    categoryId: service.categoryId,
-    locationId: draft.locationId,
-    providerId: draft.providerId,
-    serviceId: draft.serviceId,
-    budgetMinMinor,
-    budgetMaxMinor,
-    currency: service.currency,
-    preferredStartAt,
-    preferredEndAt,
-    urgency: draft.urgency,
-    status: 'open',
+    rawQuery: service.title.trim(), description: null,
+    categoryId: service.categoryId, locationId: draft.locationId,
+    providerId: service.providerId, serviceId: service.serviceId,
+    budgetMinMinor: null, budgetMaxMinor: null, currency: service.currency,
+    ...interval, urgency: draft.urgency, status: 'open',
   };
 }

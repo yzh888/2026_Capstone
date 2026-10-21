@@ -23,15 +23,10 @@ const service: SearchResult = {
 const draft: BookingRequestDraft = {
   serviceId: service.serviceId,
   providerId: service.providerId,
-  rawQuery: service.title,
   preferredDate: '2030-09-29',
-  preferredStartTime: '13:40',
-  preferredEndTime: '15:30',
+  preferredWindow: '12:00',
   locationId: '44444444-4444-4444-8444-444444444444',
-  description: '',
   urgency: 'normal',
-  budgetMin: '',
-  budgetMax: '',
 };
 
 describe('buildServiceRequestPayload', () => {

@@ -9,7 +9,10 @@ import { formatMinorCurrencyExact } from '../../utils/currency';
 import { formatLocationLabel } from '../../utils/location';
 import { messageForError } from '../../utils/errors';
 import { buildServiceRequestPayload } from '../../utils/quoteRequest';
-import { BookingRequestForm, type BookingRequestDraft } from '../booking/BookingRequestForm';
+import { ApiError } from '../../api/client';
+import { createQuoteSubmission } from '../../utils/quoteSubmission';
+import { formatPreference, WINDOW_HINT, preferenceErrors } from '../../utils/quotePreference';
+import { BookingRequestForm, validateQuoteRequestDraft, type BookingRequestDraft } from '../booking/BookingRequestForm';
 
 const categoryStyles: Record<string, string> = {
   Cleaning: 'sage',
@@ -40,33 +43,30 @@ interface ServiceDetailModalProps {
 
 type ServiceModalStep = 'detail' | 'booking' | 'review';
 
-export function ServiceDetailModal({ service, locations, locationsStatus, onClose, initialStep = 'detail' }: ServiceDetailModalProps) {
+export function ServiceDetailModal(props: ServiceDetailModalProps) {
+  return <ServiceDetailModalContent key={`${props.service.serviceId}-${props.service.providerId}`} {...props} />;
+}
+
+function ServiceDetailModalContent({ service, locations, locationsStatus, onClose, initialStep = 'detail' }: ServiceDetailModalProps) {
   const navigate = useNavigate();
+  const openerRef = useRef(document.activeElement as HTMLElement | null);
   const modalRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousStepRef = useRef<ServiceModalStep>('detail');
   const [step, setStep] = useState<ServiceModalStep>(initialStep);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
   const [submitError, setSubmitError] = useState('');
-  const [createdRequestId, setCreatedRequestId] = useState<string | null>(null);
-  const uploadedFiles = useRef(new Set<string>());
-
+  const submission = useRef(createQuoteSubmission(serviceRequestsApi.create, serviceRequestsApi.uploadAttachment));
   const [draft, setDraft] = useState<BookingRequestDraft>({
-    serviceId: service.serviceId,
-    providerId: service.providerId,
-
-    rawQuery: service.title,
-    preferredDate: '',
-    preferredStartTime: '',
-    preferredEndTime: '',
-    locationId: '',
-    description: '',
-    urgency: 'normal',
-
-    budgetMin: '',
-    budgetMax: '',
-    attachments: [],
+    serviceId: service.serviceId, providerId: service.providerId,
+    preferredDate: '', preferredWindow: '', locationId: '', urgency: 'normal', attachments: [],
   });
+  const editDraft = (next: BookingRequestDraft) => {
+    if (!submission.current.edit()) return;
+    setDraft(next);
+    setSubmitError('');
+  };
+  const editLocked = submission.current.locked || submitStatus === 'submitting';
   const titleId = `service-${step}-title-${service.serviceId}`;
   const descriptionId = `service-detail-description-${service.serviceId}`;
   const tone = categoryStyles[service.categoryName] ?? 'sage';
@@ -74,6 +74,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
   const selectedBookingLocation = locations.find((location) => location.id === draft.locationId);
 
   useEffect(() => {
+    const opener = openerRef.current;
     const root = document.getElementById('root');
     const rootWasInert = root?.hasAttribute('inert') ?? false;
     const previousAriaHidden = root?.getAttribute('aria-hidden');
@@ -90,7 +91,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        if (!submission.current.busy) onClose();
         return;
       }
       if (event.key !== 'Tab' || !modalRef.current) return;
@@ -127,6 +128,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
       } else {
         root?.setAttribute('aria-hidden', previousAriaHidden);
       }
+      if (opener?.isConnected) opener.focus();
     };
   }, [onClose]);
 
@@ -145,35 +147,48 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
   };
 
   const closeFromOverlay = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) onClose();
+    if (event.target === event.currentTarget && !submission.current.busy) onClose();
   };
 
-  const submitRequest = async () => {
-    if (submitStatus === 'submitting') return;
+  useEffect(() => {
+    const revalidate = () => {
+      if (document.visibilityState === 'hidden' || submission.current.locked) return;
+      if (draft.preferredWindow && Object.keys(preferenceErrors(draft.preferredDate, draft.preferredWindow)).length) {
+        editDraft({ ...draft, preferredWindow: '' });
+        setSubmitError('Your preferred window is no longer valid. Choose another window.');
+        setStep('booking');
+      }
+    };
+    window.addEventListener('focus', revalidate);
+    document.addEventListener('visibilitychange', revalidate);
+    return () => { window.removeEventListener('focus', revalidate); document.removeEventListener('visibilitychange', revalidate); };
+  }, [draft]);
 
+  const submitRequest = async () => {
+    if (submission.current.busy) return;
+    if (!submission.current.locked) {
+      const errors = validateQuoteRequestDraft(draft, locations, service);
+      if (Object.keys(errors).length) {
+        setSubmitError(Object.values(errors)[0] || 'Check the request details.');
+        setStep('booking');
+        return;
+      }
+    }
     setSubmitStatus('submitting');
     setSubmitError('');
     try {
-      const payload = buildServiceRequestPayload(service, draft);
-      const { serviceRequest } = createdRequestId
-        ? { serviceRequest: { id: createdRequestId } }
-        : await serviceRequestsApi.create(payload);
-      if (!createdRequestId) setCreatedRequestId(serviceRequest.id);
-      const files = draft.attachments ?? [];
-      for (let index = 0; index < files.length; index += 1) {
-        const file = files[index]; const key = `${file.name}-${file.size}-${file.lastModified}`;
-        if (uploadedFiles.current.has(key)) continue;
-        await serviceRequestsApi.uploadAttachment(serviceRequest.id, file);
-        uploadedFiles.current.add(key);
-      }
+      const request = await submission.current.submit(() => buildServiceRequestPayload(service, draft), draft.attachments ?? []);
+      if (!request) return;
       setSubmitStatus('success');
-      navigate(`/customer/requests/${serviceRequest.id}`, {
-        replace: true,
-        state: { successMessage: 'Service request submitted successfully.' },
-      });
+      navigate(`/customer/requests/${request.id}`, { replace: true, state: { successMessage: 'Service request submitted successfully.' } });
     } catch (error) {
       setSubmitStatus('error');
-      setSubmitError(createdRequestId ? `Your request was submitted, but one or more attachments could not be uploaded. ${messageForError(error)} Retry to upload only the failed files.` : messageForError(error));
+      const detail = error instanceof Error ? error.message : messageForError(error);
+      const cooldown = error instanceof ApiError && error.status === 429 ? ' Wait for the Retry-After cooldown, then retry manually.' : '';
+      setSubmitError(submission.current.createdId
+        ? `Your request was submitted. ${detail} Retry to upload only the remaining attachments.`
+        : submission.current.locked ? `${detail} The creation result is unconfirmed. Retry this unchanged submission to recover it safely.`
+          : `${detail}${cooldown}`);
     }
   };
 
@@ -189,7 +204,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
         tabIndex={-1}
         onKeyDown={keepFocusInside}
       >
-        <button ref={closeRef} className="service-detail-close" type="button" aria-label="Close service dialog" onClick={onClose}>×</button>
+        <button ref={closeRef} className="service-detail-close" type="button" aria-label="Close service dialog" disabled={submitStatus === 'submitting'} onClick={() => { if (!submission.current.busy) onClose(); }}>×</button>
 
         {step === 'detail' ? <><div className="service-detail-scroll">
           <header className="service-detail-hero">
@@ -243,8 +258,9 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
           locations={locations}
           locationsStatus={locationsStatus}
           draft={draft}
+          submitError={submitError}
           headingId={titleId}
-          onDraftChange={setDraft}
+          onDraftChange={editDraft}
           onBack={() => setStep('detail')}
           onContinue={() => setStep('review')}
         /> : null}
@@ -252,7 +268,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
         {step === 'review' ? <div className="booking-review-step">
           <div className="booking-review-scroll">
             <header className="booking-request-header">
-              <button className="booking-request-back" type="button" onClick={() => setStep('booking')}><span aria-hidden="true">←</span> Back to edit</button>
+              <button className="booking-request-back" type="button" disabled={editLocked} onClick={() => setStep('booking')}><span aria-hidden="true">←</span> Back to edit</button>
               <p className="search-eyebrow">Review</p>
               <h2 id={titleId} data-service-modal-step-heading tabIndex={-1}>Review your request</h2>
               <p>Confirm the details below before submitting your service request.</p>
@@ -265,43 +281,24 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
 
             <section className="booking-review-card" aria-label="Quote request details">
               <dl>
-                <div>
-                  <dt>Service needed</dt>
-                  <dd>{draft.rawQuery}</dd>
-                </div>
-                <div>
-                  <dt>Preferred date</dt>
-                  <dd>{new Date(`${draft.preferredDate}T00:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</dd>
-                </div>
-                <div><dt>Preferred time</dt><dd>{draft.preferredStartTime}–{draft.preferredEndTime}</dd></div>
+                <div><dt>Preferred date and time window</dt><dd>{formatPreference(draft.preferredDate, draft.preferredWindow)}</dd></div>
                 <div>
                   <dt>Service location</dt>
                   <dd>{selectedBookingLocation ? formatLocationLabel(selectedBookingLocation) : 'Location unavailable'}</dd>
                 </div>
 
-                <div>
-                  <dt>Additional details</dt>
-                  <dd>{draft.description.trim() || 'None provided'}</dd>
-                </div>
-                <div>
-                  <dt>Budget</dt>
-                  <dd>
-                    {draft.budgetMin || draft.budgetMax
-                      ? `${service.currency} ${draft.budgetMin || '0'} – ${draft.budgetMax || 'No maximum'
-                      }`
-                      : 'Not specified'}
-                  </dd>
-                </div>
+                <div><dt>Attachments</dt><dd>{draft.attachments?.length ? draft.attachments.map(file => file.name).join(', ') : 'None selected'}</dd></div>
                 <div><dt>Urgency</dt><dd className="capitalize">{draft.urgency}</dd></div>
               </dl>
             </section>
+            <p className="booking-review-disclosure">{WINDOW_HINT}</p>
             <p className="booking-review-disclosure">This request will be sent to the provider shown above.</p>
             {submitError ? <p className="booking-request-error booking-submit-error" role="alert">{submitError}</p> : null}
           </div>
           <footer className="booking-request-actions">
-            <button className="booking-request-secondary" type="button" onClick={() => setStep('booking')} disabled={submitStatus === 'submitting'}>Back to edit</button>
+            <button className="booking-request-secondary" type="button" onClick={() => setStep('booking')} disabled={editLocked}>Back to edit</button>
             <button className="booking-request-continue" type="button" onClick={submitRequest} disabled={submitStatus === 'submitting'}>
-              {submitStatus === 'submitting' ? 'Submitting…' : 'Submit Request'}
+              {submitStatus === 'submitting' ? 'Submitting…' : submitStatus === 'error' ? 'Retry submission' : 'Submit Request'}
             </button>
           </footer>
         </div> : null}

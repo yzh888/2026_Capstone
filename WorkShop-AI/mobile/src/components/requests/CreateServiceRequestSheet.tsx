@@ -1,20 +1,23 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 
+import { businessDate, formatPreference, preferredInterval, TIME_WINDOWS, WINDOW_HINT, windowAvailable } from '@/src/utils/quotePreference';
+import { createQuoteSubmission } from '@/src/utils/quoteSubmission';
+import { initialDraft, validateQuoteRequestDraft, buildServiceRequestPayload, type RequestDraft } from '@/src/utils/quoteRequest';
 import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
@@ -37,20 +40,9 @@ interface CreateServiceRequestSheetProps {
   onCreated(request: ServiceRequest): void;
 }
 
-interface RequestDraft {
-  rawQuery: string;
-  description: string;
-  locationId: string;
-  preferredDate: string;
-  preferredStartTime: string;
-  preferredEndTime: string;
-  urgency: ServiceRequestUrgency;
-  budgetMin: string;
-  budgetMax: string;
-}
 type PendingAttachment = { key: string; uri: string; name: string; mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'video/mp4'; size: number; status: 'pending' | 'failed' | 'uploaded' };
 
-type DraftErrors = Partial<Record<keyof RequestDraft | 'submit', string>>;
+type DraftErrors = Partial<Record<keyof RequestDraft | 'service' | 'submit', string>>;
 
 const URGENCY_OPTIONS: { label: string; value: ServiceRequestUrgency }[] = [
   { label: 'Low', value: 'low' },
@@ -59,111 +51,8 @@ const URGENCY_OPTIONS: { label: string; value: ServiceRequestUrgency }[] = [
   { label: 'Emergency', value: 'emergency' },
 ];
 
-function initialDraft(service: Service): RequestDraft {
-  return {
-    rawQuery: service.title,
-    description: '',
-    locationId: '',
-    preferredDate: '',
-    preferredStartTime: '',
-    preferredEndTime: '',
-    urgency: 'normal',
-    budgetMin: '',
-    budgetMax: '',
-  };
-}
-
-function localDateValue(date = new Date()) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function localTimeValue(date: Date) {
-  const hour = String(date.getHours()).padStart(2, '0');
-  const minute = String(date.getMinutes()).padStart(2, '0');
-  return `${hour}:${minute}`;
-}
-
 function datePickerValue(value: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-
-  if (!match) return new Date();
-
-  return new Date(
-    Number(match[1]),
-    Number(match[2]) - 1,
-    Number(match[3]),
-  );
-}
-
-function timePickerValue(value: string) {
-  const match = /^(\d{2}):(\d{2})$/.exec(value);
-  const result = new Date();
-
-  if (match) {
-    result.setHours(Number(match[1]), Number(match[2]), 0, 0);
-  }
-
-  return result;
-}
-
-function localDateTimeToIso(date: string, time: string) {
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  const timeMatch = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!dateMatch || !timeMatch) return null;
-
-  const year = Number(dateMatch[1]);
-  const month = Number(dateMatch[2]);
-  const day = Number(dateMatch[3]);
-  const hour = Number(timeMatch[1]);
-  const minute = Number(timeMatch[2]);
-  const value = new Date(year, month - 1, day, hour, minute, 0, 0);
-
-  if (
-    value.getFullYear() !== year ||
-    value.getMonth() !== month - 1 ||
-    value.getDate() !== day ||
-    value.getHours() !== hour ||
-    value.getMinutes() !== minute
-  ) {
-    return null;
-  }
-
-  return value.toISOString();
-}
-
-function currencyFractionDigits(currency: string) {
-  try {
-    return (
-      new Intl.NumberFormat('en', { style: 'currency', currency })
-        .resolvedOptions().maximumFractionDigits ?? 2
-    );
-  } catch {
-    return 2;
-  }
-}
-
-function majorToMinorUnits(value: string, fractionDigits: number) {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(trimmed);
-  if (!match || (match[2]?.length ?? 0) > fractionDigits) return null;
-
-  const scale = 10 ** fractionDigits;
-  const whole = Number(match[1]);
-  const fractional = Number((match[2] ?? '').padEnd(fractionDigits, '0') || '0');
-  const result = whole * scale + fractional;
-  return Number.isSafeInteger(result) ? result : null;
-}
-
-function createSubmissionId() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
-    const random = Math.floor(Math.random() * 16);
-    const value = character === 'x' ? random : (random & 0x3) | 0x8;
-    return value.toString(16);
-  });
+  return new Date(preferredInterval(value || businessDate(), '12:00')!.preferredStartAt);
 }
 
 function formatPrice(amountMinor: number, currency: string) {
@@ -181,10 +70,15 @@ function formatLocation(location: Location) {
 }
 
 function FieldError({ message }: { message?: string }) {
-  return message ? <Text style={styles.fieldError}>{message}</Text> : null;
+  return message ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.fieldError}>{message}</Text> : null;
 }
 
-export function CreateServiceRequestSheet({
+export function CreateServiceRequestSheet(props: CreateServiceRequestSheetProps) {
+  // Closing discards the draft, as before; stable service identity avoids resets on parent renders.
+  return props.visible ? <CreateServiceRequestSheetContent key={`${props.service.id}-${props.provider.id}`} {...props} /> : null;
+}
+
+function CreateServiceRequestSheetContent({
   categoryName,
   provider,
   service,
@@ -200,13 +94,14 @@ export function CreateServiceRequestSheet({
   const [locationsStatus, setLocationsStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
   const [locationReloadKey, setLocationReloadKey] = useState(0);
-  const [submissionId, setSubmissionId] = useState(createSubmissionId);
-  const [attemptedSubmission, setAttemptedSubmission] = useState(false);
+  const submission = useRef(createQuoteSubmission(serviceRequestsApi.create, serviceRequestsApi.uploadAttachment, file => `${file.uri}-${file.name}-${file.mimeType}`));
+  const [step, setStep] = useState<'form' | 'review'>('form');
   const [submitting, setSubmitting] = useState(false);
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
-  const [createdRequestId, setCreatedRequestId] = useState<string | null>(null);
+  const createdRequestId = submission.current.createdId;
+  const editLocked = submitting || submission.current.locked;
 
-  const [pickerField, setPickerField] = useState<'date' | 'startTime' | 'endTime' | null>(null);
+  const [pickerField, setPickerField] = useState<'date' | null>(null);
 
   const [locationMenuOpen, setLocationMenuOpen] = useState(false);
   const locationOptions = useMemo(() => {
@@ -232,17 +127,6 @@ export function CreateServiceRequestSheet({
       label: formatLocation(location),
     }));
   }, [locations, serviceAreas]);
-
-  useEffect(() => {
-    if (!visible) return;
-    setDraft(initialDraft(service));
-    setErrors({});
-    setSubmissionId(createSubmissionId());
-    setAttemptedSubmission(false);
-    setSubmitting(false);
-    setAttachments([]);
-    setCreatedRequestId(null);
-  }, [service, visible]);
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -271,155 +155,60 @@ export function CreateServiceRequestSheet({
     key: Key,
     value: RequestDraft[Key],
   ) => {
+    if (!submission.current.edit()) return;
     setDraft((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined, submit: undefined }));
-    if (attemptedSubmission) {
-      setSubmissionId(createSubmissionId());
-      setAttemptedSubmission(false);
-    }
   };
 
-
-  const handlePickerChange = (
-    event: DateTimePickerEvent,
-    value?: Date,
-  ) => {
-    if (Platform.OS === 'android') {
-      setPickerField(null);
-    }
-
-    if (event.type === 'dismissed' || !value || !pickerField) {
-      return;
-    }
-
-    if (pickerField === 'date') {
-      updateDraft('preferredDate', localDateValue(value));
-      return;
-    }
-
-    if (pickerField === 'startTime') {
-      updateDraft('preferredStartTime', localTimeValue(value));
-      return;
-    }
-
-    updateDraft('preferredEndTime', localTimeValue(value));
-  };
-
-  const validate = () => {
-    const nextErrors: DraftErrors = {};
-    const preferredStartAt = localDateTimeToIso(
-      draft.preferredDate,
-      draft.preferredStartTime,
-    );
-    const preferredEndAt = localDateTimeToIso(
-      draft.preferredDate,
-      draft.preferredEndTime,
-    );
-    const fractionDigits = currencyFractionDigits(service.currency);
-    const budgetMinMinor = draft.budgetMin
-      ? majorToMinorUnits(draft.budgetMin, fractionDigits)
-      : null;
-    const budgetMaxMinor = draft.budgetMax
-      ? majorToMinorUnits(draft.budgetMax, fractionDigits)
-      : null;
-
-    if (!draft.rawQuery.trim()) {
-      nextErrors.rawQuery = 'Describe the service you need.';
-    } else if (draft.rawQuery.length > 4000) {
-      nextErrors.rawQuery = 'Service request must be 4,000 characters or fewer.';
-    }
-
-    if (!draft.preferredDate) {
-      nextErrors.preferredDate = 'Choose a preferred date.';
-    } else if (draft.preferredDate < localDateValue()) {
-      nextErrors.preferredDate = 'Preferred date cannot be in the past.';
-    }
-    if (!draft.preferredStartTime || !preferredStartAt) {
-      nextErrors.preferredStartTime = 'Enter a valid start time using HH:MM.';
-    }
-    if (!draft.preferredEndTime || !preferredEndAt) {
-      nextErrors.preferredEndTime = 'Enter a valid end time using HH:MM.';
-    }
-    if (preferredStartAt && preferredEndAt && preferredEndAt <= preferredStartAt) {
-      nextErrors.preferredEndTime = 'End time must be later than start time.';
-    }
-
-    if (!draft.locationId || !locationOptions.some((item) => item.id === draft.locationId)) {
-      nextErrors.locationId = 'Choose a valid service location.';
-    }
-    if (draft.description.length > 5000) {
-      nextErrors.description = 'Additional details must be 5,000 characters or fewer.';
-    }
-    if (draft.budgetMin && (budgetMinMinor === null || budgetMinMinor <= 0)) {
-      nextErrors.budgetMin = `Use a positive amount with up to ${fractionDigits} decimal places.`;
-    }
-    if (draft.budgetMax && (budgetMaxMinor === null || budgetMaxMinor <= 0)) {
-      nextErrors.budgetMax = `Use a positive amount with up to ${fractionDigits} decimal places.`;
-    }
-    if (
-      budgetMinMinor !== null &&
-      budgetMaxMinor !== null &&
-      budgetMaxMinor < budgetMinMinor
-    ) {
-      nextErrors.budgetMax = 'Maximum budget must be at least the minimum budget.';
-    }
-
-    setErrors(nextErrors);
-    return {
-      valid: Object.keys(nextErrors).length === 0,
-      preferredStartAt,
-      preferredEndAt,
-      budgetMinMinor,
-      budgetMaxMinor,
-    };
-  };
-
-  const submit = async () => {
-    if (submitting) return;
-    const result = validate();
-    if (!result.valid || !result.preferredStartAt || !result.preferredEndAt) return;
-
-    setSubmitting(true);
-    setAttemptedSubmission(true);
-    try {
-      const serviceRequest = createdRequestId ? { id: createdRequestId } : (await serviceRequestsApi.create({
-        rawQuery: draft.rawQuery.trim(),
-        description: draft.description.trim() || null,
-        categoryId: service.categoryId,
-        locationId: draft.locationId,
-        providerId: provider.id,
-        serviceId: service.id,
-        submissionId,
-        budgetMinMinor: result.budgetMinMinor,
-        budgetMaxMinor: result.budgetMaxMinor,
-        currency: service.currency,
-        preferredStartAt: result.preferredStartAt,
-        preferredEndAt: result.preferredEndAt,
-        urgency: draft.urgency,
-        status: 'open',
-      })).serviceRequest;
-      if (!createdRequestId) setCreatedRequestId(serviceRequest.id);
-      for (const item of attachments.filter((entry) => entry.status !== 'uploaded')) {
-        setAttachments((current) => current.map((entry) => entry.key === item.key ? { ...entry, status: 'pending' } : entry));
-        try { await serviceRequestsApi.uploadAttachment(serviceRequest.id, item); setAttachments((current) => current.map((entry) => entry.key === item.key ? { ...entry, status: 'uploaded' } : entry)); }
-        catch { setAttachments((current) => current.map((entry) => entry.key === item.key ? { ...entry, status: 'failed' } : entry)); throw new Error('Some attachments could not be uploaded. Retry to upload only the failed files.'); }
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active' && !submission.current.locked && draft.preferredWindow && !windowAvailable(draft.preferredDate, draft.preferredWindow)) {
+        submission.current.edit();
+        setDraft(current => ({ ...current, preferredWindow: '' }));
+        setErrors({ preferredWindow: 'This window has already started. Choose another window.' });
+        setStep('form');
       }
-      onCreated(serviceRequest as ServiceRequest);
+    });
+    return () => subscription.remove();
+  }, [draft]);
+
+  const handlePickerChange = (event: DateTimePickerEvent, value?: Date) => {
+    if (Platform.OS === 'android') setPickerField(null);
+    if (event.type === 'dismissed' || !value) return;
+    if (!submission.current.edit()) return;
+    const preferredDate = businessDate(value);
+    setDraft(current => ({ ...current, preferredDate, preferredWindow: windowAvailable(preferredDate, current.preferredWindow) ? current.preferredWindow : '' }));
+    setErrors(current => ({ ...current, preferredDate: undefined, preferredWindow: undefined }));
+  };
+  const validate = () => {
+    const nextErrors = validateQuoteRequestDraft(service, provider.id, draft, locationOptions.map(item => item.id));
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+  const continueToReview = () => { if (validate()) { setPickerField(null); setStep('review'); } };
+  const submit = async () => {
+    if (submission.current.busy) return;
+    if (!submission.current.locked && !validate()) { setStep('form'); return; }
+    setSubmitting(true);
+    setErrors({});
+    try {
+      const request = await submission.current.submit(
+        () => buildServiceRequestPayload(service, provider.id, draft, locationOptions.map(item => item.id)), attachments,
+      );
+      if (request) onCreated(request);
     } catch (error) {
-      setErrors((current) => ({
-        ...current,
-        submit:
-          error instanceof ApiError
-            ? error.message
-            : 'Unable to create the request. Please try again.',
-      }));
-    } finally {
-      setSubmitting(false);
-    }
+      setAttachments(current => current.map((entry, index) => ({ ...entry, status: index < submission.current.uploadedCount ? 'uploaded' : 'failed' })));
+      const detail = error instanceof Error ? error.message : 'Unable to submit the request.';
+      const cooldown = error instanceof ApiError && error.status === 429 ? ' Wait for the Retry-After cooldown, then retry manually.' : '';
+      setErrors({ submit: submission.current.createdId
+        ? `Your request was submitted. ${detail} Retry to upload only the remaining attachments.`
+        : submission.current.locked ? `${detail} The creation result is unconfirmed. Retry this unchanged submission to recover it safely.`
+          : `${detail}${cooldown}` });
+    } finally { setSubmitting(false); }
   };
 
   const chooseAttachments = async () => {
-    if (submitting || createdRequestId) return;
+    if (submitting || createdRequestId || !submission.current.edit()) return;
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsMultipleSelection: true, quality: 1 });
     if (result.canceled) return;
     const supported = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']);
@@ -467,16 +256,18 @@ export function CreateServiceRequestSheet({
               </Pressable>
               <View style={styles.headerCopy}>
                 <Text style={styles.eyebrow}>SERVICE REQUEST</Text>
-                <Text style={styles.title}>Request a quote</Text>
+                <Text accessibilityRole="header" style={styles.title}>{step === 'review' ? 'Review your request' : 'Request a quote'}</Text>
               </View>
               <Pressable
                 accessibilityRole="button"
-                disabled={submitting}
+                disabled={editLocked}
                 onPress={() => {
+                  if (!submission.current.edit()) return;
                   setDraft(initialDraft(service));
                   setErrors({});
-                  setSubmissionId(createSubmissionId());
-                  setAttemptedSubmission(false);
+                  setAttachments([]);
+                  setStep('form');
+                  setPickerField(null);
                 }}
                 style={styles.resetButton}>
                 <Text style={styles.resetText}>Reset</Text>
@@ -506,110 +297,46 @@ export function CreateServiceRequestSheet({
                 </View>
               </View>
 
+              <FieldError message={errors.service} />
+              {step === 'review' ? <View style={styles.section}>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>Preferred date and time window</Text>
+                <Text style={styles.sectionHint}>{formatPreference(draft.preferredDate, draft.preferredWindow)}</Text>
+                <Text style={styles.sectionHint}>{WINDOW_HINT}</Text>
+                <Text style={styles.fieldLabel}>Service location</Text>
+                <Text style={styles.sectionHint}>{locationOptions.find(item => item.id === draft.locationId)?.label}</Text>
+                <Text style={styles.fieldLabel}>Urgency</Text><Text style={styles.sectionHint}>{draft.urgency}</Text>
+                <Text style={styles.fieldLabel}>Site photos or video</Text>
+                {attachments.length ? attachments.map(item => <Text key={item.key} style={styles.sectionHint}>{item.name}{item.status === 'uploaded' ? ' · Uploaded' : ''}</Text>) : <Text style={styles.sectionHint}>None selected</Text>}
+                <Text style={styles.sectionHint}>This request will be sent to the provider shown above.</Text>
+              </View> : <>
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>What service do you need?</Text>
-                <Text style={styles.fieldLabel}>Request summary</Text>
-                <TextInput
-                  maxLength={4000}
-                  onChangeText={(value) => updateDraft('rawQuery', value)}
-                  placeholder="Describe the job you need completed"
-                  placeholderTextColor={colors.muted}
-                  style={[styles.input, errors.rawQuery && styles.inputError]}
-                  value={draft.rawQuery}
-                />
-                <FieldError message={errors.rawQuery} />
-              </View>
-
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Preferred date and time</Text>
-
-                <Text style={styles.fieldLabel}>Date</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setPickerField('date')}
-                  style={[
-                    styles.input,
-                    errors.preferredDate && styles.inputError,
-                  ]}>
-                  <Text style={styles.choiceChipText}>
-                    {draft.preferredDate || 'Choose date'}
-                  </Text>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>01 · Preferred date and time</Text>
+                <Text style={styles.fieldLabel}>Preferred date</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Preferred date" onPress={() => setPickerField('date')} style={[styles.input, errors.preferredDate && styles.inputError]}>
+                  <Text style={styles.choiceChipText}>{draft.preferredDate || 'Choose date'}</Text>
                 </Pressable>
                 <FieldError message={errors.preferredDate} />
-
-                <View style={styles.twoColumns}>
-                  <View style={styles.column}>
-                    <Text style={styles.fieldLabel}>Start time</Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={!draft.preferredDate}
-                      onPress={() => setPickerField('startTime')}
-                      style={[
-                        styles.input,
-                        !draft.preferredDate && styles.submitButtonDisabled,
-                        errors.preferredStartTime && styles.inputError,
-                      ]}>
-                      <Text style={styles.choiceChipText}>
-                        {draft.preferredStartTime || 'Choose time'}
-                      </Text>
-                    </Pressable>
-                    <FieldError message={errors.preferredStartTime} />
-                  </View>
-
-                  <View style={styles.column}>
-                    <Text style={styles.fieldLabel}>End time</Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={!draft.preferredDate}
-                      onPress={() => setPickerField('endTime')}
-                      style={[
-                        styles.input,
-                        !draft.preferredDate && styles.submitButtonDisabled,
-                        errors.preferredEndTime && styles.inputError,
-                      ]}>
-                      <Text style={styles.choiceChipText}>
-                        {draft.preferredEndTime || 'Choose time'}
-                      </Text>
-                    </Pressable>
-                    <FieldError message={errors.preferredEndTime} />
-                  </View>
+                <Text style={styles.fieldLabel}>Preferred time window</Text>
+                <Text style={styles.sectionHint}>{!draft.preferredDate ? 'Choose a preferred date first. ' : ''}{WINDOW_HINT} All times are in Australia/Sydney.</Text>
+                <View accessibilityRole="radiogroup" accessibilityLabel="Preferred time window">
+                  {TIME_WINDOWS.map(option => {
+                    const selected = draft.preferredWindow === option.value;
+                    const disabled = !windowAvailable(draft.preferredDate, option.value);
+                    return <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={() => updateDraft('preferredWindow', option.value)} style={[styles.inlineState, { minHeight: 48 }, selected && styles.choiceChipSelected, disabled && styles.submitButtonDisabled]}>
+                      <MaterialIcons name={selected ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={selected ? colors.white : colors.primary} />
+                      <Text style={[styles.choiceChipText, selected && styles.choiceChipTextSelected]}>{option.label}{draft.preferredDate && disabled ? ' (unavailable)' : ''}</Text>
+                    </Pressable>;
+                  })}
                 </View>
-
-                {pickerField ? (
-                  <>
-                    <DateTimePicker
-                      display={pickerField === 'date' ? 'calendar' : 'spinner'}
-                      is24Hour
-                      minuteInterval={pickerField === 'date' ? undefined : 5}
-                      minimumDate={
-                        pickerField === 'date' ? new Date() : undefined
-                      }
-                      mode={pickerField === 'date' ? 'date' : 'time'}
-                      onChange={handlePickerChange}
-                      value={
-                        pickerField === 'date'
-                          ? datePickerValue(draft.preferredDate)
-                          : timePickerValue(
-                            pickerField === 'startTime'
-                              ? draft.preferredStartTime
-                              : draft.preferredEndTime,
-                          )
-                      }
-                    />
-
-                    {Platform.OS === 'ios' ? (
-                      <Pressable
-                        onPress={() => setPickerField(null)}
-                        style={styles.resetButton}>
-                        <Text style={styles.resetText}>Done</Text>
-                      </Pressable>
-                    ) : null}
-                  </>
-                ) : null}
+                <FieldError message={errors.preferredWindow} />
+                {pickerField ? <>
+                  <DateTimePicker display={Platform.OS === 'ios' ? 'inline' : 'calendar'} mode="date" timeZoneName="Australia/Sydney" minimumDate={datePickerValue(businessDate())} onChange={handlePickerChange} value={datePickerValue(draft.preferredDate)} />
+                  {Platform.OS === 'ios' ? <Pressable accessibilityRole="button" onPress={() => setPickerField(null)} style={styles.resetButton}><Text style={styles.resetText}>Done</Text></Pressable> : null}
+                </> : null}
               </View>
 
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Service location</Text>
+                <Text style={styles.sectionTitle}>02 · Service location</Text>
                 {locationsStatus === 'loading' ? (
                   <View style={styles.inlineState}>
                     <ActivityIndicator color={colors.primary} />
@@ -694,7 +421,7 @@ export function CreateServiceRequestSheet({
               </View>
 
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Urgency</Text>
+                <Text style={styles.sectionTitle}>03 · Urgency</Text>
                 <View style={styles.chipWrap}>
                   {URGENCY_OPTIONS.map((option) => {
                     const selected = draft.urgency === option.value;
@@ -718,64 +445,13 @@ export function CreateServiceRequestSheet({
               </View>
 
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Budget</Text>
-                <Text style={styles.sectionHint}>Optional · amounts shown in {service.currency}</Text>
-                <View style={styles.twoColumns}>
-                  <View style={styles.column}>
-                    <Text style={styles.fieldLabel}>Minimum</Text>
-                    <TextInput
-                      keyboardType="decimal-pad"
-                      onChangeText={(value) => updateDraft('budgetMin', value)}
-                      placeholder="0"
-                      placeholderTextColor={colors.muted}
-                      style={[styles.input, errors.budgetMin && styles.inputError]}
-                      value={draft.budgetMin}
-                    />
-                    <FieldError message={errors.budgetMin} />
-                  </View>
-                  <View style={styles.column}>
-                    <Text style={styles.fieldLabel}>Maximum</Text>
-                    <TextInput
-                      keyboardType="decimal-pad"
-                      onChangeText={(value) => updateDraft('budgetMax', value)}
-                      placeholder="Any"
-                      placeholderTextColor={colors.muted}
-                      style={[styles.input, errors.budgetMax && styles.inputError]}
-                      value={draft.budgetMax}
-                    />
-                    <FieldError message={errors.budgetMax} />
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Additional details</Text>
-                <Text style={styles.sectionHint}>Optional</Text>
-                <TextInput
-                  maxLength={5000}
-                  multiline
-                  onChangeText={(value) => updateDraft('description', value)}
-                  placeholder="Add access details, scope, or anything else the provider should know."
-                  placeholderTextColor={colors.muted}
-                  style={[
-                    styles.input,
-                    styles.multilineInput,
-                    errors.description && styles.inputError,
-                  ]}
-                  textAlignVertical="top"
-                  value={draft.description}
-                />
-                <Text style={styles.characterCount}>{draft.description.length} / 5,000</Text>
-                <FieldError message={errors.description} />
-              </View>
-
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Site photos or video</Text><Text style={styles.sectionHint}>Optional · JPEG, PNG, WebP or MP4 · up to 5 MiB each · 10 files maximum</Text>
+                <Text style={styles.sectionTitle}>04 · Site photos or video</Text><Text style={styles.sectionHint}>Optional · JPEG, PNG, WebP or MP4 · up to 5 MiB each · 10 files maximum</Text>
                 <Pressable disabled={submitting || Boolean(createdRequestId)} onPress={() => void chooseAttachments()} style={styles.inlineState}><MaterialIcons color={colors.primary} name="attach-file" size={20} /><Text style={styles.inlineStateText}>Choose files</Text></Pressable>
-                {attachments.map((item) => <View key={item.key} style={styles.inlineState}><MaterialIcons color={colors.primary} name={item.mimeType.startsWith('video/') ? 'videocam' : 'image'} size={20} /><Text numberOfLines={1} style={styles.inlineStateText}>{item.name} · {(item.size / 1024 / 1024).toFixed(1)} MiB{item.status === 'failed' ? ' · Failed' : item.status === 'uploaded' ? ' · Uploaded' : ''}</Text>{!submitting && !createdRequestId ? <Pressable onPress={() => setAttachments((current) => current.filter((entry) => entry.key !== item.key))}><Text style={styles.inlineRetry}>Remove</Text></Pressable> : null}</View>)}
+                {attachments.map((item) => <View key={item.key} style={styles.inlineState}><MaterialIcons color={colors.primary} name={item.mimeType.startsWith('video/') ? 'videocam' : 'image'} size={20} /><Text numberOfLines={1} style={styles.inlineStateText}>{item.name} · {(item.size / 1024 / 1024).toFixed(1)} MiB{item.status === 'failed' ? ' · Failed' : item.status === 'uploaded' ? ' · Uploaded' : ''}</Text>{!submitting && !createdRequestId ? <Pressable onPress={() => { if (submission.current.edit()) setAttachments((current) => current.filter((entry) => entry.key !== item.key)); }}><Text style={styles.inlineRetry}>Remove</Text></Pressable> : null}</View>)}
                 {createdRequestId && attachments.some((item) => item.status !== 'uploaded') ? <Text style={styles.sectionHint}>Request submitted. Uploading attachments…</Text> : null}
               </View>
 
+              </>}
               <FieldError message={errors.submit} />
             </ScrollView>
 
@@ -784,10 +460,11 @@ export function CreateServiceRequestSheet({
                 styles.footer,
                 { paddingBottom: Math.max(insets.bottom, spacing.md) },
               ]}>
+              {step === 'review' ? <Pressable accessibilityRole="button" disabled={editLocked} onPress={() => setStep('form')} style={styles.resetButton}><Text style={styles.resetText}>Back to edit</Text></Pressable> : null}
               <Pressable
                 accessibilityRole="button"
                 disabled={submitting || locationsStatus !== 'ready'}
-                onPress={submit}
+                onPress={step === 'form' ? continueToReview : submit}
                 style={({ pressed }) => [
                   styles.submitButton,
                   (submitting || locationsStatus !== 'ready') && styles.submitButtonDisabled,
@@ -797,7 +474,7 @@ export function CreateServiceRequestSheet({
                   <ActivityIndicator color={colors.white} />
                 ) : (
                   <>
-                    <Text style={styles.submitButtonText}>Submit request</Text>
+                    <Text style={styles.submitButtonText}>{step === 'form' ? 'Continue to Review' : errors.submit ? 'Retry submission' : 'Submit request'}</Text>
                     <MaterialIcons color={colors.white} name="arrow-forward" size={20} />
                   </>
                 )}
