@@ -1,0 +1,63 @@
+{
+  "review": {
+    "title": "Review service",
+    "yourReview": "Your review",
+    "checking": "Checking review…",
+    "retryCheck": "Retry review check",
+    "submitted": "Review submitted successfully.",
+    "alreadyReviewed": "This booking has already been reviewed.",
+    "score": "{{label}}: {{value}} / 5",
+    "starOption": "{{value}} of 5",
+    "textLabel": "Review (optional)",
+    "submit": "Submit review",
+    "submitting": "Submitting…"
+  },
+  "dimensions": {
+    "overall": "Overall Rating",
+    "serviceQuality": "Quality",
+    "communication": "Communication",
+    "priceSatisfaction": "Price",
+    "punctuality": "Punctuality"
+  },
+  "summary": {
+    "title": "Rating summary",
+    "loading": "Loading ratings…",
+    "retry": "Retry ratings",
+    "reviewCount_one": "{{count}} review",
+    "reviewCount_other": "{{count}} reviews",
+    "noReviews": "No reviews yet.",
+    "distribution": "Overall rating distribution",
+    "starReviews": "{{star}} star reviews"
+  },
+  "trust": {
+    "title": "Trust Score",
+    "loading": "Loading Trust Score…",
+    "retry": "Retry Trust Score",
+    "outOf": "/ 100",
+    "dataSufficiency": "Data sufficiency: {{status}}",
+    "countUnavailable": "Rating and review count unavailable.",
+    "retryCount": "Retry review count",
+    "loadingCount": "Loading review count…",
+    "rating": "Rating: {{value}} / 5",
+    "reviewCount": "Review Count: {{count}}",
+    "verification": "Verification:"
+  },
+  "status": {
+    "verified": "Verified",
+    "unverified": "Unverified",
+    "pending": "Pending",
+    "rejected": "Rejected",
+    "suspended": "Suspended",
+    "insufficient_data": "Insufficient data",
+    "provisional": "Provisional",
+    "final": "Final",
+    "unavailable": "Unavailable"
+  },
+  "errors": {
+    "checkFailed": "Unable to check review.",
+    "incomplete": "Choose a rating from 1 to 5 for every dimension.",
+    "tooLong": "Review must be 5000 characters or fewer.",
+    "submitFailed": "Unable to submit review.",
+    "loadFailed": "Unable to load data."
+  }
+}

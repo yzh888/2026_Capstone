@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { BookingCard, BookingFailure, BookingShell, useBookingMetadata, useBookings } from '../components/bookings/BookingShared';
-import { bookingLabels, bookingStatuses, type BookingRole } from '../utils/booking';
+import { bookingLabel, bookingStatuses, type BookingRole } from '../utils/booking';
 import type { BookingStatus } from '../types/api';
 import { CustomerActivityHeader } from '../components/CustomerActivityHeader';
 import { useAuth } from '../auth/AuthContext';
 import { supportApi } from '../api/support';
 export function BookingsPage({ role }: { role: BookingRole }) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const { items, loading, error, refresh } = useBookings(role);
   const [status, setStatus] = useState<BookingStatus | ''>('');
@@ -32,17 +34,17 @@ export function BookingsPage({ role }: { role: BookingRole }) {
   const visible = filtered?.slice((current - 1) * 10, current * 10);
   const metadata = useBookingMetadata(visible, role);
   const content = <>
-    <div className="booking-toolbar"><label>Status<select value={status} onChange={e => { setStatus(e.target.value as BookingStatus | ''); setPage(1); }}><option value="">All statuses</option>{bookingStatuses.map(s => <option value={s} key={s}>{bookingLabels[s]}</option>)}</select></label>
+    <div className="booking-toolbar"><label>{t('bookings.list.statusFilter')}<select value={status} onChange={e => { setStatus(e.target.value as BookingStatus | ''); setPage(1); }}><option value="">{t('bookings.list.allStatuses')}</option>{bookingStatuses.map(s => <option value={s} key={s}>{bookingLabel(s)}</option>)}</select></label>
     {/* <button className="secondary-action" disabled={loading} onClick={refresh}>{loading && items ? 'Refreshing…' : 'Refresh bookings'}</button> */}
     </div>
     <BookingFailure message={error} retry={refresh} />
-    {!items && loading && <p role="status">Loading bookings…</p>}
-    {items && !error && filtered?.length === 0 && <section className="booking-card"><h2>{items.length ? 'No bookings match this status' : 'No bookings yet'}</h2><p>{items.length ? 'Choose another status to see your bookings.' : 'Bookings will appear here after an accepted quote is booked.'}</p></section>}
+    {!items && loading && <p role="status">{t('bookings.list.loading')}</p>}
+    {items && !error && filtered?.length === 0 && <section className="booking-card"><h2>{items.length ? t('bookings.list.noMatchTitle') : t('bookings.list.noBookingsTitle')}</h2><p>{items.length ? t('bookings.list.noMatchText') : t('bookings.list.noBookingsText')}</p></section>}
     {visible?.map(b => <BookingCard key={b.id} booking={b} role={role} metadata={metadata} unread={unreadBookingIds.has(b.id)} />)}
-    {filtered && filtered.length > 0 && <nav className="booking-toolbar" aria-label="Booking pages"><button disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</button><span>Page {current} of {pages} · {filtered.length} bookings</span><button disabled={current >= pages} onClick={() => setPage(current + 1)}>Next</button></nav>}
+    {filtered && filtered.length > 0 && <nav className="booking-toolbar" aria-label={t('bookings.list.pagesLabel')}><button disabled={current <= 1} onClick={() => setPage(current - 1)}>{t('bookings.list.previous')}</button><span>{t('bookings.list.pageSummary', { current, pages, total: filtered.length })}</span><button disabled={current >= pages} onClick={() => setPage(current + 1)}>{t('bookings.list.next')}</button></nav>}
   </>;
   if (role === 'customer') {
     return <main className="booking-page"><div className="booking-shell"><CustomerActivityHeader />{content}</div></main>;
   }
-  return <BookingShell title="Bookings" role={role}>{content}</BookingShell>;
+  return <BookingShell title={t('bookings.list.title')} role={role}>{content}</BookingShell>;
 }

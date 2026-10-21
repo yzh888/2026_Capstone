@@ -5,15 +5,19 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAuth } from '../auth/AuthContext';
 import { bookingsApi } from '../api/bookings';
 import { supportApi } from '../api/support';
+import { paymentsApi } from '../api/payments';
 import { ApiError } from '../api/client';
 import { BookingsPage } from './BookingsPage';
 import { NewBookingPage } from './NewBookingPage';
 import { BookingDetailPage } from './BookingDetailPage';
 import { UpcomingBookings } from '../components/bookings/BookingShared';
-import type { Booking, Location, ProviderProfile, Quote, ServiceRequest } from '../types/api';
+import i18n from '../i18n';
+import { formatMinorCurrency } from '../utils/currency';
+import type { Booking, Location, Payment, ProviderProfile, Quote, ServiceRequest } from '../types/api';
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { all: vi.fn(), get: vi.fn(), quote: vi.fn(), request: vi.fn(), provider: vi.fn(), ownProvider: vi.fn(), locations: vi.fn(), create: vi.fn(), update: vi.fn() } }));
-vi.mock('../api/support', () => ({ supportApi: { listAll: vi.fn() } }));
+vi.mock('../api/payments', () => ({ paymentsApi: { all: vi.fn() } }));
+vi.mock('../api/support', () => ({ supportApi: { listAll: vi.fn(), customerActivityNotifications: vi.fn(async () => []), providerActivityNotifications: vi.fn(async () => ({ requests: [], bookings: [] })), providerUnreadMessageNotifications: vi.fn(async () => []) } }));
 const booking: Booking = { id: 'b1', customerId: 'c', providerId: 'p', quoteId: 'q', serviceRequestId: 'r', serviceId: null, locationId: 'l', startsAt: '2035-01-10T00:00:00Z', endsAt: '2035-01-10T01:00:00Z', agreedPriceMinor: 18000, currency: 'AUD', status: 'pending', createdAt: '', updatedAt: '' };
 const quote = { id: 'q', serviceRequestId: 'r', providerId: 'p', serviceId: null, amountMinor: 18000, currency: 'AUD', status: 'accepted', message: 'Repair circuit', proposedStartAt: null, proposedEndAt: null } as Quote;
 const request = { id: 'r', customerId: 'c', rawQuery: 'Electrical work', status: 'quoted', locationId: 'l', preferredStartAt: booking.startsAt, preferredEndAt: booking.endsAt } as ServiceRequest;
@@ -28,8 +32,9 @@ beforeEach(() => {
   vi.mocked(bookingsApi.ownProvider).mockResolvedValue({ provider: { id: 'p' } as ProviderProfile });
   vi.mocked(bookingsApi.locations).mockResolvedValue([{ id: 'l', city: 'Sydney', district: 'Burwood' } as Location]);
   vi.mocked(supportApi.listAll).mockResolvedValue([]);
+  vi.mocked(paymentsApi.all).mockResolvedValue([]);
 });
-afterEach(cleanup);
+afterEach(async () => { cleanup(); await i18n.changeLanguage('en'); });
 function mountNew() {
   return render(<MemoryRouter initialEntries={['/customer/bookings/new?quoteId=q']}><Routes><Route path="/customer/bookings/new" element={<NewBookingPage />} /><Route path="/customer/bookings/:id" element={<p>Saved booking details</p>} /></Routes></MemoryRouter>);
 }
@@ -146,16 +151,58 @@ it('handles a confirmation conflict without showing success or leaking IDs', asy
   await screen.findByText(/This time is no longer available/); expect(screen.queryByText(/private-id/)).not.toBeInTheDocument();
   await waitFor(() => expect(vi.mocked(bookingsApi.get).mock.calls.length).toBeGreaterThan(1));
 });
-it('payment uses the actual amount and exposes no payment submission', async () => {
-  vi.mocked(bookingsApi.get).mockResolvedValue({ booking: { ...booking, status: 'confirmed' } }); mountDetail('customer', true);
-  await screen.findByText('Online payments · Coming soon');
-  expect(screen.getByText(/180/)).toBeInTheDocument(); expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+const paidRecord: Payment = { id: 'pay1', bookingId: 'b1', payerId: 'c', processor: 'stripe', externalPaymentId: 'pi_1', amountMinor: 18000, currency: 'AUD', status: 'succeeded', paidAt: '2035-01-02T00:00:00Z', createdAt: '2035-01-02T00:00:00Z', updatedAt: '' };
+it('offers payment for an unpaid confirmed booking with its real amount', async () => {
+  vi.mocked(bookingsApi.get).mockResolvedValue({ booking: { ...booking, status: 'confirmed' } }); mountDetail();
+  expect(await screen.findByRole('link', { name: 'Pay now' })).toHaveAttribute('href', '/customer/bookings/b1/payment');
+  expect(screen.getByText('Unpaid')).toBeInTheDocument();
+  expect(screen.getByText('0 transactions')).toBeInTheDocument();
+  expect(screen.getByText(`${formatMinorCurrency(18000, 'AUD')} (AUD)`)).toHaveTextContent('180.00');
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByRole('link', { name: 'Şimdi öde' })).toHaveAttribute('href', '/customer/bookings/b1/payment');
+  expect(screen.getByText('Ödenmedi')).toBeInTheDocument();
+  expect(screen.getByText('0 işlem')).toBeInTheDocument();
 });
-it('does not expose another customers booking or payment page', async () => {
-  auth('unrelated'); mountDetail('customer', true);
+it('shows payment records instead of a pay link once the booking is paid', async () => {
+  vi.mocked(bookingsApi.get).mockResolvedValue({ booking: { ...booking, status: 'confirmed' } });
+  vi.mocked(paymentsApi.all).mockResolvedValue([paidRecord, { ...paidRecord, id: 'other-booking-payment', bookingId: 'b2' }]); mountDetail();
+  expect(await screen.findByText('1 transaction')).toBeInTheDocument();
+  expect(screen.getAllByText('Paid')).toHaveLength(2);
+  expect(screen.getByText('Payment Amount')).toBeInTheDocument();
+  expect(screen.getAllByText(`${formatMinorCurrency(18000, 'AUD')} (AUD)`)).toHaveLength(3);
+  expect(screen.queryByRole('link', { name: 'Pay now' })).not.toBeInTheDocument();
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getAllByText('Ödendi')).toHaveLength(2);
+  expect(screen.getByText('1 işlem')).toBeInTheDocument();
+  expect(screen.getByText(/^Ödeme · /)).toBeInTheDocument();
+  expect(paymentsApi.all).toHaveBeenCalledTimes(1);
+});
+it('does not offer payment while payment records are unavailable or the booking is not confirmed', async () => {
+  vi.mocked(bookingsApi.get).mockResolvedValue({ booking: { ...booking, status: 'confirmed' } });
+  vi.mocked(paymentsApi.all).mockRejectedValue(new Error('offline')); mountDetail();
+  expect(await screen.findByText('Temporarily unavailable')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Pay now' })).not.toBeInTheDocument();
+  cleanup();
+  vi.mocked(bookingsApi.get).mockResolvedValue({ booking }); vi.mocked(paymentsApi.all).mockResolvedValue([]); mountDetail();
+  expect(await screen.findByText('Unpaid')).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Pay now' })).not.toBeInTheDocument();
+});
+it('does not expose another customers booking or its payments', async () => {
+  auth('unrelated'); mountDetail();
   await screen.findByText(/not available in your current workspace/);
-  expect(screen.queryByText('Online payments · Coming soon')).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Pay now' })).not.toBeInTheDocument();
   expect(bookingsApi.quote).not.toHaveBeenCalled();
+  expect(paymentsApi.all).not.toHaveBeenCalled();
+});
+it('shows booking detail actions and confirmation text in Turkish', async () => {
+  await i18n.changeLanguage('tr'); mountDetail();
+  await userEvent.click(await screen.findByRole('button', { name: 'Rezervasyonu iptal et' }));
+  expect(screen.getByText('Rezervasyon iptal edilsin mi?')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Evet, rezervasyonu iptal et' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Mevcut durumu koru' })).toBeInTheDocument();
+  expect(screen.getByText('Konum: Burwood, Sydney')).toBeInTheDocument();
+  expect(screen.getByText('Teklif açıklaması: Repair circuit')).toBeInTheDocument();
+  expect(bookingsApi.update).not.toHaveBeenCalled();
 });
 it('retains booking detail when optional quote/request metadata is unavailable', async () => {
   vi.mocked(bookingsApi.request).mockRejectedValue(new ApiError('forbidden', 403, 'FORBIDDEN', undefined)); mountDetail();
@@ -180,11 +227,13 @@ it.each(['confirmed', 'in_progress', 'completed', 'cancelled'] as const)('provid
   expect(!!screen.queryByRole('button', { name: 'Complete service' })).toBe(status === 'in_progress');
   expect(!!screen.queryByRole('button', { name: 'Cancel booking' })).toBe(status === 'confirmed');
 });
-it('keeps history on a failed list refresh and distinguishes it from no bookings', async () => {
-  vi.mocked(bookingsApi.all).mockResolvedValue([booking]); render(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
-  await screen.findByText('Real Provider'); vi.mocked(bookingsApi.all).mockRejectedValue(new Error('offline'));
-  await userEvent.click(screen.getByRole('button', { name: 'Refresh bookings' })); await screen.findByRole('alert');
-  expect(screen.getByText('Real Provider')).toBeInTheDocument(); expect(screen.queryByText('No bookings yet')).not.toBeInTheDocument();
+it('distinguishes a failed list load from no bookings and recovers through Try again', async () => {
+  vi.mocked(bookingsApi.all).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([booking]);
+  render(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
+  await screen.findByRole('alert'); expect(screen.queryByText('No bookings yet')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Real Provider')).toBeInTheDocument(); expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(bookingsApi.all).toHaveBeenCalledTimes(2);
 });
 it('finds only the provider side of a mixed dual-role list', async () => {
   auth('provider-user'); vi.mocked(bookingsApi.all).mockResolvedValue([booking, { ...booking, id: 'as-customer', customerId: 'provider-user', providerId: 'another-provider' }]);
@@ -212,4 +261,18 @@ it('uses a successful status response without immediately rereading the booking 
   expect(bookingsApi.get).toHaveBeenCalledTimes(1);
   expect(bookingsApi.quote).toHaveBeenCalledTimes(1);
   expect(bookingsApi.locations).toHaveBeenCalledTimes(1);
+});
+it('shows a visible booking validation message in the newly selected language', async () => {
+  mountNew();
+  await screen.findByRole('button', { name: 'Submit Booking' });
+  fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '2035-01-10T12:00' } });
+  fireEvent.change(screen.getByLabelText('End time'), { target: { value: '2035-01-10T11:00' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Submit Booking' }));
+  expect(await screen.findByText('End time must be later than start time.')).toBeInTheDocument();
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByText('Bitiş saati başlangıç saatinden sonra olmalıdır.')).toBeInTheDocument();
+  expect(screen.queryByText('End time must be later than start time.')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Bitiş saati')).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByLabelText('Bitiş saati')).toHaveValue('2035-01-10T11:00');
+  expect(bookingsApi.create).not.toHaveBeenCalled();
 });

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import i18n, { formatLocale } from '../i18n';
+import { categoryLabel } from '../utils/category';
 import { formatMinorCurrency } from '../utils/currency';
 import {
   comparisonScroll,
@@ -8,17 +11,28 @@ import {
   setComparisonSelection,
 } from '../utils/searchComparison';
 
+function oneDecimal(value: number) {
+  return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+}
+
 function provided(value: string | number | null | undefined) {
-  return value === null || value === undefined || value === '' ? 'Not provided' : String(value);
+  return value === null || value === undefined || value === '' ? i18n.t('search.comparison.notProvided') : String(value);
 }
 
 function matchedArea(service: ReturnType<typeof selectedComparisonServices>[number]) {
   const location = service.matchedLocation;
-  if (!location) return 'No distance information provided';
-  return [location.district, location.city].filter(Boolean).join(', ') || 'Not provided';
+  if (!location) return i18n.t('search.comparison.noDistanceInfo');
+  return [location.district, location.city].filter(Boolean).join(', ') || i18n.t('search.comparison.notProvided');
+}
+
+function verificationLabel(status: string) {
+  if (status === 'verified') return i18n.t('search.common.verified');
+  if (!status) return i18n.t('search.comparison.notProvided');
+  return i18n.t(`search.comparison.verificationStatus.${status}`, { defaultValue: status });
 }
 
 export function ServiceComparisonPage() {
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
   const contextKey = location.search.replace(/^\?/, '');
@@ -43,26 +57,26 @@ export function ServiceComparisonPage() {
   };
 
   if (services.length < 2) {
-    return <main className="comparison-page"><section className="comparison-empty"><h1>Choose at least 2 services to compare</h1><p>Your comparison is based only on the current search results.</p><Link className="primary-action" to={searchPath}>Back to search results</Link></section></main>;
+    return <main className="comparison-page"><section className="comparison-empty"><h1>{t('search.comparison.emptyTitle')}</h1><p>{t('search.comparison.emptyBody')}</p><Link className="primary-action" to={searchPath}>{t('search.comparison.backToSearchResults')}</Link></section></main>;
   }
 
-  const rows: { label: string; value: (service: typeof services[number]) => string }[] = [
-    { label: 'Provider', value: (service) => provided(service.businessName) },
-    { label: 'Service', value: (service) => provided(service.title) },
-    { label: 'Category', value: (service) => provided(service.categoryName) },
-    { label: 'Listed price', value: (service) => formatMinorCurrency(service.priceMinor, service.currency) },
-    { label: 'Description', value: (service) => provided(service.description) },
-    { label: 'Rating', value: (service) => service.ratingCount > 0 ? `${service.ratingAverage.toFixed(1)} / 5 (${service.ratingCount})` : 'Not provided' },
-    { label: 'Verification', value: (service) => service.verificationStatus === 'verified' ? 'Verified' : provided(service.verificationStatus) },
-    { label: 'Distance', value: (service) => service.distanceKm === null ? 'Not calculated by location' : `${service.distanceKm.toFixed(1)} km` },
-    { label: 'Matched area', value: matchedArea },
+  const rows: { key: string; label: string; value: (service: typeof services[number]) => string }[] = [
+    { key: 'provider', label: t('search.comparison.provider'), value: (service) => provided(service.businessName) },
+    { key: 'service', label: t('search.comparison.service'), value: (service) => provided(service.title) },
+    { key: 'category', label: t('search.comparison.category'), value: (service) => service.categoryName ? categoryLabel(service.categoryName, service.categorySlug) : provided(service.categoryName) },
+    { key: 'price', label: t('search.comparison.listedPrice'), value: (service) => formatMinorCurrency(service.priceMinor, service.currency) },
+    { key: 'description', label: t('search.comparison.description'), value: (service) => provided(service.description) },
+    { key: 'rating', label: t('search.comparison.rating'), value: (service) => service.ratingCount > 0 ? t('search.comparison.ratingValue', { average: oneDecimal(service.ratingAverage), total: service.ratingCount }) : t('search.comparison.notProvided') },
+    { key: 'verification', label: t('search.comparison.verification'), value: (service) => verificationLabel(service.verificationStatus) },
+    { key: 'distance', label: t('search.comparison.distance'), value: (service) => service.distanceKm === null ? t('search.comparison.notCalculated') : t('search.comparison.km', { distance: oneDecimal(service.distanceKm) }) },
+    { key: 'area', label: t('search.comparison.matchedArea'), value: matchedArea },
   ];
 
   return <main className="comparison-page"><div className="comparison-shell">
     <header className="comparison-header">
-      <div><p className="search-eyebrow">Service comparison</p><h1>Compare services</h1><p>{services.length} of 3 services selected. Availability is confirmed only in the full service flow.</p></div>
-      <div className="comparison-header-actions"><Link to={searchPath}>← Back to results</Link><button type="button" onClick={() => { setComparisonSelection(contextKey, []); navigate(searchPath); }}>Clear selection</button></div>
+      <div><p className="search-eyebrow">{t('search.comparison.eyebrow')}</p><h1>{t('search.comparison.title')}</h1><p>{t('search.comparison.summary', { selected: services.length })}</p></div>
+      <div className="comparison-header-actions"><Link to={searchPath}>{t('search.comparison.backToResults')}</Link><button type="button" onClick={() => { setComparisonSelection(contextKey, []); navigate(searchPath); }}>{t('search.comparison.clearSelection')}</button></div>
     </header>
-    <div className="comparison-scroll"><table className="comparison-table"><thead><tr><th scope="col">Compare</th>{services.map((service) => <th key={service.serviceId} scope="col"><strong>{service.businessName || 'Not provided'}</strong><span>{service.title || 'Not provided'}</span><button type="button" onClick={() => remove(service.serviceId)}>Remove</button></th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.label}><th scope="row">{row.label}</th>{services.map((service) => <td key={service.serviceId}>{row.value(service)}</td>)}</tr>)}<tr><th scope="row">Actions</th>{services.map((service) => <td className="comparison-actions" key={service.serviceId}><Link to={searchPath} state={{ compareAction: { serviceId: service.serviceId, step: 'detail' } }}>View full details</Link><Link className="primary-action" to={searchPath} state={{ compareAction: { serviceId: service.serviceId, step: 'booking' } }}>Choose this service</Link></td>)}</tr></tbody></table></div>
+    <div className="comparison-scroll"><table className="comparison-table"><thead><tr><th scope="col">{t('search.common.compare')}</th>{services.map((service) => <th key={service.serviceId} scope="col"><strong>{service.businessName || t('search.comparison.notProvided')}</strong><span>{service.title || t('search.comparison.notProvided')}</span><button type="button" onClick={() => remove(service.serviceId)}>{t('search.comparison.remove')}</button></th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.key}><th scope="row">{row.label}</th>{services.map((service) => <td key={service.serviceId}>{row.value(service)}</td>)}</tr>)}<tr><th scope="row">{t('search.comparison.actions')}</th>{services.map((service) => <td className="comparison-actions" key={service.serviceId}><Link to={searchPath} state={{ compareAction: { serviceId: service.serviceId, step: 'detail' } }}>{t('search.comparison.viewFullDetails')}</Link><Link className="primary-action" to={searchPath} state={{ compareAction: { serviceId: service.serviceId, step: 'booking' } }}>{t('search.comparison.chooseService')}</Link></td>)}</tr></tbody></table></div>
   </div></main>;
 }
