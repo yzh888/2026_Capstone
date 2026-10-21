@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { bookingsApi } from '@/src/api/bookings';
 import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
+import { paymentsApi } from '@/src/api/payments';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
 import {
   BookingInformationSection,
@@ -24,6 +25,7 @@ import { useAuth } from '@/src/context/AuthContext';
 import { customerBookingDetailStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
 import type { Booking, BookingStatus } from '@/src/types/bookings';
+import type { Payment, PaymentStatus } from '@/src/types/payments';
 import type { Location, Quote } from '@/src/types/serviceRequests';
 
 type ProviderBookingAction = Exclude<BookingStatus, 'pending'>;
@@ -38,6 +40,45 @@ const ACTION_LABELS: Record<ProviderBookingAction, string> = {
   in_progress: 'Start service',
   completed: 'Complete service',
 };
+
+type ProviderPaymentStatus = PaymentStatus | 'unpaid' | 'unavailable';
+
+const PAYMENT_STATUS_LABELS: Record<ProviderPaymentStatus, string> = {
+  unpaid: 'Unpaid',
+  unavailable: 'Temporarily unavailable',
+  pending: 'Pending',
+  authorized: 'Authorized',
+  succeeded: 'Paid',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  refunded: 'Refunded',
+};
+
+function relevantPayment(payments: Payment[], bookingId: string) {
+  const matching = payments
+    .filter(
+      (payment) =>
+        payment.bookingId === bookingId && payment.processor === 'stripe',
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return (
+    matching.find((payment) =>
+      ['succeeded', 'authorized', 'pending', 'refunded'].includes(payment.status),
+    ) ??
+    matching[0] ??
+    null
+  );
+}
+
+function paymentStatusTone(status: ProviderPaymentStatus) {
+  if (status === 'succeeded') return styles.statusConfirmed;
+  if (status === 'authorized') return styles.statusInProgress;
+  if (status === 'refunded') return styles.statusCompleted;
+  if (['failed', 'cancelled', 'unavailable'].includes(status)) {
+    return styles.statusCancelled;
+  }
+  return styles.statusPending;
+}
 
 function providerActions(status: BookingStatus): ProviderBookingAction[] {
   if (status === 'pending') return ['confirmed', 'cancelled'];
@@ -85,6 +126,8 @@ export default function ProviderBookingDetailScreen({
   const [booking, setBooking] = useState<Booking | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [location, setLocation] = useState<Location | null>(null);
+  const [paymentStatus, setPaymentStatus] =
+    useState<ProviderPaymentStatus>('unpaid');
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
@@ -128,10 +171,11 @@ export default function ProviderBookingDetailScreen({
         const extras = await Promise.allSettled([
           serviceRequestsApi.getQuote(nextBooking.quoteId, signal),
           marketplaceApi.locations(signal),
+          paymentsApi.all(signal, true),
         ]);
         if (signal?.aborted) return false;
 
-        const [quoteResult, locationsResult] = extras;
+        const [quoteResult, locationsResult, paymentsResult] = extras;
         setQuote(quoteResult.status === 'fulfilled' ? quoteResult.value.quote : null);
         setLocation(
           locationsResult.status === 'fulfilled'
@@ -140,8 +184,17 @@ export default function ProviderBookingDetailScreen({
               ) ?? null
             : null,
         );
+        if (paymentsResult.status === 'fulfilled') {
+          setPaymentStatus(
+            relevantPayment(paymentsResult.value, nextBooking.id)?.status ?? 'unpaid',
+          );
+        } else {
+          setPaymentStatus('unavailable');
+        }
         setExtraError(
-          extras.some((result) => result.status === 'rejected')
+          [quoteResult, locationsResult].some(
+            (result) => result.status === 'rejected',
+          )
             ? 'Some additional information could not be loaded. Booking information and permitted actions remain available.'
             : '',
         );
@@ -315,6 +368,20 @@ export default function ProviderBookingDetailScreen({
         ) : null}
 
         <BookingInformationSection booking={booking} location={location} quote={quote}>
+          <View style={styles.quoteNote}>
+            <View style={styles.summaryTopRow}>
+              <Text style={styles.infoLabel}>Payment status</Text>
+              <View
+                style={[
+                  styles.statusBadge,
+                  paymentStatusTone(paymentStatus),
+                ]}>
+                <Text style={styles.statusText}>
+                  {PAYMENT_STATUS_LABELS[paymentStatus]}
+                </Text>
+              </View>
+            </View>
+          </View>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push({ pathname: '/(provider)/messages', params: { providerId: booking.providerId, bookingId: booking.id } })}

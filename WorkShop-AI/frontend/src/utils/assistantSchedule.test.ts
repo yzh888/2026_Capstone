@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assistantSchedule } from './assistantSchedule';
-for (const [name, schedule] of [['Web', assistantSchedule]] as const) {
+import { assistantSchedule as mobileSchedule } from '../../../mobile/src/utils/assistantSchedule';
+for (const [name, schedule] of [['Web', assistantSchedule], ['Mobile', mobileSchedule]] as const) {
   describe(`${name} structured schedule contract`, () => {
     it('does not generate context without explicit input', () => expect(schedule('', '', '', '')).toBeNull());
     it('uses the service timezone offset rather than the device timezone', () => {

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { aiRequest } from './aiRequest';
+import { aiRequest as mobileRequest } from '../../../mobile/src/api/aiRequest';
 afterEach(() => vi.useRealTimers());
-for (const [name, request] of [['Web', aiRequest]] as const) {
+for (const [name, request] of [['Web', aiRequest], ['Mobile', mobileRequest]] as const) {
   describe(`${name} AI connection bounds`, () => {
     it('bounds a hanging connection without retrying the request', async () => {
       vi.useFakeTimers();
