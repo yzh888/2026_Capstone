@@ -1,70 +1,74 @@
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { AuthLogo } from '../components/AuthLayout';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { categoryLabel } from '../utils/category';
 
 const categories = [
-  ['Cleaning', '✦'],
-  ['Electrician', '✦'],
-  ['Plumbing', '✦'],
-  ['Locksmith', '✦'],
-  ['Air-conditioner Maintenance', '✦'],
-  ['Home Appliance Repair', '✦'],
+  'Cleaning',
+  'Electrician',
+  'Plumbing',
+  'Locksmith',
+  'Air-conditioner Maintenance',
+  'Home Appliance Repair',
 ];
 
 export function LandingPage() {
+  const { t } = useTranslation();
   return <main className="landing-page">
     <header className="public-header">
       <Link className="public-brand" to="/" ><AuthLogo /></Link>
       <nav className="public-links">
-        <a href="#services">Find services</a><a href="#how-it-works">How it works</a><a href="#providers">Become a provider</a>
+        <a href="#services">{t('landing.findServices')}</a><a href="#how-it-works">{t('landing.howItWorks')}</a><a href="#providers">{t('landing.becomeProvider')}</a>
       </nav>
-      <div className="public-actions"><Link to="/login">Log in</Link><Link className="public-signup" to="/register">Sign up</Link></div>
+      <div className="public-actions"><LanguageSwitcher /><Link to="/login">{t('landing.logIn')}</Link><Link className="public-signup" to="/register">{t('landing.signUp')}</Link></div>
     </header>
 
     <section className="landing-hero">
       <div className="landing-hero-copy">
-        <p className="landing-eyebrow">Local help Less guess</p>
-        <h1>Find the right local professional for the job.</h1>
-        <p>Describe what you need, compare trusted service providers, and move from quote to booking in one clear place.</p>
-        <div className="landing-hero-actions"><Link className="landing-primary" to="/register">Find local services <span>→</span></Link><a className="landing-secondary" href="#how-it-works">See how it works</a></div>
-        <small>Service discovery is available as part of the customer journey after sign-up.</small>
+        <p className="landing-eyebrow">{t('landing.hero.eyebrow')}</p>
+        <h1>{t('landing.hero.title')}</h1>
+        <p>{t('landing.hero.copy')}</p>
+        <div className="landing-hero-actions"><Link className="landing-primary" to="/register">{t('landing.hero.primary')} <span>→</span></Link><a className="landing-secondary" href="#how-it-works">{t('landing.hero.secondary')}</a></div>
+        <small>{t('landing.hero.note')}</small>
       </div>
       <div className="landing-visual" >
         <div className="visual-house"><span className="house-roof" /><span className="house-door" /><i className="house-window window-one" /><i className="house-window window-two" /></div>
         <div className="visual-person"><span className="person-head" /><span className="person-body" /></div>
 
-        <div className="visual-card visual-card-one"><span>✓</span><div><strong>Clear profiles</strong><small>Know who you’re choosing</small></div></div>
-        <div className="visual-card visual-card-two"><span>★</span><div><strong>Useful reviews</strong><small>Compare with confidence</small></div></div>
+        <div className="visual-card visual-card-one"><span>✓</span><div><strong>{t('landing.visual.profilesTitle')}</strong><small>{t('landing.visual.profilesCopy')}</small></div></div>
+        <div className="visual-card visual-card-two"><span>★</span><div><strong>{t('landing.visual.reviewsTitle')}</strong><small>{t('landing.visual.reviewsCopy')}</small></div></div>
         <span className="visual-sun" /><span className="visual-path" />
       </div>
     </section>
 
     <section className="landing-section landing-services" id="services">
-      <div className="landing-section-heading"><p className="landing-eyebrow">Services near you</p><h2>Help for the jobs that keep life moving</h2><p>Explore the service categories currently available through WorkShop AI.</p></div>
-      <div className="category-list">{categories.map(([name, icon]) => <div className="category-item" key={name}><span aria-hidden="true">{icon}</span><strong>{name}</strong></div>)}</div>
-      <Link className="landing-text-link" to="/register">Start finding a provider <span>→</span></Link>
+      <div className="landing-section-heading"><p className="landing-eyebrow">{t('landing.services.eyebrow')}</p><h2>{t('landing.services.title')}</h2><p>{t('landing.services.copy')}</p></div>
+      <div className="category-list">{categories.map((name) => <div className="category-item" key={name}><span aria-hidden="true">✦</span><strong>{categoryLabel(name)}</strong></div>)}</div>
+      <Link className="landing-text-link" to="/register">{t('landing.services.link')} <span>→</span></Link>
     </section>
 
     <section className="landing-how" id="how-it-works">
-      <div className="landing-section-heading"><p className="landing-eyebrow">How it works</p><h2>From a task on your mind to a job well done</h2></div>
+      <div className="landing-section-heading"><p className="landing-eyebrow">{t('landing.howItWorks')}</p><h2>{t('landing.steps.title')}</h2></div>
       <ol className="landing-steps">
-        <li><span>01</span><h3>Tell us what you need</h3><p>Create a clear service request with the details that matter.</p></li>
-        <li><span>02</span><h3>Review your options</h3><p>Compare provider information, quotes, ratings, and reviews.</p></li>
-        <li><span>03</span><h3>Book with confidence</h3><p>Choose the right provider and keep the booking organised.</p></li>
+        <li><span>01</span><h3>{t('landing.steps.oneTitle')}</h3><p>{t('landing.steps.oneCopy')}</p></li>
+        <li><span>02</span><h3>{t('landing.steps.twoTitle')}</h3><p>{t('landing.steps.twoCopy')}</p></li>
+        <li><span>03</span><h3>{t('landing.steps.threeTitle')}</h3><p>{t('landing.steps.threeCopy')}</p></li>
       </ol>
     </section>
 
     <section className="landing-trust">
-      <div className="landing-trust-copy"><p className="landing-eyebrow">Confidence at every step</p><h2>Local service decisions should feel clear.</h2><p>WorkShop AI brings the information you need into one straightforward marketplace. AI-assisted discovery is part of the product direction, designed to help understand needs and surface suitable options without replacing your judgment.</p></div>
-      <ul><li><span>✓</span><div><strong>Provider verification status</strong><p>See the status presented on provider profiles.</p></div></li><li><span>★</span><div><strong>Ratings and reviews</strong><p>Learn from completed customer experiences.</p></div></li><li><span>↔</span><div><strong>Clear service information</strong><p>Compare services, pricing, and availability.</p></div></li></ul>
+      <div className="landing-trust-copy"><p className="landing-eyebrow">{t('landing.trust.eyebrow')}</p><h2>{t('landing.trust.title')}</h2><p>{t('landing.trust.copy')}</p></div>
+      <ul><li><span>✓</span><div><strong>{t('landing.trust.verificationTitle')}</strong><p>{t('landing.trust.verificationCopy')}</p></div></li><li><span>★</span><div><strong>{t('landing.trust.reviewsTitle')}</strong><p>{t('landing.trust.reviewsCopy')}</p></div></li><li><span>↔</span><div><strong>{t('landing.trust.infoTitle')}</strong><p>{t('landing.trust.infoCopy')}</p></div></li></ul>
     </section>
 
     <section className="provider-cta" id="providers">
-      <div><p className="landing-eyebrow">For local professionals</p><h2>Turn your skills into trusted local work.</h2><p>Create a provider profile, showcase your services, respond to customer needs, and build your reputation over time.</p><Link className="landing-secondary light" to="/register">Become a provider <span>→</span></Link></div>
+      <div><p className="landing-eyebrow">{t('landing.providers.eyebrow')}</p><h2>{t('landing.providers.title')}</h2><p>{t('landing.providers.copy')}</p><Link className="landing-secondary light" to="/register">{t('landing.becomeProvider')} <span>→</span></Link></div>
       <div className="provider-cta-art" aria-hidden="true"><span /><span /><span /></div>
     </section>
 
-    <section className="landing-final"><h2>Ready to get that job sorted?</h2><p>Join WorkShop AI and take the first step toward the right local help.</p><Link className="landing-primary" to="/register">Get started <span>→</span></Link></section>
+    <section className="landing-final"><h2>{t('landing.final.title')}</h2><p>{t('landing.final.copy')}</p><Link className="landing-primary" to="/register">{t('landing.final.cta')} <span>→</span></Link></section>
 
-    <footer className="public-footer"><div><AuthLogo /><p>Trusted local services, made simpler.</p></div><nav><a href="#services">Find services</a><a href="#how-it-works">How it works</a><a href="#providers">For providers</a><Link to="/login">Log in</Link><Link to="/register">Sign up</Link></nav><small>© {new Date().getFullYear()} WorkShop AI</small></footer>
+    <footer className="public-footer"><div><AuthLogo /><p>{t('landing.footer.tagline')}</p></div><nav><a href="#services">{t('landing.findServices')}</a><a href="#how-it-works">{t('landing.howItWorks')}</a><a href="#providers">{t('landing.footer.forProviders')}</a><Link to="/login">{t('landing.logIn')}</Link><Link to="/register">{t('landing.signUp')}</Link></nav><small>© {new Date().getFullYear()} WorkShop AI</small></footer>
   </main>;
 }

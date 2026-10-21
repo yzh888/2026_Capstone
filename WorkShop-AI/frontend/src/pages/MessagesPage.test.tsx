@@ -12,7 +12,13 @@ import { MessagesPage, mergeMessages } from './MessagesPage';
 import type { Conversation, Message, ProviderProfile, ServiceRequest } from '../types/api';
 const socket = vi.hoisted(() => ({ connected: false, on: vi.fn(), off: vi.fn(), emit: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }));
 vi.mock('socket.io-client', () => ({ io: () => socket }));
-vi.mock('../api/support', () => ({ supportApi: { list: vi.fn(), listAll: vi.fn(), get: vi.fn(), messages: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), unreadMessageNotifications: vi.fn(), markNotificationRead: vi.fn() } }));
+// Messages reload when the realtime connection is re-established; there is no manual refresh button.
+async function reconnectSocket() {
+  const removed = new Set(socket.off.mock.calls.filter(([event]) => event === 'connect').map(([, handler]) => handler));
+  const active = socket.on.mock.calls.filter(([event, handler]) => event === 'connect' && !removed.has(handler));
+  await act(async () => { active.forEach(([, handler]) => (handler as () => void)()); });
+}
+vi.mock('../api/support', () => ({ supportApi: { list: vi.fn(), listAll: vi.fn(), get: vi.fn(), messages: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), unreadMessageNotifications: vi.fn(), markNotificationRead: vi.fn(), customerActivityNotifications: vi.fn(async () => []), providerActivityNotifications: vi.fn(async () => ({ requests: [], bookings: [] })), providerUnreadMessageNotifications: vi.fn(async () => []) } }));
 vi.mock('../api/provider', () => ({ providerApi: { getPublic: vi.fn(), getCurrent: vi.fn() } }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { provider: vi.fn(), request: vi.fn() } }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
@@ -70,14 +76,16 @@ describe('Messages workspace', () => {
     const sent = { ...m, id: 'm2', body: 'Thanks', sentAt: '2026-09-16T00:01:00Z' };
     await act(async () => resolve({ message: sent }));
     expect(screen.getByLabelText('Your message')).toHaveValue('');
+    const messageLoadsBefore = vi.mocked(supportApi.messages).mock.calls.length;
     vi.mocked(supportApi.messages).mockResolvedValue({ messages: [m, sent], oldestPage: 1, lastPage: 1 });
-    await user.click(screen.getByRole('button', { name: 'Refresh messages' }));
-    await waitFor(() => expect(screen.getAllByText('Thanks')).toHaveLength(1));
+    await reconnectSocket();
+    await waitFor(() => expect(supportApi.messages).toHaveBeenCalledTimes(messageLoadsBefore + 1));
+    expect(screen.getAllByText('Thanks')).toHaveLength(1);
   });
-  it('retains messages when refresh fails and offers retry', async () => {
-    const user = userEvent.setup(); mount(); await screen.findByText('Original enquiry');
+  it('retains messages when the reconnect refresh fails and offers retry', async () => {
+    mount(); await screen.findByText('Original enquiry');
     vi.mocked(supportApi.messages).mockRejectedValue(new Error('Connection unavailable'));
-    await user.click(screen.getByRole('button', { name: 'Refresh messages' }));
+    await reconnectSocket();
     await screen.findByText('Connection unavailable');
     expect(screen.getByText('Original enquiry')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry messages' })).toBeInTheDocument();

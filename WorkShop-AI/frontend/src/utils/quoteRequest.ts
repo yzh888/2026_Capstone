@@ -1,6 +1,7 @@
 import type { CreateServiceRequestPayload } from '../types/api';
 import type { ServicePresentation } from '../types/servicePresentation';
 import type { BookingRequestDraft } from '../components/booking/BookingRequestForm';
+import { TranslatableError } from './errors';
 
 export function currencyFractionDigits(currency: string) {
   try {
@@ -60,7 +61,7 @@ export function buildServiceRequestPayload(
   const preferredEndAt = localDateTimeToIso(draft.preferredDate, draft.preferredEndTime);
 
   if (!preferredStartAt || !preferredEndAt) {
-    throw new Error('Enter a valid preferred date and time range.');
+    throw new TranslatableError('serviceDetail.validation.dateTimeRange');
   }
 
   const budgetMinMinor = draft.budgetMin
@@ -71,7 +72,7 @@ export function buildServiceRequestPayload(
     : null;
 
   if ((draft.budgetMin && budgetMinMinor === null) || (draft.budgetMax && budgetMaxMinor === null)) {
-    throw new Error('Enter a valid budget.');
+    throw new TranslatableError('serviceDetail.validation.budget');
   }
 
   return {
