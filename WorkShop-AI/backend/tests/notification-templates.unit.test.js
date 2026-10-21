@@ -75,6 +75,25 @@ describe('notification template parameters', () => {
 
     await createNotification('user-1', 'review_reminder', {});
     expect(storedNotification().metadata).toBeNull();
+
+    const requestMetadata = { requestId: BOOKING_ID, providerId: 'p1' };
+    await createNotification('user-1', 'service_request_received', { metadata: requestMetadata });
+    expect(storedNotification()).toMatchObject({
+      title: 'New service request',
+      body: 'A customer sent you a new service request.',
+      metadata: requestMetadata,
+    });
+  });
+
+  test('new request pushes use the generic text and keep the request id', () => {
+    const message = buildPushMessage('ExponentPushToken[x]', {
+      id: 'n1',
+      type: 'service_request_received',
+      metadata: { requestId: BOOKING_ID, providerId: 'not-sent' },
+    });
+    expect(message.title).toBe('WorkShop AI');
+    expect(message.data).toMatchObject({ target: 'notifications', requestId: BOOKING_ID });
+    expect(message.data).not.toHaveProperty('providerId');
   });
 
   test('creates metadata for parameters when none was passed', async () => {
