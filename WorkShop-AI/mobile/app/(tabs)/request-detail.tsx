@@ -351,9 +351,10 @@ export default function RequestDetailRoute() {
     }
   }, [acceptedQuote, request, user]);
 
-  const createBooking = useCallback(async () => {
+  const createBooking = useCallback(async (quoteOverride?: Quote) => {
+    const bookingQuote = quoteOverride ?? acceptedQuote;
     if (
-      !acceptedQuote ||
+      !bookingQuote ||
       !request ||
       !user ||
       existingBooking ||
@@ -371,7 +372,7 @@ export default function RequestDetailRoute() {
 
     try {
       const [quoteResponse, requestResponse, bookings] = await Promise.all([
-        serviceRequestsApi.getQuote(acceptedQuote.id),
+        serviceRequestsApi.getQuote(bookingQuote.id),
         serviceRequestsApi.get(request.id),
         bookingsApi.all(),
       ]);
@@ -433,10 +434,10 @@ export default function RequestDetailRoute() {
             bookings,
             user.id,
             request.id,
-            acceptedQuote.id,
+            bookingQuote.id,
           );
           if (existing) {
-            await setPendingBookingAttempt(user.id, acceptedQuote.id, false);
+            await setPendingBookingAttempt(user.id, bookingQuote.id, false);
             setUnresolvedBookingAttempt(false);
             setExistingBooking(existing);
             setBookingCheckStatus('ready');
@@ -454,7 +455,7 @@ export default function RequestDetailRoute() {
         }
       } else {
         if (sent) {
-          await setPendingBookingAttempt(user.id, acceptedQuote.id, false);
+          await setPendingBookingAttempt(user.id, bookingQuote.id, false);
           setUnresolvedBookingAttempt(false);
         }
         setBookingErrorMessage(bookingError(error));
@@ -472,7 +473,7 @@ export default function RequestDetailRoute() {
     user,
   ]);
 
-  const confirmBooking = (quote: Quote) => {
+  const confirmBooking = useCallback((quote: Quote) => {
     if (!request || bookingActionLock.current) return;
 
     try {
@@ -482,13 +483,13 @@ export default function RequestDetailRoute() {
         `${formatMoney(quote.amountMinor, quote.currency)}\n${formatSchedule(times.startsAt, times.endsAt)}\n${formatLocation(location)}`,
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Create Booking', onPress: () => void createBooking() },
+          { text: 'Create Booking', onPress: () => void createBooking(quote) },
         ],
       );
     } catch (error) {
       setBookingErrorMessage(bookingError(error));
     }
-  };
+  }, [createBooking, location, request]);
 
   const decideQuote = useCallback(
     async (quote: Quote, status: CustomerQuoteAction) => {
@@ -501,7 +502,7 @@ export default function RequestDetailRoute() {
       setSuccessMessage('');
 
       try {
-        await serviceRequestsApi.updateQuote(quote.id, status);
+        const updated = await serviceRequestsApi.updateQuote(quote.id, status);
         const refreshed = await load(undefined, false);
         if (refreshed) {
           setSuccessMessage(
@@ -509,6 +510,7 @@ export default function RequestDetailRoute() {
               ? 'Quote accepted successfully.'
               : 'Quote rejected successfully.',
           );
+          if (status === 'accepted') confirmBooking(updated.quote);
         } else {
           setErrorMessage(
             `The quote was ${status}, but the latest request data could not be loaded. Pull down to refresh.`,
@@ -529,7 +531,7 @@ export default function RequestDetailRoute() {
         setQuoteAction(null);
       }
     },
-    [load],
+    [confirmBooking, load],
   );
 
   const confirmQuoteDecision = (quote: Quote, status: CustomerQuoteAction) => {

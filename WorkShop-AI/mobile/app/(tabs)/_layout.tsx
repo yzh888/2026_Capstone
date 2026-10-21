@@ -90,6 +90,7 @@ export default function CustomerTabLayout() {
           ),
         }}
       />
+      <Tabs.Screen name="assistant" options={{ href: null }} />
       <Tabs.Screen name="notifications" options={{ href: null }} />
       <Tabs.Screen name="requests" options={{ href: null }} />
       <Tabs.Screen name="bookings" options={{ href: null }} />
@@ -118,6 +119,7 @@ export default function CustomerTabLayout() {
           href: null,
         }}
       />
+      <Tabs.Screen name="payment-result" options={{ href: null }} />
     </Tabs>
   );
 }
