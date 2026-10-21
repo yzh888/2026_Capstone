@@ -172,6 +172,12 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
           <MaterialIcons color={colors.muted} name="arrow-forward" size={21} />
         </Pressable>
 
+        <Pressable accessibilityRole="button" accessibilityLabel="Open AI Assistant" onPress={() => router.push('/(tabs)/assistant')} style={styles.searchShortcut}>
+          <MaterialIcons color={colors.primary} name="chat-bubble-outline" size={24} />
+          <Text style={styles.searchShortcutText}>Ask AI to find a service</Text>
+          <MaterialIcons color={colors.muted} name="arrow-forward" size={21} />
+        </Pressable>
+
         <View style={styles.section}>
           <SectionHeader title="Browse categories" />
           {categoryStatus === 'loading' ? (
