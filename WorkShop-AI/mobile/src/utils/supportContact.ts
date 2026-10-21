@@ -9,7 +9,8 @@ export function supportContact(email?: string, url?: string) {
     }
   }
   const address = email?.trim();
-  return address && /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(address)
+  return address &&
+    /^[^\s@?&#%:/\\]+@[^\s@?&#%:/\\]+\.[^\s@?&#%:/\\]+$/.test(address)
     ? `mailto:${address}`
     : null;
 }

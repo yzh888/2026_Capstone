@@ -37,7 +37,7 @@ export function HelpCenterPage({ faqOnly = false }: { faqOnly?: boolean }) {
   );
   return (
     <div className="help-page">
-      {faqOnly && (
+      {faqOnly && visible.length > 0 && (
         <script type="application/ld+json">
           {serializeSchema({
             '@context': 'https://schema.org',
