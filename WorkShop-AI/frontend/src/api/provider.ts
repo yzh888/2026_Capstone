@@ -108,13 +108,17 @@ export const providerApi = {
     ),
   listAdminServices: ({
     page = 1,
-    limit = 20,
+    limit = 10,
     status = "active",
+    categoryId,
+    providerId,
     signal,
   }: {
     page?: number;
     limit?: number;
-    status?: string;
+    status?: Service["status"];
+    categoryId?: string;
+    providerId?: string;
     signal?: AbortSignal;
   } = {}) => {
     const query = new URLSearchParams({
@@ -122,13 +126,15 @@ export const providerApi = {
       limit: String(limit),
       status,
     });
+    if (categoryId) query.set("categoryId", categoryId);
+    if (providerId) query.set("providerId", providerId);
     return apiRequest<{ services: Service[]; pagination: Pagination }>(
       `/services?${query}`,
       { signal },
     );
   },
-  getService: (id: string) =>
-    apiRequest<{ service: Service }>(`/services/${id}`),
+  getService: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ service: Service }>(`/services/${encodeURIComponent(id)}`, { signal }),
   createService: (payload: ServicePayload) =>
     apiRequest<{ service: Service }>("/services", {
       method: "POST",
@@ -141,10 +147,10 @@ export const providerApi = {
     }),
   deactivateService: (id: string) =>
     apiRequest<{ service: Service }>(`/services/${id}`, { method: "DELETE" }),
-  listCategories: () =>
+  listCategories: (signal?: AbortSignal) =>
     apiRequest<{ categories: Category[]; pagination: Pagination }>(
-      "/categories?active=true&limit=50",
-      {},
+      "/categories?active=true&limit=100",
+      { signal },
       false,
     ),
   listLocations: () =>

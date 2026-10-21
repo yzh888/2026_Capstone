@@ -204,6 +204,8 @@ export interface Service {
   currency: string;
   skills: string[];
   status: ServiceStatus;
+  createdAt: string;
+  updatedAt: string;
 }
 export interface ServicePayload {
   categoryId: string;
