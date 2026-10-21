@@ -8,6 +8,7 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   Text,
   View,
 } from 'react-native';
@@ -23,6 +24,22 @@ import type { Pagination } from '@/src/types/search';
 import type { Location, ServiceRequest } from '@/src/types/serviceRequests';
 
 const PAGE_SIZE = 10;
+const VISIBLE_REQUEST_STATUSES = new Set<ServiceRequest['status']>([
+  'open',
+  'quoted',
+  'closed',
+]);
+type VisibleRequestStatus = 'open' | 'quoted' | 'closed';
+const REQUEST_STATUS_FILTERS: { label: string; value?: VisibleRequestStatus }[] = [
+  { label: 'All' },
+  { label: 'Open', value: 'open' },
+  { label: 'Quoted', value: 'quoted' },
+  { label: 'Closed', value: 'closed' },
+];
+
+function visibleRequests(requests: ServiceRequest[]) {
+  return requests.filter((request) => VISIBLE_REQUEST_STATUSES.has(request.status));
+}
 
 interface ProviderRequestsScreenProps {
   header?: ReactNode;
@@ -34,6 +51,7 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [categories, setCategories] = useState(new Map<string, string>());
   const [locations, setLocations] = useState(new Map<string, Location>());
+  const [statusFilter, setStatusFilter] = useState<VisibleRequestStatus | undefined>();
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
@@ -48,12 +66,18 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
 
       try {
         const [requestResponse, categoryResponse, locationResponse] = await Promise.all([
-          serviceRequestsApi.list({ page: 1, limit: PAGE_SIZE, signal }),
+          serviceRequestsApi.list({
+            page: 1,
+            limit: PAGE_SIZE,
+            status: statusFilter,
+            excludeStatus: 'booked',
+            signal,
+          }),
           marketplaceApi.categories(signal),
           marketplaceApi.locations(signal),
         ]);
 
-        setRequests(requestResponse.serviceRequests);
+        setRequests(visibleRequests(requestResponse.serviceRequests));
         setPagination(requestResponse.pagination);
         setCategories(
           new Map(categoryResponse.categories.map((category) => [category.id, category.name])),
@@ -72,7 +96,7 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
         setScreenStatus('error');
       }
     },
-    [],
+    [statusFilter],
   );
 
   useFocusEffect(
@@ -104,10 +128,12 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
       const response = await serviceRequestsApi.list({
         page: pagination.page + 1,
         limit: PAGE_SIZE,
+        status: statusFilter,
+        excludeStatus: 'booked',
       });
       setRequests((current) => [
         ...current,
-        ...response.serviceRequests.filter(
+        ...visibleRequests(response.serviceRequests).filter(
           (nextRequest) => !current.some((item) => item.id === nextRequest.id),
         ),
       ]);
@@ -118,7 +144,7 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [pagination]);
+  }, [pagination, statusFilter]);
 
   const listContentStyle = useMemo(
     () => [styles.listContent, { paddingBottom: tabBarHeight + spacing.xl }],
@@ -136,6 +162,31 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
           </View>
         </View>
       )}
+
+      <ScrollView
+        contentContainerStyle={styles.filterContent}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filterScroll}>
+        {REQUEST_STATUS_FILTERS.map((filter) => {
+          const selected = statusFilter === filter.value;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              key={filter.label}
+              onPress={() => setStatusFilter(filter.value)}
+              style={[styles.filterChip, selected && styles.filterChipSelected]}>
+              <Text
+                style={[
+                  styles.filterChipText,
+                  selected && styles.filterChipTextSelected,
+                ]}>
+                {filter.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       {screenStatus === 'loading' ? (
         <View style={styles.centerState}>
@@ -164,9 +215,13 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
               <View style={styles.emptyIcon}>
                 <MaterialIcons color={colors.primary} name="inbox" size={34} />
               </View>
-              <Text style={styles.stateTitle}>No assigned requests</Text>
+              <Text style={styles.stateTitle}>
+                {statusFilter ? 'No requests match this status' : 'No assigned requests'}
+              </Text>
               <Text style={styles.stateCopy}>
-                Requests sent directly to your provider profile will appear here.
+                {statusFilter
+                  ? 'Choose another status to see your requests.'
+                  : 'Requests sent directly to your provider profile will appear here.'}
               </Text>
             </View>
           }

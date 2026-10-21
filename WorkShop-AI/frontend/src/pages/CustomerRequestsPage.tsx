@@ -123,7 +123,7 @@ function CustomerRequestList() {
                 <p>{request.categoryId ? categoryNames.get(request.categoryId) ?? 'Service request' : 'Service request'}</p>
                 <h2><Link to={`/customer/requests/${request.id}`}>{request.rawQuery}</Link></h2>
               </div>
-              <span className={`status-chip ${request.status}`}>{request.status}</span>
+              <div className="provider-request-statuses"><span className={`status-chip ${request.status}`}>{request.status}</span>{request.providerResponseStatus && request.providerResponseStatus !== 'pending' ? <span className={`status-chip ${request.providerResponseStatus === 'needs_information' ? 'needs-information' : request.providerResponseStatus}`}>{request.providerResponseStatus === 'needs_information' ? 'Information requested' : 'Declined'}</span> : null}</div>
             </div>
             <dl className="request-card-facts">
               <div><dt>Location</dt><dd>{locationNames.get(request.locationId) ?? 'Location unavailable'}</dd></div>

@@ -45,7 +45,8 @@ export function CustomerRequestDetailPage() {
   decisionScope.current = { id, userId: user?.id };
   const mounted = useRef(true);
   const contactController = useRef<AbortController | null>(null);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; contactController.current?.abort(); }; }, []);
+  const informationController = useRef<AbortController | null>(null);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; contactController.current?.abort(); informationController.current?.abort(); }; }, []);
   const routeSuccess = (location.state as RouteState | null)?.successMessage;
   const [request, setRequest] = useState<ServiceRequest | null>(null);
   const [quotes, setQuotes] = useState<Quote[]>([]);
@@ -65,6 +66,8 @@ export function CustomerRequestDetailPage() {
   const [referenceError, setReferenceError] = useState('');
   const [contactingProviderId, setContactingProviderId] = useState<string | null>(null);
   const [contactError, setContactError] = useState<{ providerId: string; message: string } | null>(null);
+  const [informationReplyBusy, setInformationReplyBusy] = useState(false);
+  const [informationReplyError, setInformationReplyError] = useState('');
 
   const load = useCallback(async (showLoading = true) => {
     if (showLoading) setStatus('loading');
@@ -202,15 +205,38 @@ export function CustomerRequestDetailPage() {
     }
   };
 
+  const openInformationConversation = async () => {
+    if (!request?.providerId || !user || informationReplyBusy) return;
+    const controller = new AbortController();
+    informationController.current = controller;
+    setInformationReplyBusy(true);
+    setInformationReplyError('');
+    try {
+      const conversations = await supportApi.listAll(controller.signal, true);
+      if (controller.signal.aborted) return;
+      const conversation = conversations.find((item) => item.customerId === user.id
+        && item.providerId === request.providerId
+        && item.serviceRequestId === request.id
+        && item.bookingId == null);
+      if (!conversation) throw new Error('The message conversation for this request is not available yet.');
+      navigate(`/customer/messages/${conversation.id}`);
+    } catch (caught) {
+      if (!controller.signal.aborted && mounted.current) setInformationReplyError(messageForError(caught));
+    } finally {
+      if (mounted.current && informationController.current === controller) setInformationReplyBusy(false);
+    }
+  };
+
   return <main className="request-page"><div className="request-shell request-shell--detail customer-request-detail">
     <Link className="back-link" to="/customer/requests">← Back to my requests</Link>
     {success ? <div className="success" role="status">{success}</div> : null}
     {status === 'loading' ? <section className="request-state" aria-live="polite">Loading request…</section> : null}
     {status === 'error' ? <section className="request-state request-state--error" role="alert"><h1>Request unavailable</h1><p>{error}</p><Link className="secondary-action" to="/customer/requests">Return to requests</Link></section> : null}
     {status === 'ready' && request ? <>
-      <header className="request-detail-header"><div><p className="business-kicker">{categoryName ?? 'Service request'}</p><h1>{request.rawQuery}</h1><p>Submitted {new Date(request.createdAt).toLocaleString()}</p></div><div className="customer-request-header-actions"><span className={`status-chip ${request.status}`}>{request.status}</span>{canClose ? <button className="close-request-button" type="button" onClick={closeRequest} disabled={closeBusy}>{closeBusy ? 'Closing…' : 'Close Request'}</button> : null}</div></header>
+      <header className="request-detail-header"><div><p className="business-kicker">{categoryName ?? 'Service request'}</p><h1>{request.rawQuery}</h1><p>Submitted {new Date(request.createdAt).toLocaleString()}</p></div><div className="customer-request-header-actions"><div className="provider-request-statuses"><span className={`status-chip ${request.status}`}>{request.status}</span>{request.providerResponseStatus && request.providerResponseStatus !== 'pending' ? <span className={`status-chip ${request.providerResponseStatus === 'needs_information' ? 'needs-information' : request.providerResponseStatus}`}>{request.providerResponseStatus === 'needs_information' ? 'Information requested' : 'Declined'}</span> : null}</div>{canClose ? <button className="close-request-button" type="button" onClick={closeRequest} disabled={closeBusy}>{closeBusy ? 'Closing…' : 'Close Request'}</button> : null}</div></header>
       {error ? <p className="error" role="alert">{error}</p> : null}
       {request.providerResponseStatus === 'declined' ? <section className="request-detail-card request-detail-main" aria-label="Provider response"><h2>Request declined</h2><p>{request.providerResponseNote || 'This provider is unable to take this request at the moment.'}</p><p>This request and its attachments remain read-only.</p><Link className="primary-action" to="/customer/search">Create new request</Link></section> : null}
+      {request.providerResponseStatus === 'needs_information' ? <section className="request-detail-card request-detail-main" aria-label="Provider response"><h2>Additional information requested</h2><p>The provider has sent a question about this request. Reply in the existing conversation.</p>{informationReplyError ? <p className="error" role="alert">{informationReplyError}</p> : null}<button className="primary-action" type="button" disabled={informationReplyBusy} onClick={() => void openInformationConversation()}>{informationReplyBusy ? 'Opening…' : informationReplyError ? 'Try again' : 'Reply in messages'}</button></section> : null}
       <section className="request-detail-card request-detail-main"><h2>Request details</h2><dl className="request-detail-facts"><div><dt>Service category</dt><dd>{categoryName ?? 'Not specified'}</dd></div><div><dt>Location</dt><dd>{locationName ?? 'Location unavailable'}</dd></div><div><dt>Requested start</dt><dd>{displayDateTime(request.preferredStartAt)}</dd></div><div><dt>Requested end</dt><dd>{displayDateTime(request.preferredEndAt)}</dd></div><div><dt>Budget</dt><dd>{displayBudget(request)}</dd></div><div><dt>Urgency</dt><dd className="capitalize">{request.urgency}</dd></div></dl><div className="request-description"><h3>Additional details</h3><p>{request.description || 'No additional details were provided.'}</p></div></section>
 
       {canRequestReference ? <section className="request-detail-card reference-request-panel" aria-labelledby="request-reference-heading">

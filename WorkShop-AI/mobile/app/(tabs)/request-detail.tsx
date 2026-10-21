@@ -18,6 +18,7 @@ import { bookingsApi, findActiveBooking } from '@/src/api/bookings';
 import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
+import { supportApi } from '@/src/api/support';
 import {
   formatDateTime,
   formatLocation,
@@ -29,6 +30,7 @@ import {
   RequestSummaryCard,
 } from '@/src/components/requests/RequestDetailsSections';
 import { useAuth } from '@/src/context/AuthContext';
+import { useSupport } from '@/src/context/SupportContext';
 import {
   hasPendingBookingAttempt,
   setPendingBookingAttempt,
@@ -105,6 +107,7 @@ function isUncertainBookingResult(error: unknown) {
 export default function RequestDetailRoute() {
   const tabBarHeight = useBottomTabBarHeight();
   const { user } = useAuth();
+  const { conversations } = useSupport();
   const params = useLocalSearchParams<{
     created?: string | string[];
     requestId?: string | string[];
@@ -143,6 +146,8 @@ export default function RequestDetailRoute() {
   const [referenceMessage, setReferenceMessage] = useState('');
   const [referenceBusy, setReferenceBusy] = useState(false);
   const [referenceError, setReferenceError] = useState('');
+  const [informationReplyBusy, setInformationReplyBusy] = useState(false);
+  const [informationReplyError, setInformationReplyError] = useState('');
 
   const load = useCallback(
     async (signal?: AbortSignal, showLoading = true) => {
@@ -270,6 +275,29 @@ export default function RequestDetailRoute() {
       );
     } finally {
       setReferenceBusy(false);
+    }
+  };
+
+  const openInformationConversation = async () => {
+    if (!request?.providerId || !user || informationReplyBusy) return;
+    setInformationReplyBusy(true);
+    setInformationReplyError('');
+    try {
+      const loaded = conversations.find((item) => item.customerId === user.id
+        && item.providerId === request.providerId
+        && item.serviceRequestId === request.id
+        && item.bookingId == null);
+      const conversation = loaded ?? (await supportApi.allConversations()).find((item) =>
+        item.customerId === user.id
+        && item.providerId === request.providerId
+        && item.serviceRequestId === request.id
+        && item.bookingId == null);
+      if (!conversation) throw new Error('The message conversation for this request is not available yet.');
+      router.push({ pathname: '/messages', params: { conversationId: conversation.id } });
+    } catch (error) {
+      setInformationReplyError(error instanceof Error ? error.message : 'Unable to open this conversation.');
+    } finally {
+      setInformationReplyBusy(false);
     }
   };
 
@@ -670,6 +698,8 @@ export default function RequestDetailRoute() {
         <RequestSummaryCard categoryName={category?.name} request={request} />
 
         {request.providerResponseStatus === 'declined' ? <View style={styles.section}><Text style={styles.sectionTitle}>Request declined</Text><View style={styles.card}><Text style={styles.cardCopy}>{request.providerResponseNote || 'This provider is unable to take this request at the moment.'}</Text><Text style={styles.sectionHint}>This request and its attachments remain read-only.</Text><Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={styles.retryButton}><Text style={styles.retryButtonText}>Create new request</Text></Pressable></View></View> : null}
+
+        {request.providerResponseStatus === 'needs_information' ? <View style={styles.section}><Text style={styles.sectionTitle}>Additional information requested</Text><View style={styles.card}><Text style={styles.cardCopy}>The provider has sent a question about this request. Reply in the existing conversation.</Text>{informationReplyError ? <Text style={styles.bookingErrorText}>{informationReplyError}</Text> : null}<Pressable accessibilityRole="button" disabled={informationReplyBusy} onPress={() => void openInformationConversation()} style={styles.createBookingButton}>{informationReplyBusy ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.createBookingButtonText}>{informationReplyError ? 'Try again' : 'Reply in messages'}</Text>}</Pressable></View></View> : null}
 
         <RequestOverviewSection categoryName={category?.name} request={request} />
 

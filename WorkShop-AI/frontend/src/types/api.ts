@@ -366,6 +366,7 @@ export interface ReferenceRequestsResponse {
 
 export type ServiceRequestUrgency = "low" | "normal" | "high" | "emergency";
 export type ServiceRequestStatus = "draft" | "open" | "matched" | "quoted" | "booked" | "cancelled" | "closed";
+export type ProviderResponseStatus = 'pending' | 'needs_information' | 'declined';
 
 export interface ServiceRequest {
   id: string;
@@ -385,9 +386,20 @@ export interface ServiceRequest {
   status: ServiceRequestStatus;
   createdAt: string;
   updatedAt: string;
-  providerResponseStatus?: 'pending' | 'needs_information' | 'declined';
+  providerResponseStatus?: ProviderResponseStatus;
   providerResponseNote?: string | null;
   providerResponseUpdatedAt?: string | null;
+}
+
+export interface DeclineProviderResponsePayload {
+  status: 'declined';
+  note?: string | null;
+}
+
+export interface InformationRequestResponse {
+  serviceRequest: ServiceRequest;
+  conversation: Conversation;
+  message: Message;
 }
 
 export interface ServiceRequestAttachment {
