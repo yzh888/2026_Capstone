@@ -6,6 +6,13 @@ jest.mock(
 );
 
 jest.mock(
+  '../src/repositories/marketplace.repository',
+  () => ({
+    listAvailableCategoryTerms: jest.fn(),
+  }),
+);
+
+jest.mock(
   '../src/services/ai-recommendation-client.service',
   () => ({
     parseRequestWithAi: jest.fn(),
@@ -15,6 +22,9 @@ jest.mock(
 
 const recommendationRepository = require(
   '../src/repositories/recommendation.repository'
+);
+const marketplaceRepository = require(
+  '../src/repositories/marketplace.repository'
 );
 const {
   parseRequestWithAi,
@@ -44,6 +54,9 @@ describe('AI request-parsing fallback', () => {
     recommendationRepository
       .findRecommendationCandidates
       .mockResolvedValue([]);
+    marketplaceRepository
+      .listAvailableCategoryTerms
+      .mockResolvedValue([{ name: 'Plumbing', slug: 'plumbing' }]);
   });
 
   test('uses the Python AI category when Node rules cannot identify one', async () => {
@@ -69,6 +82,40 @@ describe('AI request-parsing fallback', () => {
         categoryMethod: 'ai_fallback',
       }),
     );
+  });
+
+  test('recognises a newly added available category without AI parsing', async () => {
+    marketplaceRepository.listAvailableCategoryTerms.mockResolvedValue([
+      { name: 'Pet Grooming', slug: 'pet-grooming' },
+    ]);
+
+    const result = await recommend({ ...baseRequest, text: 'I need Pet Grooming' });
+
+    expect(marketplaceRepository.listAvailableCategoryTerms).toHaveBeenCalledTimes(1);
+    expect(parseRequestWithAi).not.toHaveBeenCalled();
+    expect(recommendationRepository.findRecommendationCandidates).toHaveBeenCalledWith(
+      expect.objectContaining({ categorySlug: 'pet-grooming' }),
+    );
+    expect(result.parsedRequest).toEqual(expect.objectContaining({
+      categorySlug: 'pet-grooming',
+      categoryMethod: 'rule_or_explicit',
+    }));
+  });
+
+  test('ignores an AI category that is absent from the available catalogue', async () => {
+    marketplaceRepository.listAvailableCategoryTerms.mockResolvedValue([]);
+    parseRequestWithAi.mockResolvedValue({ service_category: 'Plumbing' });
+
+    const result = await recommend(baseRequest);
+
+    expect(parseRequestWithAi).toHaveBeenCalledWith(baseRequest.text);
+    expect(recommendationRepository.findRecommendationCandidates).toHaveBeenCalledWith(
+      expect.objectContaining({ categorySlug: null }),
+    );
+    expect(result.parsedRequest).toEqual(expect.objectContaining({
+      categorySlug: null,
+      categoryMethod: 'semantic_global_fallback',
+    }));
   });
 
   test('does not call the AI parser when an explicit category is supplied', async () => {

@@ -225,6 +225,19 @@ async function findRecommendationCandidates(
 
     WHERE
       s.status = 'active'
+      AND c.is_active = TRUE
+      AND NOT EXISTS (
+        WITH RECURSIVE ancestors AS (
+          SELECT parent.id, parent.parent_id, parent.is_active
+          FROM categories parent
+          WHERE parent.id = c.parent_id
+          UNION
+          SELECT parent.id, parent.parent_id, parent.is_active
+          FROM categories parent
+          JOIN ancestors child ON child.parent_id = parent.id
+        )
+        SELECT 1 FROM ancestors WHERE is_active = FALSE
+      )
       AND (
         $3::text IS NULL
         OR c.slug = $3

@@ -30,12 +30,15 @@ tags:
   - name: Reviews
   - name: Payments
   - name: Notifications
+  - name: Push Devices
   - name: Feedback
     description: Active Customers and Providers can submit feedback and read their own tickets.
   - name: Admin Feedback
     description: Active administrators can list and handle feedback tickets.
   - name: Admin Analytics
     description: Active administrators can read platform operational counts and Booking trends.
+  - name: Admin Financial
+    description: Active administrators can read currency-specific Payment summaries and trends.
   - name: Portfolio
     description: >
       Provider portfolio media. Binary assets live on the filesystem, not in the
@@ -78,6 +81,14 @@ tags:
     description: >
       Administrator-only Provider lookup and operating-status management.
       Operating status is independent of account and verification status.
+  - name: Admin Categories
+    description: Administrator-only category creation, hierarchy and availability management.
+  - name: Admin Services
+    description: Administrator-only Service lookup and soft removal with a recorded reason.
+  - name: Campaigns
+    description: Public, currently displayable Service promotion Campaigns.
+  - name: Admin Campaigns
+    description: Campaign creation, editing and publication by currently active administrators.
 
 components:
   securitySchemes:
@@ -110,6 +121,100 @@ components:
         limit: { type: integer, example: 20 }
         total: { type: integer }
         totalPages: { type: integer }
+
+    PublicCampaign:
+      type: object
+      required: [id, title, description, targetType, startsAt, endsAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        targetType: { type: string, enum: [category, service] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+
+    AdminCampaign:
+      type: object
+      description: Exactly one target ID array is nonempty; IDs are ordered by UUID.
+      required: [id, title, description, targetType, categoryIds, serviceIds, startsAt, endsAt, isPublished, createdBy, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        targetType: { type: string, enum: [category, service] }
+        categoryIds:
+          type: array
+          items: { type: string, format: uuid }
+        serviceIds:
+          type: array
+          items: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        isPublished: { type: boolean }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CampaignCreateInput:
+      type: object
+      additionalProperties: false
+      required: [title, description, startsAt, endsAt]
+      description: >
+        Campaigns start unpublished. The server derives targetType and createdBy.
+        endsAt must be later than startsAt. Category targets include descendants.
+      oneOf:
+        - required: [categoryIds]
+        - required: [serviceIds]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160, description: Trimmed before validation. }
+        description: { type: string, minLength: 1, maxLength: 5000, description: Trimmed before validation. }
+        startsAt: { type: string, format: date-time, description: ISO 8601 with offset. }
+        endsAt: { type: string, format: date-time, description: ISO 8601 with offset. }
+        categoryIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        serviceIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, format: uuid }
+
+    CampaignUpdateInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: >
+        A supplied target array replaces the entire target set and can switch
+        targetType. Supply at most one target array. The resulting time window
+        must have endsAt later than startsAt.
+      not:
+        required: [categoryIds, serviceIds]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160, description: Trimmed before validation. }
+        description: { type: string, minLength: 1, maxLength: 5000, description: Trimmed before validation. }
+        startsAt: { type: string, format: date-time, description: ISO 8601 with offset. }
+        endsAt: { type: string, format: date-time, description: ISO 8601 with offset. }
+        isPublished: { type: boolean }
+        categoryIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        serviceIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, format: uuid }
+
+    CampaignCategory:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
 
     Feedback:
       type: object
@@ -214,6 +319,53 @@ components:
             properties:
               date: { type: string, format: date, description: UTC calendar date. }
               count: { type: integer, minimum: 0 }
+
+    AdminFinancialSummary:
+      type: object
+      required: [currency, period, succeededAmountMinor, succeededCount, statusCounts]
+      additionalProperties: false
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: AUD }
+        period: { $ref: '#/components/schemas/AdminAnalyticsPeriod' }
+        succeededAmountMinor:
+          type: string
+          pattern: '^[0-9]+$'
+          example: '13500'
+          description: Exact sum of current succeeded Payment amounts in minor units; zero is "0".
+        succeededCount: { type: integer, minimum: 0 }
+        statusCounts:
+          type: object
+          required: [pending, authorized, succeeded, failed, refunded, cancelled]
+          additionalProperties: { type: integer, minimum: 0 }
+          properties:
+            pending: { type: integer, minimum: 0 }
+            authorized: { type: integer, minimum: 0 }
+            succeeded: { type: integer, minimum: 0 }
+            failed: { type: integer, minimum: 0 }
+            refunded: { type: integer, minimum: 0 }
+            cancelled: { type: integer, minimum: 0 }
+
+    AdminFinancialTrend:
+      type: object
+      required: [currency, period, trend]
+      additionalProperties: false
+      properties:
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: AUD }
+        period: { $ref: '#/components/schemas/AdminAnalyticsPeriod' }
+        trend:
+          type: array
+          description: One item for every UTC date in the period, ordered ascending; missing dates have amount "0".
+          items:
+            type: object
+            required: [date, succeededAmountMinor]
+            additionalProperties: false
+            properties:
+              date: { type: string, format: date, description: Payment created_at UTC date. }
+              succeededAmountMinor:
+                type: string
+                pattern: '^[0-9]+$'
+                example: '0'
+                description: Exact current succeeded Payment amount in minor units.
 
     AdminCustomerListItem:
       type: object
@@ -613,6 +765,8 @@ components:
         name: { type: string }
         slug: { type: string }
         isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
 
     Service:
       type: object
@@ -631,6 +785,21 @@ components:
           type: array
           items: { type: string }
         status: { type: string, enum: [draft, active, inactive, archived] }
+        adminRemovedAt: { type: string, format: date-time, nullable: true }
+        adminRemovalReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AdminService:
+      allOf:
+        - $ref: '#/components/schemas/Service'
+        - type: object
+          properties:
+            provider:
+              type: object
+              properties:
+                businessName: { type: string }
+                ownerDisplayName: { type: string }
 
     Location:
       type: object
@@ -974,6 +1143,19 @@ components:
                 code: { type: string, example: generic_decline }
                 message: { type: string }
 
+    StripeRefundResult:
+      type: object
+      properties:
+        payment: { $ref: '#/components/schemas/Payment' }
+        refund:
+          type: object
+          properties:
+            id: { type: string, example: re_3Q1abc }
+            status: { type: string, enum: [succeeded, pending], example: succeeded }
+            amountMinor: { type: integer, example: 13500 }
+            currency: { type: string, example: TRY }
+            reason: { type: string, example: requested_by_customer }
+
     Notification:
       type: object
       properties:
@@ -984,6 +1166,50 @@ components:
         metadata: { type: object }
         readAt: { type: string, format: date-time, nullable: true }
         createdAt: { type: string, format: date-time }
+
+    PushDevice:
+      type: object
+      description: The full push token is never returned.
+      properties:
+        installationId: { type: string, format: uuid }
+        platform: { type: string, enum: [ios, android] }
+        pushTokenPreview: { type: string, example: 'ExponentPushToken[...a1b2]' }
+        lastRegisteredAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    PushDeviceRegistration:
+      type: object
+      required: [platform, pushToken]
+      additionalProperties: false
+      properties:
+        platform: { type: string, enum: [ios, android] }
+        pushToken:
+          type: string
+          maxLength: 255
+          pattern: '^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$'
+          example: 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]'
+
+    PushNotificationData:
+      type: object
+      description: >
+        The `data` object of a system push. Only these fields are sent; ids
+        appear only when the notification has them. Lock-screen title and body
+        are generic text. The app must still be signed in and load the
+        notification or target through the normal authenticated endpoints.
+      required: [v, notificationId, type, target]
+      properties:
+        v: { type: integer, example: 1 }
+        notificationId: { type: string, format: uuid }
+        type: { type: string, example: message_received }
+        target:
+          type: string
+          enum: [conversation, service_request, booking, reference_request, notifications]
+        conversationId: { type: string, format: uuid }
+        requestId: { type: string, format: uuid }
+        quoteId: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        paymentId: { type: string, format: uuid }
+        referenceRequestId: { type: string, format: uuid }
 
     SearchResult:
       type: object
@@ -1314,6 +1540,12 @@ components:
       in: query
       description: Number of UTC calendar days, including today.
       schema: { type: integer, enum: [7, 30, 90], default: 30 }
+    AdminFinancialCurrency:
+      name: currency
+      in: query
+      required: true
+      description: One three-letter currency code; case-insensitive input is normalized to uppercase.
+      schema: { type: string, pattern: '^[A-Za-z]{3}$', example: AUD }
     Id:
       name: id
       in: path
@@ -2234,6 +2466,53 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /admin/financial/summary:
+    get:
+      tags: [Admin Financial]
+      summary: Payment amount and status summary
+      description: >
+        Requires a currently active administrator. Filters Payment records by
+        currency and created_at in the inclusive startAt, exclusive endAtExclusive
+        UTC period. Counts all current Payment statuses; only currently succeeded
+        records contribute to succeededAmountMinor. Refunded records are excluded
+        from that amount. Mock and Stripe records are both included, so this is a
+        summary of stored Payment records rather than verified live revenue.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AdminAnalyticsDays'
+        - $ref: '#/components/parameters/AdminFinancialCurrency'
+      responses:
+        '200':
+          description: Currency-specific Payment summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminFinancialSummary' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/financial/trend:
+    get:
+      tags: [Admin Financial]
+      summary: Daily succeeded Payment amounts
+      description: >
+        Uses the same currency, current-status, and Payment created_at UTC period
+        as the summary. Each UTC date appears, including dates with zero amount.
+        A later refund changes the current status and can change past trend values.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AdminAnalyticsDays'
+        - $ref: '#/components/parameters/AdminFinancialCurrency'
+      responses:
+        '200':
+          description: Daily exact amounts in minor units
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminFinancialTrend' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /admin/customers:
     get:
       tags: [Admin Customers]
@@ -2460,6 +2739,301 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+
+  /admin/categories:
+    get:
+      tags: [Admin Categories]
+      summary: List all categories for administrators
+      description: >
+        Requires a currently active administrator. Includes inactive categories
+        and descendants of inactive parents. The active filter checks the row's
+        own isActive value; it is not the effective public-availability state.
+        Search matches a case-insensitive literal part of name or slug. Results
+        are ordered by name and ID ascending.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: active
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: q
+          in: query
+          description: Trimmed name or slug search text.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Matching categories and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories, pagination]
+                properties:
+                  categories:
+                    type: array
+                    items: { $ref: '#/components/schemas/Category' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Categories]
+      summary: Create a category
+      description: >
+        Requires a currently active administrator. A new category is active by
+        default; its slug is fixed after creation. A parent must exist, but an
+        inactive parent may be selected. Public availability still requires the
+        category and every ancestor to be active.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                slug:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                  pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+                parentId: { type: string, format: uuid, nullable: true }
+                isActive: { type: boolean, default: true }
+      responses:
+        '201':
+          description: Created category
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category]
+                properties:
+                  category: { $ref: '#/components/schemas/Category' }
+        '400':
+          description: VALIDATION_ERROR or INVALID_PARENT_CATEGORY
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: CATEGORY_ALREADY_EXISTS for a duplicate name or slug
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/categories/{categoryId}:
+    get:
+      tags: [Admin Categories]
+      summary: Get a category for administrators
+      description: Requires a currently active administrator; inactive categories remain readable.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Category detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category]
+                properties:
+                  category: { $ref: '#/components/schemas/Category' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: CATEGORY_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    patch:
+      tags: [Admin Categories]
+      summary: Rename, reparent or change category state
+      description: >
+        Requires a currently active administrator. Supply at least one field.
+        Slug cannot be changed. Reparenting cannot create a cycle. An inactive
+        ancestor hides otherwise active descendants and their Services from
+        public discovery without changing descendant isActive flags or deleting
+        history. Re-enabling that ancestor can restore public eligibility when
+        all other conditions still hold.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              anyOf:
+                - required: [name]
+                - required: [parentId]
+                - required: [isActive]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                parentId: { type: string, format: uuid, nullable: true }
+                isActive: { type: boolean }
+      responses:
+        '200':
+          description: Current category detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [category]
+                properties:
+                  category: { $ref: '#/components/schemas/Category' }
+        '400':
+          description: VALIDATION_ERROR, INVALID_PARENT_CATEGORY or CATEGORY_PARENT_CYCLE
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: CATEGORY_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: CATEGORY_ALREADY_EXISTS for a duplicate name
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/services:
+    get:
+      tags: [Admin Services]
+      summary: List all Provider Services for administrators
+      description: >
+        Requires a currently active administrator. Includes draft, inactive,
+        archived and admin-removed Services. Search matches a case-insensitive
+        literal part of the Service title, Provider business name or owner
+        display name. Results are ordered by creation time and ID descending.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: providerId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, active, inactive, archived] }
+        - name: q
+          in: query
+          description: Trimmed title, business name or owner display name search text.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Matching Services and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [services, pagination]
+                properties:
+                  services:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminService' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/services/{serviceId}:
+    get:
+      tags: [Admin Services]
+      summary: Get a Service for administrators
+      description: Requires a currently active administrator; removed Services remain readable.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Service management detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service]
+                properties:
+                  service: { $ref: '#/components/schemas/AdminService' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: SERVICE_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /admin/services/{serviceId}/remove:
+    patch:
+      tags: [Admin Services]
+      summary: Soft-remove a Service with a reason
+      description: >
+        Requires a currently active administrator. Sets status to inactive and
+        records adminRemovedAt and adminRemovalReason. The Service disappears
+        from public lists, search and recommendations; historical requests,
+        quotes, bookings and reviews remain stored. Its Provider owner may read
+        the removal reason but cannot reactivate it through the ordinary
+        Service update endpoint. V1 provides no restoration endpoint.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '200':
+          description: Removed Service management detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [service]
+                properties:
+                  service: { $ref: '#/components/schemas/AdminService' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: SERVICE_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: SERVICE_ALREADY_REMOVED or SERVICE_STATE_CHANGED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /admin/provider-verifications:
     get:
@@ -2749,6 +3323,11 @@ paths:
     get:
       tags: [Categories]
       summary: List categories
+      description: >
+        Defaults to active=true. Active results require the category and all
+        ancestors to be active. Explicit active=false returns categories whose
+        own isActive flag is false; it does not include active descendants of
+        inactive parents. Administrator endpoints show the full hierarchy.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
@@ -2772,6 +3351,10 @@ paths:
     get:
       tags: [Categories]
       summary: Category detail
+      description: >
+        A category with an inactive ancestor is unavailable here even if its
+        own isActive flag is true. Administrators can inspect it through the
+        admin category detail endpoint.
       parameters:
         - $ref: '#/components/parameters/Id'
       responses:
@@ -2789,7 +3372,8 @@ paths:
         suspended Provider may save an unpublished Service but cannot create
         one with status active. Active creation requires an eligible owner
         account, Provider role and qualification status. The Provider is
-        locked in the same transaction as the insert.
+        locked in the same transaction as the insert. The selected Category
+        and every ancestor must be active (400 INVALID_CATEGORY otherwise).
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -2825,9 +3409,11 @@ paths:
       description: >
         Defaults to active services from publicly eligible Providers:
         operationally active, owner account active, Provider role retained,
-        and verification status neither rejected nor suspended. Other status
-        filters require authentication; Providers may inspect their own
-        unpublished services and Admins may inspect any Provider.
+        verification status neither rejected nor suspended, and a Category
+        whose full ancestor path is active. Admin-removed Services are inactive
+        and do not appear in the default public list. Other status filters
+        require authentication; Providers may inspect their own unpublished
+        services and Admins may inspect any Provider.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
@@ -2861,8 +3447,9 @@ paths:
       summary: Service detail
       description: >
         Public callers receive only active services from publicly eligible
-        Providers. The owning Provider and Admin may inspect historical
-        services even when they are no longer publicly visible. Other callers
+        Providers and active category paths. The owning Provider and Admin may
+        inspect historical services, including admin-removed Services and their
+        removal reasons, even when no longer publicly visible. Other callers
         receive 404 without disclosure of the service's existence.
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2884,7 +3471,10 @@ paths:
         Service out of active status during operating suspension. Publishing,
         reactivating or editing a Service that remains active requires current
         Provider business eligibility, checked under a Provider row lock in
-        the update transaction. Ordinary Admin updates do not bypass this rule.
+        the update transaction. A new categoryId and activation require an
+        active category path. An admin-removed Service cannot be reactivated
+        through this endpoint (409 SERVICE_ADMIN_REMOVED). Ordinary Admin
+        updates do not bypass these rules.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2913,7 +3503,8 @@ paths:
           description: >
             PROVIDER_SUSPENDED when the update would leave the Service active
             during operating suspension; PROVIDER_NOT_ELIGIBLE when another
-            Provider eligibility check fails.
+            Provider eligibility check fails; SERVICE_ADMIN_REMOVED when a
+            removed Service would be reactivated.
     delete:
       tags: [Services]
       summary: Deactivate a service
@@ -5443,8 +6034,8 @@ paths:
       description: >
         Creates an internal pending lifecycle record using the booking amount
         and currency. No money is processed and no external payment ID is
-        generated. Every payment response carries mode mock_lifecycle_only.
-        Real gateway integration is deferred to Week 11.
+        generated. This mock endpoint returns mode mock_lifecycle_only. Stripe
+        payment endpoints coexist with this flow.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/BookingId'
@@ -5466,6 +6057,11 @@ paths:
     get:
       tags: [Payments]
       summary: List visible payment records
+      description: >
+        Returns a page of records visible to a booking participant or Admin,
+        including both mock and Stripe payments. The mode describes this page
+        only: mock_lifecycle_only when it contains only mock records, otherwise
+        payment_records. Each record's processor is the authoritative source.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Page'
@@ -5485,7 +6081,7 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Payment' }
                   pagination: { $ref: '#/components/schemas/Pagination' }
-                  mode: { type: string, example: mock_lifecycle_only }
+                  mode: { type: string, enum: [mock_lifecycle_only, payment_records] }
 
   /payments/{paymentId}/confirm:
     post:
@@ -5647,6 +6243,54 @@ paths:
         '502':
           description: Stripe request failed (STRIPE_ERROR)
 
+  /payments/{paymentId}/stripe/refund:
+    post:
+      tags: [Payments]
+      summary: Refund a paid Stripe payment (full refund)
+      description: >
+        Refunds the whole amount of a succeeded Stripe payment to the original
+        card and sets payment.status to refunded. Cancel the booking first
+        (PATCH /bookings/{id} with status cancelled, which applies the 24h
+        cancellation cutoff); admins may refund without cancelling. Allowed
+        for the booking customer, the booking's provider and admins. Both the
+        customer and the provider get a payment_refunded notification.
+        Retrying is safe: Stripe never refunds the same payment twice.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  enum: [requested_by_customer, duplicate, fraudulent]
+                  default: requested_by_customer
+      responses:
+        '200':
+          description: Refunded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StripeRefundResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Stripe payment not found or the caller is not on this booking (PAYMENT_NOT_FOUND)
+        '409':
+          description: >
+            PAYMENT_ALREADY_REFUNDED, PAYMENT_NOT_REFUNDABLE (payment is not
+            succeeded) or BOOKING_NOT_CANCELLED (cancel the booking first)
+        '502':
+          description: Stripe request failed (STRIPE_ERROR) or the refund failed (REFUND_FAILED)
+        '503':
+          description: Stripe is not configured (STRIPE_NOT_CONFIGURED)
+
   /payments/stripe/webhook:
     post:
       tags: [Payments]
@@ -5723,6 +6367,80 @@ paths:
         '200':
           description: Notification marked read
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /push-devices:
+    get:
+      tags: [Push Devices]
+      summary: List the signed-in user's active push devices
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Active devices. pushEnabled shows whether the server sends system pushes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  devices:
+                    type: array
+                    items: { $ref: '#/components/schemas/PushDevice' }
+                  pushEnabled: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /push-devices/{installationId}:
+    parameters:
+      - name: installationId
+        in: path
+        required: true
+        description: Random UUID generated once per app installation. Never a phone number or email.
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Push Devices]
+      summary: Register or update this installation's Expo push token
+      description: >
+        Idempotent. Call after sign-in and whenever the Expo token changes. If
+        the installation was registered by another account, it moves to the
+        current account and the previous account's waiting pushes for it are
+        cancelled. If another installation held the same token, that
+        installation is switched off.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushDeviceRegistration' }
+      responses:
+        '201':
+          description: Installation registered for the first time.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  device: { $ref: '#/components/schemas/PushDevice' }
+                  pushEnabled: { type: boolean }
+        '200':
+          description: Existing installation updated (same body as 201).
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: PUSH_DEVICE_CONFLICT. The same token was being registered by another installation at the same moment; retry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Push Devices]
+      summary: Unbind this installation (call before sign-out)
+      description: >
+        Idempotent. Switches the installation off and cancels its waiting
+        pushes. Unknown installations and installations of other accounts also
+        return 204 and are not changed.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: Unbound (or nothing to unbind).
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /recommendations:
     post:
@@ -5820,10 +6538,10 @@ paths:
         neither rejected nor suspended. If q is supplied, it is first run
         through an MVP rule-based parser that recognises "today", "tomorrow",
         "this morning", "this afternoon", "this evening", a date word combined
-        with a time-of-day word (e.g. "tomorrow evening"), one of the project's
-        seed categories (electrician, plumber/plumbing, cleaner/cleaning,
-        locksmith, air conditioner/air conditioning/AC maintenance, washing
-        machine/appliance repair), the phrase "near me", the word
+        with a time-of-day word (e.g. "tomorrow evening"), names or slugs of
+        currently available categories, common aliases for the
+        six seeded categories while each corresponding category is available,
+        the phrase "near me", the word
         "affordable", and a few filler phrases ("I need", "I need someone
         to", "someone to"). A recognised date/time or category is merged into
         availableOn/availableTime/categoryId only when those were not already
@@ -5836,9 +6554,9 @@ paths:
         explicitly. Neither ever invents a price ceiling, a latitude/longitude,
         or a radius. Words consumed by any of the above are removed from the
         keyword search text; anything else in q is matched against the service
-        title, description and category name. The parser does not recognise
-        prices, categories outside the seed list, or any phrase beyond the
-        ones listed here.
+        title, description and category name. The parser does not infer a new
+        category from a vague description, recognise prices, or recognise
+        other phrases beyond the rules listed here.
 
         When lat and lng are supplied, every result also carries a
         matchedLocation object describing the service area the distance was
@@ -6259,3 +6977,211 @@ paths:
         '504':
           description: AI_V3_TIMEOUT
           content: { application/json: { schema: { $ref: '#/components/schemas/AiV3Error' } } }
+
+  /admin/campaigns:
+    get:
+      tags: [Admin Campaigns]
+      summary: List all Campaigns for administrators
+      description: >
+        Requires a currently active account with a current admin role, checked
+        against the database. Includes drafts, future, current and ended
+        Campaigns. Ordered by createdAt descending, then ID descending.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: All Campaigns and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaigns, pagination]
+                properties:
+                  campaigns:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminCampaign' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin Campaigns]
+      summary: Create an unpublished Campaign
+      description: >
+        Requires a currently active administrator. Select one or more Categories
+        or one or more Services, never both. Selected Category descendants are
+        included when eligible Services are displayed. Prices are unaffected.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignCreateInput' }
+      responses:
+        '201':
+          description: Created Campaign with isPublished false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaign]
+                properties:
+                  campaign: { $ref: '#/components/schemas/AdminCampaign' }
+        '400':
+          description: VALIDATION_ERROR or INVALID_CAMPAIGN_TARGET for a nonexistent target
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/campaigns/{campaignId}:
+    patch:
+      tags: [Admin Campaigns]
+      summary: Edit or publish a Campaign
+      description: >
+        Requires a currently active administrator. A target array replaces the
+        entire target set; content-only and publication-only updates preserve
+        existing targets. There is no physical delete endpoint.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CampaignUpdateInput' }
+      responses:
+        '200':
+          description: Updated Campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaign]
+                properties:
+                  campaign: { $ref: '#/components/schemas/AdminCampaign' }
+        '400':
+          description: VALIDATION_ERROR or INVALID_CAMPAIGN_TARGET for a nonexistent target
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: CAMPAIGN_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /campaigns:
+    get:
+      tags: [Campaigns]
+      summary: List currently displayable Campaigns
+      description: >
+        Uses current database time: published, startsAt <= now < endsAt, and
+        at least one currently eligible Service. Eligible Services follow the
+        public Search rules for Service status, admin removal, Category ancestry,
+        Provider operational status, owner account and role, and verification.
+        Unverified and pending Providers remain eligible. Ordered by startsAt
+        descending, then ID descending.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Displayable Campaigns and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaigns, pagination]
+                properties:
+                  campaigns:
+                    type: array
+                    items: { $ref: '#/components/schemas/PublicCampaign' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+
+  /campaigns/{campaignId}:
+    get:
+      tags: [Campaigns]
+      summary: Get a displayable Campaign and Category filters
+      description: >
+        Categories are the distinct current Categories of eligible Campaign
+        Services, ordered by name and ID ascending. An unpublished, future,
+        ended or empty Campaign returns CAMPAIGN_NOT_FOUND.
+      security: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Campaign and available Category filters
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaign, categories]
+                properties:
+                  campaign: { $ref: '#/components/schemas/PublicCampaign' }
+                  categories:
+                    type: array
+                    items: { $ref: '#/components/schemas/CampaignCategory' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: CAMPAIGN_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /campaigns/{campaignId}/services:
+    get:
+      tags: [Campaigns]
+      summary: List eligible Service cards in a Campaign
+      description: >
+        Category targets include selected Categories and descendants, with
+        duplicate Services removed. A Service target includes only its selected
+        Services, even if their Category later changes. Ineligible Services are
+        omitted; an empty Campaign returns 404. categoryId matches the current
+        Service Category exactly, and a valid filter with no matches returns an
+        empty list. Ordered by Service createdAt descending and ID descending.
+        distanceKm and matchedLocation are null because no location is supplied.
+      security: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: categoryId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Eligible Service cards and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results, pagination]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: '#/components/schemas/SearchResult' }
+                  pagination: { $ref: '#/components/schemas/Pagination' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404':
+          description: CAMPAIGN_NOT_FOUND
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }

@@ -103,6 +103,19 @@ export interface SearchResult {
   };
 
   rankingReasons?: string[];
+  rankingReasonCodes?: ServerTextCode[];
+}
+
+/** A stable code (with values) for server text, so it can be shown in the user's language. */
+export interface ServerTextCode {
+  code: string | null;
+  params?: Record<string, number | string>;
+}
+
+export interface SuggestedSearch {
+  code?: string;
+  label: string;
+  query: string;
 }
 export interface Category {
   id: string;
@@ -384,16 +397,15 @@ export interface SearchResponse {
 
 export interface AssistantGuidanceResponse {
   intent: 'greeting' | 'out_of_scope' | 'needs_detail' | 'service_request';
+  messageCode?: string | null;
   message: string | null;
-  suggestedQueries: Array<{
-    label: string;
-    query: string;
-  }>;
+  suggestedQueries: SuggestedSearch[];
 }
 
 export interface SemanticPreviewResponse extends SearchResponse {
   recommendationMethod: 'semantic_preview';
   needsClarification: boolean;
+  messageCode?: string;
   message: string;
 }
 
@@ -403,12 +415,11 @@ export interface RecommendationResponse extends SearchResponse {
   userId: string | null;
   recommendationMethod: 'ai_v2';
   needsClarification: boolean;
+  messageCode?: string;
   message: string;
   clarificationQuestion: string | null;
-  suggestedQueries: Array<{
-    label: string;
-    query: string;
-  }>;
+  clarificationQuestionCode?: string | null;
+  suggestedQueries: SuggestedSearch[];
   semanticConfidence?: number;
 
   parsedRequest: {

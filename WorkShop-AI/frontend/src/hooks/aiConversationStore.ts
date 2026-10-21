@@ -1,43 +1,38 @@
 import { aiV3Api } from '../api/aiV3';
 import { ApiError } from '../api/client';
+import { AiV3ProtocolError } from '../api/aiV3Protocol';
+import type { UserMessage } from '../utils/errors';
 import type { AiContext, AiConversation, AiMessage, ConversationPage, CreateConversationInput, PublicResponse, SubmitMessageInput, TurnResult } from '../types/aiV3';
 
 export type Phase = 'empty' | 'loading' | 'idle' | 'sending' | 'processing' | 'uncertain' | 'error';
 export interface ConversationView {
   conversation: AiConversation | null; messages: AiMessage[]; phase: Phase;
-  draft: string; notice: string; errorCode: string; turn: TurnResult | null;
+  draft: string; notice: UserMessage | null; errorCode: string; turn: TurnResult | null;
   cooldownUntil: number; nextCursor: string | null; recoveryAvailable: boolean;
 }
-const empty = (): ConversationView => ({ conversation: null, messages: [], phase: 'empty', draft: '', notice: '', errorCode: '', turn: null, cooldownUntil: 0, nextCursor: null, recoveryAvailable: false });
+const empty = (): ConversationView => ({ conversation: null, messages: [], phase: 'empty', draft: '', notice: null, errorCode: '', turn: null, cooldownUntil: 0, nextCursor: null, recoveryAvailable: false });
 export function mergeMessages(previous: AiMessage[], incoming: AiMessage[]) {
   const byId = new Map(previous.map(message => [message.id, message]));
   incoming.forEach(message => byId.set(message.id, message));
   return [...byId.values()].sort((a, b) => BigInt(a.sequence_no) < BigInt(b.sequence_no) ? -1 : BigInt(a.sequence_no) > BigInt(b.sequence_no) ? 1 : 0);
 }
-const errorMessages: Record<string, string> = {
-  AI_V3_DISABLED: 'AI assistance is currently disabled. You can browse services manually.',
-  AI_V3_NOT_READY: 'AI assistance is not ready. Please browse services manually.',
-  AI_V3_UNAVAILABLE: 'AI assistance is temporarily unavailable. Your input has been kept.',
-  AI_V3_MODEL_UNAVAILABLE: 'The AI service is temporarily unavailable. Your input has been kept.',
-  AI_V3_TIMEOUT: 'The result is not confirmed. Reload saved state before retrying the same request.',
-  AI_CONVERSATION_NOT_FOUND: 'This conversation does not exist or is not accessible to your account.',
-  FORBIDDEN: 'Your account cannot access this conversation.',
-  STATE_CONFLICT: 'This conversation changed. Reload saved state before sending a new message.',
-  IDEMPOTENCY_CONFLICT: 'The request conflicts with saved input. Reload saved state before sending a new message.',
-  TURN_IN_PROGRESS: 'Another turn is processing. Reload saved state to check its status.',
-  AI_RATE_LIMITED: 'AI request limit reached. Wait before trying again.',
-  RATE_LIMITED: 'Too many requests. Wait before trying again.',
-  INVALID_AI_INPUT: 'Check your message and optional service details before sending again.',
-};
+const knownErrors = ['AI_V3_DISABLED', 'AI_V3_NOT_READY', 'AI_V3_UNAVAILABLE', 'AI_V3_MODEL_UNAVAILABLE', 'AI_V3_TIMEOUT', 'AI_CONVERSATION_NOT_FOUND', 'FORBIDDEN',
+  'STATE_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'TURN_IN_PROGRESS', 'AI_RATE_LIMITED', 'RATE_LIMITED', 'INVALID_AI_INPUT'];
+const statusErrors: Record<number, string> = { 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 404: 'AI_CONVERSATION_NOT_FOUND', 429: 'RATE_LIMITED' };
+function failureMessage(error: unknown, code: string, status?: number | null): UserMessage {
+  if (error instanceof AiV3ProtocolError) return { error };
+  const known = knownErrors.includes(code) ? code : status ? statusErrors[status] : undefined;
+  return { key: `assistant.errors.${known ?? 'unconfirmed'}` };
+}
 function failure(error: unknown) {
   const api = error instanceof ApiError ? error : null;
-  const code = api?.code ?? 'NETWORK_ERROR';
+  const code = api?.code ?? (error instanceof AiV3ProtocolError ? 'FRONTEND_PROTOCOL_ERROR' : 'NETWORK_ERROR');
   const detail: unknown = api?.details?.details;
   const turnId = detail && typeof detail === 'object' && 'turn_id' in detail && typeof detail.turn_id === 'string' ? detail.turn_id : undefined;
   const status = api?.status;
   return { code, turnId,
     definite: Boolean(status && status < 500) || ['AI_V3_DISABLED', 'AI_V3_NOT_READY', 'AI_V3_INVALID_CONFIG'].includes(code),
-    message: errorMessages[code] ?? (status === 429 ? errorMessages.RATE_LIMITED : status === 401 ? 'Sign in again to access your AI conversations.' : status === 403 ? errorMessages.FORBIDDEN : status === 404 ? errorMessages.AI_CONVERSATION_NOT_FOUND : 'The result could not be confirmed. Reload saved state or explicitly retry the same request.'),
+    message: failureMessage(error, code, status),
     cooldown: status === 429 ? Math.max(1000, api?.retryAfterMs || 60_000) : 0,
   };
 }
@@ -99,7 +94,7 @@ export function createConversationStore(options: Options) {
     patch({ turn: { conversation_id: page.id, turn_id: turnId, status: origin.status!, error_code: origin.error_code, response },
       phase: origin.status === 'completed' ? 'idle' : 'error',
       draft: origin.status === 'completed' && acknowledged === turnId ? '' : view.draft,
-      notice: origin.status === 'completed' ? '' : 'This saved turn did not complete. It will not be resent automatically. You may send a new message.', errorCode: origin.error_code ?? '' });
+      notice: origin.status === 'completed' ? null : { key: 'assistant.notices.turnNotCompleted' }, errorCode: origin.error_code ?? '' });
     return true;
   }
   async function pause(ms: number, signal: AbortSignal) {
@@ -117,7 +112,7 @@ export function createConversationStore(options: Options) {
       const page = await read(signal, { turn_id: turnId });
       if (finish(page, turnId)) return;
     }
-    patch({ phase: 'uncertain', notice: 'Processing is taking longer than expected. Reload saved state to check again; nothing will be resent automatically.' });
+    patch({ phase: 'uncertain', notice: { key: 'assistant.notices.slowProcessing' } });
   }
   async function recover(signal: AbortSignal, append = false) {
     const page = await read(signal, append && view.nextCursor ? { cursor: view.nextCursor } : {}, !append);
@@ -132,7 +127,7 @@ export function createConversationStore(options: Options) {
     const active = page.messages.find(message => message.role === 'user' && message.status === 'processing');
     if (active && !receipt) { requireRecovery = false; patch({ turn: { conversation_id: page.id, turn_id: active.id, status: 'processing', error_code: null, response: null } }); await poll(active.id, signal); return; }
     if (!page.next_cursor) requireRecovery = false;
-    patch({ phase: receipt ? 'uncertain' : 'idle', errorCode: '', notice: receipt ? 'Saved state loaded. Delivery is still unconfirmed. Retry same request preserves its original input.' : '' });
+    patch({ phase: receipt ? 'uncertain' : 'idle', errorCode: '', notice: receipt ? { key: 'assistant.notices.deliveryUnconfirmed' } : null });
   }
   function reset(next?: string) {
     abort.abort(); abort = new AbortController();
@@ -150,7 +145,7 @@ export function createConversationStore(options: Options) {
       if (next === id && view.conversation) { if (abort.signal.aborted) abort = new AbortController(); opened = next; return; }
       opened = next; reset(next);
       if (!next) return;
-      if (view.cooldownUntil > Date.now()) { patch({ phase: 'error', recoveryAvailable: true, notice: 'Request limit reached. Wait before reloading this conversation.' }); return; }
+      if (view.cooldownUntil > Date.now()) { patch({ phase: 'error', recoveryAvailable: true, notice: { key: 'assistant.notices.cooldownReload' } }); return; }
       busy = true; const signal = abort.signal;
       patch({ phase: 'loading', recoveryAvailable: true });
       try { await recover(signal); }
@@ -164,7 +159,7 @@ export function createConversationStore(options: Options) {
         receipt = { client_request_id: options.uuid(), expected_revision: view.conversation?.state_revision ?? 0, text: text.trim(), context: context == null ? null : JSON.parse(JSON.stringify(context)) as AiContext };
         acknowledged = undefined;
       }
-      patch({ phase: 'sending', notice: '', errorCode: '', ...(text !== undefined ? { draft: text, turn: null } : {}) });
+      patch({ phase: 'sending', notice: null, errorCode: '', ...(text !== undefined ? { draft: text, turn: null } : {}) });
       let admitted = false;
       try {
         if (!id) {
@@ -184,7 +179,7 @@ export function createConversationStore(options: Options) {
         else {
           // POST has no committed conversation revision or saved message IDs: one targeted GET is necessary.
           const page = await read(signal, { turn_id: result.turn_id });
-          if (!finish(page, result.turn_id)) patch({ phase: 'uncertain', notice: 'Reload saved state to confirm this turn.' });
+          if (!finish(page, result.turn_id)) patch({ phase: 'uncertain', notice: { key: 'assistant.notices.confirmTurn' } });
         }
       } catch (error) {
         if (!live(signal)) return;
@@ -201,7 +196,7 @@ export function createConversationStore(options: Options) {
     async reload(append = false) {
       if (busy || !id || view.cooldownUntil > Date.now() || append && !view.nextCursor) return;
       busy = true; const signal = abort.signal;
-      patch({ phase: 'loading', notice: '' });
+      patch({ phase: 'loading', notice: null });
       try { await recover(signal, append); }
       catch (error) { if (live(signal)) showError(error, Boolean(receipt)); }
       finally { if (live(signal)) { busy = false; patch({}); } }
@@ -216,7 +211,7 @@ export function createConversationStore(options: Options) {
     startNew: () => { opened = undefined; reset(); },
     suspend: () => {
       const interrupted = busy; abort.abort(); abort = new AbortController(); busy = false;
-      if (interrupted) patch({ phase: 'uncertain', notice: 'Request paused. Reload saved state to confirm progress; nothing was automatically resent.' });
+      if (interrupted) patch({ phase: 'uncertain', notice: { key: 'assistant.notices.paused' } });
     },
     dispose: () => { abort.abort(); clearTimeout(cooldownTimer); busy = false; },
   };

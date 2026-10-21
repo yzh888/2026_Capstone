@@ -1,7 +1,8 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { providerApi } from "../api/provider";
+import i18n from "../i18n";
 import type { Availability } from "../types/api";
 import { ProviderAvailabilityPage } from "./ProviderAvailabilityPage";
 
@@ -44,7 +45,8 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await i18n.changeLanguage("en");
   cleanup();
   vi.clearAllMocks();
 });
@@ -74,4 +76,42 @@ it("loads the provider zone and applies a changed zone to weekly hours and excep
       { timezone: "Europe/Istanbul" },
     );
   });
+});
+
+it("shows the schedule and weekday names in Turkish", async () => {
+  await i18n.changeLanguage("tr");
+  vi.mocked(providerApi.listAvailability).mockResolvedValue({
+    availability: [weekly],
+    pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+  });
+  render(<ProviderAvailabilityPage />);
+
+  expect(
+    await screen.findByRole("heading", { name: "Çalışma saatleri ve müsaitlik" }),
+  ).toBeInTheDocument();
+  expect(await screen.findByLabelText("Salı başlangıç")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Programı kaydet" })).toBeInTheDocument();
+});
+
+it("shows a validation message in the new language after switching, keeping typed values", async () => {
+  vi.mocked(providerApi.listAvailability).mockResolvedValue({
+    availability: [weekly],
+    pagination: { page: 1, limit: 50, total: 1, totalPages: 1 },
+  });
+  render(<ProviderAvailabilityPage />);
+
+  const date = await screen.findByLabelText("Date");
+  fireEvent.change(date, { target: { value: "2026-10-20" } });
+  fireEvent.change(screen.getByLabelText("Start"), { target: { value: "18:00" } });
+  await userEvent.click(screen.getByRole("button", { name: "＋ Add exception" }));
+
+  expect(screen.getByText("End time must be later than start time.")).toBeInTheDocument();
+
+  await act(() => i18n.changeLanguage("tr"));
+
+  expect(screen.getByText("Bitiş saati başlangıç saatinden sonra olmalıdır.")).toBeInTheDocument();
+  expect(screen.queryByText("End time must be later than start time.")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Tarih")).toHaveValue("2026-10-20");
+  expect(screen.getByLabelText("Başlangıç")).toHaveValue("18:00");
+  expect(providerApi.createAvailability).not.toHaveBeenCalled();
 });

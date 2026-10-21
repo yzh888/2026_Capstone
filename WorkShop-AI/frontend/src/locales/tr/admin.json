@@ -1,0 +1,186 @@
+{
+  "nav": {
+    "overview": "Genel bakış",
+    "providers": "Hizmet verenler",
+    "serviceListings": "Hizmet ilanları",
+    "providerCredentials": "Hizmet veren belgeleri",
+    "paymentRecords": "Ödeme kayıtları"
+  },
+  "workspace": "Yönetici çalışma alanı",
+  "state": {
+    "loading": "Güncel kayıtlar yükleniyor…",
+    "empty": "Geçerli filtreyle eşleşen kayıt yok."
+  },
+  "pagination": {
+    "label": "Sayfalama",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "pageOf": "Sayfa {{page}} / {{totalPages}}"
+  },
+  "status": {
+    "verification": {
+      "unverified": "doğrulanmadı",
+      "pending": "beklemede",
+      "verified": "doğrulandı",
+      "rejected": "reddedildi",
+      "suspended": "askıya alındı",
+      "expired": "süresi doldu"
+    },
+    "service": {
+      "active": "aktif",
+      "draft": "taslak",
+      "inactive": "pasif",
+      "archived": "arşivlenmiş"
+    },
+    "payment": {
+      "pending": "beklemede",
+      "authorized": "onaylandı",
+      "succeeded": "başarılı",
+      "failed": "başarısız",
+      "refunded": "iade edildi",
+      "cancelled": "iptal edildi"
+    },
+    "account": {
+      "pending": "beklemede",
+      "active": "aktif",
+      "suspended": "askıya alındı",
+      "closed": "kapatıldı"
+    },
+    "role": {
+      "customer": "müşteri",
+      "provider": "hizmet veren",
+      "admin": "yönetici"
+    }
+  },
+  "providers": {
+    "title": "Hizmet Verenler",
+    "copy": "Platform API'si üzerinden şu anda görünen hizmet veren profillerini görüntüleyin.",
+    "verificationStatus": "Doğrulama durumu",
+    "allVisible": "Tüm görünenler",
+    "filter": {
+      "unverified": "Doğrulanmadı",
+      "pending": "Beklemede",
+      "verified": "Doğrulandı"
+    },
+    "visibleRecords": "{{total}} görünür kayıt",
+    "noDescription": "Profil açıklaması girilmemiş.",
+    "rating": "Puan",
+    "ratingValue": "{{average}} ({{ratings}})",
+    "noRatings": "Puan yok",
+    "experience": "Deneyim",
+    "experienceYears": "{{years}} yıl",
+    "joined": "Katılma tarihi",
+    "providerId": "Hizmet veren kimliği",
+    "userId": "Kullanıcı kimliği",
+    "openPublicProfile": "Herkese açık profili aç",
+    "details": "Ayrıntılar",
+    "hideDetails": "Ayrıntıları gizle",
+    "credentials": "Belgeler"
+  },
+  "services": {
+    "title": "Hizmet İlanları",
+    "copy": "Hizmet ilanlarını mevcut platform durumlarına göre inceleyin.",
+    "statusGroup": "Hizmet durumu",
+    "summary": "{{total}} {{status}} hizmet",
+    "price": "Fiyat",
+    "provider": "Hizmet veren",
+    "category": "Kategori"
+  },
+  "credentials": {
+    "title": "Hizmet Veren Belgeleri",
+    "copy": "Bir profile ait belge kayıtlarını görmek için bir hizmet veren seçin.",
+    "provider": "Hizmet veren",
+    "selectProvider": "Hizmet veren seçin",
+    "selectedProvider": "Seçili hizmet veren ({{id}})",
+    "recordsFor": "{{name}} için {{total}} kayıt",
+    "choosePrompt": "Belgeleri görmek için bir hizmet veren seçin. Sunucu, platform genelinde bir belge listesi sunmuyor.",
+    "columns": {
+      "credential": "Belge",
+      "issuer": "Veren kurum",
+      "status": "Durum",
+      "issued": "Veriliş",
+      "expires": "Bitiş",
+      "visibility": "Görünürlük"
+    },
+    "public": "Herkese açık",
+    "private": "Gizli",
+    "limitNote": "Hizmet veren seçimi ilk 100 görünür hizmet veren kaydını kullanır; doğrudan bir hizmet veren bağlantısı bu kümenin dışında da kullanılabilir."
+  },
+  "payments": {
+    "eyebrow": "Finans",
+    "title": "Ödeme Kayıtları",
+    "copy": "Brüt ödemeleri net gelir saymadan platform ödeme kayıtlarını ve sayfa düzeyindeki tutarları görüntüleyin.",
+    "statusFilter": "Ödeme durumu",
+    "allStatuses": "Tüm durumlar",
+    "totalRecords": "{{total}} ödeme kaydı",
+    "summaryLabel": "Bu sayfanın tutar özeti",
+    "currentPage": "Bu sayfa",
+    "recordsShown": "{{shown}} kayıt gösteriliyor",
+    "listedSucceeded": "{{currency}} listelenen / başarılı",
+    "columns": {
+      "payment": "Ödeme",
+      "bookingPayer": "Rezervasyon / Ödeyen",
+      "source": "Kaynak",
+      "status": "Durum",
+      "amount": "Tutar",
+      "createdPaid": "Oluşturma / Ödeme"
+    },
+    "noExternalReference": "Harici referans yok",
+    "paidOn": "Ödeme: {{date}}",
+    "mockProcessor": "Workshop AI Deneme",
+    "limitNote": "Tutar özetleri yalnızca bu sayfadaki kayıtları kapsar ve para birimine göre ayrı tutulur. İade tutarları, ücretler ve net gelir bu API'den alınamıyor."
+  },
+  "account": {
+    "title": "Hesabım",
+    "copy": "Oturum açmış yönetici hesabınızın bilgileri.",
+    "phone": "Telefon",
+    "notProvided": "Belirtilmemiş",
+    "accountStatus": "Hesap durumu",
+    "roles": "Roller",
+    "created": "Hesap oluşturma tarihi"
+  },
+  "dashboard": {
+    "welcome": "Tekrar hoş geldiniz, {{name}}",
+    "intro": "Mevcut yönetim API'leri üzerinden erişilebilen platform kayıtlarını izleyin.",
+    "myAccount": "Hesabım",
+    "overview": "Platforma genel bakış",
+    "visibleProviders": "Görünür Hizmet Verenler",
+    "visibleProvidersHint": "Hizmet veren API'si üzerinden görünen profiller",
+    "activeServices": "Aktif Hizmetler",
+    "activeServicesHint": "Aktif hizmet ilanları",
+    "paymentRecords": "Ödeme Kayıtları",
+    "paymentRecordsHint": "Platform ödeme satırları",
+    "latestActivity": "Son etkinlik",
+    "recentPayments": "Son Ödemeler",
+    "viewAll": "Tümünü gör",
+    "columns": {
+      "payment": "Ödeme",
+      "status": "Durum",
+      "amount": "Tutar",
+      "created": "Oluşturma"
+    },
+    "noPayments": "Kullanılabilir ödeme kaydı yok.",
+    "directAccess": "Doğrudan erişim",
+    "browseRecords": "Kayıtlara Göz At",
+    "shortcuts": {
+      "providers": "Hizmet verenler",
+      "services": "Hizmet ilanları",
+      "credentials": "Hizmet veren belgeleri",
+      "payments": "Ödeme kayıtları"
+    }
+  },
+  "credentialTypes": {
+    "identity": "Kimlik",
+    "permit": "İzin",
+    "operating_licence": "Ruhsat",
+    "professional_licence": "Lisans",
+    "driving_licence": "Ehliyet",
+    "diploma": "Diploma",
+    "service_authorisation": "Servis Yetki Belgesi",
+    "trade_registry_document": "Ticaret Sicil Belgesi",
+    "chamber_registration": "Oda Kaydı",
+    "myk_vocational_qualification": "MYK Mesleki Yeterlilik Belgesi",
+    "reference": "Referans",
+    "other": "Diğer"
+  }
+}

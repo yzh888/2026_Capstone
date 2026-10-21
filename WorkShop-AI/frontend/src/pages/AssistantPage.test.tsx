@@ -4,7 +4,10 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssistantPage } from './AssistantPage';
 import { aiV3Api } from '../api/aiV3';
+import { ApiError } from '../api/client';
 import { conversation, id, origin, page, result } from '../test/aiFixtures';
+import i18n from '../i18n';
+import { rememberConversation } from '../storage/aiRecent';
 import type { PublicResponse } from '../types/aiV3';
 const auth = vi.hoisted(() => ({ user: { id: 'account-a' } as { id: string } | null }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }));
@@ -67,4 +70,40 @@ it('keeps recommendation order, reference price precision and no-rating labels',
   expect(screen.getAllByText('No ratings yet')).toHaveLength(2);
   expect(screen.getAllByText(/90.*071.*992.*547.*409.*93/)).toHaveLength(2);
   expect(locations.list).not.toHaveBeenCalled();
+});
+
+describe('AI Assistant in Turkish', () => {
+  afterEach(async () => { await i18n.changeLanguage('en'); });
+
+  it('shows the page, history labels and saved conversation in Turkish', async () => {
+    await i18n.changeLanguage('tr');
+    rememberConversation('account-a', id);
+    render(<App route={`/customer/assistant/${id}`} />);
+    await screen.findByText('Need cleaning');
+    expect(screen.getByRole('heading', { name: 'Yapay Zekâ Asistanı' })).toBeInTheDocument();
+    expect(screen.getByText('Bu cihazdaki son konuşmalar')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Konuşma 11111111' })).toHaveAttribute('href', `/customer/assistant/${id}`);
+    expect(screen.getByRole('link', { name: 'Hizmetlere kendiniz göz atın' })).toHaveAttribute('href', '/customer/search');
+    expect(screen.getByText('İş ne kadar acil?')).toBeInTheDocument();
+  });
+
+  it('switches language without resending turns, refetching history or losing the draft', async () => {
+    const user = userEvent.setup(); render(<App />);
+    await user.type(screen.getByLabelText('Your service request or reply'), 'Need cleaning'); await user.click(screen.getByRole('button', { name: 'Send to AI' }));
+    await screen.findByRole('button', { name: 'High' }); await user.click(screen.getByRole('button', { name: 'High' }));
+    await act(async () => { await i18n.changeLanguage('tr'); });
+    expect(screen.getByLabelText('Hizmet talebiniz veya yanıtınız')).toHaveValue('High');
+    expect(screen.getByRole('button', { name: 'Yapay zekâya gönder' })).toBeInTheDocument();
+    expect(screen.getByText('Bu cihazdaki son konuşmalar')).toBeInTheDocument();
+    expect(aiV3Api.create).toHaveBeenCalledTimes(1); expect(aiV3Api.submit).toHaveBeenCalledTimes(1); expect(aiV3Api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('translates a stored error notice after a language switch without retrying', async () => {
+    vi.mocked(aiV3Api.get).mockRejectedValue(new ApiError('Missing', 404, 'AI_CONVERSATION_NOT_FOUND', undefined));
+    render(<App route={`/customer/assistant/${id}`} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('This conversation does not exist or is not accessible to your account.');
+    await act(async () => { await i18n.changeLanguage('tr'); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Bu konuşma mevcut değil veya hesabınız tarafından erişilemiyor.');
+    expect(aiV3Api.get).toHaveBeenCalledTimes(1);
+  });
 });

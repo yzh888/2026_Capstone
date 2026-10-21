@@ -1,4 +1,5 @@
 const searchRepository = require('../repositories/search.repository');
+const marketplaceRepository = require('../repositories/marketplace.repository');
 const { parseSearchText } = require('./nlp-search.service');
 const {
   scoreCandidateTexts,
@@ -8,19 +9,22 @@ const {
 const MIN_CONFIDENCE = 0.18;
 
 async function previewRecommendations(text, k = 10) {
-  const parsed = parseSearchText(text);
+  const categories = await marketplaceRepository.listAvailableCategoryTerms();
+  const categoryNameBySlug = new Map(categories.map((category) => [category.slug, category.name]));
+  const parsed = parseSearchText(text, new Date(), categories);
   let categorySlug = parsed.categorySlug;
   if (!categorySlug) {
     try {
       const aiParsed = await parseRequestWithAi(text);
-      categorySlug = {
+      const aiCategorySlug = {
         Plumbing: 'plumbing',
         Electrical: 'electrician',
         Cleaning: 'cleaning',
         Locksmith: 'locksmith',
         'Air Conditioning': 'air-conditioner-maintenance',
         'Appliance Repair': 'home-appliance-repair',
-      }[aiParsed.service_category] || null;
+      }[aiParsed.service_category];
+      categorySlug = categoryNameBySlug.has(aiCategorySlug) ? aiCategorySlug : null;
     } catch (_error) {
       categorySlug = null;
     }
@@ -35,6 +39,7 @@ async function previewRecommendations(text, k = 10) {
     return {
       recommendationMethod: 'semantic_preview',
       needsClarification: false,
+      messageCode: 'noServices',
       message: 'No services are currently available.',
       results: [],
       pagination: { page: 1, limit: k, total: 0, totalPages: 0 },
@@ -53,7 +58,7 @@ async function previewRecommendations(text, k = 10) {
   const ranked = items
     .map((item, index) => ({ item, score: scores[index] }))
     .filter(({ item }) => !categorySlug ||
-      item.categoryName.toLowerCase().replace(/\s+/g, '-') === categorySlug)
+      item.categoryName === categoryNameBySlug.get(categorySlug))
     .sort((a, b) => b.score - a.score || b.item.ratingAverage - a.item.ratingAverage);
 
   const confidence = ranked[0]?.score ?? 0;
@@ -63,11 +68,16 @@ async function previewRecommendations(text, k = 10) {
     rank: index + 1,
     finalScore: score,
     rankingReasons: ['Semantically relevant to your description', 'Location has not been selected'],
+    rankingReasonCodes: [
+      { code: 'semanticallyRelevant', params: {} },
+      { code: 'locationNotSelected', params: {} },
+    ],
   }));
 
   return {
     recommendationMethod: 'semantic_preview',
     needsClarification,
+    messageCode: needsClarification ? 'needsDetail' : 'matchesChooseLocation',
     message: needsClarification
       ? 'Please add a little more detail about the service you need.'
       : 'These services match your description. Choose a location to see nearby providers.',

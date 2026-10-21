@@ -54,10 +54,10 @@ async function requireProviderMayOffer(provider, client) {
   }
 }
 
-async function requireCategory(categoryId) {
-  const category = await marketplaceRepository.findCategoryById(categoryId);
-  if (!category || !category.isActive) {
-    throw new AppError(400, 'INVALID_CATEGORY', 'Category does not exist or is inactive.');
+async function requireCategory(categoryId, client) {
+  const category = await marketplaceRepository.findAvailableCategoryById(categoryId, client);
+  if (!category) {
+    throw new AppError(400, 'INVALID_CATEGORY', 'Category or one of its parents is inactive.');
   }
   return category;
 }
@@ -79,12 +79,15 @@ async function requireLocation(locationId) {
 }
 
 async function listCategories(query) {
-  const result = await marketplaceRepository.listCategories(query);
+  const result = await marketplaceRepository.listCategories({
+    ...query,
+    active: query.active ?? true,
+  });
   return { categories: result.items, pagination: paginationMeta(query, result.total) };
 }
 
 async function getCategory(id) {
-  const category = await marketplaceRepository.findCategoryById(id);
+  const category = await marketplaceRepository.findAvailableCategoryById(id);
   if (!category) throw new AppError(404, 'CATEGORY_NOT_FOUND', 'Category was not found.');
   return category;
 }
@@ -96,7 +99,7 @@ async function createService(userId, service) {
     if (service.status === 'active') {
       await requireProviderMayOffer(lockedProvider, client);
     }
-    await requireCategory(service.categoryId);
+    await requireCategory(service.categoryId, client);
     return marketplaceRepository.createService(client, provider.id, service);
   });
 }
@@ -169,18 +172,35 @@ async function updateService(id, userId, roles, changes) {
   await requireOwnedProvider(service.providerId, userId, roles);
 
   return withLockedProvider(service.providerId, async (provider, client) => {
-    const current = await marketplaceRepository.findServiceById(id, client);
+    const current = await marketplaceRepository.lockServiceById(client, id);
     if (!current) {
       throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
     }
 
     const nextStatus = changes.status ?? current.status;
+    if (current.adminRemovedAt && nextStatus !== 'inactive') {
+      throw new AppError(
+        409,
+        'SERVICE_ADMIN_REMOVED',
+        'An administrator removed this service; it cannot be reactivated.',
+      );
+    }
     if (nextStatus === 'active') {
       await requireProviderMayOffer(provider, client);
     }
+    if (changes.categoryId || (current.status !== 'active' && nextStatus === 'active')) {
+      await requireCategory(changes.categoryId ?? current.categoryId, client);
+    }
 
-    if (changes.categoryId) await requireCategory(changes.categoryId);
-    return marketplaceRepository.updateService(id, changes, client);
+    const updated = await marketplaceRepository.updateService(id, changes, client);
+    if (!updated) {
+      throw new AppError(
+        409,
+        'SERVICE_ADMIN_REMOVED',
+        'An administrator removed this service; it cannot be reactivated.',
+      );
+    }
+    return updated;
   });
 }
 
