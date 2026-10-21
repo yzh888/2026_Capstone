@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { providerApi } from '../api/provider';
+import { adminCredentialsApi, type AdminCredential } from '../api/adminCredentials';
+import { ApiError } from '../api/client';
+import { AdminCredentialFile } from './AdminCredentialFile';
+import './adminCredentials.css';
 import { paymentsApi } from '../api/payments';
 import { useAuth } from '../auth/AuthContext';
-import type { Credential, Pagination, Payment, PaymentStatus, ProviderProfile, Service, ServiceStatus } from '../types/api';
+import type { Pagination, Payment, PaymentStatus, ProviderProfile, Service, ServiceStatus } from '../types/api';
 import { formatMinorCurrency } from '../utils/currency';
 import { messageForError } from '../utils/errors';
 
@@ -32,10 +36,10 @@ function PageHeader({ eyebrow, title, copy }: { eyebrow: string; title: string; 
   return <header className="admin-page-header"><div><p className="admin-kicker">{eyebrow}</p><h1>{title}</h1><p>{copy}</p></div></header>;
 }
 
-function PageState({ loading, error, empty, children }: { loading: boolean; error: string; empty: boolean; children: React.ReactNode }) {
+function PageState({ loading, error, empty, children, retry, emptyCopy = 'No records match the current filter.' }: { loading: boolean; error: string; empty: boolean; children: React.ReactNode; retry?: () => void; emptyCopy?: string }) {
   if (loading) return <div className="admin-state" role="status">Loading current records…</div>;
-  if (error) return <div className="admin-state admin-state--error" role="alert">{error}</div>;
-  if (empty) return <div className="admin-state">No records match the current filter.</div>;
+  if (error) return <div className="admin-state admin-state--error" role="alert"><p>{error}</p>{retry && <button type="button" onClick={retry}>Retry</button>}</div>;
+  if (empty) return <div className="admin-state">{emptyCopy}</div>;
   return <>{children}</>;
 }
 
@@ -55,22 +59,23 @@ function StatusChip({ status, tone = status }: { status: string; tone?: string }
 export function AdminProvidersPage() {
   const [search, setSearch] = useSearchParams();
   const page = pageFrom(search.get('page'));
-  const status = search.get('status') || '';
+  const status = ['unverified', 'pending', 'verified'].includes(search.get('status') || '') ? search.get('status')! : '';
   const [providers, setProviders] = useState<ProviderProfile[]>([]);
   const [pagination, setPagination] = useState(EMPTY_PAGE);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError('');
-    void providerApi.listProfiles({ page, limit: 20, verificationStatus: status || undefined, signal: controller.signal })
-      .then((response) => { setProviders(response.providers); setPagination(response.pagination); })
+    void adminCredentialsApi.providers(page, status, controller.signal)
+      .then((response) => { if (!controller.signal.aborted) { setProviders(response.providers); setPagination(response.pagination); } })
       .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [page, status]);
+  }, [page, status, attempt]);
 
   const update = (nextStatus: string) => {
     const next = new URLSearchParams();
@@ -82,16 +87,17 @@ export function AdminProvidersPage() {
     next.set('page', String(nextPage)); setSearch(next);
   };
 
-  return <main className="admin-page"><div className="admin-shell">
+  return <main className="admin-page"><div className="admin-shell admin-providers">
     <PageHeader eyebrow="Admin workspace" title="Service Providers" copy="View provider profiles currently visible through the platform API." />
     <div className="admin-toolbar"><label>Verification status<select value={status} onChange={(event) => update(event.target.value)}><option value="">All visible</option><option value="unverified">Unverified</option><option value="pending">Pending</option><option value="verified">Verified</option></select></label><span>{pagination.total} visible records</span></div>
-    <PageState loading={loading} error={error} empty={!providers.length}>
+    <p className="admin-limit-note">This public provider list excludes rejected and suspended providers. It is not a complete list of verification applications or review history.</p>
+    <PageState loading={loading} error={error} empty={!providers.length} retry={() => setAttempt(value => value + 1)}>
       <div className="admin-record-list">
         {providers.map((provider) => <article className="admin-record-card" key={provider.id}>
           <div className="admin-record-main"><div><h2>{provider.businessName}</h2><p>{provider.profileDescription || 'No profile description provided.'}</p></div><StatusChip status={provider.verificationStatus} /></div>
           <dl className="admin-facts"><div><dt>Rating</dt><dd>{provider.ratingCount ? `${provider.ratingAverage?.toFixed(1) ?? '—'} (${provider.ratingCount})` : 'No ratings'}</dd></div><div><dt>Experience</dt><dd>{provider.experienceYears} years</dd></div><div><dt>Joined</dt><dd>{formatDate(provider.createdAt)}</dd></div></dl>
           {expanded === provider.id && <div className="admin-inline-details"><p><strong>Provider ID</strong> {provider.id}</p><p><strong>User ID</strong> {provider.userId}</p><Link to={`/providers/${provider.id}`}>Open public profile</Link></div>}
-          <footer className="admin-row-actions"><button type="button" className="admin-secondary-action" aria-expanded={expanded === provider.id} onClick={() => setExpanded(expanded === provider.id ? null : provider.id)}>{expanded === provider.id ? 'Hide details' : 'Details'}</button><Link className="admin-primary-action" to={`/admin/credentials?providerId=${encodeURIComponent(provider.id)}`}>Credentials</Link></footer>
+          <footer className="admin-row-actions"><button type="button" className="admin-secondary-action" aria-expanded={expanded === provider.id} onClick={() => setExpanded(expanded === provider.id ? null : provider.id)}>{expanded === provider.id ? 'Hide details' : 'Details'}</button><Link className="admin-primary-action" to={`/admin/credentials?${new URLSearchParams({ providerId: provider.id, listPage: String(page), ...(status ? { listStatus: status } : {}) })}`}>View credentials</Link></footer>
         </article>)}
       </div>
       <Pager pagination={pagination} onPage={goToPage} />
@@ -139,49 +145,101 @@ export function AdminServicesPage() {
   </div></main>;
 }
 
+function adminReadError(error: unknown, resource: string) {
+  if (error instanceof ApiError) {
+    if (error.status === 404) return `${resource} was not found or is unavailable through this endpoint.`;
+    if (error.status === 403) return `You do not have permission to view ${resource.toLowerCase()}.`;
+  }
+  return messageForError(error);
+}
+
+// A request is isolated by its resource key, so URL changes never display old
+// provider information while an effect for the new selection is starting.
+function useAdminRead<T>(key: string, read: (signal: AbortSignal) => Promise<T>) {
+  const [state, setState] = useState<{ key: string; data?: T; error: string; loading: boolean }>({ key, error: '', loading: !!key });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    setState({ key, error: '', loading: true });
+    void read(controller.signal).then(data => {
+      if (!controller.signal.aborted) setState({ key, data, error: '', loading: false });
+    }).catch(error => {
+      if (!controller.signal.aborted) setState({ key, error: adminReadError(error, key.startsWith('provider:') ? 'Provider profile' : 'Credential records'), loading: false });
+    });
+    return () => controller.abort();
+    // The key includes every parameter that determines this read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, attempt]);
+  return { ...(state.key === key ? state : { loading: !!key, error: '', data: undefined }), retry: () => setAttempt(value => value + 1) };
+}
+
+function credentialDate(value: string | null) {
+  if (!value) return '—';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('en-AU', { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+  }
+  return formatDate(value);
+}
+
+function CredentialDetails({ credential }: { credential: AdminCredential }) {
+  return <details><summary>View details<span className="sr-only"> for {credential.credentialName || credential.credentialTypeCode}</span></summary>
+    <dl className="admin-credential-details">
+      <div><dt>Credential ID</dt><dd>{credential.id}</dd></div>
+      {credential.categoryId && <div><dt>Category ID</dt><dd>{credential.categoryId}</dd></div>}
+      {credential.credentialNumber && <div><dt>Credential number</dt><dd>{credential.credentialNumber}</dd></div>}
+      <div><dt>Visibility</dt><dd>{credential.isPublic ? 'Public' : 'Private'}</dd></div>
+      <div><dt>Verified at</dt><dd>{formatDate(credential.verifiedAt)}</dd></div>
+      {credential.rejectionReason && <div><dt>Returned rejection reason</dt><dd>{credential.rejectionReason}</dd></div>}
+      <div><dt>Created</dt><dd>{formatDate(credential.createdAt)}</dd></div>
+      <div><dt>Updated</dt><dd>{formatDate(credential.updatedAt)}</dd></div>
+      {credential.originalFilename && <div><dt>Original file name</dt><dd>{credential.originalFilename}</dd></div>}
+      {credential.mimeType && <div><dt>File type</dt><dd>{credential.mimeType}</dd></div>}
+      {credential.sizeBytes != null && <div><dt>File size</dt><dd>{credential.sizeBytes} bytes</dd></div>}
+    </dl>
+  </details>;
+}
+
 export function AdminCredentialsPage() {
   const [search, setSearch] = useSearchParams();
-  const providerId = search.get('providerId') || '';
+  const providerId = search.get('providerId')?.trim() || '';
   const page = pageFrom(search.get('page'));
-  const [providers, setProviders] = useState<ProviderProfile[]>([]);
-  const [credentials, setCredentials] = useState<Credential[]>([]);
-  const [pagination, setPagination] = useState(EMPTY_PAGE);
-  const [providerLoading, setProviderLoading] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void providerApi.listProfiles({ page: 1, limit: 100, signal: controller.signal })
-      .then((response) => setProviders(response.providers))
-      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
-      .finally(() => { if (!controller.signal.aborted) setProviderLoading(false); });
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
-    if (!providerId) { setCredentials([]); setPagination(EMPTY_PAGE); setLoading(false); return; }
-    const controller = new AbortController();
-    setLoading(true); setError('');
-    void providerApi.listCredentialsPage(providerId, { page, limit: 20, signal: controller.signal })
-      .then((response) => { setCredentials(response.credentials); setPagination(response.pagination); })
-      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [providerId, page]);
-
-  const selectedProvider = providers.find((provider) => provider.id === providerId);
-  const selectProvider = (id: string) => setSearch(id ? { providerId: id } : {});
-  const goToPage = (nextPage: number) => setSearch({ providerId, page: String(nextPage) });
-
-  return <main className="admin-page"><div className="admin-shell">
-    <PageHeader eyebrow="Admin workspace" title="Provider Credentials" copy="Select one provider to view the credential records available for that profile." />
-    <div className="admin-toolbar"><label>Provider<select value={providerId} disabled={providerLoading} onChange={(event) => selectProvider(event.target.value)}><option value="">Select a provider</option>{providerId && !selectedProvider && <option value={providerId}>Selected provider ({shortId(providerId)})</option>}{providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.businessName}</option>)}</select></label>{providerId && <span>{pagination.total} records for {selectedProvider?.businessName || shortId(providerId)}</span>}</div>
-    {!providerId ? <div className={`admin-state ${error ? 'admin-state--error' : ''}`}>{error || 'Choose a provider to view credentials. The backend does not expose a platform-wide credential list.'}</div> : <PageState loading={loading} error={error} empty={!credentials.length}>
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Credential</th><th>Issuer</th><th>Status</th><th>Issued</th><th>Expires</th><th>Visibility</th></tr></thead><tbody>{credentials.map((credential) => <tr key={credential.id}><td><strong>{credential.credentialName || readable(credential.credentialTypeCode)}</strong><small>{readable(credential.credentialTypeCode)}</small></td><td>{credential.issuer || '—'}</td><td><StatusChip status={credential.verificationStatus} /></td><td>{formatDate(credential.issueDate)}</td><td>{formatDate(credential.expiryDate)}</td><td>{credential.isPublic ? 'Public' : 'Private'}</td></tr>)}</tbody></table></div>
-      <Pager pagination={pagination} onPage={goToPage} />
-    </PageState>}
-    <p className="admin-limit-note">Provider selection uses the first 100 visible provider records; a direct provider link remains usable outside that set.</p>
+  const profile = useAdminRead(providerId ? `provider:${providerId}` : '', signal => adminCredentialsApi.provider(providerId, signal));
+  const records = useAdminRead(providerId ? `credentials:${providerId}:${page}` : '', signal => adminCredentialsApi.credentials(providerId, page, signal));
+  const listQuery = new URLSearchParams();
+  if (search.has('listPage')) listQuery.set('page', String(pageFrom(search.get('listPage'))));
+  const listStatus = search.get('listStatus');
+  if (listStatus && ['unverified', 'pending', 'verified'].includes(listStatus)) listQuery.set('status', listStatus);
+  const goToPage = (nextPage: number) => { const next = new URLSearchParams(search); next.set('page', String(nextPage)); setSearch(next); };
+  const provider = profile.data?.provider;
+  const credentials = records.data?.credentials || [];
+  const today = new Date().toISOString().slice(0, 10);
+  return <main className="admin-page"><div className="admin-shell admin-credentials">
+    <PageHeader eyebrow="Admin workspace" title="Provider credential viewer" copy="View provider information and credential materials. Review decisions are not available in this workspace." />
+    <Link className="admin-secondary-action" to={`/admin/providers${listQuery.size ? `?${listQuery}` : ''}`}>Back to provider list</Link>
+    {!providerId ? <p className="admin-state">Please select a provider from the provider list.</p> : <>
+      <section aria-label="Provider information">
+        <PageState loading={profile.loading} error={profile.error} empty={false} retry={profile.retry}>
+          {provider && <article className="admin-record-card"><h2>{provider.businessName}</h2><p>{provider.profileDescription || 'No profile description provided.'}</p>
+            <dl className="admin-facts"><div><dt>Experience</dt><dd>{provider.experienceYears} years</dd></div><div><dt>Provider verification status</dt><dd><StatusChip status={provider.verificationStatus} /></dd></div></dl>
+          </article>}
+        </PageState>
+      </section>
+      <section aria-label="Credential records"><h2>Credential records</h2>
+        <PageState loading={records.loading} error={records.error} empty={!credentials.length} retry={records.retry} emptyCopy="This provider has no credential records available to view.">
+          <div className="admin-table-wrap" role="region" aria-label="Credential table, scroll horizontally on smaller screens" tabIndex={0}>
+            <table className="admin-table admin-credential-table"><caption>Provider credential records — certificate status is separate from provider verification status.</caption><thead><tr><th scope="col">Credential / type</th><th scope="col">Issuer</th><th scope="col">Credential status</th><th scope="col">Issued</th><th scope="col">Expires</th><th scope="col">Details and material</th></tr></thead>
+              <tbody>{credentials.map(credential => <tr key={credential.id}><td><strong>{credential.credentialName || 'Unnamed credential'}</strong><small>{readable(credential.credentialTypeCode)}</small></td><td>{credential.issuer || '—'}</td><td><StatusChip status={credential.verificationStatus} /></td><td>{credentialDate(credential.issueDate)}</td><td>{credentialDate(credential.expiryDate)}{credential.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(credential.expiryDate) && credential.expiryDate < today && <small>Expiry date has passed (UTC date). Status is unchanged.</small>}</td><td><CredentialDetails credential={credential} />
+                {credential.originalFilename?.trim() ? <AdminCredentialFile key={`${providerId}:${page}:${credential.id}`} providerId={providerId} credential={credential} /> : <p>No accessible material information.</p>}
+              </td></tr>)}</tbody>
+            </table>
+          </div>
+          {records.data && <Pager pagination={records.data.pagination} onPage={goToPage} />}
+        </PageState>
+      </section>
+    </>}
+    <p className="admin-limit-note">The public provider endpoint excludes rejected and suspended providers. Empty credential records do not establish whether a verification application was submitted.</p>
   </div></main>;
 }
 
