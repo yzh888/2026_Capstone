@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { supportContact } from './supportContact';
 import { serializeSchema, websiteSchema } from './seo';
 import { trackMarketing } from './analytics';
+import { supportContact as mobileSupportContact } from '../../../mobile/src/utils/supportContact';
 
 afterEach(() => vi.unstubAllEnvs());
 it('rejects unsafe support configuration and falls back to a valid email', () => {
@@ -23,6 +24,15 @@ it('omits an unconfirmed site URL and safely serializes script content', () => {
   const payload = { text: '</script><script>alert(1)</script>' };
   expect(serializeSchema(payload)).not.toContain('</script>');
   expect(JSON.parse(serializeSchema(payload))).toEqual(payload);
+});
+it('rejects encoded mail headers and keeps valid plus-addressed inboxes on both clients', () => {
+  for (const contact of [supportContact, mobileSupportContact]) {
+    expect(contact('help%0d%0aBcc:other@example.test')).toBeNull();
+    expect(contact('help@example.test%3fsubject=unexpected')).toBeNull();
+    expect(contact('help+team@example.test')).toBe(
+      'mailto:help+team@example.test',
+    );
+  }
 });
 it('dispatches only explicit marketing metadata when enabled and is quiet by default', () => {
   const listener = vi.fn();

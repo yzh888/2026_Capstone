@@ -67,3 +67,20 @@ it('keeps web and mobile help content aligned', () => {
   expect(mobileFaqs).toEqual(faqs);
   expect(mobileGuides).toEqual(guides);
 });
+it('removes FAQ markup for an empty search and restores it after clearing', async () => {
+  const { container } = mount('/faq', true);
+  await userEvent.type(screen.getByRole('searchbox'), 'no-such-topic');
+  expect(screen.getByText('No matching questions')).toBeInTheDocument();
+  expect(
+    container.querySelector('script[type="application/ld+json"]'),
+  ).toBeNull();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Clear search and filters' }),
+  );
+  expect(
+    JSON.parse(
+      container.querySelector('script[type="application/ld+json"]')!
+        .textContent!,
+    ).mainEntity,
+  ).toHaveLength(10);
+});
