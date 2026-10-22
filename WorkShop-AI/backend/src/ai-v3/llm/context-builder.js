@@ -5,7 +5,7 @@ const { inputContextSchema } = require('../schemas/api.schemas');
 const { createCatalogRepository } = require('../repositories/catalog.repository');
 const { createToolEventRepository } = require('../repositories/tool-event.repository');
 const { AppError } = require('../../utils/app-error');
-const { modelTaskView } = require('./model-task-view');
+const { modelTaskView, modelInputContext } = require('./model-task-view');
 const { publicResponseSchema } = require('../schemas/public-response.schema');
 const descriptions = {
   get_service_categories: 'Retrieve the active service catalogue and its factual evidence. No arguments. The server owns bounded pagination; has_more means this result is incomplete.',
@@ -65,7 +65,7 @@ function createContextBuilder({ transaction, locationService }) {
     }
     const view = modelTaskView(state);
     const modelContext = { current_user: { text: turn.body,
-      trusted_input_context: { form, reference: trustedReference } }, working_task: view,
+      trusted_input_context: { form: modelInputContext(form), reference: trustedReference } }, working_task: view,
       current_task_revision: state.metadata.revision,
       missing_fields: ['category_ids','location_ref'].filter(f=>f==='category_ids'
         ? !state.category_ids.length || state.metadata.field_status[f]==='unknown'

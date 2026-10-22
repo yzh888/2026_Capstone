@@ -9,11 +9,14 @@ const { createEvents } = require('./observability/events');
 const { createGroundingService } = require('./services/grounding.service');
 const { mapResponse } = require('./services/response-mapper');
 const { AI_V3_PROMPT_VERSION } = require('./llm/system-instructions');
+const { isPricingIntegration } = require('./services/pricing-runtime-integration');
 
 function createAiV3Runtime(config, options = {}) {
   if (!config.enabled || !config.valid) return null;
   config = assertAiV3RuntimeConfig(config);
   const transaction = options.transaction || boundedTransaction;
+  const pricingIntegration = isPricingIntegration(options.pricingIntegration) ? options.pricingIntegration : null;
+  if(pricingIntegration&&!pricingIntegration.usesTransaction(transaction))throw new Error('Pricing must share the Backend transaction owner.');
   // Exactly one stable authority is shared by trusted form preparation and dispatch.
   const locationService = createLocationService({ secret: config.referenceSecret });
   const dispatcher = createToolDispatcher({ locationService, transaction });
@@ -23,8 +26,9 @@ function createAiV3Runtime(config, options = {}) {
   const emit=createEvents(options.logger);
   const runTurn = createReasoningLoop({ client, dispatcher: { dispatch: dispatcher.dispatchModel }, getContext, config,
     validateDecision: (decision,scope)=>grounding.validate(decision,scope),
-    emit });
+    emit, pricingIntegration });
   return Object.freeze({ runTurn, timeoutMs: config.timeoutMs,
+    ...(pricingIntegration?{pricingIntegration}:{}),
     markReturned(response,scope){emit('recommendation_returned',{conversation_id:scope.conversation_id,turn_id:scope.turn_id,
       selected_count:response.recommendations.length,search_complete:response.coverage.search_complete});},
     async renderFinal(decision,scope,state,client){
