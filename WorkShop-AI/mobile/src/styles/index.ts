@@ -2772,6 +2772,10 @@ export const customerRequestsStyles = StyleSheet.create({
     cardHeading: {
         flex: 1
     },
+    statusColumn: {
+        alignItems: 'flex-end',
+        gap: spacing.xs
+    },
     cardCategory: {
         color: colors.accent,
         fontSize: 11,

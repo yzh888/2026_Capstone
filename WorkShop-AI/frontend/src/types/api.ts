@@ -65,6 +65,88 @@ export interface Pagination {
   totalPages: number;
 }
 
+export type CustomerAccountStatus = "pending" | "active" | "suspended" | "closed";
+export type MutableCustomerAccountStatus = "active" | "suspended";
+
+export interface AdminCustomerListItem {
+  id: string;
+  displayName: string;
+  accountStatus: CustomerAccountStatus;
+  roles: UserRole[];
+  createdAt: string;
+}
+
+export interface AdminCustomerDetail extends AdminCustomerListItem {
+  email: string;
+  updatedAt: string;
+}
+
+export interface AdminCustomerListQuery {
+  page?: number;
+  limit?: number;
+  status?: CustomerAccountStatus;
+  q?: string;
+}
+
+export interface UpdateAdminCustomerStatusRequest {
+  accountStatus: MutableCustomerAccountStatus;
+}
+
+export interface AdminCustomersResponse {
+  customers: AdminCustomerListItem[];
+  pagination: Pagination;
+}
+
+export interface AdminCustomerResponse {
+  customer: AdminCustomerDetail;
+}
+
+export type AdminProviderOperationalStatus = "active" | "suspended";
+export type AdminProviderVerificationStatus = "unverified" | "pending" | "verified" | "rejected" | "suspended";
+
+export interface AdminProviderListItem {
+  id: string;
+  userId: string;
+  businessName: string;
+  ownerDisplayName: string;
+  accountStatus: CustomerAccountStatus;
+  hasProviderRole: boolean;
+  verificationStatus: AdminProviderVerificationStatus;
+  operationalStatus: AdminProviderOperationalStatus;
+  createdAt: string;
+}
+
+export interface AdminProviderDetail extends AdminProviderListItem {
+  ownerEmail: string;
+  profileDescription: string | null;
+  experienceYears: number;
+  ratingAverage: number;
+  ratingCount: number;
+  updatedAt: string;
+}
+
+export interface AdminProviderListQuery {
+  page?: number;
+  limit?: number;
+  operationalStatus?: AdminProviderOperationalStatus;
+  accountStatus?: CustomerAccountStatus;
+  verificationStatus?: AdminProviderVerificationStatus;
+  q?: string;
+}
+
+export interface UpdateAdminProviderStatusRequest {
+  operationalStatus: AdminProviderOperationalStatus;
+}
+
+export interface AdminProvidersResponse {
+  providers: AdminProviderListItem[];
+  pagination: Pagination;
+}
+
+export interface AdminProviderResponse {
+  provider: AdminProviderDetail;
+}
+
 export interface SearchResult {
   serviceId: string;
   title: string;
@@ -122,6 +204,8 @@ export interface Service {
   currency: string;
   skills: string[];
   status: ServiceStatus;
+  createdAt: string;
+  updatedAt: string;
 }
 export interface ServicePayload {
   categoryId: string;
@@ -282,6 +366,7 @@ export interface ReferenceRequestsResponse {
 
 export type ServiceRequestUrgency = "low" | "normal" | "high" | "emergency";
 export type ServiceRequestStatus = "draft" | "open" | "matched" | "quoted" | "booked" | "cancelled" | "closed";
+export type ProviderResponseStatus = 'pending' | 'needs_information' | 'declined';
 
 export interface ServiceRequest {
   id: string;
@@ -301,9 +386,20 @@ export interface ServiceRequest {
   status: ServiceRequestStatus;
   createdAt: string;
   updatedAt: string;
-  providerResponseStatus?: 'pending' | 'needs_information' | 'declined';
+  providerResponseStatus?: ProviderResponseStatus;
   providerResponseNote?: string | null;
   providerResponseUpdatedAt?: string | null;
+}
+
+export interface DeclineProviderResponsePayload {
+  status: 'declined';
+  note?: string | null;
+}
+
+export interface InformationRequestResponse {
+  serviceRequest: ServiceRequest;
+  conversation: Conversation;
+  message: Message;
 }
 
 export interface ServiceRequestAttachment {

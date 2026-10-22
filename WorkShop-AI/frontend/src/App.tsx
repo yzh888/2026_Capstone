@@ -35,7 +35,7 @@ import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { RoleGuard, WorkspaceGuard } from "./routes/RoleGuard";
 
 import { MessagesPage } from "./pages/MessagesPage";
-import { AdminAccountPage, AdminCredentialsPage, AdminPaymentsPage, AdminProvidersPage, AdminServicesPage } from "./pages/AdminPages";
+import { AdminAccountPage, AdminCredentialsPage, AdminCustomerDetailPage, AdminCustomersPage, AdminPaymentsPage, AdminProviderDetailPage, AdminProvidersPage, AdminServiceDetailPage, AdminServicesPage } from "./pages/AdminPages";
 
 const AssistantPage = lazy(() => import('./pages/AssistantPage').then(module => ({ default: module.AssistantPage })));
 function AssistantRoute() { return <Suspense fallback={<LoadingScreen message="Loading your assistant…" />}><AssistantPage /></Suspense>; }
@@ -126,8 +126,12 @@ export default function App() {
         <Route element={<RoleGuard allowed={["admin"]} />}>
           <Route element={<Layout workspace="admin" />}>
             <Route path="/admin" element={<DashboardPage role="admin" />} />
+            <Route path="/admin/customers" element={<AdminCustomersPage />} />
+            <Route path="/admin/customers/:customerId" element={<AdminCustomerDetailPage />} />
             <Route path="/admin/providers" element={<AdminProvidersPage />} />
+            <Route path="/admin/providers/:providerId" element={<AdminProviderDetailPage />} />
             <Route path="/admin/services" element={<AdminServicesPage />} />
+            <Route path="/admin/services/:serviceId" element={<AdminServiceDetailPage />} />
             <Route path="/admin/credentials" element={<AdminCredentialsPage />} />
             <Route path="/admin/payments" element={<AdminPaymentsPage />} />
             <Route path="/admin/account" element={<AdminAccountPage />} />
