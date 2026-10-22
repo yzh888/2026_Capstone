@@ -1,9 +1,11 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/AuthContext";
 import { supportApi } from "../api/support";
 import type { UserRole } from "../types/api";
 import { messageForError } from "../utils/errors";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 
 export interface LayoutOutletContext {
   setHasUnreadConversations: (hasUnread: boolean) => void;
@@ -14,6 +16,7 @@ export interface LayoutOutletContext {
 
 export function Layout({ workspace }: { workspace?: UserRole }) {
   const { user, logout } = useAuth();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const activeRole = workspace || 'customer';
@@ -23,7 +26,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
     || location.pathname.startsWith('/customer/references');
   const isProviderJobs = location.pathname.startsWith('/provider/requests')
     || location.pathname.startsWith('/provider/bookings');
-  const [error, setError] = useState("");
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [hasUnreadConversations, setHasUnreadConversations] = useState(false);
@@ -85,12 +88,12 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
   }, []);
   const handleLogout = async () => {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await logout();
       navigate("/login", { replace: true });
     } catch (caught) {
-      setError(messageForError(caught));
+      setError(caught);
       navigate("/login", { replace: true });
     } finally {
       setBusy(false);
@@ -100,7 +103,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
     <div
       className={`workspace-layout workspace-layout--${activeRole}`}
     >
-      <a className="skip-link" href="#workspace-main">Skip to content</a>
+      <a className="skip-link" href="#workspace-main">{t("accessibility.skipToContent")}</a>
       {activeRole === "customer" ? (
         <header className="customer-navbar">
           <div className="customer-navbar-inner">
@@ -112,24 +115,25 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
 
             <nav
               className="customer-navbar-links"
-              aria-label="Customer navigation"
+              aria-label={t("nav.customerNavigation")}
             >
-              <NavLink to="/customer/search">Search</NavLink>
-              <NavLink to="/customer/assistant">AI Assistant</NavLink>
-              <NavLink aria-current={isMyActivity ? 'page' : undefined} className={isMyActivity ? 'active' : undefined} to="/customer/requests"><span>My Activity</span>{hasUnreadActivity && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
-              <NavLink to="/customer/messages"><span>Messages</span>{hasUnreadConversations && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
+              <NavLink to="/customer/search">{t("nav.search")}</NavLink>
+              <NavLink to="/customer/assistant">{t("nav.aiAssistant")}</NavLink>
+              <NavLink aria-current={isMyActivity ? 'page' : undefined} className={isMyActivity ? 'active' : undefined} to="/customer/requests"><span>{t("nav.myActivity")}</span>{hasUnreadActivity && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
+              <NavLink to="/customer/messages"><span>{t("nav.messages")}</span>{hasUnreadConversations && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
             </nav>
 
             <div className="customer-navbar-actions">
-              <NavLink to="/help">Help</NavLink>
-              <NavLink to="/customer/account">Account</NavLink>
+              <LanguageSwitcher />
+              <NavLink to="/help">{t("nav.help")}</NavLink>
+              <NavLink to="/customer/account">{t("nav.account")}</NavLink>
               <button
                 className="customer-navbar-signout"
                 type="button"
                 onClick={handleLogout}
                 disabled={busy}
               >
-                {busy ? "Signing out…" : "Sign out"}
+                {busy ? t("nav.signingOut") : t("nav.signOut")}
               </button>
             </div>
           </div>
@@ -139,18 +143,18 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
           <button
             className="workspace-menu-toggle"
             type="button"
-            aria-label="Open navigation menu"
+            aria-label={t("nav.openMenu")}
             aria-expanded={menuOpen}
             aria-controls="workspace-navigation"
             onClick={() => setMenuOpen((open) => !open)}
           >
-            Menu
+            {t("nav.menu")}
           </button>
 
           <aside
             id="workspace-navigation"
             className={`workspace-sidebar ${menuOpen ? "is-open" : ""}`}
-            aria-label="Workspace navigation"
+            aria-label={t("nav.workspaceNavigation")}
           >
             <NavLink
               className="brand"
@@ -162,63 +166,64 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
 
             <span className="workspace-label">
               {activeRole === "provider"
-                ? "Provider workspace"
-                : "Admin workspace"}
+                ? t("nav.providerWorkspace")
+                : t("nav.adminWorkspace")}
             </span>
 
             <nav
-              aria-label={activeRole === "provider" ? "Provider navigation" : "Admin navigation"}
+              aria-label={activeRole === "provider" ? t("nav.providerNavigation") : t("nav.adminNavigation")}
               onClick={() => setMenuOpen(false)}
             >
               {activeRole === "provider" && (
                 <NavLink to="/provider" end>
-                  Dashboard
+                  {t("nav.dashboard")}
                 </NavLink>
               )}
 
               {activeRole === "provider" && (
-                <NavLink to="/provider/messages"><span>Messages</span>{hasUnreadConversations && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
+                <NavLink to="/provider/messages"><span>{t("nav.messages")}</span>{hasUnreadConversations && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
               )}
 
               {activeRole === "provider" && (
                 <div className={`workspace-nav-group ${isProviderJobs ? "is-active" : ""}`}>
                   <div className="workspace-nav-group-label">
                     <span aria-hidden="true" className="workspace-nav-group-chevron">▾</span>
-                    <span>My Jobs</span>
+                    <span>{t("nav.myJobs")}</span>
                     {(hasUnreadProviderRequests || hasUnreadProviderBookings) && <span className="message-unread-dot" aria-hidden="true" />}
                   </div>
                   <div className="workspace-nav-group-links">
-                    <NavLink to="/provider/requests"><span>Requests</span>{hasUnreadProviderRequests && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
-                    <NavLink to="/provider/bookings"><span>Bookings</span>{hasUnreadProviderBookings && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
+                    <NavLink to="/provider/requests"><span>{t("nav.requests")}</span>{hasUnreadProviderRequests && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
+                    <NavLink to="/provider/bookings"><span>{t("nav.bookings")}</span>{hasUnreadProviderBookings && <span className="message-unread-dot" aria-hidden="true" />}</NavLink>
                   </div>
                 </div>
               )}
 
               {activeRole === "admin" && <>
-                <NavLink to="/admin" end>Overview</NavLink>
-                <NavLink to="/admin/customers">Customers</NavLink>
-                <NavLink to="/admin/providers">Providers</NavLink>
-                <NavLink to="/admin/services">Service Listings</NavLink>
-                <NavLink to="/admin/credentials">Provider Credentials</NavLink>
-                <NavLink to="/admin/payments">Payment Records</NavLink>
+                <NavLink to="/admin" end>{t("admin.nav.overview")}</NavLink>
+                <NavLink to="/admin/customers">{t("admin.nav.customers")}</NavLink>
+                <NavLink to="/admin/providers">{t("admin.nav.providers")}</NavLink>
+                <NavLink to="/admin/services">{t("admin.nav.serviceListings")}</NavLink>
+                <NavLink to="/admin/credentials">{t("admin.nav.providerCredentials")}</NavLink>
+                <NavLink to="/admin/payments">{t("admin.nav.paymentRecords")}</NavLink>
               </>}
             </nav>
 
             <div className="workspace-sidebar-footer">
-              <NavLink to="/help" onClick={() => setMenuOpen(false)}>Help Center</NavLink>
+              <NavLink to="/help" onClick={() => setMenuOpen(false)}>{t("nav.helpCenter")}</NavLink>
               <NavLink
                 to={`${home}/account`}
                 onClick={() => setMenuOpen(false)}
               >
-                {activeRole === 'admin' ? 'My Account' : 'Account'}
+                {activeRole === 'admin' ? t('nav.myAccount') : t('nav.account')}
               </NavLink>
+              <LanguageSwitcher />
 
               <button
                 className="link-button"
                 onClick={handleLogout}
                 disabled={busy}
               >
-                {busy ? "Signing out…" : "Sign out"}
+                {busy ? t("nav.signingOut") : t("nav.signOut")}
               </button>
             </div>
           </aside>
@@ -226,9 +231,9 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
       )}
 
       <div className="workspace-content" id="workspace-main" tabIndex={-1}>
-        {error && (
+        {error != null && (
           <div className="global-notice" role="alert">
-            {error}
+            {messageForError(error)}
           </div>
         )}
         <Outlet context={{ setHasUnreadConversations, setHasUnreadActivity, setHasUnreadProviderRequests, setHasUnreadProviderBookings } satisfies LayoutOutletContext} />

@@ -13,10 +13,11 @@ jest.mock('../src/repositories/stripe-payment.repository', () => ({
   findStripePaymentByExternalId: jest.fn(),
   findStripePaymentById: jest.fn(),
   hasSucceededPayment: jest.fn(),
+  markRefunded: jest.fn(),
 }));
 jest.mock('../src/services/notification.service', () => ({
   notifyUsers: jest.fn(),
-  NOTIFICATION_TYPES: { PAYMENT_SUCCEEDED: 'payment_succeeded' },
+  NOTIFICATION_TYPES: { PAYMENT_SUCCEEDED: 'payment_succeeded', PAYMENT_REFUNDED: 'payment_refunded' },
 }));
 
 const { getStripe } = require('../src/services/stripe-client.service');
@@ -86,6 +87,7 @@ beforeEach(() => {
   stripe = {
     paymentIntents: { create: jest.fn(), confirm: jest.fn(), retrieve: jest.fn() },
     webhooks: { constructEvent: jest.fn() },
+    refunds: { create: jest.fn() },
   };
   getStripe.mockReturnValue(stripe);
   repo.hasSucceededPayment.mockResolvedValue(false);
@@ -282,5 +284,97 @@ describe('handleStripeWebhook', () => {
     expect(await service.handleStripeWebhook(Buffer.from('{}'), 'sig')).toEqual({ received: true, handled: false });
 
     expect(repo.applyStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('refundStripePayment', () => {
+  const ADMIN = '77777777-7777-4777-8777-777777777777';
+  const paidPayment = { ...pendingPayment, status: 'succeeded' };
+  const cancelledRecord = (payment = paidPayment) => ({ ...record(payment), bookingStatus: 'cancelled' });
+  const stripeRefund = { id: 're_test_1', status: 'succeeded', amount: 12500, currency: 'aud', reason: 'requested_by_customer' };
+
+  beforeEach(() => {
+    repo.findStripePaymentById.mockResolvedValue(cancelledRecord());
+    repo.markRefunded.mockResolvedValue({ ...paidPayment, status: 'refunded' });
+    stripe.refunds.create.mockResolvedValue(stripeRefund);
+  });
+
+  test('customer refunds a paid, cancelled booking: Stripe refund, row refunded, both sides notified', async () => {
+    const result = await service.refundStripePayment(PAYMENT_ID, CUSTOMER, ['customer']);
+
+    const [params, options] = stripe.refunds.create.mock.calls[0];
+    expect(params).toMatchObject({ payment_intent: 'pi_test_123', reason: 'requested_by_customer' });
+    expect(options).toEqual({ idempotencyKey: `workshop-refund-${PAYMENT_ID}` });
+    expect(repo.markRefunded).toHaveBeenCalledWith(PAYMENT_ID);
+    expect(result.payment.status).toBe('refunded');
+    expect(result.refund).toEqual({
+      id: 're_test_1', status: 'succeeded', amountMinor: 12500, currency: 'AUD', reason: 'requested_by_customer',
+    });
+    expect(notifyUsers).toHaveBeenCalledWith(
+      [CUSTOMER, PROVIDER_USER],
+      'payment_refunded',
+      expect.objectContaining({ amountMinor: 12500, dedupeKey: `payment_refunded:${PAYMENT_ID}` }),
+    );
+  });
+
+  test('the provider on the booking may refund too', async () => {
+    await service.refundStripePayment(PAYMENT_ID, PROVIDER_USER, ['provider']);
+    expect(stripe.refunds.create).toHaveBeenCalledTimes(1);
+  });
+
+  test('a stranger gets 404 and nothing is refunded', async () => {
+    await expect(service.refundStripePayment(PAYMENT_ID, STRANGER, ['customer']))
+      .rejects.toMatchObject({ statusCode: 404, code: 'PAYMENT_NOT_FOUND' });
+    repo.findStripePaymentById.mockResolvedValueOnce(null);
+    await expect(service.refundStripePayment(PAYMENT_ID, CUSTOMER, ['customer']))
+      .rejects.toMatchObject({ code: 'PAYMENT_NOT_FOUND' });
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+  });
+
+  test('409 rules: already refunded, not paid, booking still active', async () => {
+    repo.findStripePaymentById.mockResolvedValueOnce(cancelledRecord({ ...paidPayment, status: 'refunded' }));
+    await expect(service.refundStripePayment(PAYMENT_ID, CUSTOMER, ['customer']))
+      .rejects.toMatchObject({ statusCode: 409, code: 'PAYMENT_ALREADY_REFUNDED' });
+
+    repo.findStripePaymentById.mockResolvedValueOnce(cancelledRecord(pendingPayment));
+    await expect(service.refundStripePayment(PAYMENT_ID, CUSTOMER, ['customer']))
+      .rejects.toMatchObject({ statusCode: 409, code: 'PAYMENT_NOT_REFUNDABLE' });
+
+    repo.findStripePaymentById.mockResolvedValueOnce({ ...record(paidPayment), bookingStatus: 'confirmed' });
+    await expect(service.refundStripePayment(PAYMENT_ID, CUSTOMER, ['customer']))
+      .rejects.toMatchObject({ statusCode: 409, code: 'BOOKING_NOT_CANCELLED' });
+
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+  });
+
+  test('an admin can refund without cancelling the booking', async () => {
+    repo.findStripePaymentById.mockResolvedValue({ ...record(paidPayment), bookingStatus: 'confirmed' });
+    await service.refundStripePayment(PAYMENT_ID, ADMIN, ['admin'], 'duplicate');
+    expect(stripe.refunds.create.mock.calls[0][0]).toMatchObject({ reason: 'duplicate' });
+  });
+
+  test('Stripe errors become 502 and the row is untouched', async () => {
+    stripe.refunds.create.mockRejectedValue(new Error('charge already refunded'));
+    await expect(service.refundStripePayment(PAYMENT_ID, CUSTOMER, ['customer']))
+      .rejects.toMatchObject({ statusCode: 502, code: 'STRIPE_ERROR' });
+
+    stripe.refunds.create.mockResolvedValue({ ...stripeRefund, status: 'failed' });
+    await expect(service.refundStripePayment(PAYMENT_ID, CUSTOMER, ['customer']))
+      .rejects.toMatchObject({ statusCode: 502, code: 'REFUND_FAILED' });
+
+    expect(repo.markRefunded).not.toHaveBeenCalled();
+    expect(notifyUsers).not.toHaveBeenCalled();
+  });
+
+  test('a lost race (row already refunded) does not notify twice', async () => {
+    repo.markRefunded.mockResolvedValue(null);
+    repo.findStripePaymentById
+      .mockResolvedValueOnce(cancelledRecord())
+      .mockResolvedValueOnce(cancelledRecord({ ...paidPayment, status: 'refunded' }));
+
+    const result = await service.refundStripePayment(PAYMENT_ID, CUSTOMER, ['customer']);
+
+    expect(result.payment.status).toBe('refunded');
+    expect(notifyUsers).not.toHaveBeenCalled();
   });
 });

@@ -12,8 +12,16 @@ const caveatMessages=Object.freeze({
   incomplete_candidate_set:'These options use a bounded eligible database subset, not all possible providers.',
   facts_changed:'Earlier facts changed; current facts require reconsideration.',
 });
+function factValue(f){
+  return f.fact_value&&typeof f.fact_value==='object'&&'value' in f.fact_value?f.fact_value.value:f.fact_value;
+}
+// Display parameter for client-side rendering of the same sentence: the raw price string, otherwise the JSON text used below.
+function factParam(f){
+  const value=factValue(f);
+  return {path:f.fact_path,value:f.fact_path==='/service/price_minor'?String(value):JSON.stringify(value).slice(0,500)};
+}
 function renderFact(f,service,provider){
-  const value=f.fact_value&&typeof f.fact_value==='object'&&'value' in f.fact_value?f.fact_value.value:f.fact_value;
+  const value=factValue(f);
   const prefix={
     '/service/title':'The listing title is','/service/description':'The listing description mentions',
     '/service/skills':'The listing reports skills','/provider/profile_description':'The provider profile states',
@@ -54,6 +62,7 @@ function mapResponse(decision,grounded,state,promptVersion){
         reference_price:{minor:service.price_minor,currency:service.currency,semantics:'reference'}},coverage,
       availability:availability?Object.fromEntries(['starts_at','ends_at','timezone','published_overlap_minutes','free_overlap_minutes','status','reservation_guaranteed'].map(k=>[k,availability[k]])):null,
       rationales:item.rationales.map(r=>({need_id:r.need.id,relation:r.relation,evidence_ids:r.facts.map(f=>f.id),
+        facts:r.facts.map(factParam),need_description:r.need.description,
         text:r.facts.map(f=>renderFact(f,service,provider)).join('; ')+'. '+(r.relation==='possible_fit'?'This may fit your stated need: ':r.relation==='supports_need'?'This is recorded evidence relevant to your need: ':r.relation==='tradeoff'?'Consider this tradeoff for your need: ':'Evidence is insufficient to confirm this need: ')+r.need.description})),
       caveats:[...allowed].map(code=>({code,message:caveatMessages[code]})),evidence_ids:item.evidence_ids,
       observed_at:item.observed_at,expires_at:item.expires_at};
@@ -65,4 +74,4 @@ function mapResponse(decision,grounded,state,promptVersion){
     caveats:grounded.searchComplete?[]:[{code:'incomplete_candidate_set',message:caveatMessages.incomplete_candidate_set}],
     metadata:{prompt_version:promptVersion,schema_version:PHASE4_DECISION_VERSION}});
 }
-module.exports={mapResponse,caveatMessages,applicableCaveats,renderFact};
+module.exports={mapResponse,caveatMessages,applicableCaveats,renderFact,factParam};

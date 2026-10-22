@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
+import i18n from '../../i18n';
 import { ratingsApi } from '../../api/ratings';
 import { dimensions, emptyRatings, statusLabel, validRatings } from '../../types/ratings';
 import { BookingReviewForm, ProviderRatings, TrustScoreCard } from './Ratings';
@@ -18,7 +19,7 @@ beforeEach(() => {
 afterEach(cleanup);
 async function selectRatings() {
   await screen.findByRole('button', { name: 'Submit review' });
-  for (const [key, label] of dimensions) fireEvent.click(within(screen.getByRole('group', { name: label })).getByRole('radio', { name: `${ratings[key]} of 5` }));
+  for (const [key, label] of dimensions) fireEvent.click(within(screen.getByRole('group', { name: i18n.t(label) })).getByRole('radio', { name: `${ratings[key]} of 5` }));
 }
 it('validates all five integer scores and unknown status without inventing verification', () => {
   expect(validRatings(emptyRatings)).toBe(false);
@@ -129,4 +130,40 @@ it('shows unavailable status instead of guessing verification or data sufficienc
   render(<TrustScoreCard providerId="p" />);
   expect(await screen.findByText('Data sufficiency: Unavailable')).toBeInTheDocument();
   expect(screen.getByText('Unavailable')).toBeInTheDocument();
+});
+
+describe('Turkish ratings', () => {
+  afterEach(async () => { await i18n.changeLanguage('en'); });
+
+  it('shows dimensions, averages, review counts and Trust Score labels in Turkish', async () => {
+    await i18n.changeLanguage('tr');
+    render(<ProviderRatings providerId="p" verificationStatus="verified" />);
+    expect(await screen.findByText('Genel puan: 4,33 / 5')).toBeInTheDocument();
+    expect(screen.getByText('3 değerlendirme')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: '5 yıldızlı değerlendirmeler' })).toHaveAttribute('value', '2');
+    expect(await screen.findByText('Veri yeterliliği: Geçici')).toBeInTheDocument();
+    expect(screen.getByText('Değerlendirme sayısı: 3')).toBeInTheDocument();
+    expect(screen.getByText('Puan: 4,33 / 5')).toBeInTheDocument();
+    expect(screen.getByText('Doğrulandı')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Güven Puanı' })).toBeInTheDocument();
+  });
+
+  it('switches review form text and validation messages without checking the booking again', async () => {
+    render(<BookingReviewForm bookingId="b" providerId="p" />);
+    await screen.findByRole('button', { name: 'Submit review' });
+    fireEvent.submit(screen.getByRole('button', { name: 'Submit review' }).closest('form')!);
+    expect(await screen.findByRole('alert')).toHaveTextContent('every dimension');
+    await act(async () => { await i18n.changeLanguage('tr'); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Her ölçüt için 1 ile 5 arasında bir puan seçin.');
+    expect(screen.getByRole('group', { name: 'Dakiklik' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Değerlendirmeyi gönder' })).toBeInTheDocument();
+    expect(ratingsApi.booking).toHaveBeenCalledTimes(1);
+    expect(ratingsApi.create).not.toHaveBeenCalled();
+  });
+
+  it('uses Turkish status labels for unknown statuses', async () => {
+    await i18n.changeLanguage('tr');
+    expect(statusLabel('new-status')).toBe('Kullanılamıyor');
+    expect(statusLabel('insufficient_data')).toBe('Yetersiz veri');
+  });
 });

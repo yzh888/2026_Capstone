@@ -2,6 +2,7 @@ import { BookingReviewForm } from '../components/ratings/Ratings';
 import { Modal } from '../components/Modal';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
 import { bookingsApi } from '../api/bookings';
 import { paymentsApi } from '../api/payments';
@@ -13,15 +14,9 @@ import type { Booking, Payment, PaymentStatus, Quote, ServiceRequest } from '../
 import { bookingActions, bookingError, ownsBooking, type BookingRole } from '../utils/booking';
 import { formatMinorCurrency } from '../utils/currency';
 import { formatLocationLabel } from '../utils/location';
+import { userMessageText, type UserMessage } from '../utils/errors';
+import { formatLocale } from '../i18n';
 
-const paymentLabels: Record<PaymentStatus, string> = {
-  pending: 'Pending',
-  authorized: 'Authorized',
-  succeeded: 'Paid',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-  refunded: 'Refunded',
-};
 const paymentChipClasses: Record<PaymentStatus, string> = {
   pending: 'pending',
   authorized: 'confirmed',
@@ -38,7 +33,7 @@ function relevantPayment(payments: Payment[], bookingId: string) {
 }
 
 function formatPaymentDate(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(formatLocale(), {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -50,6 +45,7 @@ export function BookingDetailPage({ role, payment = false }: { role: BookingRole
   return <BookingDetail key={`${user?.id}:${role}:${id}:${payment}`} id={id} userId={user?.id || ''} role={role} payment={payment} />;
 }
 function BookingDetail({ id, userId, role, payment }: { id: string; userId: string; role: BookingRole; payment: boolean }) {
+  const { t } = useTranslation();
   const outletContext = useOutletContext<LayoutOutletContext | undefined>();
   const setHasUnreadProviderRequests = outletContext?.setHasUnreadProviderRequests;
   const setHasUnreadProviderBookings = outletContext?.setHasUnreadProviderBookings;
@@ -61,7 +57,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
   const [request, setRequest] = useState<ServiceRequest>();
   const [verificationStatus, setVerificationStatus] = useState<string>();
   const [providerName, setProviderName] = useState(''), [location, setLocation] = useState('');
-  const [error, setError] = useState(''), [extraError, setExtraError] = useState(''), [actionError, setActionError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null), [extraError, setExtraError] = useState<UserMessage | null>(null), [actionError, setActionError] = useState<UserMessage | null>(null);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
   const [decision, setDecision] = useState<'confirmed' | 'cancelled' | 'in_progress' | 'completed'>();
   const alive = useRef(true), locked = useRef(false);
@@ -89,14 +85,14 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
   }, [id, role, userId, setHasUnreadProviderRequests, setHasUnreadProviderBookings]);
   useEffect(() => {
     if (busy) return;
-    const controller = new AbortController(); setLoading(true); setError('');
+    const controller = new AbortController(); setLoading(true); setError(null);
     void (async () => {
       try {
         const saved = savedBooking.current; savedBooking.current = undefined;
         const [result, provider] = await Promise.all([saved ? Promise.resolve({ booking: saved }) : bookingsApi.get(id, controller.signal, revision > 0), role === 'provider' ? bookingsApi.ownProvider(controller.signal) : Promise.resolve(null)]);
         if (controller.signal.aborted) return;
         if (!ownsBooking(result.booking, role, userId, provider?.provider.id)) {
-          setBooking(undefined); setError('This booking is not available in your current workspace.'); setLoading(false); return;
+          setBooking(undefined); setError({ key: 'bookings.detail.notAvailable' }); setLoading(false); return;
         }
         setBooking(result.booking); setLoading(false);
         // Ancillary failures must not hide the authorized booking. In particular,
@@ -106,8 +102,8 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
           if (role === 'customer' && b.status === 'cancelled') {
             try {
               const r = await bookingsApi.request(b.serviceRequestId, controller.signal);
-              if (!controller.signal.aborted) { setRequest(r.serviceRequest.customerId === userId ? r.serviceRequest : undefined); setExtraError(''); }
-            } catch { if (!controller.signal.aborted) { setRequest(undefined); setExtraError('Rebooking eligibility could not be checked. Retry additional information.'); } }
+              if (!controller.signal.aborted) { setRequest(r.serviceRequest.customerId === userId ? r.serviceRequest : undefined); setExtraError(null); }
+            } catch { if (!controller.signal.aborted) { setRequest(undefined); setExtraError({ key: 'bookings.detail.rebookingCheckFailed' }); } }
           }
           return;
         }
@@ -126,7 +122,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
         setLocation(matchedLocation ? formatLocationLabel(matchedLocation) : '');
         setRequest(r.status === 'fulfilled' && r.value?.serviceRequest.customerId === userId ? r.value.serviceRequest : undefined);
         extrasLoaded.current = !extras.some(item => item.status === 'rejected');
-        setExtraError(extras.some(item => item.status === 'rejected') ? 'Some additional information could not be loaded. Booking information and permitted actions remain available.' : '');
+        setExtraError(extras.some(item => item.status === 'rejected') ? { key: 'bookings.detail.extrasFailed' } : null);
       } catch (e) {
         if (!controller.signal.aborted) { setError(bookingError(e)); setLoading(false); }
       }
@@ -157,17 +153,16 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
   }, []);
   async function act() {
     if (!decision || !booking || locked.current || loading || error || !bookingActions(booking.status, role).includes(decision)) return;
-    locked.current = true; setBusy(true); setActionError('');
+    locked.current = true; setBusy(true); setActionError(null);
     try {
       const result = await bookingsApi.update(id, decision);
       if (alive.current) { savedBooking.current = result.booking; setBooking(result.booking); setDecision(undefined); }
-    } catch (e) { if (alive.current) { setActionError(`${bookingError(e)} Check the refreshed status before trying again.`); setDecision(undefined); } }
+    } catch (e) { if (alive.current) { setActionError(bookingError(e)); setDecision(undefined); } }
     finally { locked.current = false; if (alive.current) { setBusy(false); setRevision(n => n + 1); } }
   }
-  const actionNames = { confirmed: 'Confirm booking', cancelled: 'Cancel booking', in_progress: 'Start service', completed: 'Complete service' };
   return (
     <BookingShell
-      title={payment ? 'Payment' : 'Booking details'}
+      title={payment ? t('bookings.detail.paymentTitle') : t('bookings.detail.title')}
       role={role}
     >
       <BookingFailure
@@ -175,17 +170,17 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
         retry={() => setRevision((n) => n + 1)}
       />
 
-      {loading && !booking && <p role="status">Loading booking…</p>}
+      {loading && !booking && <p role="status">{t('bookings.detail.loading')}</p>}
 
       {booking && (
         <>
           <section className="booking-card">
-            <h2>{request?.rawQuery || 'Service booking'}</h2>
+            <h2>{request?.rawQuery || t('bookings.card.serviceBooking')}</h2>
 
             <p>
               {role === 'customer'
-                ? providerName || 'Service provider'
-                : 'Customer'}
+                ? providerName || t('bookings.card.serviceProvider')
+                : t('bookings.card.customer')}
             </p>
 
             <BookingFacts booking={booking} />
@@ -196,26 +191,26 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
 
                 <div className="booking-payment">
                   <div className="booking-payment-row">
-                    <strong>Payment Status</strong>
+                    <strong>{t('bookings.payment.status')}</strong>
                     {paymentLoading ||
                       (currentPayment === undefined && !paymentUnavailable) ? (
-                      <span role="status">Checking…</span>
+                      <span role="status">{t('bookings.payment.checking')}</span>
                     ) : paymentUnavailable ? (
-                      <span role="status">Temporarily unavailable</span>
+                      <span role="status">{t('bookings.payment.unavailable')}</span>
                     ) : currentPayment ? (
                       <span
                         className={`status-chip ${paymentChipClasses[currentPayment.status]}`}
                       >
-                        {paymentLabels[currentPayment.status]}
+                        {t(`bookings.paymentStatus.${currentPayment.status}`)}
                       </span>
                     ) : (
-                      <span>Unpaid</span>
+                      <span>{t('bookings.payment.unpaid')}</span>
                     )}
                   </div>
 
                   {currentPayment && (
                     <div className="booking-payment-row">
-                      <span className="booking-payment-label">Payment Amount</span>
+                      <span className="booking-payment-label">{t('bookings.payment.amount')}</span>
                       <strong>
                         {formatMinorCurrency(
                           currentPayment.amountMinor,
@@ -229,24 +224,23 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                   {!paymentLoading && !paymentUnavailable && (
                     <div className="booking-payment-records">
                       <div className="booking-payment-records-heading">
-                        <strong>Payment Records</strong>
+                        <strong>{t('bookings.payment.records')}</strong>
                         <span>
-                          {paymentRecords.length}{' '}
-                          {paymentRecords.length === 1 ? 'transaction' : 'transactions'}
+                          {t('bookings.payment.transactions', { count: paymentRecords.length })}
                         </span>
                       </div>
 
                       {paymentRecords.map((record) => (
                         <div className="booking-payment-record" key={record.id}>
                           <div>
-                            <div>Payment · {formatPaymentDate(record.createdAt)}</div>
+                            <div>{t('bookings.payment.record', { date: formatPaymentDate(record.createdAt) })}</div>
                             <div className="booking-payment-label">
                               {formatMinorCurrency(record.amountMinor, record.currency)}{' '}
                               ({record.currency})
                             </div>
                           </div>
                           <span className={`status-chip ${paymentChipClasses[record.status]}`}>
-                            {paymentLabels[record.status]}
+                            {t(`bookings.paymentStatus.${record.status}`)}
                           </span>
                         </div>
                       ))}
@@ -256,26 +250,24 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
               </>
             )}
 
-                <p>Location: {location || 'Location unavailable'}</p>
+                <p>{t('bookings.detail.location', { location: location || t('bookings.detail.locationUnavailable') })}</p>
 
                 {quote && (
                   <p>
-                    Quote description:{' '}
-                    {quote.message || 'No additional description.'}
+                    {t('bookings.detail.quoteDescription', { message: quote.message || t('bookings.detail.noDescription') })}
                   </p>
                 )}
 
                 {role === 'provider' && (
                   <p className="booking-muted">
-                    Customer display name is not available from the current booking
-                    and conversation API responses.
+                    {t('bookings.detail.customerNameUnavailable')}
                   </p>
                 )}
               </section>
 
             {extraError && (
               <div className="booking-placeholder" role="status">
-                <p>{extraError}</p>
+                <p>{userMessageText(extraError)}</p>
 
                 <button
                   onClick={() => {
@@ -283,46 +275,43 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                     setRevision((n) => n + 1);
                   }}
                 >
-                  Retry additional information
+                  {t('bookings.detail.retryExtras')}
                 </button>
               </div>
             )}
 
             {payment ? (
               <section className="booking-card">
-                <h2>Online payments · Coming soon</h2>
+                <h2>{t('bookings.detail.onlinePayments')}</h2>
 
                 <p>
-                  No payment is collected on this page. Refunds are not available
-                  yet.
+                  {t('bookings.detail.paymentNote')}
                 </p>
 
                 {booking.status !== 'confirmed' && (
                   <p>
-                    The payment entry is available for confirmed bookings. This
-                    booking is not currently confirmed.
+                    {t('bookings.detail.paymentNotConfirmed')}
                   </p>
                 )}
 
                 <Link to={`/customer/bookings/${id}`}>
-                  Return to booking details
+                  {t('bookings.detail.returnToDetails')}
                 </Link>
               </section>
             ) : (
               <>
                 {booking.status === 'pending' && (
                   <p className="booking-placeholder" role="status">
-                    Awaiting provider confirmation. Submitting a booking does not
-                    confirm it.
+                    {t('bookings.detail.awaitingConfirmation')}
                   </p>
                 )}
 
                 <section className="booking-card">
-                  <h2>Manage booking</h2>
+                  <h2>{t('bookings.detail.manageTitle')}</h2>
 
                   {actionError && (
                     <p className="error" role="alert">
-                      {actionError}
+                      {userMessageText(actionError)}
                     </p>
                   )}
 
@@ -338,7 +327,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                         disabled={loading || busy || !!error}
                         onClick={() => setDecision(action)}
                       >
-                        {actionNames[action]}
+                        {t(`bookings.actions.${action}`)}
                       </button>
                     ))}
 
@@ -347,13 +336,13 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                       disabled={loading || busy}
                       onClick={() => setRevision((n) => n + 1)}
                     >
-                      Refresh status
+                      {t('bookings.detail.refreshStatus')}
                     </button>
                   </div>
 
                   {decision && (
                     <Modal
-                      title={`${actionNames[decision]}?`}
+                      title={t(`bookings.actionQuestion.${decision}`)}
                       busy={busy}
                       onClose={() => {
                         if (!locked.current) {
@@ -367,7 +356,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                             disabled={busy}
                             onClick={() => setDecision(undefined)}
                           >
-                            Keep current status
+                            {t('bookings.detail.keepStatus')}
                           </button>
 
                           <button
@@ -376,16 +365,16 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                             onClick={() => void act()}
                           >
                             {busy
-                              ? 'Saving…'
-                              : `Yes, ${actionNames[decision].toLowerCase()}`}
+                              ? t('bookings.detail.saving')
+                              : t(`bookings.actionYes.${decision}`)}
                           </button>
                         </>
                       }
                     >
                       <p>
                         {decision === 'cancelled'
-                          ? 'The cancelled booking will remain in your history. Booking again requires a new availability check and provider confirmation.'
-                          : 'This changes the booking status for both participants.'}
+                          ? t('bookings.detail.cancelWarning')
+                          : t('bookings.detail.statusChangeWarning')}
                       </p>
                     </Modal>
                   )}
@@ -393,11 +382,10 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                   {role === 'customer' &&
                     booking.status === 'cancelled' && (
                       <div>
-                        <h3>Book again</h3>
+                        <h3>{t('bookings.detail.bookAgainTitle')}</h3>
 
                         <p>
-                          Choose and confirm a new time and location. This creates a
-                          new booking; it is not a reschedule.
+                          {t('bookings.detail.bookAgainText')}
                         </p>
 
                         {request && quote?.status === 'accepted' ? (
@@ -407,8 +395,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                           />
                         ) : (
                           <p>
-                            Rebooking eligibility cannot be confirmed here. Review
-                            the accepted quote and request before continuing.
+                            {t('bookings.detail.rebookingUnknown')}
                           </p>
                         )}
                       </div>
@@ -425,7 +412,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                           className="primary-action"
                           to={`/customer/bookings/${id}/payment`}
                         >
-                          Pay now
+                          {t('bookings.payment.payNow')}
                         </Link>
                       </p>
                     )}
@@ -433,7 +420,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                   {['pending', 'confirmed'].includes(booking.status) && (
                     <p>
                       <button disabled>
-                        Request reschedule · Coming soon
+                        {t('bookings.detail.reschedule')}
                       </button>
                     </p>
                   )}

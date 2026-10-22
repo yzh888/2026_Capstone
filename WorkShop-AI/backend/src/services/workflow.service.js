@@ -54,6 +54,24 @@ async function attachLocation(record, client) {
   return recordWithLocation;
 }
 
+async function categoryPathIsActive(categoryId, client) {
+  if (!client) {
+    return Boolean(await marketplaceRepository.findAvailableCategoryById(categoryId));
+  }
+
+  const visited = new Set();
+  let currentId = categoryId;
+  while (currentId) {
+    if (visited.has(currentId)) return false;
+    visited.add(currentId);
+
+    const category = await marketplaceRepository.lockCategoryById(client, currentId);
+    if (!category || !category.isActive) return false;
+    currentId = category.parentId;
+  }
+  return true;
+}
+
 async function validateRequestReferences(request, customerId, client) {
   const location = await marketplaceRepository.findLocationForUser(
     request.locationId,
@@ -70,16 +88,11 @@ async function validateRequestReferences(request, customerId, client) {
   }
 
   if (request.categoryId) {
-    const category = await marketplaceRepository.findCategoryById(
-      request.categoryId,
-      client,
-    );
-
-    if (!category || !category.isActive) {
+    if (!(await categoryPathIsActive(request.categoryId, client))) {
       throw new AppError(
         400,
         'INVALID_CATEGORY',
-        'Category does not exist or is inactive.',
+        'Category or one of its parents is inactive.',
       );
     }
   }
@@ -162,6 +175,54 @@ async function withEligibleProvider(providerId, work) {
   });
 }
 
+async function requireAvailableService(serviceId, providerId, client) {
+  if (client) {
+    // Hold the Service row until commit so admin removal cannot pass this check
+    // before a new Request or Quote is written.
+    await marketplaceRepository.lockServiceById(client, serviceId);
+  }
+  const service = await marketplaceRepository.findPublicServiceById(serviceId, client);
+  if (!service || service.providerId !== providerId) {
+    throw new AppError(
+      400,
+      'INVALID_SERVICE',
+      'Service must be active, available, and owned by the provider.',
+    );
+  }
+
+  if (client && !(await categoryPathIsActive(service.categoryId, client))) {
+    throw new AppError(400, 'INVALID_SERVICE', 'Service category is inactive.');
+  }
+
+  return service;
+}
+
+async function requireNoAdminRemovedService(quote, serviceRequest, client) {
+  const serviceIds = [...new Set([
+    quote.serviceId,
+    serviceRequest.serviceId,
+  ].filter(Boolean))].sort();
+
+  for (const serviceId of serviceIds) {
+    const service = await marketplaceRepository.lockServiceById(client, serviceId);
+    if (!service || service.adminRemovedAt) {
+      throw new AppError(
+        409,
+        'SERVICE_ADMIN_REMOVED',
+        'An administrator removed this service; new commitments are unavailable.',
+      );
+    }
+
+    if (!(await categoryPathIsActive(service.categoryId, client))) {
+      throw new AppError(
+        409,
+        'SERVICE_CATEGORY_INACTIVE',
+        'The service category is inactive; new commitments are unavailable.',
+      );
+    }
+  }
+}
+
 async function validateRequestTarget(request, client) {
   const provider = await providerRepository.lockProviderById(
     client,
@@ -198,22 +259,7 @@ async function validateRequestTarget(request, client) {
   }
 
   if (request.serviceId) {
-    const service = await marketplaceRepository.findServiceById(
-      request.serviceId,
-      client,
-    );
-
-    if (
-      !service
-      || service.providerId !== request.providerId
-      || service.status !== 'active'
-    ) {
-      throw new AppError(
-        400,
-        'INVALID_SERVICE',
-        'Service must be active and owned by the targeted provider.',
-      );
-    }
+    await requireAvailableService(request.serviceId, request.providerId, client);
   }
 }
 
@@ -312,6 +358,12 @@ async function createServiceRequest(userId, request) {
         if (committedReplay) return committedReplay;
       }
 
+      // Establish the same Provider -> Service -> Category lock order as Quote
+      // creation, while preserving reference validation error precedence.
+      await providerRepository.lockProviderById(client, request.providerId);
+      if (request.serviceId) {
+        await marketplaceRepository.lockServiceById(client, request.serviceId);
+      }
       await validateRequestReferences(request, userId, client);
       await validateRequestTarget(request, client);
 
@@ -596,14 +648,7 @@ async function createQuote(requestId, userId, quote) {
     );
   }
   if (quote.serviceId) {
-    const service = await marketplaceRepository.findServiceById(quote.serviceId,);
-    if (!service || service.providerId !== provider.id || service.status !== 'active') {
-      throw new AppError(
-        400,
-        'INVALID_SERVICE',
-        'Quoted service must be an active service owned by the provider.',
-      );
-    }
+    await requireAvailableService(quote.serviceId, provider.id);
   }
 
   await validateQuoteWindow(provider.id, quote);
@@ -647,6 +692,13 @@ async function createQuote(requestId, userId, quote) {
           'REQUEST_NOT_QUOTABLE',
           'This service request is not accepting quotes.',
         );
+      }
+
+      for (const serviceId of [...new Set([
+        quote.serviceId,
+        serviceRequest.serviceId,
+      ].filter(Boolean))].sort()) {
+        await requireAvailableService(serviceId, provider.id, client);
       }
 
       if (quote.currency && quote.currency !== serviceRequest.currency) {
@@ -808,10 +860,7 @@ async function validateQuoteWindow(providerId, quote) {
 
 async function validateQuoteService(serviceId, providerId) {
   if (!serviceId) return;
-  const service = await marketplaceRepository.findServiceById(serviceId);
-  if (!service || service.providerId !== providerId || service.status !== 'active') {
-    throw new AppError(400, 'INVALID_SERVICE', 'Quoted service must be active and owned by the provider.');
-  }
+  await requireAvailableService(serviceId, providerId);
 }
 
 async function updateQuote(id, userId, roles, changes) {
@@ -907,6 +956,14 @@ async function updateQuote(id, userId, roles, changes) {
             'Expired quotes cannot be accepted.',
           );
         }
+
+        const serviceRequest = await workflowRepository.findServiceRequestById(
+          locked.serviceRequestId,
+          client,
+          true,
+        );
+        if (!serviceRequest) throw serviceRequestNotFound();
+        await requireNoAdminRemovedService(locked, serviceRequest, client);
 
         const updated = await workflowRepository.updateQuote(
           id,
@@ -1207,6 +1264,8 @@ async function createBooking(userId, bookingInput) {
           );
         }
 
+        await requireNoAdminRemovedService(quote, serviceRequest, client);
+
         const location =
           await marketplaceRepository.findLocationForUser(
             bookingInput.locationId,
@@ -1263,6 +1322,7 @@ async function createBooking(userId, bookingInput) {
             body: 'A customer created a booking from your accepted quote.',
             metadata: {
               bookingId: created.id,
+              params: { origin: 'accepted_quote' },
             },
           },
           client,
@@ -1446,7 +1506,7 @@ async function updateBooking(id, userId, roles, { status }) {
       type: `booking_${status}`,
       title: `Booking ${label}`,
       body: `Booking ${booking.id} is now ${label}.`,
-      metadata: { bookingId: booking.id, status },
+      metadata: { bookingId: booking.id, status, params: { bookingId: booking.id, status } },
     });
   }
 
