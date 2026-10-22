@@ -116,9 +116,58 @@ function card(value: unknown) {
   array(c.rationales, v => { const r = object(v, ['need_id', 'relation', 'evidence_ids', 'text']); text(r.need_id, 80, 1); oneOf(r.relation, ['supports_need', 'possible_fit', 'tradeoff', 'insufficient_evidence']); array(r.evidence_ids, uuid, 8, 1); text(r.text); }, 5, 1);
   array(c.caveats, caveat, 10); array(c.evidence_ids, uuid, 160); timestamp(c.observed_at); timestamp(c.expires_at);
 }
+function pricingResponse(value:unknown){
+  const r=object(value,['status','clarification','message','next_action','task_revision','pricing','metadata'],['product_version','quotation']);
+  oneOf(r.status,['pricing_analysis']);check(r.clarification===null);text(r.message,2000,1);integer(r.task_revision);
+  const m=object(r.metadata,['schema_version','prompt_version','location_authority','validated_at']);
+  oneOf(m.schema_version,['ai-v3-pricing-response-v1a']);oneOf(m.prompt_version,['ai-v3-pricing-prompt-v1a']);authority(m.location_authority);timestamp(m.validated_at);
+  const p=object(r.pricing,['schema_version','outcome','context','data_source','accounting','freshness','statistics','reasons','limitations','method','computed_at','expires_at']);
+  oneOf(p.schema_version,['pricing-insight-public-v1a']);oneOf(p.outcome,['ok','insufficient_data']);timestamp(p.computed_at);timestamp(p.expires_at);
+  check(Date.parse(p.expires_at as string)>Date.parse(p.computed_at as string));
+  check(Date.parse(m.validated_at as string)>=Date.parse(p.computed_at as string)&&Date.parse(m.validated_at as string)<Date.parse(p.expires_at as string));
+  oneOf(r.next_action,[p.outcome==='ok'?'review_price_reference':'manual_search']);
+  function money(v:unknown){const s=text(v,19,1);check(/^(0|[1-9]\d*)$/.test(s)&&BigInt(s)<=9223372036854775807n);return s;}
+  function priceCurrency(v:unknown){const c=object(v,['code','fraction_digits','registry_version']);currency(c.code);integer(c.fraction_digits,0,6);text(c.registry_version,80,1);}
+  const c=object(p.context,['categories','geography','comparison']);array(c.categories,v=>{const a=object(v,['id','label']);uuid(a.id);text(a.label,160,1);},6,1);
+  nullable(c.geography,v=>{const g=object(v,['country_code','city','district','input_precision','match_basis','population_claim']);nullable(g.country_code,country);nullable(g.city,v=>text(v,160,1));nullable(g.district,v=>text(v,160,1));nullable(g.input_precision,v=>oneOf(v,precision));oneOf(g.match_basis,['published_provider_service_area']);oneOf(g.population_claim,['eligible_serviceable_listing_subset']);});
+  nullable(c.comparison,v=>{const x=object(v,['currency','basis','scope']);priceCurrency(x.currency);
+    const b=object(x.basis,['price_kind','unit','quantity']);oneOf(b.price_kind,['fixed','rate','starting']);oneOf(b.unit,['job','hour','item','square_metre']);check(/^(?:[1-9][0-9]{0,8}(?:\.[0-9]{0,5}[1-9])?|0\.[0-9]{0,5}[1-9])$/.test(text(b.quantity,20,1)));
+    const s=object(x.scope,['scope_key','scope_version','label','inclusions','terms_key','terms_version']);for(const k of ['scope_key','scope_version','terms_key','terms_version'])text(s[k],80,1);text(s.label,160,1);
+    const inc=object(s.inclusions,['labor','materials','tax','travel']);Object.values(inc).forEach(v=>oneOf(v,['included','excluded','not_applicable']));});
+  const source=object(p.data_source,['basis','population','claim']);oneOf(source.basis,['provider_listing']);oneOf(source.population,['marketplace_public_listings','synthetic_fixture']);oneOf(source.claim,['provider_reported_listing_reference']);
+  const a=object(p.accounting,['candidate_count','sample_count','independent_provider_count','excluded_count','counts_state','cohort_state','distribution_unit','geographic_exclusions']);
+  for(const k of ['candidate_count','sample_count','independent_provider_count','excluded_count','geographic_exclusions'])nullable(a[k],v=>integer(v,0,256));
+  oneOf(a.counts_state,['exact','not_evaluated','incomplete']);oneOf(a.cohort_state,['not_requested','complete','truncated']);oneOf(a.distribution_unit,['provider_median']);
+  const f=object(p.freshness,['source_read_at','oldest_price_verified_at','newest_price_verified_at']);Object.values(f).forEach(v=>nullable(v,timestamp));
+  const method=object(p.method,['algorithm_version','median_method','quantile_method','rounding_method','policy_version']);
+  oneOf(method.algorithm_version,['provider-balanced-listing-v1']);oneOf(method.median_method,['exact-middle-v1']);oneOf(method.quantile_method,['linear-rank-nminus1-v1']);oneOf(method.rounding_method,['minor-half-even-v1']);nullable(method.policy_version,v=>text(v,80,1));
+  const reasons=array(p.reasons,v=>check(/^[A-Z_]+$/.test(text(v,80,1))),24);
+  const limits=array(p.limitations,v=>{const l=object(v,['code','message']);check(/^[A-Z_]+$/.test(text(l.code,100,1)));text(l.message,300,1);},16,1) as Record<string,unknown>[];
+  check(limits.some(l=>l.code==='NOT_PAID_MARKET_DATA')&&limits.some(l=>l.code==='LISTING_REFERENCE_NOT_JOB_QUOTE'));
+  check((source.population==='synthetic_fixture')===limits.some(l=>l.code==='SYNTHETIC_DEMONSTRATION_ONLY'));
+  if(p.outcome==='ok'){
+    check(source.population==='synthetic_fixture'&&reasons.length===0&&a.counts_state==='exact'&&a.cohort_state==='complete'&&(a.sample_count as number)>0);
+    const s=object(p.statistics,['median_minor','lower_minor','upper_minor','interval_label']);money(s.median_minor);money(s.lower_minor);money(s.upper_minor);oneOf(s.interval_label,['empirical middle-half provider interval']);check(BigInt(s.lower_minor as string)<=BigInt(s.median_minor as string)&&BigInt(s.median_minor as string)<=BigInt(s.upper_minor as string));
+  }else{check(p.statistics===null&&reasons.length>0);}
+  if(r.product_version!==undefined){
+    oneOf(r.product_version,['pricing-product-v1']);check(r.quotation!==undefined);
+    const q=r.quotation as Record<string,unknown>;
+    if(q.status==='not_requested')object(q,['status']);
+    else if(q.status==='cannot_compare'){object(q,['status','reason']);oneOf(q.reason,['UNKNOWN_QUOTE_TERMS','QUOTE_NOT_CURRENT','CONTEXT_MISMATCH','REFERENCE_UNAVAILABLE']);}
+    else {
+      object(q,['status','quote_id','amount_minor','currency','reference_median_exact','difference_from_median','claim','message']);oneOf(q.status,['compared']);check(p.outcome==='ok');uuid(q.quote_id);money(q.amount_minor);priceCurrency(q.currency);
+      const e=object(q.reference_median_exact,['numerator','denominator']),d=object(q.difference_from_median,['numerator','denominator']);
+      check(/^(0|[1-9]\d{0,19})$/.test(text(e.numerator,20,1))&&/^[1-8]$/.test(text(e.denominator,1,1)));
+      check(/^-?(0|[1-9]\d{0,20})$/.test(text(d.numerator,22,1))&&d.numerator!=='-0'&&d.denominator===e.denominator);
+      check(BigInt(d.numerator as string)===BigInt(q.amount_minor as string)*BigInt(e.denominator as string)-BigInt(e.numerator as string));
+      oneOf(q.claim,['difference_from_provider_listed_reference_not_fairness_verdict']);text(q.message,600,1);
+    }
+  }else check(r.quotation===undefined);
+}
 function publicResponse(value: unknown) {
   check(value !== null && typeof value === 'object');
   const status = (value as Record<string, unknown>).status;
+  if(status==='pricing_analysis'){pricingResponse(value);return;}
   const grounded = status === 'recommendations' || status === 'no_match';
   const r = object(value, grounded ? ['status', 'clarification', 'recommendations', 'message', 'next_action', 'task_revision', 'coverage', 'caveats', 'metadata'] : ['status', 'clarification', 'message', 'next_action', 'task_revision', 'metadata']);
   integer(r.task_revision); const m = object(r.metadata, ['prompt_version', 'schema_version'], ['location_authority']); nullable(m.prompt_version, v => text(v, 80));
@@ -151,7 +200,8 @@ function conversation(value: unknown, page = false) {
   timestamp(c.created_at); timestamp(c.updated_at); return c;
 }
 function message(value: unknown) {
-  const m = object(value, ['id', 'turn_id', 'sequence_no', 'role', 'text', 'response', 'status', 'error_code', 'created_at', 'finished_at']);
+  const m = object(value, ['id', 'turn_id', 'sequence_no', 'role', 'text', 'response', 'status', 'error_code', 'created_at', 'finished_at'],['historical','authoritative']);
+  if(Object.hasOwn(m,'historical')||Object.hasOwn(m,'authoritative')){check(m.role==='assistant'&&(m.response as {status?:string})?.status==='pricing_analysis');oneOf(m.historical,[true]);oneOf(m.authoritative,[false]);}
   uuid(m.id); uuid(m.turn_id); check(/^[1-9]\d*$/.test(text(m.sequence_no, 19, 1)) && BigInt(m.sequence_no as string) <= 9223372036854775807n);
   oneOf(m.role, ['user', 'assistant']); nullable(m.text, v => text(v, Infinity)); nullable(m.response, publicResponse); nullable(m.status, v => oneOf(v, statuses)); nullable(m.error_code, v => text(v, 80)); timestamp(m.created_at); nullable(m.finished_at, timestamp);
   if (m.role === 'user') { check(m.turn_id === m.id && m.response === null); oneOf(m.status, statuses); }

@@ -5,6 +5,7 @@ const {responsesSchema,decisionSchema}=require('../schemas/decision.schema');
 const {recommendationDecisionSchema}=require('../schemas/recommendation-decision.schema');
 const {pricingDecisionSchema}=require('../schemas/pricing-decision.schema');
 const {pricingPublicResponseSchema}=require('./pricing-response-mapper');
+const {supportedPricingResponseSchema}=require('./pricing-product-response');
 const {ownerSchema,authoritySchema}=require('../schemas/pricing-evidence.schema');
 const {modelArguments,pricingNativeTool,TOOL_NAME,TOOL_VERSION}=require('../tools/pricing-stage.contract');
 const {createPricingRepository}=require('../../pricing/pricing.repository');
@@ -39,6 +40,8 @@ function createPricingIntegration(options={}){
   if(options.mode===undefined||options.mode==='disabled')return null;
   if(options.mode!=='offline_mock'||process.env.NODE_ENV!=='test')fail('PRICING_DISABLED');
   const {transaction,clock,admissionProvider,authorityProvider,turnRepository,catalog,syntheticRepository,syntheticMetadataProvider}=options;
+  const product=options.productFinalizer;
+  if(product&&[product.prepare,product.validate].some(f=>typeof f!=='function'))throw new TypeError('Trusted product finalizer required.');
   if([transaction,clock,admissionProvider?.resolve,authorityProvider?.resolve,turnRepository?.scope,catalog?.activeCategories].some(f=>typeof f!=='function')){
     throw new TypeError('Explicit trusted test composition required.');
   }
@@ -99,7 +102,8 @@ function createPricingIntegration(options={}){
   }
   const integration=Object.freeze({
     usesTransaction:value=>value===transaction,
-    async admitRequest(scope,client){
+    async admitRequest(scope,client,request){
+      if(product&&request?.pricing_response_version!=='pricing-product-v1')return null;
       const acceptedGrant=await grant(scope,client);if(!acceptedGrant)return null;
       const ticket=Object.freeze({});tickets.set(ticket,{owner:{user_id:scope.user_id,conversation_id:scope.conversation_id},grant:acceptedGrant});
       return ticket;
@@ -113,6 +117,13 @@ function createPricingIntegration(options={}){
     },
     async context(ticket,scope,runtime){
       return transact(async client=>{
+        if(product&&options.allowUnpreparedContext){
+          ownerSchema.parse(scope);await accepted(ticket,scope,client,runtime);
+          const turn=await turnRepository.scope(scope,client,true),state=turn.task_snapshot;
+          compatible(turn,ticket);
+          if(state.category_ids.length!==1||state.metadata.location_authority.status!=='active')
+            return {schema_version:'pricing-observed-selectors-v1',insight_refs:[]};
+        }
         await integration.authorize(ticket,scope,client,runtime);
         const l=await ledger(ticket,scope,client,runtime),selectors=await l.selectors();
         return {schema_version:'pricing-observed-selectors-v1',insight_refs:selectors};
@@ -189,20 +200,23 @@ function createPricingIntegration(options={}){
     async prepare(decision,ticket,scope,client,runtime){
       await integration.authorize(ticket,scope,client,runtime);
       const b=bound(ticket,scope,runtime);
-      const dto=await createPricingFinalization({...b.d,eventRepository:b.eventRepository,sourceCapture:b.sourceCapture,
-        ...(syntheticRepository?{syntheticRepository,syntheticMetadataProvider}:{})}).prepare(decision,scope,client,runtime);
+      const finalizer=createPricingFinalization({...b.d,eventRepository:b.eventRepository,sourceCapture:b.sourceCapture,
+        ...(syntheticRepository?{syntheticRepository,syntheticMetadataProvider}:{})});
+      const final=product?await finalizer.prepareWithResult(decision,scope,client,runtime):null;
+      const dto=product?await product.prepare(final.dto,scope,client,final.result):await finalizer.prepare(decision,scope,client,runtime);
       prepared.set(dto,{ticket,scope:structuredClone(scope),client});return dto;
     },
     async beforeSave(dto,ticket,scope,client,runtime){
       const p=prepared.get(dto);
       if(!p||p.ticket!==ticket||p.client!==client||!equal(p.scope,scope))fail('PRICING_FINALIZATION_REQUIRED');
       await integration.authorize(ticket,scope,client,runtime);
-      pricingPublicResponseSchema.parse(dto);check(runtime);
+      (product?supportedPricingResponseSchema:pricingPublicResponseSchema).parse(dto);check(runtime);
+      if(product)await product.validate(dto,scope,client);
       if(dto.pricing.expires_at<=clock())fail('PRICING_EVIDENCE_EXPIRED');
     },
     readSaved(value,turn,ticket){
       compatible(turn,ticket);if(!ticket)fail('PRICING_COMPATIBILITY_CONFLICT');
-      const parsed=pricingPublicResponseSchema.safeParse(value);
+      const parsed=(product?supportedPricingResponseSchema:pricingPublicResponseSchema).safeParse(value);
       if(!parsed.success)fail('PRICING_COMPATIBILITY_CONFLICT');return parsed.data;
     },
   });

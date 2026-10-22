@@ -577,3 +577,15 @@ erDiagram
 - `SCHEMA_MIGRATIONS` is a technical table used only by the migration runner and has no business relationships.
 
 The SQL migrations define checks, unique pairs, partial indexes, and deletion actions that Mermaid cannot express directly.
+
+## Week 10 Pricing extension
+
+```mermaid
+erDiagram
+  SERVICES o|--o| PRICING_DECLARATIONS : "listing declaration"
+  QUOTES o|--o| PRICING_DECLARATIONS : "quote declaration"
+  CATEGORIES ||--o{ PRICING_DECLARATIONS : "binds category"
+  USERS ||--o{ PRICING_DECLARATIONS : "confirms or separately reviews"
+```
+
+Migration `024` requires exactly one of service_id/quote_id, not both. A declaration cannot establish current price authority after its bound amount/currency/category/revision changes. Review identity/reference stays private. This later extension is separate from the historical Week 3 table counts.

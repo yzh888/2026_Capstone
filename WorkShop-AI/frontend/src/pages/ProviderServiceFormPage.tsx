@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { providerApi } from "../api/provider";
 import type { Category, ServiceStatus } from "../types/api";
 import { messageForError } from "../utils/errors";
+import { PricingDeclarationEditor } from "../components/quotes/PricingDeclarationEditor";
 export function ProviderServiceFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -73,7 +74,7 @@ export function ProviderServiceFormPage() {
         <section className="business-card form-card">
           <p className="business-kicker">Service listing</p>
           <h1>{id ? "Edit service" : "Add a service"}</h1>
-          <p>Give customers a clear description and starting price.</p>
+          <p>Give customers a clear description and listing price. Confirm its basis separately after saving.</p>
           <form className="business-form" onSubmit={submit}>
             <label>
               Category
@@ -160,6 +161,7 @@ export function ProviderServiceFormPage() {
             </div>
           </form>
         </section>
+        {id && <PricingDeclarationEditor kind="service" id={id} />}
       </div>
     </main>
   );

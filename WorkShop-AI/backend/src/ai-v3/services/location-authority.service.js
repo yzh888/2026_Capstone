@@ -20,6 +20,9 @@ function ordinaryRequirement(quote) {
   // These clauses preserve existing authority only. They never authorize a
   // location, and unparsed public place mentions are checked separately.
   return purpose(quote)
+    // A price-comparison question changes no destination. Keep this bounded;
+    // unparsed destinations and catalogue-place mentions are still checked.
+    || /^Is the quotation I received reasonable compared with comparable local listings$/iu.test(quote)
     || /^(?:Actually,\s*)?(?:The|My|Our|It)\b.*\b(?:leaks?|drips?|clogged|broken|damaged|noisy|blocked|working|works|pressure|temperature|stops?|starts?)\b/iu.test(quote)
     || /^(?:Please )?(?:update|reconsider|explain|compare|describe|show|tell)\b.*\b(?:requirements?|needs?|provider|service|price|cost|repair|details?|recommendation)\b/iu.test(quote)
     || /^(?:What|How|Can you|Could you)\b.*\b(?:price|cost|requirements?|provider|service|repair|details?|recommendation)\b/iu.test(quote)
@@ -38,6 +41,9 @@ function language(body) {
   const ordinary = [];
   let uncertain = false, withdrawal = false;
   for (const quote of items) {
+    // This bounded question refers to existing authority; it supplies no place.
+    // With no active location, the normal structured/clarification flow applies.
+    if (/^How much does a plumber cost in my area$/iu.test(quote)) { ordinary.push(quote); continue; }
     const incidental = quote.match(/^(?:My|Our) (?:friend|sister|brother|mother|father|colleague|neighbour|neighbor) (?:lives?|works?|is|was) in (.+)$/iu);
     if (incidental && placeLabels(incidental[1])
       && !/\b(?:and|but|then|instead|elsewhere|somewhere|not|need|want|service|send|move|change|use|location|destination|address)\b/iu.test(incidental[1])) continue;

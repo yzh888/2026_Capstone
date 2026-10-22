@@ -19,6 +19,7 @@ const { validateObjectiveChange } = require('./objective-change.service');
 const { isPricingIntegration } = require('./pricing-runtime-integration');
 const { pricingDecisionSchema } = require('../schemas/pricing-decision.schema');
 const { pricingPublicResponseSchema } = require('./pricing-response-mapper');
+const { supportedPricingResponseSchema } = require('./pricing-product-response');
 const {
   parseInput, createConversationSchema, submitMessageSchema, phase3ResponseSchema,
   conversationParamsSchema, conversationQuerySchema,
@@ -48,7 +49,7 @@ function publicAssistantResponse(value, pricingResponse = false) {
   }
   if(value?.status==='pricing_analysis'){
     if(!pricingResponse)throw new AppError(409,'PRICING_COMPATIBILITY_CONFLICT','Saved response requires its original supported contract.');
-    return pricingPublicResponseSchema.parse(value);
+    return supportedPricingResponseSchema.parse(value);
   }
   if(['clarification','out_of_scope','unavailable','recommendations','no_match'].includes(value?.status))return publicResponseSchema.parse(value);
   if(process.env.NODE_ENV==='test'){
@@ -116,8 +117,9 @@ function createConversationService(options = {}) {
       const body = parseInput(submitMessageSchema, input);
       const pricingRequest=await transaction(async client=>{
         await owned(id,userId,client);
-        return production&&pricing?pricing.admitRequest({user_id:userId,conversation_id:id},client):null;
+        return production&&pricing?pricing.admitRequest({user_id:userId,conversation_id:id},client,body):null;
       });
+      if(body.pricing_selection&&!pricingRequest)throw new AppError(409,'PRICING_CAPABILITY_REQUIRED','Pricing is unavailable for this request.');
       const pricingContract=pricingRequest?pricing.contract(pricingRequest):null;
       const hash = pricingContract ? requestHash({request:body,response_contract:pricingContract}) : requestHash(body);
       const reservation = guard.reserve(id, body.client_request_id, hash);
@@ -318,7 +320,8 @@ function createConversationService(options = {}) {
           const pricingResponse=message.role==='assistant'&&message.structured_content?.status==='pricing_analysis';
           if(pricingResponse){
             if(!pricing)throw new AppError(409,'PRICING_COMPATIBILITY_CONFLICT','Saved response requires its original supported contract.');
-            historyTicket??=await pricing.admitRequest({user_id:userId,conversation_id:id},client);
+            historyTicket??=await pricing.admitRequest({user_id:userId,conversation_id:id},client,
+              message.structured_content.product_version?{pricing_response_version:message.structured_content.product_version}:undefined);
             const origin=await messages.findTurn(id,message.turn_id,client);
             pricing.readSaved(message.structured_content,origin,historyTicket);
           }
