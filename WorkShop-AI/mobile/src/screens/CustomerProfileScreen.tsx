@@ -1,4 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Link } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -57,11 +58,16 @@ export default function CustomerProfileScreen({
 }: CustomerProfileScreenProps) {
   const { user, logout } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
 
   const signOut = async () => {
+    if (busy) return;
+    setLogoutError('');
     setBusy(true);
     try {
       await logout();
+    } catch {
+      setLogoutError('Could not sign out. Please check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -123,6 +129,8 @@ export default function CustomerProfileScreen({
         </View>
 
         <View style={styles.logoutSection}>
+          <Link href="/help" style={{ color: colors.primaryPressed, fontSize: 17, paddingVertical: 16 }}>Help Center & FAQ</Link>
+          {logoutError ? <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>{logoutError}</Text> : null}
           <PrimaryButton
             label={busy ? 'Logging out…' : 'Log out'}
             loading={busy}

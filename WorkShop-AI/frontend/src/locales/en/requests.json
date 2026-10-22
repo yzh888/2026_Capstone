@@ -21,6 +21,10 @@
     "declined": "Declined",
     "answered": "Answered"
   },
+  "providerResponseStatus": {
+    "needs_information": "Information requested",
+    "declined": "Declined"
+  },
   "urgency": {
     "low": "Low",
     "normal": "Normal",
@@ -84,6 +88,10 @@
     "declinedDefault": "This provider is unable to take this request at the moment.",
     "readOnly": "This request and its attachments remain read-only.",
     "createNewRequest": "Create new request",
+    "informationRequestedTitle": "Additional information requested",
+    "informationRequestedBody": "The provider has sent a question about this request. Reply in the existing conversation.",
+    "conversationUnavailable": "The message conversation for this request is not available yet.",
+    "replyInMessages": "Reply in messages",
     "requestedStart": "Requested start",
     "requestedEnd": "Requested end",
     "additionalDetails": "Additional details",
@@ -161,14 +169,38 @@
     "loadError": "We couldn't load requests",
     "emptyQuotedTitle": "No quoted requests on this page",
     "emptyAvailableTitle": "No available requests on this page",
+    "emptyClosedTitle": "No closed requests on this page",
     "emptyQuotedBody": "Requests you quote will be shown here using your real quote records.",
     "emptyAvailableBody": "Try another page or check again later.",
+    "emptyClosedBody": "Closed requests you can access will appear here.",
     "quotedStatus": "Quoted · {{status}}",
     "noDescription": "No additional description provided.",
     "viewQuote": "View your quote",
     "reviewAndQuote": "Review and quote"
   },
   "providerDetail": {
+    "informationSummaryTitle": "Information requested",
+    "informationSummaryBody": "Your question was sent in Messages. You can still submit a quote when you have enough detail.",
+    "declinedSummaryTitle": "Request declined",
+    "declinedSummaryDefault": "You declined this request.",
+    "requestInformation": "Request information",
+    "declineRequest": "Decline request",
+    "informationQuestion": "What information do you need?",
+    "sendRequest": "Send request",
+    "sending": "Sending…",
+    "cancel": "Cancel",
+    "declineWarning": "Declining closes this request and cannot be withdrawn.",
+    "reason": "Reason",
+    "optional": "optional",
+    "otherReasonPlaceholder": "Briefly explain your reason (optional)",
+    "declining": "Declining…",
+    "declineReasons": {
+      "unavailableTime": "Unavailable at requested time",
+      "serviceArea": "Outside my service area",
+      "serviceScope": "Outside my service scope",
+      "agreement": "Unable to reach an agreement",
+      "other": "Other"
+    },
     "notInWorkspace": "This request is not available in the provider workspace.",
     "quoteSubmitted": "Quote submitted successfully.",
     "confirmWithdraw": "Withdraw this quote? This action cannot be undone.",
@@ -184,6 +216,8 @@
     "expires": "Expires",
     "withdrawing": "Withdrawing…",
     "withdrawQuote": "Withdraw Quote"
+    ,"quotesClosed": "Quotes closed"
+    ,"quotesClosedBody": "This request no longer accepts quotes"
   },
   "quoteForm": {
     "invalidPrice": "Enter a valid positive quote price.",

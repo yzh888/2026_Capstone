@@ -21,6 +21,10 @@
     "declined": "Reddedildi",
     "answered": "Yanıtlandı"
   },
+  "providerResponseStatus": {
+    "needs_information": "Bilgi istendi",
+    "declined": "Reddedildi"
+  },
   "urgency": {
     "low": "Düşük",
     "normal": "Normal",
@@ -84,6 +88,10 @@
     "declinedDefault": "Bu hizmet sağlayıcı şu anda bu talebi üstlenemiyor.",
     "readOnly": "Bu talep ve ekleri salt okunur kalır.",
     "createNewRequest": "Yeni talep oluştur",
+    "informationRequestedTitle": "Ek bilgi istendi",
+    "informationRequestedBody": "Hizmet sağlayıcı bu taleple ilgili bir soru gönderdi. Mevcut konuşmadan yanıtlayın.",
+    "conversationUnavailable": "Bu talebe ait mesaj konuşması henüz kullanılamıyor.",
+    "replyInMessages": "Mesajlardan yanıtla",
     "requestedStart": "İstenen başlangıç",
     "requestedEnd": "İstenen bitiş",
     "additionalDetails": "Ek ayrıntılar",
@@ -161,14 +169,38 @@
     "loadError": "Talepler yüklenemedi",
     "emptyQuotedTitle": "Bu sayfada teklif verilen talep yok",
     "emptyAvailableTitle": "Bu sayfada uygun talep yok",
+    "emptyClosedTitle": "Bu sayfada kapalı talep yok",
     "emptyQuotedBody": "Teklif verdiğiniz talepler, gerçek teklif kayıtlarınıza göre burada gösterilir.",
     "emptyAvailableBody": "Başka bir sayfayı deneyin veya daha sonra tekrar kontrol edin.",
+    "emptyClosedBody": "Erişebildiğiniz kapalı talepler burada görünür.",
     "quotedStatus": "Teklif verildi · {{status}}",
     "noDescription": "Ek açıklama verilmedi.",
     "viewQuote": "Teklifinizi görüntüleyin",
     "reviewAndQuote": "İncele ve teklif ver"
   },
   "providerDetail": {
+    "informationSummaryTitle": "Bilgi istendi",
+    "informationSummaryBody": "Sorunuz Mesajlar üzerinden gönderildi. Yeterli bilgiye ulaştığınızda yine teklif verebilirsiniz.",
+    "declinedSummaryTitle": "Talep reddedildi",
+    "declinedSummaryDefault": "Bu talebi reddettiniz.",
+    "requestInformation": "Bilgi iste",
+    "declineRequest": "Talebi reddet",
+    "informationQuestion": "Hangi bilgilere ihtiyacınız var?",
+    "sendRequest": "İsteği gönder",
+    "sending": "Gönderiliyor…",
+    "cancel": "İptal",
+    "declineWarning": "Talebi reddetmek talebi kapatır ve geri alınamaz.",
+    "reason": "Neden",
+    "optional": "isteğe bağlı",
+    "otherReasonPlaceholder": "Nedeni kısaca açıklayın (isteğe bağlı)",
+    "declining": "Reddediliyor…",
+    "declineReasons": {
+      "unavailableTime": "İstenen zamanda uygun değilim",
+      "serviceArea": "Hizmet bölgemin dışında",
+      "serviceScope": "Hizmet kapsamımın dışında",
+      "agreement": "Anlaşmaya varılamadı",
+      "other": "Diğer"
+    },
     "notInWorkspace": "Bu talep hizmet sağlayıcı çalışma alanında kullanılamıyor.",
     "quoteSubmitted": "Teklif başarıyla gönderildi.",
     "confirmWithdraw": "Bu teklif geri çekilsin mi? Bu işlem geri alınamaz.",
@@ -184,6 +216,8 @@
     "expires": "Son geçerlilik",
     "withdrawing": "Geri çekiliyor…",
     "withdrawQuote": "Teklifi Geri Çek"
+    ,"quotesClosed": "Teklifler kapandı"
+    ,"quotesClosedBody": "Bu talep artık teklif kabul etmiyor"
   },
   "quoteForm": {
     "invalidPrice": "Geçerli ve sıfırdan büyük bir teklif fiyatı girin.",
