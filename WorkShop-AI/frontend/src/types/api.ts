@@ -229,6 +229,12 @@ export interface ServicePayload {
   skills?: string[];
   status?: ServiceStatus;
 }
+export interface ServiceDescriptionDraft {
+  description: string;
+  language: "en" | "tr";
+  modelVersion: string;
+  promptVersion: string;
+}
 export interface Location {
   id: string;
   countryCode: string;

@@ -105,6 +105,31 @@ export function ProviderServiceFormPage() {
       setBusy(false);
     }
   };
+  const generateDescription = async () => {
+    const category = categories.find((item) => item.id === form.categoryId);
+    if (!category || form.title.trim().length < 2) {
+      setError("Choose a category and enter a service name before generating a description.");
+      return;
+    }
+    setGenerating(true);
+    setError("");
+    try {
+      const skills = form.skills.split(",").map((item) => item.trim()).filter(Boolean);
+      const { draft } = await providerApi.generateServiceDescription({
+        categoryName: category.name,
+        title: form.title.trim(),
+        skills,
+        serviceDetails: form.description.trim() || undefined,
+        tone: "professional",
+        language: "en",
+      });
+      setForm((current) => ({ ...current, description: draft.description }));
+    } catch (x) {
+      setError(messageForError(x));
+    } finally {
+      setGenerating(false);
+    }
+  };
   return (
     <main className="business-page">
       <div className="narrow-shell">
