@@ -29,8 +29,21 @@ function mapService(row) {
     currency: row.currency,
     skills: row.skills,
     status: row.status,
+    adminRemovedAt: row.admin_removed_at ?? null,
+    adminRemovalReason: row.admin_removal_reason ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function mapAdminService(row) {
+  if (!row) return null;
+  return {
+    ...mapService(row),
+    provider: {
+      businessName: row.provider_business_name,
+      ownerDisplayName: row.owner_display_name,
+    },
   };
 }
 
@@ -84,12 +97,30 @@ function mapAvailability(row) {
   };
 }
 
+function categoryPathActiveSql(categoryIdSql) {
+  return `
+    NOT EXISTS (
+      WITH RECURSIVE category_path AS (
+        SELECT root.id, root.parent_id, root.is_active
+        FROM categories root
+        WHERE root.id = ${categoryIdSql}
+        UNION
+        SELECT parent.id, parent.parent_id, parent.is_active
+        FROM categories parent
+        JOIN category_path child ON child.parent_id = parent.id
+      )
+      SELECT 1 FROM category_path WHERE is_active = FALSE
+    )
+  `;
+}
+
 async function listCategories({ page, limit, active }, client) {
   const conditions = [];
   const values = [];
   if (active !== undefined) {
     values.push(active);
     conditions.push(`is_active = $${values.length}`);
+    if (active) conditions.push(categoryPathActiveSql('categories.id'));
   }
   values.push(limit, (page - 1) * limit);
   const result = await queryable(client).query(
@@ -108,9 +139,136 @@ async function listCategories({ page, limit, active }, client) {
   };
 }
 
+async function listAvailableCategoryTerms(client) {
+  const result = await queryable(client).query(
+    `SELECT c.name, c.slug
+     FROM categories c
+     WHERE c.is_active = TRUE
+       AND ${categoryPathActiveSql('c.id')}
+     ORDER BY c.name ASC, c.id ASC`,
+  );
+  return result.rows.map((row) => ({ name: row.name, slug: row.slug }));
+}
+
 async function findCategoryById(id, client) {
   const result = await queryable(client).query('SELECT * FROM categories WHERE id = $1', [id]);
   return mapCategory(result.rows[0]);
+}
+
+async function findAvailableCategoryById(id, client) {
+  const result = await queryable(client).query(
+    `SELECT * FROM categories
+     WHERE id = $1 AND ${categoryPathActiveSql('categories.id')}`,
+    [id],
+  );
+  return mapCategory(result.rows[0]);
+}
+
+async function lockCategoryById(client, id) {
+  const result = await client.query(
+    'SELECT * FROM categories WHERE id = $1 FOR UPDATE',
+    [id],
+  );
+  return mapCategory(result.rows[0]);
+}
+
+async function listAdminCategories({ page, limit, active, q }, client) {
+  const conditions = [];
+  const values = [];
+  if (active !== undefined) {
+    values.push(active);
+    conditions.push(`is_active = $${values.length}`);
+  }
+  if (q) {
+    values.push(q.trim().toLowerCase());
+    conditions.push(
+      `(POSITION($${values.length} IN LOWER(name)) > 0
+        OR POSITION($${values.length} IN LOWER(slug)) > 0)`,
+    );
+  }
+  const whereClause = conditions.length
+    ? `WHERE ${conditions.join(' AND ')}`
+    : '';
+  const database = queryable(client);
+  const count = await database.query(
+    `SELECT COUNT(*)::INTEGER AS total FROM categories ${whereClause}`,
+    values,
+  );
+  const listValues = [...values, limit, (page - 1) * limit];
+  const result = await database.query(
+    `
+      SELECT *
+      FROM categories
+      ${whereClause}
+      ORDER BY name ASC, id ASC
+      LIMIT $${listValues.length - 1}
+      OFFSET $${listValues.length}
+    `,
+    listValues,
+  );
+  return {
+    items: result.rows.map(mapCategory),
+    total: count.rows[0].total,
+  };
+}
+
+async function createCategory(client, category) {
+  const result = await client.query(
+    `
+      INSERT INTO categories (parent_id, name, slug, is_active)
+      VALUES ($1, $2, $3, $4)
+      RETURNING *
+    `,
+    [
+      category.parentId ?? null,
+      category.name,
+      category.slug,
+      category.isActive ?? true,
+    ],
+  );
+  return mapCategory(result.rows[0]);
+}
+
+async function updateCategory(id, changes, client) {
+  const columns = {
+    parentId: 'parent_id',
+    name: 'name',
+    isActive: 'is_active',
+  };
+  const entries = Object.entries(columns)
+    .filter(([field]) => changes[field] !== undefined);
+  if (entries.length === 0) return findCategoryById(id, client);
+
+  const assignments = entries.map(
+    ([field, column], index) => `${column} = $${index + 2}`,
+  );
+  const result = await queryable(client).query(
+    `UPDATE categories
+     SET ${assignments.join(', ')}
+     WHERE id = $1
+     RETURNING *`,
+    [id, ...entries.map(([field]) => changes[field])],
+  );
+  return mapCategory(result.rows[0]);
+}
+
+async function wouldCreateCategoryCycle(categoryId, proposedParentId, client) {
+  const result = await queryable(client).query(
+    `
+      WITH RECURSIVE ancestors AS (
+        SELECT id, parent_id FROM categories WHERE id = $2
+        UNION
+        SELECT c.id, c.parent_id
+        FROM categories c
+        JOIN ancestors a ON c.id = a.parent_id
+      )
+      SELECT EXISTS (
+        SELECT 1 FROM ancestors WHERE id = $1
+      ) AS would_cycle
+    `,
+    [categoryId, proposedParentId],
+  );
+  return result.rows[0].would_cycle;
 }
 
 async function createService(client, providerId, service) {
@@ -154,6 +312,15 @@ const publicServiceProviderEligibility = `
   )
 `;
 
+const publicServiceCategoryEligibility = categoryPathActiveSql('s.category_id');
+
+const publicServiceEligibilitySql = `
+  s.status = 'active'
+  AND s.admin_removed_at IS NULL
+  AND ${publicServiceProviderEligibility}
+  AND ${publicServiceCategoryEligibility}
+`;
+
 async function findServiceById(id, client) {
   const result = await queryable(client).query(
     'SELECT * FROM services WHERE id = $1',
@@ -162,14 +329,36 @@ async function findServiceById(id, client) {
   return mapService(result.rows[0]);
 }
 
+async function lockServiceById(client, id) {
+  const result = await queryable(client).query(
+    'SELECT * FROM services WHERE id = $1 FOR UPDATE',
+    [id],
+  );
+  return mapService(result.rows[0]);
+}
+
+async function findAdminServiceById(id, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT s.*, p.business_name AS provider_business_name,
+             u.display_name AS owner_display_name
+      FROM services s
+      JOIN providers p ON p.id = s.provider_id
+      JOIN users u ON u.id = p.user_id
+      WHERE s.id = $1
+    `,
+    [id],
+  );
+  return mapAdminService(result.rows[0]);
+}
+
 async function findPublicServiceById(id, client) {
   const result = await queryable(client).query(
     `
       SELECT s.*
       FROM services s
       WHERE s.id = $1
-        AND s.status = 'active'
-        AND ${publicServiceProviderEligibility}
+        AND ${publicServiceEligibilitySql}
     `,
     [id],
   );
@@ -193,8 +382,7 @@ async function listServices(filters, client) {
   }
 
   if (filters.publicOnly === true) {
-    conditions.push("s.status = 'active'");
-    conditions.push(publicServiceProviderEligibility);
+    conditions.push(publicServiceEligibilitySql);
   }
 
   values.push(filters.limit, (filters.page - 1) * filters.limit);
@@ -215,6 +403,80 @@ async function listServices(filters, client) {
   };
 }
 
+async function listAdminServices({ page, limit, providerId, status, q }, client) {
+  const conditions = [];
+  const values = [];
+
+  if (providerId) {
+    values.push(providerId);
+    conditions.push(`s.provider_id = $${values.length}`);
+  }
+  if (status) {
+    values.push(status);
+    conditions.push(`s.status = $${values.length}`);
+  }
+  if (q) {
+    values.push(q.trim().toLowerCase());
+    const position = values.length;
+    conditions.push(`(
+      POSITION($${position} IN LOWER(s.title)) > 0
+      OR POSITION($${position} IN LOWER(p.business_name)) > 0
+      OR POSITION($${position} IN LOWER(u.display_name)) > 0
+    )`);
+  }
+
+  const whereClause = conditions.length
+    ? `WHERE ${conditions.join(' AND ')}`
+    : '';
+  const database = queryable(client);
+  const countResult = await database.query(
+    `
+      SELECT COUNT(*)::INTEGER AS total
+      FROM services s
+      JOIN providers p ON p.id = s.provider_id
+      JOIN users u ON u.id = p.user_id
+      ${whereClause}
+    `,
+    values,
+  );
+
+  const listValues = [...values, limit, (page - 1) * limit];
+  const result = await database.query(
+    `
+      SELECT s.*, p.business_name AS provider_business_name,
+             u.display_name AS owner_display_name
+      FROM services s
+      JOIN providers p ON p.id = s.provider_id
+      JOIN users u ON u.id = p.user_id
+      ${whereClause}
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT $${listValues.length - 1}
+      OFFSET $${listValues.length}
+    `,
+    listValues,
+  );
+
+  return {
+    items: result.rows.map(mapAdminService),
+    total: countResult.rows[0].total,
+  };
+}
+
+async function removeServiceByAdmin(id, reason, client) {
+  const result = await queryable(client).query(
+    `
+      UPDATE services
+      SET status = 'inactive',
+          admin_removed_at = now(),
+          admin_removal_reason = $2
+      WHERE id = $1 AND admin_removed_at IS NULL
+      RETURNING *
+    `,
+    [id, reason],
+  );
+  return mapService(result.rows[0]);
+}
+
 async function updateService(id, changes, client) {
   const columnMap = {
     categoryId: 'category_id',
@@ -227,8 +489,11 @@ async function updateService(id, changes, client) {
   };
   const entries = Object.entries(changes).filter(([, value]) => value !== undefined);
   const assignments = entries.map(([field], index) => `${columnMap[field]} = $${index + 2}`);
+  const removalGuard = changes.status !== undefined && changes.status !== 'inactive'
+    ? ' AND admin_removed_at IS NULL'
+    : '';
   const result = await queryable(client).query(
-    `UPDATE services SET ${assignments.join(', ')} WHERE id = $1 RETURNING *`,
+    `UPDATE services SET ${assignments.join(', ')} WHERE id = $1${removalGuard} RETURNING *`,
     [id, ...entries.map(([, value]) => value)],
   );
   return mapService(result.rows[0]);
@@ -598,6 +863,7 @@ async function deleteAvailability(id, client) {
 
 module.exports = {
   createAvailability,
+  createCategory,
   createLocation,
   createOrFindPrivateLocation,
   createService,
@@ -605,6 +871,8 @@ module.exports = {
   deleteAvailability,
   deleteServiceArea,
   findAvailabilityById,
+  findAdminServiceById,
+  findAvailableCategoryById,
   findCategoryById,
   findLocationById,
   findLocationsByIds,
@@ -614,12 +882,21 @@ module.exports = {
   findPublicServiceById,
   findServiceById,
   listAvailability,
+  listAdminServices,
+  listAdminCategories,
+  listAvailableCategoryTerms,
   listCategories,
   listLocations,
   listServiceAreas,
   listServices,
+  lockCategoryById,
+  lockServiceById,
+  publicServiceEligibilitySql,
+  removeServiceByAdmin,
   updateAvailability,
+  updateCategory,
   updateLocation,
   updateService,
   updateServiceArea,
+  wouldCreateCategoryCycle,
 };

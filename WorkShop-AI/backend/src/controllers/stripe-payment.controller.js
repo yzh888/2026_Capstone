@@ -25,6 +25,16 @@ async function syncStripePayment(request, response) {
   response.status(200).json(result);
 }
 
+async function refundStripePayment(request, response) {
+  const result = await stripePaymentService.refundStripePayment(
+    request.validated.params.paymentId,
+    request.auth.userId,
+    request.auth.roles || [],
+    request.validated.body.reason,
+  );
+  response.status(200).json(result);
+}
+
 async function handleStripeWebhook(request, response) {
   const result = await stripePaymentService.handleStripeWebhook(
     request.body,
@@ -36,6 +46,7 @@ async function handleStripeWebhook(request, response) {
 module.exports = {
   createStripePayment,
   handleStripeWebhook,
+  refundStripePayment,
   syncStripePayment,
   testConfirmStripePayment,
 };

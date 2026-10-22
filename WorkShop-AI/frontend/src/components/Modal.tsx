@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import './modal.css';
 
 /** Local action dialog. Backdrop clicks deliberately do not discard edits. */
@@ -7,6 +8,7 @@ export function Modal({ title, description, busy = false, onClose, children, foo
   title: string; description?: string; busy?: boolean; onClose: () => void;
   children: ReactNode; footer: ReactNode;
 }) {
+  const { t } = useTranslation();
   const titleId = useId(), descriptionId = useId();
   const dialog = useRef<HTMLElement>(null);
   const [host] = useState(() => document.createElement('div'));
@@ -51,7 +53,7 @@ export function Modal({ title, description, busy = false, onClose, children, foo
     return () => window.removeEventListener('beforeunload', preventUnload);
   }, [busy]);
   return createPortal(<div className="action-modal-backdrop"><section ref={dialog} tabIndex={-1} className="action-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} aria-busy={busy}>
-    <header className="action-modal-header"><div><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div><button type="button" className="action-modal-close" aria-label="Close dialog" onClick={onClose} disabled={busy}>×</button></header>
+    <header className="action-modal-header"><div><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div><button type="button" className="action-modal-close" aria-label={t('bookings.modal.closeDialog')} onClick={onClose} disabled={busy}>×</button></header>
     <div className="action-modal-body">{children}</div><footer className="action-modal-footer">{footer}</footer>
   </section></div>, host);
 }

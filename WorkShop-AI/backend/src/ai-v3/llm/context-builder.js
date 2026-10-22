@@ -6,6 +6,7 @@ const { createCatalogRepository } = require('../repositories/catalog.repository'
 const { createToolEventRepository } = require('../repositories/tool-event.repository');
 const { AppError } = require('../../utils/app-error');
 const { modelTaskView } = require('./model-task-view');
+const { outputLanguage } = require('./output-language');
 const descriptions = {
   get_service_categories: 'Retrieve the active service catalogue and its factual evidence. No arguments. The server owns bounded pagination; has_more means this result is incomplete.',
   resolve_location: 'Resolve actual coarse catalogue places, preserving ambiguity. No model geographic memory.',
@@ -57,7 +58,8 @@ function createContextBuilder({ transaction, locationService }) {
       missing_fields: ['category_ids','location_ref'].filter(f=>f==='category_ids'
         ? !state.category_ids.length || state.metadata.field_status[f]==='unknown'
         : state.metadata.field_status[f]!=='user_confirmed'),
-      recent_conversation: history.reverse(), pending_clarification: view.metadata.pending_clarification };
+      recent_conversation: history.reverse(), pending_clarification: view.metadata.pending_clarification,
+      output_language: outputLanguage(state.metadata.locale) };
     if (Buffer.byteLength(JSON.stringify(modelContext)) > 50000) throw new AppError(503,'CONTEXT_LIMIT','AI context is too large.');
     return { state, turn, modelContext };
   });

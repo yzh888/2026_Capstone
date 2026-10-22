@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createConversationStore, mergeMessages } from './aiConversationStore';
 import { aiV3Api } from '../api/aiV3';
 import { ApiError } from '../api/client';
+import { userMessageText, type UserMessage } from '../utils/errors';
 import { createConversationStore as createMobile } from '../../../mobile/src/hooks/aiConversationStore';
 import { aiV3Api as mobileApi } from '../../../mobile/src/api/aiV3';
 import { ApiError as MobileError } from '../../../mobile/src/api/client';
@@ -11,7 +12,10 @@ vi.mock('../../../mobile/src/api/aiV3', () => ({ aiV3Api: { create: vi.fn(), get
 import { id, conversation, origin, result, page } from '../test/aiFixtures';
 const turn = origin.id;
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(yes => { resolve = yes; }); return { promise, resolve }; }
-for (const [platform, create, api, ErrorType] of [['Web', createConversationStore, aiV3Api, ApiError], ['Mobile', createMobile, mobileApi, MobileError]] as const) {
+// Web notices are translatable message objects; Mobile notices are still plain English text.
+const webNotice = (notice: unknown) => userMessageText(notice as UserMessage);
+const mobileNotice = (notice: unknown) => notice as string;
+for (const [platform, create, api, ErrorType, noticeText] of [['Web', createConversationStore, aiV3Api, ApiError, webNotice], ['Mobile', createMobile, mobileApi, MobileError, mobileNotice]] as const) {
   describe(`${platform} AI lifecycle`, () => {
     const options = () => ({ uuid: () => crypto.randomUUID(), locale: () => 'en-AU', onCreated: vi.fn(), onRemember: vi.fn(), onForget: vi.fn() });
     beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.create).mockResolvedValue(conversation); vi.mocked(api.submit).mockResolvedValue(result); vi.mocked(api.get).mockResolvedValue(page()); });
@@ -72,7 +76,7 @@ for (const [platform, create, api, ErrorType] of [['Web', createConversationStor
     });
     it('displays disabled errors without automatic recovery', async () => {
       vi.mocked(api.create).mockRejectedValueOnce(new ErrorType('Disabled', 503, 'AI_V3_DISABLED', undefined)); const s = create(options()); await s.send('Need cleaning');
-      expect(s.getSnapshot().notice).toContain('disabled'); expect(api.get).not.toHaveBeenCalled(); expect(api.create).toHaveBeenCalledTimes(1);
+      expect(noticeText(s.getSnapshot().notice)).toContain('disabled'); expect(api.get).not.toHaveBeenCalled(); expect(api.create).toHaveBeenCalledTimes(1);
     });
     it('removes inaccessible IDs from the device index', async () => {
       const callbacks = options(); vi.mocked(api.get).mockRejectedValueOnce(new ErrorType('Missing', 404, 'AI_CONVERSATION_NOT_FOUND', undefined)); const s = create(callbacks); await s.open(id);

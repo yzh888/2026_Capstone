@@ -1,10 +1,11 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { providerApi } from "../api/provider";
 import { userApi } from "../api/user";
 import { useAuth } from "../auth/AuthContext";
 import type { Credential, PortfolioItem, ProviderProfile } from "../types/api";
-import { messageForError } from "../utils/errors";
+import { userMessageText, type UserMessage } from "../utils/errors";
 type AreaDraft = {
   key: string;
   id?: string;
@@ -12,22 +13,62 @@ type AreaDraft = {
   district: string;
   radius: number;
 };
+type FieldName = "businessName" | "displayName" | "experience" | "city" | "radius";
+type FieldErrors = Partial<Record<FieldName, string>>;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-function uploadValidationMessage(file: File, kind: "avatar" | "credential" | "portfolio") {
+function uploadValidationMessage(file: File, kind: "avatar" | "credential" | "portfolio"): UserMessage | null {
   const allowedTypes = kind === "credential" ? [...IMAGE_TYPES, "application/pdf"] : IMAGE_TYPES;
   if (!allowedTypes.includes(file.type)) {
     return kind === "credential"
-      ? "Choose a PDF, JPEG, PNG or WebP certificate file."
-      : "Choose a JPEG, PNG or WebP image.";
+      ? { key: "profile.upload.credentialType" }
+      : { key: "profile.upload.imageType" };
   }
-  if (file.size > MAX_UPLOAD_BYTES) return "The selected file is larger than 5 MB.";
-  return "";
+  if (file.size > MAX_UPLOAD_BYTES) return { key: "profile.upload.fileTooLarge" };
+  return null;
+}
+
+function isIntegerInRange(value: string, min: number, max: number) {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= min && number <= max;
+}
+
+function profileFieldErrors(form: { businessName: string; displayName: string; experience: string }): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!form.businessName.trim()) errors.businessName = "profile.editor.validation.required";
+  if (!form.displayName.trim()) errors.displayName = "profile.editor.validation.required";
+  if (form.experience.trim() && !isIntegerInRange(form.experience, 0, 100)) {
+    errors.experience = "profile.editor.validation.experienceRange";
+  }
+  return errors;
+}
+
+function areaFieldErrors(area: { city: string; radius: string }): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!area.city.trim()) errors.city = "profile.editor.validation.required";
+  const radius = Number(area.radius);
+  if (!area.radius.trim() || !Number.isFinite(radius) || radius <= 0 || radius > 10000) errors.radius = "profile.editor.validation.radiusRange";
+  return errors;
+}
+
+// A number input reports unfinished text such as "-" or "1e" as an empty value, so the
+// browser's badInput flag is checked as well.
+function hasBadNumber(name: FieldName) {
+  const input = document.getElementById(`provider-profile-${name}`) as HTMLInputElement | null;
+  return Boolean(input?.validity.badInput);
+}
+
+function focusFirstError(names: FieldName[], errors: FieldErrors) {
+  const first = names.find((name) => errors[name]);
+  if (first) document.getElementById(`provider-profile-${first}`)?.focus();
 }
 
 export function EditProviderProfilePage({ accountMode = false, embedded = false, onProviderLoaded }: { accountMode?: boolean; embedded?: boolean; onProviderLoaded?: (provider: ProviderProfile) => void }) {
+  const { t } = useTranslation();
   const auth = useAuth();
+  const credentialTypeLabel = (code: string) =>
+    t(`admin.credentialTypes.${code}` as never, { defaultValue: code.replace(/_/g, " ") }) as string;
   const [provider, setProvider] = useState<ProviderProfile | null>(null);
   const [form, setForm] = useState({
     businessName: "",
@@ -45,9 +86,28 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   });
   const [areaDrafts, setAreaDrafts] = useState<AreaDraft[]>([]);
   const [deletedAreaIds, setDeletedAreaIds] = useState<string[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const fieldProps = (name: FieldName) => ({
+    id: `provider-profile-${name}`,
+    "aria-invalid": fieldErrors[name] ? true : undefined,
+    "aria-describedby": fieldErrors[name] ? `provider-profile-${name}-error` : undefined,
+  });
+  const fieldError = (name: FieldName) =>
+    fieldErrors[name] ? (
+      <span className="error-copy" id={`provider-profile-${name}-error`} role="alert">
+        {t(fieldErrors[name] as never)}
+      </span>
+    ) : null;
+  const clearFieldError = (name: FieldName) =>
+    setFieldErrors((current) => {
+      if (!current[name]) return current;
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
   const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState(""),
-    [error, setError] = useState("");
+    [message, setMessage] = useState<UserMessage | null>(null),
+    [error, setError] = useState<UserMessage | null>(null);
   const load = () =>
     providerApi
       .getCurrent()
@@ -89,16 +149,18 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         setCredentials(c.credentials);
         setPortfolio(po.items);
       })
-      .catch((e) => setError(messageForError(e)));
+      .catch((e) => setError({ error: e }));
   useEffect(() => {
     void load();
   }, []);
   const addArea = () => {
     const city = areaForm.city.trim();
     const district = areaForm.district.trim();
-    const radius = Number(areaForm.radius);
-    if (!city || !Number.isFinite(radius) || radius <= 0) {
-      setError("Enter a city and a valid travel radius.");
+    const errors = areaFieldErrors(areaForm);
+    if (hasBadNumber("radius")) errors.radius = "profile.editor.validation.radiusRange";
+    if (Object.keys(errors).length) {
+      setFieldErrors((current) => ({ ...current, city: errors.city, radius: errors.radius }));
+      focusFirstError(["city", "radius"], errors);
       return;
     }
     const duplicate = areaDrafts.some(
@@ -107,15 +169,15 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         area.district.toLowerCase() === district.toLowerCase(),
     );
     if (duplicate) {
-      setError("This service area is already in the list.");
+      setError({ key: "profile.editor.areaDuplicate" });
       return;
     }
     setAreaDrafts([
       ...areaDrafts,
-      { key: crypto.randomUUID(), city, district, radius },
+      { key: crypto.randomUUID(), city, district, radius: Number(areaForm.radius) },
     ]);
     setAreaForm({ city: "Istanbul", district: "", radius: "15" });
-    setError("");
+    setError(null);
   };
   const removeArea = (area: AreaDraft) => {
     setAreaDrafts(areaDrafts.filter((item) => item.key !== area.key));
@@ -139,9 +201,21 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const errors = profileFieldErrors(form);
+    if (hasBadNumber("experience")) errors.experience = "profile.editor.validation.experienceRange";
+    setFieldErrors((current) => ({
+      ...current,
+      businessName: errors.businessName,
+      displayName: errors.displayName,
+      experience: errors.experience,
+    }));
+    if (Object.keys(errors).length) {
+      focusFirstError(["businessName", "displayName", "experience"], errors);
+      return;
+    }
     setBusy(true);
-    setError("");
-    setMessage("");
+    setError(null);
+    setMessage(null);
     try {
       await Promise.all([
         providerApi.updateCurrent({
@@ -156,10 +230,10 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
       ]);
       await saveServiceAreas(provider!);
       await auth.refresh();
-      setMessage("Professional profile and service areas saved.");
+      setMessage({ key: "profile.editor.saved" });
       load();
     } catch (x) {
-      setError(messageForError(x));
+      setError({ error: x });
     } finally {
       setBusy(false);
     }
@@ -177,8 +251,8 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
       return;
     }
     setBusy(true);
-    setError("");
-    setMessage("");
+    setError(null);
+    setMessage(null);
     try {
       if (kind === "avatar") {
         const { provider: updatedProvider } = await providerApi.uploadAvatar(provider.id, file);
@@ -191,18 +265,19 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         );
         setCredentials((current) => [credential, ...current]);
       } else {
-        const { item } = await providerApi.uploadPortfolio(provider.id, file, "Recent project");
+        const { item } = await providerApi.uploadPortfolio(provider.id, file, "");
         setPortfolio((current) => [item, ...current]);
       }
-      setMessage(
-        kind === "avatar"
-          ? "Profile photo updated."
-          : kind === "credential"
-            ? "Certificate uploaded for verification."
-            : "Portfolio image added.",
-      );
+      setMessage({
+        key:
+          kind === "avatar"
+            ? "profile.editor.photoUpdated"
+            : kind === "credential"
+              ? "profile.editor.certificateUploaded"
+              : "profile.editor.portfolioAdded",
+      });
     } catch (x) {
-      setError(messageForError(x));
+      setError({ error: x });
     } finally {
       setBusy(false);
       e.target.value = "";
@@ -211,7 +286,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   if (!provider)
     return (
       <main className="business-page">
-        <p>{error || "Loading professional profile…"}</p>
+        <p>{error ? userMessageText(error) : t("profile.editor.loading")}</p>
       </main>
     );
   return (
@@ -219,30 +294,30 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
       <div className="business-shell">
         {!accountMode && <section className="page-title-row">
           <div>
-            <p className="business-kicker">{accountMode ? "Account" : "Business profile"}</p>
-            <h1>{accountMode ? "Account & professional profile" : "Edit professional profile"}</h1>
-            <p>Manage your account details and the information customers use to choose your service.</p>
+            <p className="business-kicker">{accountMode ? t("profile.editor.kickerAccount") : t("profile.editor.kickerBusiness")}</p>
+            <h1>{accountMode ? t("profile.editor.titleAccount") : t("profile.editor.titleEdit")}</h1>
+            <p>{t("profile.editor.intro")}</p>
           </div>
           <Link className="secondary-action" to={`/providers/${provider.id}`}>
-            Preview public profile
+            {t("profile.editor.previewPublic")}
           </Link>
         </section>}
-        {error && <p className="error">{error}</p>}
-        {message && <p className="success">{message}</p>}
-        <form className="profile-editor" onSubmit={submit}>
+        {error && <p className="error">{userMessageText(error)}</p>}
+        {message && <p className="success">{userMessageText(message)}</p>}
+        <form className="profile-editor" onSubmit={submit} noValidate>
           <section className="business-card editor-main">
-            <h2>Account &amp; profile details</h2>
+            <h2>{t("profile.editor.detailsHeading")}</h2>
             <div className="avatar-editor">
               {provider.profileImageUrl ? (
-                <img src={provider.profileImageUrl} alt="Provider" />
+                <img src={provider.profileImageUrl} alt={t("profile.editor.photoAlt")} />
               ) : (
                 <span>{form.businessName.slice(0, 2).toUpperCase()}</span>
               )}
               <div>
-                <strong>Profile photo</strong>
-                <p className="hint">JPEG, PNG or WebP, up to 5 MB.</p>
+                <strong>{t("profile.editor.profilePhoto")}</strong>
+                <p className="hint">{t("profile.editor.photoHint")}</p>
                 <label className="upload-button">
-                  Change photo
+                  {t("profile.editor.changePhoto")}
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -253,52 +328,61 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
             </div>
             <div className="form-two">
               <label>
-                Business name
+                {t("profile.editor.businessName")}
                 <input
                   value={form.businessName}
-                  onChange={(e) =>
-                    setForm({ ...form, businessName: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setForm({ ...form, businessName: e.target.value });
+                    clearFieldError("businessName");
+                  }}
                   required
+                  {...fieldProps("businessName")}
                 />
+                {fieldError("businessName")}
               </label>
               <label>
-                Display name
+                {t("profile.editor.displayName")}
                 <input
                   value={form.displayName}
-                  onChange={(e) =>
-                    setForm({ ...form, displayName: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setForm({ ...form, displayName: e.target.value });
+                    clearFieldError("displayName");
+                  }}
                   required
+                  {...fieldProps("displayName")}
                 />
+                {fieldError("displayName")}
               </label>
             </div>
             <label>
-              About me
+              {t("profile.editor.aboutMe")}
               <textarea
                 rows={6}
                 value={form.description}
                 onChange={(e) =>
                   setForm({ ...form, description: e.target.value })
                 }
-                placeholder="Describe your experience and the kind of work you do."
+                placeholder={t("profile.editor.aboutPlaceholder")}
               />
             </label>
             <div className="form-two">
               <label>
-                Years of experience
+                {t("profile.editor.experience")}
                 <input
                   type="number"
                   min="0"
                   max="100"
                   value={form.experience}
-                  onChange={(e) =>
-                    setForm({ ...form, experience: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setForm({ ...form, experience: e.target.value });
+                    clearFieldError("experience");
+                  }}
+                  {...fieldProps("experience")}
                 />
+                {fieldError("experience")}
               </label>
               <label>
-                Phone
+                {t("profile.editor.phone")}
                 <input
                   type="tel"
                   value={form.phone}
@@ -310,25 +394,28 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
           <section className="business-card">
             <div className="card-heading">
               <div>
-                <h2>Service areas</h2>
-                <p>Add every area where customers can book your services.</p>
+                <h2>{t("profile.editor.serviceAreas")}</h2>
+                <p>{t("profile.editor.serviceAreasIntro")}</p>
               </div>
             </div>
             <div className="inline-form">
               <label>
-                City
+                {t("profile.editor.city")}
                 <input
                   required
                   value={areaForm.city}
-                  onChange={(e) =>
-                    setAreaForm({ ...areaForm, city: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setAreaForm({ ...areaForm, city: e.target.value });
+                    clearFieldError("city");
+                  }}
+                  {...fieldProps("city")}
                 />
+                {fieldError("city")}
               </label>
               <label>
-                District <span className="hint">Optional</span>
+                {t("profile.editor.district")} <span className="hint">{t("profile.editor.optional")}</span>
                 <input
-                  placeholder="e.g. Kadıköy"
+                  placeholder={t("profile.editor.districtPlaceholder")}
                   value={areaForm.district}
                   onChange={(e) =>
                     setAreaForm({ ...areaForm, district: e.target.value })
@@ -336,24 +423,27 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                 />
               </label>
               <label>
-                Travel radius <span className="hint">km</span>
+                {t("profile.editor.travelRadius")} <span className="hint">{t("profile.editor.km")}</span>
                 <input
                   type="number"
                   min="1"
                   max="10000"
                   required
                   value={areaForm.radius}
-                  onChange={(e) =>
-                    setAreaForm({ ...areaForm, radius: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setAreaForm({ ...areaForm, radius: e.target.value });
+                    clearFieldError("radius");
+                  }}
+                  {...fieldProps("radius")}
                 />
+                {fieldError("radius")}
               </label>
               <button type="button" className="secondary" onClick={addArea}>
-                ＋ Add area
+                {t("profile.editor.addArea")}
               </button>
             </div>
             <p className="hint">
-              Add the area to the list, then use Save changes at the bottom.
+              {t("profile.editor.areaHint")}
             </p>
             {areaDrafts.length ? (
               <ul className="service-area-list">
@@ -364,31 +454,31 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                         {area.city}
                         {area.district ? ` · ${area.district}` : ""}
                       </strong>
-                      <span>Travel radius: {area.radius} km</span>
+                      <span>{t("profile.editor.radiusValue", { radius: area.radius })}</span>
                     </div>
                     <button
                       type="button"
                       className="text-danger"
                       onClick={() => removeArea(area)}
                     >
-                      Remove
+                      {t("profile.editor.remove")}
                     </button>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="empty-copy">No service areas in this profile.</p>
+              <p className="empty-copy">{t("profile.editor.noAreas")}</p>
             )}
           </section>
           <div className="profile-subgrid">
             <section className="business-card">
               <div className="card-heading">
                 <div>
-                  <h2>Certificates</h2>
-                  <p>Qualifications and verification.</p>
+                  <h2>{t("profile.editor.certificates")}</h2>
+                  <p>{t("profile.editor.certificatesIntro")}</p>
                 </div>
                 <label className="upload-button">
-                  ＋ Upload
+                  {t("profile.editor.upload")}
                   <input
                     type="file"
                     accept=".pdf,image/*"
@@ -402,28 +492,28 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                     <li key={c.id}>
                       <div>
                         <strong>
-                          {c.credentialName || c.credentialTypeCode}
+                          {c.credentialName || credentialTypeLabel(c.credentialTypeCode)}
                         </strong>
                         <span>{c.originalFilename}</span>
                       </div>
                       <span className={`status-chip ${c.verificationStatus}`}>
-                        {c.verificationStatus}
+                        {t(`profile.verificationStatus.${c.verificationStatus}`, { defaultValue: c.verificationStatus })}
                       </span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="empty-copy">No certificates uploaded.</p>
+                <p className="empty-copy">{t("profile.editor.noCertificates")}</p>
               )}
             </section>
             <section className="business-card">
               <div className="card-heading">
                 <div>
-                  <h2>Portfolio</h2>
-                  <p>Show customers your work. JPEG, PNG or WebP, up to 5 MB.</p>
+                  <h2>{t("profile.editor.portfolio")}</h2>
+                  <p>{t("profile.editor.portfolioIntro")}</p>
                 </div>
                 <label className="upload-button">
-                  ＋ Add photo
+                  {t("profile.editor.addPhoto")}
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -438,19 +528,19 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                       <img
                         key={i.id}
                         src={i.mediaUrl}
-                        alt={i.caption || "Portfolio item"}
+                        alt={i.caption || t("profile.editor.portfolioAlt")}
                       />
                     ),
                 )}
                 {!portfolio.length && (
-                  <p className="empty-copy">No portfolio photos added.</p>
+                  <p className="empty-copy">{t("profile.editor.noPortfolio")}</p>
                 )}
               </div>
             </section>
           </div>
           <div className="sticky-save">
             <button className="primary" disabled={busy}>
-              {busy ? "Saving…" : "Save changes"}
+              {busy ? t("profile.editor.saving") : t("profile.editor.saveChanges")}
             </button>
           </div>
         </form>

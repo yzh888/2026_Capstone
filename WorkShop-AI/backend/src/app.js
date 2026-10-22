@@ -10,11 +10,17 @@ const { rateLimit } = require('express-rate-limit');
 const { serverConfig } = require('./config/env');
 const { errorHandler } = require('./middleware/error-handler');
 const { notFound } = require('./middleware/not-found');
+const { adminAnalyticsRouter } = require('./routes/admin-analytics.routes');
+const { adminFinancialRouter } = require('./routes/admin-financial.routes');
+const { adminCategoryRouter } = require('./routes/admin-category.routes');
 const { adminCustomerRouter } = require('./routes/admin-customer.routes');
 const { adminProviderRouter } = require('./routes/admin-provider.routes');
+const { adminServiceRouter } = require('./routes/admin-service.routes');
 const { authRouter } = require('./routes/auth.routes');
+const { adminCampaignRouter, campaignRouter } = require('./routes/campaign.routes');
 const { healthRouter } = require('./routes/health.routes');
 const { credentialRouter } = require('./routes/credential.routes');
+const { adminFeedbackRouter, feedbackRouter } = require('./routes/feedback.routes');
 const { recommendationRouter} = require('./routes/recommendation.routes');
 const { locationSuggestionRouter } = require('./routes/location-suggestion.routes');
 
@@ -46,6 +52,7 @@ const {
   paymentRouter,
   providerSupportRouter,
 } = require('./routes/support.routes');
+const { pushDeviceRouter } = require('./routes/push-device.routes');
 const { userRouter } = require('./routes/user.routes');
 const {
   bookingStripeRouter,
@@ -117,6 +124,7 @@ app.use(
 );
 app.use('/api/v1/locations', locationRouter);
 app.use('/api/v1/search', searchRouter);
+app.use('/api/v1/campaigns', campaignRouter);
 // AI recommend
 app.use('/api/v1/recommendations', recommendationRouter);
 app.use('/api/v1/ai-v3', aiV3Router);
@@ -136,9 +144,17 @@ app.use('/api/v1/conversations', conversationRouter);
 app.use('/api/v1/payments', paymentRouter);
 app.use('/api/v1/payments', stripePaymentRouter);
 app.use('/api/v1/notifications', notificationRouter);
+app.use('/api/v1/push-devices', pushDeviceRouter);
 app.use('/api/v1/review-analyses', reviewAnalysisRouter);
+app.use('/api/v1/feedback', feedbackRouter);
+app.use('/api/v1/admin/analytics', adminAnalyticsRouter);
+app.use('/api/v1/admin/financial', adminFinancialRouter);
+app.use('/api/v1/admin/campaigns', adminCampaignRouter);
+app.use('/api/v1/admin/categories', adminCategoryRouter);
 app.use('/api/v1/admin/customers', adminCustomerRouter);
+app.use('/api/v1/admin/feedback', adminFeedbackRouter);
 app.use('/api/v1/admin/providers', adminProviderRouter);
+app.use('/api/v1/admin/services', adminServiceRouter);
 app.use(
   '/api/v1/admin/provider-verifications',
   adminProviderVerificationRouter,

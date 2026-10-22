@@ -1,12 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useNavigate, useOutletContext } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { formatLocale } from '../i18n';
 import { supportApi, customerActivityNotificationPath } from '../api/support';
 import { useAuth } from '../auth/AuthContext';
 import type { LayoutOutletContext } from './Layout';
 import type { Notification } from '../types/api';
+import { notificationBody } from '../utils/notification';
 
 export function CustomerActivityHeader({ action }: { action?: ReactNode }) {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const outletContext = useOutletContext<LayoutOutletContext | undefined>();
   const setHasUnreadActivity = outletContext?.setHasUnreadActivity;
@@ -53,31 +57,31 @@ export function CustomerActivityHeader({ action }: { action?: ReactNode }) {
   return <>
     <header className="request-page-header customer-activity-header">
       <div>
-        <p className="business-kicker">Customer workspace</p>
-        <h1>My Activity</h1>
-        <p>Track your service requests, confirmed bookings and customer references.</p>
+        <p className="business-kicker">{t('activity.kicker')}</p>
+        <h1>{t('activity.title')}</h1>
+        <p>{t('activity.copy')}</p>
       </div>
       {action}
     </header>
     {notifications.length > 0 && <section aria-labelledby="recent-updates-heading">
-      <h2 id="recent-updates-heading">Recent updates</h2>
+      <h2 id="recent-updates-heading">{t('activity.recentUpdates')}</h2>
       <ul className="clean-list">
         {notifications.slice(0, 2).map((notification) => <li key={notification.id}>
           <div>
             <button className="link-button status-row" type="button" disabled={openingId === notification.id} onClick={() => void openNotification(notification)}>
               {!notification.readAt && <span className="message-unread-dot" aria-hidden="true" />}
-              <strong>{notification.title}</strong>
+              <strong>{t(`activity.notificationTitles.${notification.type}`, { defaultValue: notification.title })}</strong>
             </button>
-            {notification.body && <p className="booking-muted">{notification.body}</p>}
+            {notificationBody(notification) && <p className="booking-muted">{notificationBody(notification)}</p>}
           </div>
-          <time className="booking-muted" dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString()}</time>
+          <time className="booking-muted" dateTime={notification.createdAt}>{new Date(notification.createdAt).toLocaleString(formatLocale())}</time>
         </li>)}
       </ul>
     </section>}
-    <nav className="customer-activity-tabs" aria-label="My Activity sections">
-      <NavLink to="/customer/requests" end>Requests</NavLink>
-      <NavLink to="/customer/bookings" end>Bookings</NavLink>
-      <NavLink to="/customer/references" end>References</NavLink>
+    <nav className="customer-activity-tabs" aria-label={t('activity.sections')}>
+      <NavLink to="/customer/requests" end>{t('activity.requests')}</NavLink>
+      <NavLink to="/customer/bookings" end>{t('activity.bookings')}</NavLink>
+      <NavLink to="/customer/references" end>{t('activity.references')}</NavLink>
     </nav>
   </>;
 }

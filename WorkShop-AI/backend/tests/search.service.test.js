@@ -1,8 +1,10 @@
 jest.mock('../src/repositories/search.repository');
+jest.mock('../src/repositories/marketplace.repository');
 jest.mock('../src/services/nlp-search.service');
 jest.mock('../src/services/interaction.service');
 
 const searchRepository = require('../src/repositories/search.repository');
+const marketplaceRepository = require('../src/repositories/marketplace.repository');
 const { parseSearchText } = require('../src/services/nlp-search.service');
 const { recordInteraction } = require('../src/services/interaction.service');
 const { search } = require('../src/services/search.service');
@@ -13,6 +15,8 @@ function fakeRepositoryResult(items = []) {
 
 beforeEach(() => {
   searchRepository.search.mockReset();
+  marketplaceRepository.listAvailableCategoryTerms.mockReset();
+  marketplaceRepository.listAvailableCategoryTerms.mockResolvedValue([]);
   parseSearchText.mockReset();
   recordInteraction.mockReset();
   // Safe default so a test that doesn't care about parsed values (e.g. just
@@ -28,8 +32,24 @@ describe('search service', () => {
     await search({ page: 1, limit: 20, sort: 'newest' });
 
     expect(parseSearchText).not.toHaveBeenCalled();
+    expect(marketplaceRepository.listAvailableCategoryTerms).not.toHaveBeenCalled();
     expect(searchRepository.search).toHaveBeenCalledWith(
       expect.objectContaining({ q: undefined, availableOn: undefined, availableTime: undefined }),
+    );
+  });
+
+  test('passes the available category catalogue to the NL parser', async () => {
+    const categories = [{ name: 'Pet Grooming', slug: 'pet-grooming' }];
+    marketplaceRepository.listAvailableCategoryTerms.mockResolvedValue(categories);
+    searchRepository.search.mockResolvedValue(fakeRepositoryResult());
+    parseSearchText.mockReturnValue({ categorySlug: 'pet-grooming', keywords: '' });
+
+    await search({ page: 1, limit: 20, q: 'pet grooming' });
+
+    expect(marketplaceRepository.listAvailableCategoryTerms).toHaveBeenCalledTimes(1);
+    expect(parseSearchText).toHaveBeenCalledWith('pet grooming', expect.any(Date), categories);
+    expect(searchRepository.search).toHaveBeenCalledWith(
+      expect.objectContaining({ categorySlug: 'pet-grooming', q: undefined }),
     );
   });
 
@@ -39,7 +59,7 @@ describe('search service', () => {
 
     await search({ page: 1, limit: 20, sort: 'newest', q: 'tomorrow morning locksmith' });
 
-    expect(parseSearchText).toHaveBeenCalledWith('tomorrow morning locksmith');
+    expect(parseSearchText.mock.calls[0][0]).toBe('tomorrow morning locksmith');
     expect(searchRepository.search).toHaveBeenCalledWith(
       expect.objectContaining({ availableOn: '2024-06-11', availableTime: '09:00', q: 'locksmith' }),
     );

@@ -34,7 +34,7 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 7. **categories** - hierarchical service categories with unique name/slug and active state.
 8. **locations** - stores both shared public marketplace geography and customer-owned private service addresses. It contains structured country, city, district, address and paired latitude/longitude values, plus an external geocoding provider/place identity, visibility and optional owner. PostGIS remains deferred.
 9. **provider_service_areas** - many-to-many provider/location coverage plus positive `radius_km`.
-10. **services** - provider offerings with category, title, description, price in minor units, currency, `TEXT[]` skills/tags, status, and timestamps.
+10. **services** - provider offerings with category, title, description, price in minor units, currency, `TEXT[]` skills/tags, status, timestamps, and nullable administrator removal time/reason added by migration `026`. Administrator removal keeps the Service row and its historical references.
 11. **availability** - provider weekly availability windows with weekday, local start/end time, IANA time zone, optional validity dates, and availability state.
 
 ### Requests, quotes, and fulfilment
@@ -51,6 +51,8 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 18. **messages** - ordered conversation messages with sender, body, sent timestamp, and optional read timestamp. Real-time transport is deferred.
 19. **notifications** - per-user notification records with type, title, body, flexible metadata, read timestamp, and creation timestamp. Delivery infrastructure is deferred.
 20. **favorites** - customer's many-to-many provider favorites with a uniqueness constraint on `(customer_id, provider_id)`.
+
+**Week 11 extension — feedback** - one ticket submitted by a Customer or Provider, with an optional public administrator response and the last handling administrator. Migration `024` adds this table without linking it to bookings, providers, or reviews.
 
 ### AI-ready event foundation (logging only)
 
@@ -81,6 +83,10 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Cached provider rating summary fields are derived from reviews and updated in the same transaction as review changes; reviews remain the source of truth.
 - Booking consistency triggers require its customer, provider, service, price, and currency to agree with the service request and accepted quote.
 - Recommendation result targets are nullable because `ON DELETE SET NULL` must preserve historical logs when a provider or service is removed; application code must supply at least one target when recording a new result.
+- `feedback.type` allows only `complaint`, `suggestion`, or `other`. New rows start at `pending`; the database transition trigger permits `pending → in_progress`, `pending → resolved`, and `in_progress → resolved`. `resolved` is terminal. A handled ticket or one with an administrator response must record `handled_by`.
+- `services.admin_removed_at` and `services.admin_removal_reason` are both null or both present. A recorded reason is non-blank and at most 1000 characters; administrator-removed Services must have `status = 'inactive'`. Provider reactivation must be rejected by application authorization while these fields are set.
+- A Campaign has a non-blank title and description, a bounded description length, `ends_at > starts_at`, and `is_published = FALSE` by default. `target_type` is `category` or `service`; the junction tables' type checks and composite foreign keys prevent mixing target modes. Composite primary keys prevent repeated target IDs, while deferred constraint triggers require at least one target of the chosen mode at transaction commit. Target replacement and mode changes must occur in one transaction.
+- Public Campaign eligibility is evaluated at query time using database time: published, started, not ended, and containing at least one currently public Service. Category targets include selected Categories and all descendants, with duplicate Services removed. Only eligible Service cards are returned; inactive Category branches, administrator-removed or otherwise non-public Services, and Providers failing the existing public Service rules are excluded. An empty Campaign is hidden, while its historical record remains.
 
 ## Foreign-key deletion policy
 
@@ -88,6 +94,9 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Restrict deletion of users/providers/services/locations referenced by requests, quotes, bookings, payments, or reviews. Prefer status changes and anonymization.
 - Cascade messages when an explicitly deletable conversation is removed; production retention policy must be reviewed before enabling conversation deletion.
 - Use `SET NULL` for optional analytical targets in interaction/recommendation logs so audit events can remain without blocking lifecycle operations.
+- Both `feedback.user_id` and the nullable `feedback.handled_by` reference `users` with `ON DELETE RESTRICT`, retaining the submitting and handling identities while tickets exist.
+- Administrator removal changes the Service status and records the reason without deleting the Service, its Service Requests, Quotes, Bookings, Reviews, or other historical references.
+- Campaign target rows cascade if their Campaign is deleted at the database level; target Category and Service foreign keys and the Campaign creator foreign key use `ON DELETE RESTRICT`. Campaign Management V1 exposes no physical-delete API, and status changes to a target do not delete Campaign history.
 
 ## Planned indexes
 
@@ -99,6 +108,8 @@ PostgreSQL runtime validation remains separate from repository implementation. T
 - Event indexes on `(user_id, created_at DESC)`, `(interaction_type, created_at DESC)`, optional interaction targets, and recommendation request/user/provider/service timestamps.
 - Partial unique indexes deduplicate external public locations by `(geocoding_provider, external_place_id)` and private locations by `(owner_user_id, geocoding_provider, external_place_id)`.
 - A partial `(owner_user_id, visibility)` index supports customer-owned private-location lookups without exposing them through public location queries.
+- Feedback uses `(user_id, created_at DESC, id DESC)` for owner history; `(created_at DESC, id DESC)` for the full admin list; separate status and type indexes with the same ordering for filtered lists; and a partial `handled_by` index for its foreign key.
+- Campaigns use `(created_at DESC, id DESC)` for stable administrator pagination, a published-only `(ends_at, starts_at DESC, id DESC)` index for public time-window filtering, and a `created_by` foreign-key index. Each target junction table has a composite primary key for Campaign lookup and a reverse Category or Service index.
 
 Indexes will be confirmed against real query shapes before implementation; duplicate indexes created implicitly by unique constraints will not be repeated.
 
@@ -120,6 +131,9 @@ Indexes will be confirmed against real query shapes before implementation; dupli
 14. `021_provider_verification_snapshots.sql`: submission-time provider business snapshots.
 15. `022_customer_account_auth_version.sql`: internal user authentication version for account suspension.
 16. `023_provider_operational_status.sql`: independent Provider operating eligibility, legacy verification-suspended backfill, check constraint, and management-list index.
+17. `024_feedback.sql`: the standalone feedback ticket table, its constraints, query indexes, status-transition trigger, and `updated_at` trigger.
+18. `026_service_admin_removal.sql`: nullable administrator removal time/reason on existing Services, with paired-field, reason, and inactive-status checks.
+19. `027_campaigns.sql`: Campaign promotion windows, exclusive Category/Service target junctions, deferred nonempty-target checks, lookup indexes, and `updated_at` maintenance.
 
 Each migration is a numbered, forward-only SQL file. The runner applies one file per transaction and refuses changed or missing applied migrations by comparing SHA-256 checksums.
 

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import i18n, { formatLocale } from '../i18n';
 import { adminCustomerApi } from '../api/adminCustomer';
 import { adminCredentialsApi, type AdminCredential } from '../api/adminCredentials';
 import { ApiError } from '../api/client';
@@ -26,7 +28,7 @@ function readable(value: string) {
 function formatDate(value: string | null) {
   if (!value) return '—';
   const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('en-AU', { dateStyle: 'medium' }).format(date);
+  return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat(formatLocale(), { dateStyle: 'medium' }).format(date);
 }
 
 function shortId(value: string) {
@@ -37,24 +39,28 @@ function PageHeader({ eyebrow, title, copy }: { eyebrow: string; title: string; 
   return <header className="admin-page-header"><div><p className="admin-kicker">{eyebrow}</p><h1>{title}</h1><p>{copy}</p></div></header>;
 }
 
-function PageState({ loading, error, empty, children, retry, emptyCopy = 'No records match the current filter.' }: { loading: boolean; error: string; empty: boolean; children: React.ReactNode; retry?: () => void; emptyCopy?: string }) {
-  if (loading) return <div className="admin-state" role="status">Loading current records…</div>;
-  if (error) return <div className="admin-state admin-state--error" role="alert"><p>{error}</p>{retry && <button type="button" onClick={retry}>Retry</button>}</div>;
-  if (empty) return <div className="admin-state">{emptyCopy}</div>;
+function PageState({ loading, error, empty, children, retry, emptyCopy = 'No records match the current filter.' }: { loading: boolean; error: unknown; empty: boolean; children: React.ReactNode; retry?: () => void; emptyCopy?: string }) {
+  const { t } = useTranslation();
+  if (loading) return <div className="admin-state" role="status">{t('admin.state.loading')}</div>;
+  if (error) return <div className="admin-state admin-state--error" role="alert"><p>{typeof error === 'string' ? error : messageForError(error)}</p>{retry && <button type="button" onClick={retry}>{t('admin.state.retry')}</button>}</div>;
+  if (empty) return <div className="admin-state">{emptyCopy === 'No records match the current filter.' ? t('admin.state.empty') : emptyCopy}</div>;
   return <>{children}</>;
 }
 
 function Pager({ pagination, onPage }: { pagination: Pagination; onPage: (page: number) => void }) {
+  const { t } = useTranslation();
   if (pagination.totalPages <= 1) return null;
-  return <nav className="admin-pagination" aria-label="Pagination">
-    <button type="button" disabled={pagination.page <= 1} onClick={() => onPage(pagination.page - 1)}>Previous</button>
-    <span>Page {pagination.page} of {pagination.totalPages}</span>
-    <button type="button" disabled={pagination.page >= pagination.totalPages} onClick={() => onPage(pagination.page + 1)}>Next</button>
+  return <nav className="admin-pagination" aria-label={t('admin.pagination.label')}>
+    <button type="button" disabled={pagination.page <= 1} onClick={() => onPage(pagination.page - 1)}>{t('admin.pagination.previous')}</button>
+    <span>{t('admin.pagination.pageOf', { page: pagination.page, totalPages: pagination.totalPages })}</span>
+    <button type="button" disabled={pagination.page >= pagination.totalPages} onClick={() => onPage(pagination.page + 1)}>{t('admin.pagination.next')}</button>
   </nav>;
 }
 
 function StatusChip({ status, tone = status }: { status: string; tone?: string }) {
-  return <span className={`status-chip ${tone}`}>{readable(status)}</span>;
+  const keys = [`admin.status.verification.${status}`, `admin.status.service.${status}`, `admin.status.payment.${status}`, `admin.status.account.${status}`];
+  const key = keys.find((candidate) => i18n.exists(candidate));
+  return <span className={`status-chip ${tone}`}>{key ? i18n.t(key, { defaultValue: readable(status) }) : readable(status)}</span>;
 }
 
 const CUSTOMER_STATUSES: CustomerAccountStatus[] = ['pending', 'active', 'suspended', 'closed'];
@@ -77,11 +83,12 @@ function customerStatusConfirmation(
 ) {
   const hasProviderRole = customer.roles.includes('provider');
   return targetStatus === 'suspended'
-    ? `Suspend the account for ${customer.displayName}?\n\nThe customer will be unable to sign in or use authenticated features.${hasProviderRole ? ' This user also has the Provider role, so their entire account, including Provider access and operations, will be affected.' : ''} Existing requests, bookings, and account history will not be deleted.`
-    : `Reactivate the account for ${customer.displayName}?\n\nThe account will be able to sign in again, but previously invalidated credentials will not be restored and the user must log in again.${hasProviderRole ? " This will not automatically restore the Provider's operational or verification status." : ''}`;
+    ? i18n.t('admin.customers.confirmSuspend', { name: customer.displayName, providerNote: hasProviderRole ? i18n.t('admin.customers.providerSuspendNote') : '' })
+    : i18n.t('admin.customers.confirmReactivate', { name: customer.displayName, providerNote: hasProviderRole ? i18n.t('admin.customers.providerReactivateNote') : '' });
 }
 
 export function AdminCustomersPage() {
+  const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const page = pageFrom(search.get('page'));
   const rawStatus = search.get('status');
@@ -154,13 +161,11 @@ export function AdminCustomersPage() {
     try {
       const response = await adminCustomerApi.updateStatus(customer.id, { accountStatus: targetStatus });
       setCustomers((current) => current.map((item) => item.id === customer.id ? response.customer : item));
-      setSuccess(targetStatus === 'suspended'
-        ? `${customer.displayName}'s account was suspended successfully.`
-        : `${customer.displayName}'s account was reactivated successfully.`);
+      setSuccess(t(targetStatus === 'suspended' ? 'admin.customers.suspendedSuccess' : 'admin.customers.reactivatedSuccess', { name: customer.displayName }));
       setReloadVersion((current) => current + 1);
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'INVALID_STATUS_TRANSITION') {
-        setActionError('The account status changed before this action completed. The latest customer list is being loaded.');
+        setActionError(t('admin.customers.statusConflictList'));
         setReloadVersion((current) => current + 1);
       } else {
         setActionError(messageForError(caught));
@@ -176,25 +181,25 @@ export function AdminCustomersPage() {
   };
 
   return <main className="admin-page"><div className="admin-shell">
-    <PageHeader eyebrow="Admin workspace" title="Customers" copy="Find customer accounts and review their current account details." />
+    <PageHeader eyebrow={t('admin.workspace')} title={t('admin.customers.title')} copy={t('admin.customers.copy')} />
     <form className="admin-toolbar admin-customer-toolbar" onSubmit={submitSearch}>
-      <label>Search<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name or email" /></label>
-      <label>Account status<select value={status || ''} onChange={(event) => applyFilters(query, event.target.value ? event.target.value as CustomerAccountStatus : undefined)}><option value="">All statuses</option>{CUSTOMER_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label>
-      <button className="admin-primary-action" type="submit">Search</button>
+      <label>{t('admin.customers.search')}<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('admin.customers.searchPlaceholder')} /></label>
+      <label>{t('admin.customers.accountStatus')}<select value={status || ''} onChange={(event) => applyFilters(query, event.target.value ? event.target.value as CustomerAccountStatus : undefined)}><option value="">{t('admin.customers.allStatuses')}</option>{CUSTOMER_STATUSES.map((value) => <option key={value} value={value}>{t(`admin.status.account.${value}`)}</option>)}</select></label>
+      <button className="admin-primary-action" type="submit">{t('admin.customers.search')}</button>
     </form>
     {success && <p className="success" role="status">{success}</p>}
     {actionError && <p className="error" role="alert">{actionError}</p>}
     <PageState loading={loading} error={error} empty={!customers.length}>
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Customer</th><th>Account</th><th>Roles</th><th>Created</th><th>Account Actions</th><th>Action</th></tr></thead><tbody>{customers.map((customer) => {
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{t('admin.customers.columns.customer')}</th><th>{t('admin.customers.columns.account')}</th><th>{t('admin.customers.columns.roles')}</th><th>{t('admin.customers.columns.created')}</th><th>{t('admin.customers.columns.accountActions')}</th><th>{t('admin.customers.columns.action')}</th></tr></thead><tbody>{customers.map((customer) => {
         const targetStatus = nextCustomerAccountStatus(customer.accountStatus);
         const busy = busyCustomerIds.has(customer.id);
         return <tr key={customer.id}>
         <td><strong>{customer.displayName}</strong><small>{shortId(customer.id)}</small></td>
         <td><StatusChip status={customer.accountStatus} tone={CUSTOMER_STATUS_CHIP[customer.accountStatus]} /></td>
-        <td>{customer.roles.length ? customer.roles.map(readable).join(', ') : 'None'}</td>
+        <td>{customer.roles.length ? customer.roles.map((role) => t(`admin.status.role.${role}`)).join(', ') : t('admin.customers.none')}</td>
         <td>{formatDate(customer.createdAt)}</td>
-        <td>{targetStatus ? <button className={customer.accountStatus === 'active' ? 'danger-action' : 'admin-primary-action'} type="button" disabled={busy} onClick={() => void updateCustomerStatus(customer)}>{busy ? customer.accountStatus === 'active' ? 'Suspending…' : 'Reactivating…' : customer.accountStatus === 'active' ? 'Suspend Account' : 'Reactivate Account'}</button> : '—'}</td>
-        <td><div className="admin-table-actions"><Link to={`/admin/customers/${encodeURIComponent(customer.id)}${listQuery ? `?${listQuery}` : ''}`}>View details</Link></div></td>
+        <td>{targetStatus ? <button className={customer.accountStatus === 'active' ? 'danger-action' : 'admin-primary-action'} type="button" disabled={busy} onClick={() => void updateCustomerStatus(customer)}>{busy ? customer.accountStatus === 'active' ? t('admin.customers.suspending') : t('admin.customers.reactivating') : customer.accountStatus === 'active' ? t('admin.customers.suspend') : t('admin.customers.reactivate')}</button> : '—'}</td>
+        <td><div className="admin-table-actions"><Link to={`/admin/customers/${encodeURIComponent(customer.id)}${listQuery ? `?${listQuery}` : ''}`}>{t('admin.customers.viewDetails')}</Link></div></td>
       </tr>;})}</tbody></table></div>
       <Pager pagination={pagination} onPage={goToPage} />
     </PageState>
@@ -202,6 +207,7 @@ export function AdminCustomersPage() {
 }
 
 export function AdminCustomerDetailPage() {
+  const { t } = useTranslation();
   const { customerId = '' } = useParams();
   const [search] = useSearchParams();
   const [customer, setCustomer] = useState<AdminCustomerDetail | null>(null);
@@ -235,18 +241,16 @@ export function AdminCustomerDetailPage() {
     try {
       const response = await adminCustomerApi.updateStatus(customer.id, { accountStatus: targetStatus });
       setCustomer(response.customer);
-      setSuccess(targetStatus === 'suspended'
-        ? 'Customer account suspended successfully.'
-        : 'Customer account reactivated successfully. The customer must log in again.');
+      setSuccess(t(targetStatus === 'suspended' ? 'admin.customerDetail.suspendedSuccess' : 'admin.customerDetail.reactivatedSuccess'));
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'INVALID_STATUS_TRANSITION') {
-        let conflictMessage = 'The account status changed before this action completed.';
+        let conflictMessage = t('admin.customerDetail.statusConflict');
         try {
           const response = await adminCustomerApi.get(customer.id);
           setCustomer(response.customer);
-          conflictMessage += ' The latest customer details have been loaded.';
+          conflictMessage += ` ${t('admin.customerDetail.latestLoaded')}`;
         } catch (refreshError) {
-          conflictMessage += ` The latest details could not be loaded: ${messageForError(refreshError)}`;
+          conflictMessage += ` ${t('admin.customerDetail.latestFailed', { error: messageForError(refreshError) })}`;
         }
         setActionError(conflictMessage);
       } else {
@@ -261,24 +265,24 @@ export function AdminCustomerDetailPage() {
   const listQuery = search.toString();
   const canUpdateStatus = customer?.accountStatus === 'active' || customer?.accountStatus === 'suspended';
   return <main className="admin-page"><div className="admin-shell">
-    <Link className="back-link" to={`/admin/customers${listQuery ? `?${listQuery}` : ''}`}>← Back to customers</Link>
-    <PageHeader eyebrow="Admin workspace" title="Customer Details" copy="View the account information currently available to administrators." />
+    <Link className="back-link" to={`/admin/customers${listQuery ? `?${listQuery}` : ''}`}>← {t('admin.customerDetail.back')}</Link>
+    <PageHeader eyebrow={t('admin.workspace')} title={t('admin.customerDetail.title')} copy={t('admin.customerDetail.copy')} />
     {success && <p className="success" role="status">{success}</p>}
     {actionError && <p className="error" role="alert">{actionError}</p>}
     <PageState loading={loading} error={error} empty={!customer}>
       {customer && <div className="admin-provider-detail">
         <section className="admin-panel admin-provider-identity">
-          <header><div><p className="admin-kicker">Customer identity</p><h2>{customer.displayName}</h2><p>{customer.email}</p></div></header>
-          <p>Customer since {formatDate(customer.createdAt)} · {customer.roles.length ? customer.roles.map(readable).join(', ') : 'No assigned roles'}</p>
+          <header><div><p className="admin-kicker">{t('admin.customerDetail.identity')}</p><h2>{customer.displayName}</h2><p>{customer.email}</p></div></header>
+          <p>{t('admin.customerDetail.customerSince', { date: formatDate(customer.createdAt), roles: customer.roles.length ? customer.roles.map((role) => t(`admin.status.role.${role}`)).join(', ') : t('admin.customerDetail.noRoles') })}</p>
         </section>
         <section className="admin-panel">
-          <header><div><p className="admin-kicker">Account overview</p><h2>Current standing</h2></div></header>
-          <dl className="admin-provider-detail-list"><div><dt>Account status</dt><dd><StatusChip status={customer.accountStatus} tone={CUSTOMER_STATUS_CHIP[customer.accountStatus]} /></dd></div><div><dt>Roles</dt><dd>{customer.roles.length ? customer.roles.map(readable).join(', ') : 'None'}</dd></div></dl>
-          {canUpdateStatus && <footer className="admin-row-actions"><button className={customer.accountStatus === 'active' ? 'danger-action' : 'admin-primary-action'} type="button" disabled={statusBusy} onClick={() => void updateAccountStatus()}>{statusBusy ? customer.accountStatus === 'active' ? 'Suspending…' : 'Reactivating…' : customer.accountStatus === 'active' ? 'Suspend Account' : 'Reactivate Account'}</button></footer>}
+          <header><div><p className="admin-kicker">{t('admin.customerDetail.overview')}</p><h2>{t('admin.customerDetail.standing')}</h2></div></header>
+          <dl className="admin-provider-detail-list"><div><dt>{t('admin.customers.accountStatus')}</dt><dd><StatusChip status={customer.accountStatus} tone={CUSTOMER_STATUS_CHIP[customer.accountStatus]} /></dd></div><div><dt>{t('admin.customers.columns.roles')}</dt><dd>{customer.roles.length ? customer.roles.map((role) => t(`admin.status.role.${role}`)).join(', ') : t('admin.customers.none')}</dd></div></dl>
+          {canUpdateStatus && <footer className="admin-row-actions"><button className={customer.accountStatus === 'active' ? 'danger-action' : 'admin-primary-action'} type="button" disabled={statusBusy} onClick={() => void updateAccountStatus()}>{statusBusy ? customer.accountStatus === 'active' ? t('admin.customers.suspending') : t('admin.customers.reactivating') : customer.accountStatus === 'active' ? t('admin.customers.suspend') : t('admin.customers.reactivate')}</button></footer>}
         </section>
         <section className="admin-panel admin-provider-detail-wide">
-          <header><div><p className="admin-kicker">Account record</p><h2>Record details</h2></div></header>
-          <dl className="admin-provider-detail-grid"><div><dt>Customer ID</dt><dd>{customer.id}</dd></div><div><dt>Created</dt><dd>{formatDate(customer.createdAt)}</dd></div><div><dt>Last updated</dt><dd>{formatDate(customer.updatedAt)}</dd></div></dl>
+          <header><div><p className="admin-kicker">{t('admin.customerDetail.record')}</p><h2>{t('admin.customerDetail.recordDetails')}</h2></div></header>
+          <dl className="admin-provider-detail-grid"><div><dt>{t('admin.customerDetail.customerId')}</dt><dd>{customer.id}</dd></div><div><dt>{t('admin.customers.columns.created')}</dt><dd>{formatDate(customer.createdAt)}</dd></div><div><dt>{t('admin.customerDetail.updated')}</dt><dd>{formatDate(customer.updatedAt)}</dd></div></dl>
         </section>
       </div>}
     </PageState>
@@ -309,6 +313,7 @@ function providerCredentialsPath(providerId: string, listSearch: URLSearchParams
 }
 
 export function AdminProvidersPage() {
+  const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const page = pageFrom(search.get('page'));
   const rawOperationalStatus = search.get('operationalStatus');
@@ -328,17 +333,17 @@ export function AdminProvidersPage() {
   const [providers, setProviders] = useState<AdminProviderListItem[]>([]);
   const [pagination, setPagination] = useState(EMPTY_PAGE);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => setQuery(q), [q]);
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError(''); setProviders([]);
+    setLoading(true); setError(null); setProviders([]);
     void providerApi.listAdminProfiles({ page, limit: 10, operationalStatus, accountStatus, verificationStatus, q: q || undefined, signal: controller.signal })
       .then((response) => { if (!controller.signal.aborted) { setProviders(response.providers); setPagination(response.pagination); } })
-      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+      .catch((caught) => { if (!controller.signal.aborted) setError(caught); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [accountStatus, attempt, operationalStatus, page, q, verificationStatus]);
@@ -373,30 +378,31 @@ export function AdminProvidersPage() {
   const listQuery = search.toString();
 
   return <main className="admin-page"><div className="admin-shell">
-    <PageHeader eyebrow="Admin workspace" title="Service Providers" copy="Search and review every provider record available to administrators." />
+    <PageHeader eyebrow={t('admin.workspace')} title={t('admin.providers.title')} copy={t('admin.providers.managementCopy')} />
     <form className="admin-toolbar admin-provider-toolbar" onSubmit={submitSearch}>
-      <label>Search<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Business, owner or email" /></label>
-      <label>Operational status<select value={operationalStatus || ''} onChange={(event) => applyFilters({ nextOperationalStatus: event.target.value ? event.target.value as AdminProviderOperationalStatus : null })}><option value="">All statuses</option>{PROVIDER_OPERATIONAL_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label>
-      <label>Account status<select value={accountStatus || ''} onChange={(event) => applyFilters({ nextAccountStatus: event.target.value ? event.target.value as CustomerAccountStatus : null })}><option value="">All statuses</option>{CUSTOMER_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label>
-      <label>Verification status<select value={verificationStatus || ''} onChange={(event) => applyFilters({ nextVerificationStatus: event.target.value ? event.target.value as AdminProviderVerificationStatus : null })}><option value="">All statuses</option>{PROVIDER_VERIFICATION_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label>
-      <button className="admin-primary-action" type="submit">Search</button>
+      <label>{t('admin.providers.search')}<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('admin.providers.searchPlaceholder')} /></label>
+      <label>{t('admin.providers.operationalStatus')}<select value={operationalStatus || ''} onChange={(event) => applyFilters({ nextOperationalStatus: event.target.value ? event.target.value as AdminProviderOperationalStatus : null })}><option value="">{t('admin.providers.allStatuses')}</option>{PROVIDER_OPERATIONAL_STATUSES.map((value) => <option key={value} value={value}>{t(`admin.status.account.${value}`, { defaultValue: readable(value) })}</option>)}</select></label>
+      <label>{t('admin.providers.accountStatus')}<select value={accountStatus || ''} onChange={(event) => applyFilters({ nextAccountStatus: event.target.value ? event.target.value as CustomerAccountStatus : null })}><option value="">{t('admin.providers.allStatuses')}</option>{CUSTOMER_STATUSES.map((value) => <option key={value} value={value}>{t(`admin.status.account.${value}`)}</option>)}</select></label>
+      <label>{t('admin.providers.verificationStatus')}<select value={verificationStatus || ''} onChange={(event) => applyFilters({ nextVerificationStatus: event.target.value ? event.target.value as AdminProviderVerificationStatus : null })}><option value="">{t('admin.providers.allStatuses')}</option>{PROVIDER_VERIFICATION_STATUSES.map((value) => <option key={value} value={value}>{t(`admin.status.verification.${value}`)}</option>)}</select></label>
+      <button className="admin-primary-action" type="submit">{t('admin.providers.search')}</button>
     </form>
     <PageState loading={loading} error={error} empty={!providers.length} retry={() => setAttempt((value) => value + 1)}>
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Provider</th><th>Operations</th><th>Account</th><th>Verification</th><th>Created</th><th>Actions</th></tr></thead><tbody>{providers.map((provider) => <tr key={provider.id}>
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{t('admin.providers.columns.provider')}</th><th>{t('admin.providers.columns.operations')}</th><th>{t('admin.providers.columns.account')}</th><th>{t('admin.providers.columns.verification')}</th><th>{t('admin.providers.columns.created')}</th><th>{t('admin.providers.columns.actions')}</th></tr></thead><tbody>{providers.map((provider) => <tr key={provider.id}>
         <td><strong>{provider.businessName}</strong><small>{provider.ownerDisplayName}</small></td>
         <td><StatusChip status={provider.operationalStatus} tone={PROVIDER_STATUS_CHIP[provider.operationalStatus]} /></td>
         <td><StatusChip status={provider.accountStatus} tone={PROVIDER_STATUS_CHIP[provider.accountStatus]} /></td>
         <td><StatusChip status={provider.verificationStatus} tone={PROVIDER_STATUS_CHIP[provider.verificationStatus]} /></td>
         <td>{formatDate(provider.createdAt)}</td>
-        <td><div className="admin-table-actions"><Link to={`/admin/providers/${encodeURIComponent(provider.id)}${listQuery ? `?${listQuery}` : ''}`}>View details</Link><Link to={providerCredentialsPath(provider.id, search)}>Credentials</Link></div></td>
+        <td><div className="admin-table-actions"><Link to={`/admin/providers/${encodeURIComponent(provider.id)}${listQuery ? `?${listQuery}` : ''}`}>{t('admin.providers.viewDetails')}</Link><Link to={providerCredentialsPath(provider.id, search)}>{t('admin.providers.credentials')}</Link></div></td>
       </tr>)}</tbody></table></div>
       <Pager pagination={pagination} onPage={goToPage} />
     </PageState>
-    {!loading && !error && <p className="admin-limit-note">{pagination.total} provider records match the current filters.</p>}
+    {!loading && !error && <p className="admin-limit-note">{t('admin.providers.matchingRecords', { total: pagination.total })}</p>}
   </div></main>;
 }
 
 export function AdminProviderDetailPage() {
+  const { t } = useTranslation();
   const { providerId = '' } = useParams();
   const [search] = useSearchParams();
   const [provider, setProvider] = useState<AdminProviderDetail | null>(null);
@@ -441,8 +447,8 @@ export function AdminProviderDetailPage() {
     if (!provider || statusUpdateLock.current) return;
     const targetStatus: AdminProviderOperationalStatus = provider.operationalStatus === 'active' ? 'suspended' : 'active';
     const confirmation = targetStatus === 'suspended'
-      ? 'Suspend this provider\'s operations?\n\nThe provider will be unable to accept new business normally and may no longer appear in public search or service listings. This will not disable account login or delete historical requests, quotes, or bookings.'
-      : 'Resume this provider\'s operations?\n\nResuming operations does not approve verification or change the owner account status. Public visibility and eligibility for new business still depend on the provider\'s other qualification requirements.';
+      ? t('admin.providerDetail.confirmSuspend')
+      : t('admin.providerDetail.confirmResume');
     if (!window.confirm(confirmation)) return;
 
     statusUpdateLock.current = true;
@@ -452,18 +458,16 @@ export function AdminProviderDetailPage() {
     try {
       const response = await providerApi.updateAdminOperationalStatus(provider.id, { operationalStatus: targetStatus });
       setProvider(response.provider);
-      setSuccess(targetStatus === 'suspended'
-        ? 'Provider operations suspended successfully.'
-        : 'Provider operations resumed successfully.');
+      setSuccess(t(targetStatus === 'suspended' ? 'admin.providerDetail.suspendedSuccess' : 'admin.providerDetail.resumedSuccess'));
     } catch (caught) {
       if (caught instanceof ApiError && (caught.code === 'PROVIDER_STATE_CHANGED' || caught.status === 409)) {
-        let conflictMessage = 'The provider operational status changed before this action completed.';
+        let conflictMessage = t('admin.providerDetail.statusConflict');
         try {
           const response = await providerApi.getAdminProfile(provider.id);
           setProvider(response.provider);
-          conflictMessage += ' The latest provider details have been loaded.';
+          conflictMessage += ` ${t('admin.providerDetail.latestLoaded')}`;
         } catch (refreshError) {
-          conflictMessage += ` The latest details could not be loaded: ${messageForError(refreshError)}`;
+          conflictMessage += ` ${t('admin.providerDetail.latestFailed', { error: messageForError(refreshError) })}`;
         }
         setActionError(conflictMessage);
       } else {
@@ -477,7 +481,7 @@ export function AdminProviderDetailPage() {
 
   const removeAvatar = async () => {
     if (!provider || !publicProvider?.profileImageUrl || avatarDeleteLock.current) return;
-    const confirmation = `Remove the current avatar for ${provider.businessName}?\n\nThe image will be removed from the provider profile. Other provider details and statuses will not be changed.`;
+    const confirmation = t('admin.providerDetail.confirmRemoveAvatar', { name: provider.businessName });
     if (!window.confirm(confirmation)) return;
 
     avatarDeleteLock.current = true;
@@ -486,7 +490,7 @@ export function AdminProviderDetailPage() {
     try {
       const response = await providerApi.removeAvatar(provider.id);
       setPublicProvider(response.provider);
-      setSuccess('Provider avatar removed successfully.');
+      setSuccess(t('admin.providerDetail.avatarRemoved'));
     } catch (caught) {
       setActionError(messageForError(caught));
     } finally {
@@ -502,37 +506,37 @@ export function AdminProviderDetailPage() {
     && provider.verificationStatus === 'verified';
 
   return <main className="admin-page"><div className="admin-shell">
-    <Link className="back-link" to={`/admin/providers${listQuery ? `?${listQuery}` : ''}`}>← Back to providers</Link>
-    <PageHeader eyebrow="Provider management" title="Provider Details" copy="Review provider identity, account state and business information." />
+    <Link className="back-link" to={`/admin/providers${listQuery ? `?${listQuery}` : ''}`}>← {t('admin.providerDetail.back')}</Link>
+    <PageHeader eyebrow={t('admin.providerDetail.eyebrow')} title={t('admin.providerDetail.title')} copy={t('admin.providerDetail.copy')} />
     {success && <p className="success" role="status">{success}</p>}
     {actionError && <p className="error" role="alert">{actionError}</p>}
     <PageState loading={loading} error={error} empty={!provider}>
       {provider && <div className="admin-provider-detail">
         <section className="admin-panel admin-provider-identity">
-          <header><div><p className="admin-kicker">Provider identity</p><h2>{provider.businessName}</h2><p>{provider.ownerDisplayName} · {provider.ownerEmail}</p></div></header>
-          {publicProvider?.profileImageUrl && <div className="admin-provider-avatar"><img src={publicProvider.profileImageUrl} alt={`${provider.businessName} avatar`} /><div><strong>Current avatar</strong><p>Public provider profile image</p></div><button className="danger-action" type="button" disabled={avatarBusy} onClick={() => void removeAvatar()}>{avatarBusy ? 'Removing…' : 'Remove Avatar'}</button></div>}
-          <p>{provider.profileDescription || 'No profile description provided.'}</p>
-          <div className="admin-row-actions">{publicProfileAvailable && <Link className="admin-secondary-action" to={`/providers/${encodeURIComponent(provider.id)}`}>Open public profile</Link>}<Link className="admin-primary-action" to={providerCredentialsPath(provider.id, search)}>View credentials</Link></div>
+          <header><div><p className="admin-kicker">{t('admin.providerDetail.identity')}</p><h2>{provider.businessName}</h2><p>{provider.ownerDisplayName} · {provider.ownerEmail}</p></div></header>
+          {publicProvider?.profileImageUrl && <div className="admin-provider-avatar"><img src={publicProvider.profileImageUrl} alt={t('admin.providerDetail.avatarAlt', { name: provider.businessName })} /><div><strong>{t('admin.providerDetail.currentAvatar')}</strong><p>{t('admin.providerDetail.publicImage')}</p></div><button className="danger-action" type="button" disabled={avatarBusy} onClick={() => void removeAvatar()}>{avatarBusy ? t('admin.providerDetail.removing') : t('admin.providerDetail.removeAvatar')}</button></div>}
+          <p>{provider.profileDescription || t('admin.providers.noDescription')}</p>
+          <div className="admin-row-actions">{publicProfileAvailable && <Link className="admin-secondary-action" to={`/providers/${encodeURIComponent(provider.id)}`}>{t('admin.providers.openPublicProfile')}</Link>}<Link className="admin-primary-action" to={providerCredentialsPath(provider.id, search)}>{t('admin.providerDetail.viewCredentials')}</Link></div>
         </section>
         <section className="admin-panel">
-          <header><div><p className="admin-kicker">Status overview</p><h2>Current standing</h2></div></header>
+          <header><div><p className="admin-kicker">{t('admin.providerDetail.statusOverview')}</p><h2>{t('admin.providerDetail.currentStanding')}</h2></div></header>
           <dl className="admin-provider-detail-list">
-            <div><dt>Operational status</dt><dd><StatusChip status={provider.operationalStatus} tone={PROVIDER_STATUS_CHIP[provider.operationalStatus]} /></dd></div>
-            <div><dt>Account status</dt><dd><StatusChip status={provider.accountStatus} tone={PROVIDER_STATUS_CHIP[provider.accountStatus]} /></dd></div>
-            <div><dt>Verification status</dt><dd><StatusChip status={provider.verificationStatus} tone={PROVIDER_STATUS_CHIP[provider.verificationStatus]} /></dd></div>
-            <div><dt>Provider role</dt><dd>{provider.hasProviderRole ? 'Assigned' : 'Missing'}</dd></div>
+            <div><dt>{t('admin.providers.operationalStatus')}</dt><dd><StatusChip status={provider.operationalStatus} tone={PROVIDER_STATUS_CHIP[provider.operationalStatus]} /></dd></div>
+            <div><dt>{t('admin.providers.accountStatus')}</dt><dd><StatusChip status={provider.accountStatus} tone={PROVIDER_STATUS_CHIP[provider.accountStatus]} /></dd></div>
+            <div><dt>{t('admin.providers.verificationStatus')}</dt><dd><StatusChip status={provider.verificationStatus} tone={PROVIDER_STATUS_CHIP[provider.verificationStatus]} /></dd></div>
+            <div><dt>{t('admin.providerDetail.providerRole')}</dt><dd>{provider.hasProviderRole ? t('admin.providerDetail.assigned') : t('admin.providerDetail.missing')}</dd></div>
           </dl>
-          <footer className="admin-row-actions"><button className={provider.operationalStatus === 'active' ? 'danger-action' : 'admin-primary-action'} type="button" disabled={statusBusy} onClick={() => void updateOperationalStatus()}>{statusBusy ? provider.operationalStatus === 'active' ? 'Suspending…' : 'Resuming…' : provider.operationalStatus === 'active' ? 'Suspend Operations' : 'Resume Operations'}</button></footer>
+          <footer className="admin-row-actions"><button className={provider.operationalStatus === 'active' ? 'danger-action' : 'admin-primary-action'} type="button" disabled={statusBusy} onClick={() => void updateOperationalStatus()}>{statusBusy ? provider.operationalStatus === 'active' ? t('admin.providerDetail.suspending') : t('admin.providerDetail.resuming') : provider.operationalStatus === 'active' ? t('admin.providerDetail.suspendOperations') : t('admin.providerDetail.resumeOperations')}</button></footer>
         </section>
         <section className="admin-panel admin-provider-detail-wide">
-          <header><div><p className="admin-kicker">Business record</p><h2>Profile and record details</h2></div></header>
+          <header><div><p className="admin-kicker">{t('admin.providerDetail.businessRecord')}</p><h2>{t('admin.providerDetail.recordDetails')}</h2></div></header>
           <dl className="admin-provider-detail-grid">
-            <div><dt>Experience</dt><dd>{provider.experienceYears} years</dd></div>
-            <div><dt>Rating</dt><dd>{provider.ratingCount ? `${provider.ratingAverage.toFixed(1)} from ${provider.ratingCount} reviews` : 'No ratings'}</dd></div>
-            <div><dt>Provider ID</dt><dd>{provider.id}</dd></div>
-            <div><dt>User ID</dt><dd>{provider.userId}</dd></div>
-            <div><dt>Created</dt><dd>{formatDate(provider.createdAt)}</dd></div>
-            <div><dt>Last updated</dt><dd>{formatDate(provider.updatedAt)}</dd></div>
+            <div><dt>{t('admin.providers.experience')}</dt><dd>{t('admin.providers.experienceYears', { years: provider.experienceYears })}</dd></div>
+            <div><dt>{t('admin.providers.rating')}</dt><dd>{provider.ratingCount ? t('admin.providerDetail.ratingReviews', { average: provider.ratingAverage.toFixed(1), count: provider.ratingCount }) : t('admin.providers.noRatings')}</dd></div>
+            <div><dt>{t('admin.providers.providerId')}</dt><dd>{provider.id}</dd></div>
+            <div><dt>{t('admin.providers.userId')}</dt><dd>{provider.userId}</dd></div>
+            <div><dt>{t('admin.providerDetail.created')}</dt><dd>{formatDate(provider.createdAt)}</dd></div>
+            <div><dt>{t('admin.providerDetail.updated')}</dt><dd>{formatDate(provider.updatedAt)}</dd></div>
           </dl>
         </section>
       </div>}
@@ -562,6 +566,7 @@ function servicePriceInput(service: Pick<Service, 'priceMinor' | 'currency'>) {
 }
 
 export function AdminServicesPage() {
+  const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const page = pageFrom(search.get('page'));
   const rawStatus = search.get('status');
@@ -619,7 +624,7 @@ export function AdminServicesPage() {
       .catch((caught) => {
         if (!controller.signal.aborted) {
           setSelectedProvider(null);
-          setProviderSearchError(`The selected provider name could not be restored: ${messageForError(caught)}`);
+          setProviderSearchError(t('admin.services.providerRestoreFailed', { error: messageForError(caught) }));
         }
       });
     return () => controller.abort();
@@ -668,7 +673,7 @@ export function AdminServicesPage() {
     const q = providerQuery.trim();
     if (!q) {
       setProviderResults([]); setShowProviderResults(true);
-      setProviderSearchError('Enter a provider business or owner name.');
+      setProviderSearchError(t('admin.services.providerSearchRequired'));
       return;
     }
     providerSearchController.current?.abort();
@@ -716,13 +721,13 @@ export function AdminServicesPage() {
 
   const deactivateService = async (service: Service) => {
     if (service.status !== 'active' || deactivateLocks.current.has(service.id)) return;
-    if (!window.confirm(`Deactivate “${service.title}”?\n\nThis stops the listing from being active. It does not permanently delete the service.`)) return;
+    if (!window.confirm(t('admin.services.confirmDeactivate', { title: service.title }))) return;
     deactivateLocks.current.add(service.id);
     setBusyServiceIds((current) => new Set(current).add(service.id));
     setActionError(''); setSuccess('');
     try {
       await providerApi.deactivateService(service.id);
-      setSuccess(`“${service.title}” was deactivated successfully.`);
+      setSuccess(t('admin.services.deactivatedSuccess', { title: service.title }));
       setReloadVersion((current) => current + 1);
     } catch (caught) {
       setActionError(messageForError(caught));
@@ -737,42 +742,43 @@ export function AdminServicesPage() {
   const listParams = new URLSearchParams(search);
   listParams.set('status', status);
   const listQuery = listParams.toString();
-  const categoryName = (id: string) => categories.find((category) => category.id === id)?.name || `Category ${shortId(id)}`;
-  const providerName = (id: string) => providerNames[id] || `Provider ${shortId(id)}`;
+  const categoryName = (id: string) => categories.find((category) => category.id === id)?.name || t('admin.services.categoryFallback', { id: shortId(id) });
+  const providerName = (id: string) => providerNames[id] || t('admin.services.providerFallback', { id: shortId(id) });
 
   return <main className="admin-page"><div className="admin-shell">
-    <PageHeader eyebrow="Admin workspace" title="Services" copy="Manage service listings across the platform within the available service API." />
+    <PageHeader eyebrow={t('admin.workspace')} title={t('admin.services.managementTitle')} copy={t('admin.services.managementCopy')} />
     {success && <p className="success" role="status">{success}</p>}
     {actionError && <p className="error" role="alert">{actionError}</p>}
     <form className="admin-toolbar admin-service-toolbar" onSubmit={searchProviders}>
-      <label>Service status<select value={status} onChange={(event) => applyFilters({ nextStatus: event.target.value as ServiceStatus })}>{SERVICE_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label>
-      <label>Category<select value={categoryId} onChange={(event) => applyFilters({ nextCategoryId: event.target.value })}><option value="">All categories</option>{categoryId && !categories.some((category) => category.id === categoryId) && <option value={categoryId}>Selected category ({shortId(categoryId)})</option>}{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+      <label>{t('admin.services.statusGroup')}<select value={status} onChange={(event) => applyFilters({ nextStatus: event.target.value as ServiceStatus })}>{SERVICE_STATUSES.map((value) => <option key={value} value={value}>{t(`admin.status.service.${value}`)}</option>)}</select></label>
+      <label>{t('admin.services.category')}<select value={categoryId} onChange={(event) => applyFilters({ nextCategoryId: event.target.value })}><option value="">{t('admin.services.allCategories')}</option>{categoryId && !categories.some((category) => category.id === categoryId) && <option value={categoryId}>{t('admin.services.selectedCategory', { id: shortId(categoryId) })}</option>}{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
       <div className="admin-provider-filter">
-        <label>Provider search<input type="search" value={providerQuery} onChange={(event) => setProviderQuery(event.target.value)} placeholder="Business or owner name" /></label>
-        <button className="admin-secondary-action" type="submit" disabled={providerSearchLoading}>{providerSearchLoading ? 'Searching…' : 'Find provider'}</button>
-        {selectedProvider && <div className="admin-selected-provider"><span><strong>{selectedProvider.businessName}</strong><small>{selectedProvider.ownerDisplayName}</small></span><button type="button" onClick={clearProvider}>Clear</button></div>}
-        {showProviderResults && <div className="admin-provider-results" role="listbox" aria-label="Provider search results">
-          {providerSearchLoading ? <p>Searching providers…</p> : providerSearchError ? <p className="error">{providerSearchError}</p> : providerResults.length ? providerResults.map((provider) => <button type="button" role="option" aria-selected={provider.id === providerId} key={provider.id} onClick={() => chooseProvider(provider)}><strong>{provider.businessName}</strong><small>{provider.ownerDisplayName} · {shortId(provider.id)}</small></button>) : <p>No matching providers found.</p>}
+        <label>{t('admin.services.providerSearch')}<input type="search" value={providerQuery} onChange={(event) => setProviderQuery(event.target.value)} placeholder={t('admin.services.providerSearchPlaceholder')} /></label>
+        <button className="admin-secondary-action" type="submit" disabled={providerSearchLoading}>{providerSearchLoading ? t('admin.services.searching') : t('admin.services.findProvider')}</button>
+        {selectedProvider && <div className="admin-selected-provider"><span><strong>{selectedProvider.businessName}</strong><small>{selectedProvider.ownerDisplayName}</small></span><button type="button" onClick={clearProvider}>{t('admin.services.clear')}</button></div>}
+        {showProviderResults && <div className="admin-provider-results" role="listbox" aria-label={t('admin.services.providerResults')}>
+          {providerSearchLoading ? <p>{t('admin.services.searchingProviders')}</p> : providerSearchError ? <p className="error">{providerSearchError}</p> : providerResults.length ? providerResults.map((provider) => <button type="button" role="option" aria-selected={provider.id === providerId} key={provider.id} onClick={() => chooseProvider(provider)}><strong>{provider.businessName}</strong><small>{provider.ownerDisplayName} · {shortId(provider.id)}</small></button>) : <p>{t('admin.services.noProviders')}</p>}
         </div>}
       </div>
     </form>
-    {categoryError && <p className="error" role="alert">Categories could not be loaded: {categoryError}</p>}
+    {categoryError && <p className="error" role="alert">{t('admin.services.categoriesFailed', { error: categoryError })}</p>}
     <PageState loading={loading} error={error} empty={!services.length}>
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Service / Provider</th><th>Category</th><th>Status</th><th>Price</th><th>Actions</th><th>Deactivate</th></tr></thead><tbody>{services.map((service) => <tr key={service.id}>
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{t('admin.services.columns.serviceProvider')}</th><th>{t('admin.services.category')}</th><th>{t('admin.services.columns.status')}</th><th>{t('admin.services.price')}</th><th>{t('admin.services.columns.actions')}</th><th>{t('admin.services.columns.deactivate')}</th></tr></thead><tbody>{services.map((service) => <tr key={service.id}>
         <td><strong>{service.title}</strong><small>{providerName(service.providerId)}</small></td>
         <td>{categoryName(service.categoryId)}</td>
         <td><StatusChip status={service.status} tone={SERVICE_STATUS_CHIP[service.status]} /></td>
         <td>{formatMinorCurrency(service.priceMinor, service.currency)}</td>
-        <td><div className="admin-table-actions"><Link to={`/admin/services/${encodeURIComponent(service.id)}?${listQuery}`}>View details</Link></div></td>
-        <td>{service.status === 'active' ? <button className="danger-action" type="button" disabled={busyServiceIds.has(service.id)} onClick={() => void deactivateService(service)}>{busyServiceIds.has(service.id) ? 'Deactivating…' : 'Deactivate'}</button> : '—'}</td>
+        <td><div className="admin-table-actions"><Link to={`/admin/services/${encodeURIComponent(service.id)}?${listQuery}`}>{t('admin.services.viewDetails')}</Link></div></td>
+        <td>{service.status === 'active' ? <button className="danger-action" type="button" disabled={busyServiceIds.has(service.id)} onClick={() => void deactivateService(service)}>{busyServiceIds.has(service.id) ? t('admin.services.deactivating') : t('admin.services.deactivate')}</button> : '—'}</td>
       </tr>)}</tbody></table></div>
       <Pager pagination={pagination} onPage={goToPage} />
     </PageState>
-    {!loading && !error && <p className="admin-limit-note">{pagination.total} {status} service records match the current filters.</p>}
+    {!loading && !error && <p className="admin-limit-note">{t('admin.services.matchingRecords', { total: pagination.total, status: t(`admin.status.service.${status}`) })}</p>}
   </div></main>;
 }
 
 export function AdminServiceDetailPage() {
+  const { t } = useTranslation();
   const { serviceId = '' } = useParams();
   const [search] = useSearchParams();
   const [service, setService] = useState<Service | null>(null);
@@ -828,15 +834,15 @@ export function AdminServiceDetailPage() {
     const currency = form.currency.trim().toUpperCase();
     const skills = form.skills.split(',').map((value) => value.trim()).filter(Boolean);
     const price = Number(form.price);
-    if (title.length < 2 || title.length > 160) { setActionError('Service name must contain between 2 and 160 characters.'); return; }
-    if (!description || description.length > 5000) { setActionError('Description is required and must not exceed 5,000 characters.'); return; }
-    if (!form.categoryId) { setActionError('Select a category.'); return; }
-    if (!/^[A-Z]{3}$/.test(currency)) { setActionError('Currency must be a three-letter code.'); return; }
-    if (!Number.isFinite(price) || price < 0) { setActionError('Enter a valid non-negative price.'); return; }
-    if (skills.length > 30 || skills.some((skill) => skill.length > 80)) { setActionError('Use at most 30 skills, with no more than 80 characters per skill.'); return; }
+    if (title.length < 2 || title.length > 160) { setActionError(t('admin.serviceDetail.validation.name')); return; }
+    if (!description || description.length > 5000) { setActionError(t('admin.serviceDetail.validation.description')); return; }
+    if (!form.categoryId) { setActionError(t('admin.serviceDetail.validation.category')); return; }
+    if (!/^[A-Z]{3}$/.test(currency)) { setActionError(t('admin.serviceDetail.validation.currency')); return; }
+    if (!Number.isFinite(price) || price < 0) { setActionError(t('admin.serviceDetail.validation.price')); return; }
+    if (skills.length > 30 || skills.some((skill) => skill.length > 80)) { setActionError(t('admin.serviceDetail.validation.skills')); return; }
 
     const priceMinor = Math.round(price * (10 ** currencyFractionDigits(currency)));
-    if (!Number.isSafeInteger(priceMinor)) { setActionError('The price is outside the supported range.'); return; }
+    if (!Number.isSafeInteger(priceMinor)) { setActionError(t('admin.serviceDetail.validation.priceRange')); return; }
 
     saveLock.current = true; setSaveBusy(true); setActionError(''); setSuccess('');
     try {
@@ -849,7 +855,7 @@ export function AdminServiceDetailPage() {
         skills,
       });
       setService(response.service); loadForm(response.service);
-      setSuccess('Service details saved successfully.');
+      setSuccess(t('admin.serviceDetail.saved'));
     } catch (caught) {
       setActionError(messageForError(caught));
     } finally {
@@ -859,15 +865,7 @@ export function AdminServiceDetailPage() {
 
   const changeStatus = async (targetStatus: ServiceStatus) => {
     if (!service || targetStatus === service.status || statusLock.current) return;
-    const label = targetStatus === 'active' ? 'activate' : targetStatus === 'inactive' ? 'deactivate' : targetStatus === 'draft' ? 'move to draft' : 'archive';
-    const consequence = targetStatus === 'inactive'
-      ? 'This stops the listing from being active. It does not permanently delete the service.'
-      : targetStatus === 'archived'
-        ? 'The listing will remain in the historical service record and can be changed again later.'
-        : targetStatus === 'active'
-          ? 'The backend will re-check whether the provider is currently eligible to offer this service.'
-          : 'The listing will no longer be active and will return to draft status.';
-    if (!window.confirm(`${label[0].toUpperCase()}${label.slice(1)} “${service.title}”?\n\n${consequence}`)) return;
+    if (!window.confirm(t(`admin.serviceDetail.confirm.${targetStatus}`, { title: service.title }))) return;
 
     statusLock.current = true; setStatusBusy(true); setStatusTarget(targetStatus); setActionError(''); setSuccess('');
     try {
@@ -875,10 +873,10 @@ export function AdminServiceDetailPage() {
         ? await providerApi.deactivateService(service.id)
         : await providerApi.updateService(service.id, { status: targetStatus });
       setService(response.service); loadForm(response.service);
-      setSuccess(`Service status changed to ${readable(response.service.status)}.`);
+      setSuccess(t('admin.serviceDetail.statusChanged', { status: t(`admin.status.service.${response.service.status}`) }));
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
-        setActionError(`${messageForError(caught)} The latest service details are being loaded.`);
+        setActionError(t('admin.serviceDetail.conflict', { error: messageForError(caught) }));
         setReloadVersion((current) => current + 1);
       } else {
         setActionError(messageForError(caught));
@@ -891,42 +889,42 @@ export function AdminServiceDetailPage() {
   const listQuery = search.toString();
   const category = service ? categories.find((item) => item.id === service.categoryId) : undefined;
   return <main className="admin-page"><div className="admin-shell">
-    <Link className="back-link" to={`/admin/services${listQuery ? `?${listQuery}` : ''}`}>← Back to services</Link>
-    <PageHeader eyebrow="Service management" title="Service Details" copy="Review and manage the service content and current listing status." />
+    <Link className="back-link" to={`/admin/services${listQuery ? `?${listQuery}` : ''}`}>← {t('admin.serviceDetail.back')}</Link>
+    <PageHeader eyebrow={t('admin.serviceDetail.eyebrow')} title={t('admin.serviceDetail.title')} copy={t('admin.serviceDetail.copy')} />
     {success && <p className="success" role="status">{success}</p>}
     {actionError && <p className="error" role="alert">{actionError}</p>}
     <PageState loading={loading} error={error} empty={!service}>
       {service && <div className="admin-provider-detail">
         <section className="admin-panel admin-provider-identity">
-          <header><div><p className="admin-kicker">Service listing</p><h2>{service.title}</h2><p>{provider?.businessName || `Provider ${shortId(service.providerId)}`}</p></div></header>
+          <header><div><p className="admin-kicker">{t('admin.serviceDetail.listing')}</p><h2>{service.title}</h2><p>{provider?.businessName || t('admin.services.providerFallback', { id: shortId(service.providerId) })}</p></div></header>
           <p>{service.description}</p>
           {!!service.skills.length && <ul className="admin-tags">{service.skills.map((skill) => <li key={skill}>{skill}</li>)}</ul>}
         </section>
         <section className="admin-panel">
-          <header><div><p className="admin-kicker">Status overview</p><h2>Listing controls</h2></div></header>
-          <dl className="admin-provider-detail-list"><div><dt>Status</dt><dd><StatusChip status={service.status} tone={SERVICE_STATUS_CHIP[service.status]} /></dd></div><div><dt>Price</dt><dd>{formatMinorCurrency(service.priceMinor, service.currency)}</dd></div><div><dt>Category</dt><dd>{category?.name || shortId(service.categoryId)}</dd></div></dl>
+          <header><div><p className="admin-kicker">{t('admin.serviceDetail.statusOverview')}</p><h2>{t('admin.serviceDetail.controls')}</h2></div></header>
+          <dl className="admin-provider-detail-list"><div><dt>{t('admin.services.columns.status')}</dt><dd><StatusChip status={service.status} tone={SERVICE_STATUS_CHIP[service.status]} /></dd></div><div><dt>{t('admin.services.price')}</dt><dd>{formatMinorCurrency(service.priceMinor, service.currency)}</dd></div><div><dt>{t('admin.services.category')}</dt><dd>{category?.name || shortId(service.categoryId)}</dd></div></dl>
           <footer className="admin-row-actions admin-service-status-actions">
-            {service.status !== 'active' && <button className="admin-primary-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('active')}>{statusTarget === 'active' ? 'Activating…' : 'Activate'}</button>}
-            {service.status !== 'draft' && <button className="admin-secondary-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('draft')}>{statusTarget === 'draft' ? 'Updating…' : 'Move to Draft'}</button>}
-            {service.status !== 'archived' && <button className="danger-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('archived')}>{statusTarget === 'archived' ? 'Archiving…' : 'Archive'}</button>}
-            {service.status !== 'inactive' && <button className="danger-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('inactive')}>{statusTarget === 'inactive' ? 'Deactivating…' : 'Deactivate'}</button>}
+            {service.status !== 'active' && <button className="admin-primary-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('active')}>{statusTarget === 'active' ? t('admin.serviceDetail.activating') : t('admin.serviceDetail.activate')}</button>}
+            {service.status !== 'draft' && <button className="admin-secondary-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('draft')}>{statusTarget === 'draft' ? t('admin.serviceDetail.updating') : t('admin.serviceDetail.moveDraft')}</button>}
+            {service.status !== 'archived' && <button className="danger-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('archived')}>{statusTarget === 'archived' ? t('admin.serviceDetail.archiving') : t('admin.serviceDetail.archive')}</button>}
+            {service.status !== 'inactive' && <button className="danger-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('inactive')}>{statusTarget === 'inactive' ? t('admin.services.deactivating') : t('admin.services.deactivate')}</button>}
           </footer>
         </section>
         <section className="admin-panel admin-provider-detail-wide">
-          <header><div><p className="admin-kicker">Service content</p><h2>Edit listing details</h2></div></header>
+          <header><div><p className="admin-kicker">{t('admin.serviceDetail.content')}</p><h2>{t('admin.serviceDetail.edit')}</h2></div></header>
           <form className="admin-service-form" onSubmit={saveService}>
-            <label>Category<select value={form.categoryId} required onChange={(event) => setForm({ ...form, categoryId: event.target.value })}>{form.categoryId && !categories.some((item) => item.id === form.categoryId) && <option value={form.categoryId}>Current category ({shortId(form.categoryId)})</option>}<option value="">Select a category</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <label>Service name<input minLength={2} maxLength={160} required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
-            <label className="admin-service-form-wide">Description<textarea rows={6} maxLength={5000} required value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
-            <label>Price<input type="number" min="0" step="any" required value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
-            <label>Currency<input minLength={3} maxLength={3} required value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value.toUpperCase() })} /></label>
-            <label className="admin-service-form-wide">Skills <span>Separate with commas</span><input value={form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} /></label>
-            <div className="admin-service-form-actions admin-service-form-wide"><button className="admin-primary-action" type="submit" disabled={saveBusy || statusBusy}>{saveBusy ? 'Saving…' : 'Save Changes'}</button></div>
+            <label>{t('admin.services.category')}<select value={form.categoryId} required onChange={(event) => setForm({ ...form, categoryId: event.target.value })}>{form.categoryId && !categories.some((item) => item.id === form.categoryId) && <option value={form.categoryId}>{t('admin.serviceDetail.currentCategory', { id: shortId(form.categoryId) })}</option>}<option value="">{t('admin.serviceDetail.selectCategory')}</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label>{t('admin.serviceDetail.name')}<input minLength={2} maxLength={160} required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
+            <label className="admin-service-form-wide">{t('admin.serviceDetail.description')}<textarea rows={6} maxLength={5000} required value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+            <label>{t('admin.services.price')}<input type="number" min="0" step="any" required value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
+            <label>{t('admin.serviceDetail.currency')}<input minLength={3} maxLength={3} required value={form.currency} onChange={(event) => setForm({ ...form, currency: event.target.value.toUpperCase() })} /></label>
+            <label className="admin-service-form-wide">{t('admin.serviceDetail.skills')} <span>{t('admin.serviceDetail.skillsHint')}</span><input value={form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} /></label>
+            <div className="admin-service-form-actions admin-service-form-wide"><button className="admin-primary-action" type="submit" disabled={saveBusy || statusBusy}>{saveBusy ? t('admin.serviceDetail.saving') : t('admin.serviceDetail.save')}</button></div>
           </form>
         </section>
         <section className="admin-panel admin-provider-detail-wide">
-          <header><div><p className="admin-kicker">Service record</p><h2>Identifiers and dates</h2></div></header>
-          <dl className="admin-provider-detail-grid"><div><dt>Service ID</dt><dd>{service.id}</dd></div><div><dt>Provider</dt><dd>{provider?.businessName || 'Name unavailable'}<br />{service.providerId}</dd></div><div><dt>Category</dt><dd>{category?.name || 'Name unavailable'}<br />{service.categoryId}</dd></div><div><dt>Created</dt><dd>{formatDate(service.createdAt)}</dd></div><div><dt>Last updated</dt><dd>{formatDate(service.updatedAt)}</dd></div><div><dt>Currency</dt><dd>{service.currency}</dd></div></dl>
+          <header><div><p className="admin-kicker">{t('admin.serviceDetail.record')}</p><h2>{t('admin.serviceDetail.identifiers')}</h2></div></header>
+          <dl className="admin-provider-detail-grid"><div><dt>{t('admin.serviceDetail.serviceId')}</dt><dd>{service.id}</dd></div><div><dt>{t('admin.services.provider')}</dt><dd>{provider?.businessName || t('admin.serviceDetail.nameUnavailable')}<br />{service.providerId}</dd></div><div><dt>{t('admin.services.category')}</dt><dd>{category?.name || t('admin.serviceDetail.nameUnavailable')}<br />{service.categoryId}</dd></div><div><dt>{t('admin.providerDetail.created')}</dt><dd>{formatDate(service.createdAt)}</dd></div><div><dt>{t('admin.providerDetail.updated')}</dt><dd>{formatDate(service.updatedAt)}</dd></div><div><dt>{t('admin.serviceDetail.currency')}</dt><dd>{service.currency}</dd></div></dl>
         </section>
       </div>}
     </PageState>
@@ -972,24 +970,26 @@ function credentialDate(value: string | null) {
 }
 
 function CredentialDetails({ credential }: { credential: AdminCredential }) {
-  return <details><summary>View details<span className="sr-only"> for {credential.credentialName || credential.credentialTypeCode}</span></summary>
+  const { t } = useTranslation();
+  return <details><summary>{t('admin.credentials.viewDetails')}<span className="sr-only"> {t('admin.credentials.forCredential', { name: credential.credentialName || credential.credentialTypeCode })}</span></summary>
     <dl className="admin-credential-details">
-      <div><dt>Credential ID</dt><dd>{credential.id}</dd></div>
-      {credential.categoryId && <div><dt>Category ID</dt><dd>{credential.categoryId}</dd></div>}
-      {credential.credentialNumber && <div><dt>Credential number</dt><dd>{credential.credentialNumber}</dd></div>}
-      <div><dt>Visibility</dt><dd>{credential.isPublic ? 'Public' : 'Private'}</dd></div>
-      <div><dt>Verified at</dt><dd>{formatDate(credential.verifiedAt)}</dd></div>
-      {credential.rejectionReason && <div><dt>Returned rejection reason</dt><dd>{credential.rejectionReason}</dd></div>}
-      <div><dt>Created</dt><dd>{formatDate(credential.createdAt)}</dd></div>
-      <div><dt>Updated</dt><dd>{formatDate(credential.updatedAt)}</dd></div>
-      {credential.originalFilename && <div><dt>Original file name</dt><dd>{credential.originalFilename}</dd></div>}
-      {credential.mimeType && <div><dt>File type</dt><dd>{credential.mimeType}</dd></div>}
-      {credential.sizeBytes != null && <div><dt>File size</dt><dd>{credential.sizeBytes} bytes</dd></div>}
+      <div><dt>{t('admin.credentials.credentialId')}</dt><dd>{credential.id}</dd></div>
+      {credential.categoryId && <div><dt>{t('admin.credentials.categoryId')}</dt><dd>{credential.categoryId}</dd></div>}
+      {credential.credentialNumber && <div><dt>{t('admin.credentials.credentialNumber')}</dt><dd>{credential.credentialNumber}</dd></div>}
+      <div><dt>{t('admin.credentials.visibility')}</dt><dd>{credential.isPublic ? t('admin.credentials.public') : t('admin.credentials.private')}</dd></div>
+      <div><dt>{t('admin.credentials.verifiedAt')}</dt><dd>{formatDate(credential.verifiedAt)}</dd></div>
+      {credential.rejectionReason && <div><dt>{t('admin.credentials.rejectionReason')}</dt><dd>{credential.rejectionReason}</dd></div>}
+      <div><dt>{t('admin.credentials.created')}</dt><dd>{formatDate(credential.createdAt)}</dd></div>
+      <div><dt>{t('admin.credentials.updated')}</dt><dd>{formatDate(credential.updatedAt)}</dd></div>
+      {credential.originalFilename && <div><dt>{t('admin.credentials.originalFilename')}</dt><dd>{credential.originalFilename}</dd></div>}
+      {credential.mimeType && <div><dt>{t('admin.credentials.fileType')}</dt><dd>{credential.mimeType}</dd></div>}
+      {credential.sizeBytes != null && <div><dt>{t('admin.credentials.fileSize')}</dt><dd>{t('admin.credentials.bytes', { count: credential.sizeBytes })}</dd></div>}
     </dl>
   </details>;
 }
 
 export function AdminCredentialsPage() {
+  const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const providerId = search.get('providerId')?.trim() || '';
   const page = pageFrom(search.get('page'));
@@ -1010,22 +1010,22 @@ export function AdminCredentialsPage() {
   const credentials = records.data?.credentials || [];
   const today = new Date().toISOString().slice(0, 10);
   return <main className="admin-page"><div className="admin-shell admin-credentials">
-    <PageHeader eyebrow="Admin workspace" title="Provider credential viewer" copy="View provider information and credential materials. Review decisions are not available in this workspace." />
-    <Link className="admin-secondary-action" to={`/admin/providers${listQuery.size ? `?${listQuery}` : ''}`}>Back to provider list</Link>
-    {!providerId ? <p className="admin-state">Please select a provider from the provider list.</p> : <>
-      <section aria-label="Provider information">
+    <PageHeader eyebrow={t('admin.workspace')} title={t('admin.credentials.viewerTitle')} copy={t('admin.credentials.viewerCopy')} />
+    <Link className="admin-secondary-action" to={`/admin/providers${listQuery.size ? `?${listQuery}` : ''}`}>{t('admin.credentials.backToProviders')}</Link>
+    {!providerId ? <p className="admin-state">{t('admin.credentials.selectFromProviders')}</p> : <>
+      <section aria-label={t('admin.credentials.providerInformation')}>
         <PageState loading={profile.loading} error={profile.error} empty={false} retry={profile.retry}>
-          {provider && <article className="admin-record-card"><h2>{provider.businessName}</h2><p>{provider.profileDescription || 'No profile description provided.'}</p>
-            <dl className="admin-facts"><div><dt>Experience</dt><dd>{provider.experienceYears} years</dd></div><div><dt>Provider verification status</dt><dd><StatusChip status={provider.verificationStatus} /></dd></div></dl>
+          {provider && <article className="admin-record-card"><h2>{provider.businessName}</h2><p>{provider.profileDescription || t('admin.providers.noDescription')}</p>
+            <dl className="admin-facts"><div><dt>{t('admin.providers.experience')}</dt><dd>{t('admin.providers.experienceYears', { years: provider.experienceYears })}</dd></div><div><dt>{t('admin.credentials.providerVerificationStatus')}</dt><dd><StatusChip status={provider.verificationStatus} /></dd></div></dl>
           </article>}
         </PageState>
       </section>
-      <section aria-label="Credential records"><h2>Credential records</h2>
-        <PageState loading={records.loading} error={records.error} empty={!credentials.length} retry={records.retry} emptyCopy="This provider has no credential records available to view.">
-          <div className="admin-table-wrap" role="region" aria-label="Credential table, scroll horizontally on smaller screens" tabIndex={0}>
-            <table className="admin-table admin-credential-table"><caption>Provider credential records — certificate status is separate from provider verification status.</caption><thead><tr><th scope="col">Credential / type</th><th scope="col">Issuer</th><th scope="col">Credential status</th><th scope="col">Issued</th><th scope="col">Expires</th><th scope="col">Details and material</th></tr></thead>
-              <tbody>{credentials.map(credential => <tr key={credential.id}><td><strong>{credential.credentialName || 'Unnamed credential'}</strong><small>{readable(credential.credentialTypeCode)}</small></td><td>{credential.issuer || '—'}</td><td><StatusChip status={credential.verificationStatus} /></td><td>{credentialDate(credential.issueDate)}</td><td>{credentialDate(credential.expiryDate)}{credential.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(credential.expiryDate) && credential.expiryDate < today && <small>Expiry date has passed (UTC date). Status is unchanged.</small>}</td><td><CredentialDetails credential={credential} />
-                {credential.originalFilename?.trim() ? <AdminCredentialFile key={`${providerId}:${page}:${credential.id}`} providerId={providerId} credential={credential} /> : <p>No accessible material information.</p>}
+      <section aria-label={t('admin.credentials.records')}><h2>{t('admin.credentials.records')}</h2>
+        <PageState loading={records.loading} error={records.error} empty={!credentials.length} retry={records.retry} emptyCopy={t('admin.credentials.emptyForProvider')}>
+          <div className="admin-table-wrap" role="region" aria-label={t('admin.credentials.tableRegion')} tabIndex={0}>
+            <table className="admin-table admin-credential-table"><caption>{t('admin.credentials.caption')}</caption><thead><tr><th scope="col">{t('admin.credentials.columns.credential')}</th><th scope="col">{t('admin.credentials.columns.issuer')}</th><th scope="col">{t('admin.credentials.columns.status')}</th><th scope="col">{t('admin.credentials.columns.issued')}</th><th scope="col">{t('admin.credentials.columns.expires')}</th><th scope="col">{t('admin.credentials.columns.details')}</th></tr></thead>
+              <tbody>{credentials.map(credential => <tr key={credential.id}><td><strong>{credential.credentialName || t('admin.credentials.unnamed')}</strong><small>{t(`admin.credentialTypes.${credential.credentialTypeCode}`, { defaultValue: readable(credential.credentialTypeCode) })}</small></td><td>{credential.issuer || '—'}</td><td><StatusChip status={credential.verificationStatus} /></td><td>{credentialDate(credential.issueDate)}</td><td>{credentialDate(credential.expiryDate)}{credential.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(credential.expiryDate) && credential.expiryDate < today && <small>{t('admin.credentials.expiredNote')}</small>}</td><td><CredentialDetails credential={credential} />
+                {credential.originalFilename?.trim() ? <AdminCredentialFile key={`${providerId}:${page}:${credential.id}`} providerId={providerId} credential={credential} /> : <p>{t('admin.credentials.noMaterial')}</p>}
               </td></tr>)}</tbody>
             </table>
           </div>
@@ -1033,7 +1033,7 @@ export function AdminCredentialsPage() {
         </PageState>
       </section>
     </>}
-    <p className="admin-limit-note">Provider account, operational and verification states are separate from individual credential status. Empty credential records do not establish whether a verification application was submitted.</p>
+    <p className="admin-limit-note">{t('admin.credentials.viewerLimitNote')}</p>
   </div></main>;
 }
 
@@ -1047,6 +1047,7 @@ function processorName(processor: string) {
 }
 
 export function AdminPaymentsPage() {
+  const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const page = pageFrom(search.get('page'));
   const rawStatus = search.get('status');
@@ -1079,22 +1080,23 @@ export function AdminPaymentsPage() {
   };
 
   return <main className="admin-page"><div className="admin-shell">
-    <PageHeader eyebrow="Finance" title="Payment Records" copy="View platform payment records and page-level amounts without treating gross payments as net income." />
-    <div className="admin-toolbar"><label>Payment status<select value={status || ''} onChange={(event) => setFilter(event.target.value)}><option value="">All statuses</option>{PAYMENT_STATUSES.map((value) => <option key={value} value={value}>{readable(value)}</option>)}</select></label><span>{pagination.total} payment records</span></div>
-    {!!Object.keys(totals).length && <section className="admin-amount-summary" aria-label="Current page amount summary"><div><p>Current page</p><strong>{payments.length} records shown</strong></div>{Object.entries(totals).map(([currency, amount]) => <div key={currency}><p>{currency} listed / succeeded</p><strong>{formatMinorCurrency(amount.listed, currency)} / {formatMinorCurrency(amount.succeeded, currency)}</strong></div>)}</section>}
+    <PageHeader eyebrow={t('admin.payments.eyebrow')} title={t('admin.payments.title')} copy={t('admin.payments.copy')} />
+    <div className="admin-toolbar"><label>{t('admin.payments.statusFilter')}<select value={status || ''} onChange={(event) => setFilter(event.target.value)}><option value="">{t('admin.payments.allStatuses')}</option>{PAYMENT_STATUSES.map((value) => <option key={value} value={value}>{t(`admin.status.payment.${value}`)}</option>)}</select></label><span>{t('admin.payments.totalRecords', { total: pagination.total })}</span></div>
+    {!!Object.keys(totals).length && <section className="admin-amount-summary" aria-label={t('admin.payments.summaryLabel')}><div><p>{t('admin.payments.currentPage')}</p><strong>{t('admin.payments.recordsShown', { shown: payments.length })}</strong></div>{Object.entries(totals).map(([currency, amount]) => <div key={currency}><p>{t('admin.payments.listedSucceeded', { currency })}</p><strong>{formatMinorCurrency(amount.listed, currency)} / {formatMinorCurrency(amount.succeeded, currency)}</strong></div>)}</section>}
     <PageState loading={loading} error={error} empty={!payments.length}>
-      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Payment</th><th>Booking / Payer</th><th>Source</th><th>Status</th><th>Amount</th><th>Created / Paid</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.id}><td><strong>{shortId(payment.id)}</strong><small>{payment.externalPaymentId ? shortId(payment.externalPaymentId) : 'No external reference'}</small></td><td><strong>{shortId(payment.bookingId)}</strong><small>{shortId(payment.payerId)}</small></td><td>{processorName(payment.processor)}</td><td><StatusChip status={payment.status} tone={PAYMENT_CHIP[payment.status]} /></td><td>{formatMinorCurrency(payment.amountMinor, payment.currency)}</td><td><strong>{formatDate(payment.createdAt)}</strong><small>Paid {formatDate(payment.paidAt)}</small></td></tr>)}</tbody></table></div>
+      <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{t('admin.payments.columns.payment')}</th><th>{t('admin.payments.columns.bookingPayer')}</th><th>{t('admin.payments.columns.source')}</th><th>{t('admin.payments.columns.status')}</th><th>{t('admin.payments.columns.amount')}</th><th>{t('admin.payments.columns.createdPaid')}</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.id}><td><strong>{shortId(payment.id)}</strong><small>{payment.externalPaymentId ? shortId(payment.externalPaymentId) : t('admin.payments.noExternalReference')}</small></td><td><strong>{shortId(payment.bookingId)}</strong><small>{shortId(payment.payerId)}</small></td><td>{payment.processor === 'workshop_ai_mock' ? t('admin.payments.mockProcessor') : processorName(payment.processor)}</td><td><StatusChip status={payment.status} tone={PAYMENT_CHIP[payment.status]} /></td><td>{formatMinorCurrency(payment.amountMinor, payment.currency)}</td><td><strong>{formatDate(payment.createdAt)}</strong><small>{t('admin.payments.paidOn', { date: formatDate(payment.paidAt) })}</small></td></tr>)}</tbody></table></div>
       <Pager pagination={pagination} onPage={goToPage} />
     </PageState>
-    <p className="admin-limit-note">Amount summaries cover only the records on this page and remain separated by currency. Refund amounts, fees and net revenue are not available from this API.</p>
+    <p className="admin-limit-note">{t('admin.payments.limitNote')}</p>
   </div></main>;
 }
 
 export function AdminAccountPage() {
+  const { t } = useTranslation();
   const { user } = useAuth();
   if (!user) return null;
   return <main className="admin-page"><div className="admin-shell admin-shell--narrow">
-    <PageHeader eyebrow="Admin workspace" title="My Account" copy="Your signed-in administrator account details." />
-    <section className="admin-account-card"><div className="admin-account-identity"><span aria-hidden="true">{user.displayName.slice(0, 1).toUpperCase()}</span><div><h2>{user.displayName}</h2><p>{user.email}</p></div></div><dl className="admin-account-facts"><div><dt>Phone</dt><dd>{user.phone || 'Not provided'}</dd></div><div><dt>Account status</dt><dd><StatusChip status={user.accountStatus} /></dd></div><div><dt>Roles</dt><dd>{user.roles.map(readable).join(', ')}</dd></div><div><dt>Account created</dt><dd>{formatDate(user.createdAt)}</dd></div></dl></section>
+    <PageHeader eyebrow={t('admin.workspace')} title={t('admin.account.title')} copy={t('admin.account.copy')} />
+    <section className="admin-account-card"><div className="admin-account-identity"><span aria-hidden="true">{user.displayName.slice(0, 1).toUpperCase()}</span><div><h2>{user.displayName}</h2><p>{user.email}</p></div></div><dl className="admin-account-facts"><div><dt>{t('admin.account.phone')}</dt><dd>{user.phone || t('admin.account.notProvided')}</dd></div><div><dt>{t('admin.account.accountStatus')}</dt><dd><StatusChip status={user.accountStatus} /></dd></div><div><dt>{t('admin.account.roles')}</dt><dd>{user.roles.map((role) => t(`admin.status.role.${role}`)).join(', ')}</dd></div><div><dt>{t('admin.account.created')}</dt><dd>{formatDate(user.createdAt)}</dd></div></dl></section>
   </div></main>;
 }
