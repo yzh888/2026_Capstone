@@ -12,7 +12,7 @@ import { MessagesPage, mergeMessages } from './MessagesPage';
 import type { Conversation, Message, ProviderProfile, ServiceRequest } from '../types/api';
 const socket = vi.hoisted(() => ({ connected: false, on: vi.fn(), off: vi.fn(), emit: vi.fn(), connect: vi.fn(), disconnect: vi.fn() }));
 vi.mock('socket.io-client', () => ({ io: () => socket }));
-vi.mock('../api/support', () => ({ supportApi: { list: vi.fn(), listAll: vi.fn(), get: vi.fn(), messages: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), unreadMessageNotifications: vi.fn(), markNotificationRead: vi.fn() } }));
+vi.mock('../api/support', () => ({ supportApi: { customerActivityNotifications: vi.fn(), providerUnreadMessageNotifications: vi.fn(), providerActivityNotifications: vi.fn(), list: vi.fn(), listAll: vi.fn(), get: vi.fn(), messages: vi.fn(), createConversation: vi.fn(), sendMessage: vi.fn(), unreadMessageNotifications: vi.fn(), markNotificationRead: vi.fn() } }));
 vi.mock('../api/provider', () => ({ providerApi: { getPublic: vi.fn(), getCurrent: vi.fn() } }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { provider: vi.fn(), request: vi.fn() } }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
@@ -24,6 +24,9 @@ function mount(path = '/customer/messages/c1') {
 }
 beforeEach(() => {
   vi.resetAllMocks(); auth();
+  vi.mocked(supportApi.customerActivityNotifications).mockResolvedValue([]);
+  vi.mocked(supportApi.providerUnreadMessageNotifications).mockImplementation((..._args) => supportApi.unreadMessageNotifications());
+  vi.mocked(supportApi.providerActivityNotifications).mockResolvedValue({ requests: [], bookings: [] });
   vi.mocked(supportApi.list).mockResolvedValue({ conversations: [c, { ...c, id: 'c2' }], pagination: { page: 1, limit: 20, total: 2, totalPages: 1 } });
   vi.mocked(supportApi.listAll).mockResolvedValue([c, { ...c, id: 'c2' }]);
   vi.mocked(providerApi.getCurrent).mockResolvedValue({ provider: { id: 'my-provider' } as ProviderProfile });
@@ -60,7 +63,8 @@ describe('Messages workspace', () => {
     expect(screen.getByLabelText('Your message')).toHaveValue('Can you help?');
     expect(supportApi.sendMessage).toHaveBeenCalledTimes(1);
   });
-  it('prevents duplicate clicks and merges confirmed sends with later refreshes', async () => {
+  it('prevents duplicate sends and deduplicates confirmed messages when loading earlier history', async () => {
+    vi.mocked(supportApi.messages).mockResolvedValue({ messages: [m], oldestPage: 2, lastPage: 2 });
     const user = userEvent.setup(); mount(); await screen.findByText('Original enquiry');
     let resolve!: (value: { message: Message }) => void;
     vi.mocked(supportApi.sendMessage).mockReturnValue(new Promise((r) => { resolve = r; }));
@@ -70,17 +74,29 @@ describe('Messages workspace', () => {
     const sent = { ...m, id: 'm2', body: 'Thanks', sentAt: '2026-09-16T00:01:00Z' };
     await act(async () => resolve({ message: sent }));
     expect(screen.getByLabelText('Your message')).toHaveValue('');
-    vi.mocked(supportApi.messages).mockResolvedValue({ messages: [m, sent], oldestPage: 1, lastPage: 1 });
-    await user.click(screen.getByRole('button', { name: 'Refresh messages' }));
+    expect(screen.queryByRole('button', { name: 'Refresh messages' })).not.toBeInTheDocument();
+    const earlier = { ...m, id: 'earlier', body: 'Earlier enquiry', sentAt: '2026-09-15T00:00:00Z' };
+    vi.mocked(supportApi.messages).mockResolvedValue({ messages: [earlier, m, sent], oldestPage: 1, lastPage: 2 });
+    await user.click(screen.getByRole('button', { name: 'Load earlier messages' }));
+    await screen.findByText('Earlier enquiry');
+    expect(supportApi.messages).toHaveBeenLastCalledWith('c1', { beforePage: 1 }, expect.any(AbortSignal));
     await waitFor(() => expect(screen.getAllByText('Thanks')).toHaveLength(1));
+    expect(supportApi.sendMessage).toHaveBeenCalledTimes(1);
   });
-  it('retains messages when refresh fails and offers retry', async () => {
+  it('retains messages when earlier history fails and recovers through Retry messages', async () => {
+    vi.mocked(supportApi.messages).mockResolvedValue({ messages: [m], oldestPage: 2, lastPage: 2 });
     const user = userEvent.setup(); mount(); await screen.findByText('Original enquiry');
-    vi.mocked(supportApi.messages).mockRejectedValue(new Error('Connection unavailable'));
-    await user.click(screen.getByRole('button', { name: 'Refresh messages' }));
+    vi.mocked(supportApi.messages).mockRejectedValueOnce(new Error('Connection unavailable'));
+    await user.click(screen.getByRole('button', { name: 'Load earlier messages' }));
     await screen.findByText('Connection unavailable');
     expect(screen.getByText('Original enquiry')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry messages' })).toBeInTheDocument();
+    vi.mocked(supportApi.messages).mockResolvedValue({ messages: [m], oldestPage: 2, lastPage: 2 });
+    await user.click(screen.getByRole('button', { name: 'Retry messages' }));
+    await waitFor(() => expect(screen.queryByText('Connection unavailable')).not.toBeInTheDocument());
+    expect(screen.getAllByText('Original enquiry')).toHaveLength(1);
+    expect(supportApi.messages).toHaveBeenCalledTimes(3);
+    expect(supportApi.sendMessage).not.toHaveBeenCalled();
   });
   it('ignores a late response from the previous conversation', async () => {
     let resolve!: (value: { messages: Message[]; oldestPage: number; lastPage: number }) => void;
