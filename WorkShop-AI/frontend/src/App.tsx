@@ -12,6 +12,7 @@ import { LoadingScreen } from "./components/LoadingScreen";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { LandingPage } from "./pages/LandingPage";
+import { HelpCenterPage } from "./pages/HelpCenterPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OAuthCallbackPage } from "./pages/OAuthCallbackPage";
 import { ProfilePage } from "./pages/ProfilePage";
@@ -37,7 +38,7 @@ import { MessagesPage } from "./pages/MessagesPage";
 import { AdminAccountPage, AdminCredentialsPage, AdminCustomerDetailPage, AdminCustomersPage, AdminPaymentsPage, AdminProviderDetailPage, AdminProvidersPage, AdminServiceDetailPage, AdminServicesPage } from "./pages/AdminPages";
 
 const AssistantPage = lazy(() => import('./pages/AssistantPage').then(module => ({ default: module.AssistantPage })));
-function AssistantRoute() { return <Suspense fallback={<LoadingScreen />}><AssistantPage /></Suspense>; }
+function AssistantRoute() { return <Suspense fallback={<LoadingScreen message="Loading your assistant…" />}><AssistantPage /></Suspense>; }
 
 function HomeRedirect() {
   const auth = useAuth();
@@ -61,6 +62,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<HomeRedirect />} />
+      <Route path="/help" element={<HelpCenterPage />} />
+      <Route path="/faq" element={<HelpCenterPage faqOnly />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/auth/callback" element={<OAuthCallbackPage />} />

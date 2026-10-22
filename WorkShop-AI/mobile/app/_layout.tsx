@@ -48,6 +48,7 @@ function RootNavigator() {
         <Stack.Protected guard={isAuthenticated && isProvider}>
           <Stack.Screen name="(provider)" />
         </Stack.Protected>
+        <Stack.Screen name="help" options={{ headerShown: true, title: 'Help Center' }} />
         <Stack.Protected guard={false}>
           <Stack.Screen name="modal" />
         </Stack.Protected>

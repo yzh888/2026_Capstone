@@ -100,6 +100,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
     <div
       className={`workspace-layout workspace-layout--${activeRole}`}
     >
+      <a className="skip-link" href="#workspace-main">Skip to content</a>
       {activeRole === "customer" ? (
         <header className="customer-navbar">
           <div className="customer-navbar-inner">
@@ -120,6 +121,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
             </nav>
 
             <div className="customer-navbar-actions">
+              <NavLink to="/help">Help</NavLink>
               <NavLink to="/customer/account">Account</NavLink>
               <button
                 className="customer-navbar-signout"
@@ -203,6 +205,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
             </nav>
 
             <div className="workspace-sidebar-footer">
+              <NavLink to="/help" onClick={() => setMenuOpen(false)}>Help Center</NavLink>
               <NavLink
                 to={`${home}/account`}
                 onClick={() => setMenuOpen(false)}
@@ -222,7 +225,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
         </>
       )}
 
-      <div className="workspace-content">
+      <div className="workspace-content" id="workspace-main" tabIndex={-1}>
         {error && (
           <div className="global-notice" role="alert">
             {error}
