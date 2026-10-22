@@ -23,13 +23,13 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-it('filters the complete request list by the existing backend status query', async () => {
+it('excludes booked requests from Requests and preserves that exclusion when filtering by status', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter initialEntries={['/customer/requests']}><CustomerRequestsPage /></MemoryRouter>);
 
-  await waitFor(() => expect(serviceRequestsApi.list).toHaveBeenCalledWith(1, 10, undefined));
+  await waitFor(() => expect(serviceRequestsApi.list).toHaveBeenCalledWith(1, 10, undefined, 'booked'));
   await user.selectOptions(screen.getByLabelText('Status'), 'quoted');
-  await waitFor(() => expect(serviceRequestsApi.list).toHaveBeenLastCalledWith(1, 10, 'quoted'));
+  await waitFor(() => expect(serviceRequestsApi.list).toHaveBeenLastCalledWith(1, 10, 'quoted', 'booked'));
   expect(screen.getByRole('option', { name: 'Quoted' })).toBeInTheDocument();
   expect(await screen.findByRole('heading', { name: 'No requests match this status' })).toBeInTheDocument();
 });

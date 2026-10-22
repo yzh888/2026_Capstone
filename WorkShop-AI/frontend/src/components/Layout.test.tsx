@@ -7,8 +7,11 @@ import { useAuth } from '../auth/AuthContext';
 import { RoleGuard } from '../routes/RoleGuard';
 import { supportApi } from '../api/support';
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
-vi.mock('../api/support', () => ({ supportApi: { unreadMessageNotifications: vi.fn() } }));
+vi.mock('../api/support', () => ({ supportApi: { customerActivityNotifications: vi.fn(), providerUnreadMessageNotifications: vi.fn(), providerActivityNotifications: vi.fn(), unreadMessageNotifications: vi.fn() } }));
 beforeEach(() => {
+  vi.mocked(supportApi.customerActivityNotifications).mockResolvedValue([]);
+  vi.mocked(supportApi.providerUnreadMessageNotifications).mockImplementation((..._args) => supportApi.unreadMessageNotifications());
+  vi.mocked(supportApi.providerActivityNotifications).mockResolvedValue({ requests: [], bookings: [] });
   vi.mocked(useAuth).mockReturnValue({ user: { id: 'dual', roles: ['customer', 'provider'] } } as ReturnType<typeof useAuth>);
   vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([]);
 });
