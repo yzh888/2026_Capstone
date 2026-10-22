@@ -1,0 +1,49 @@
+{
+  "categoryComplaintTypeMap": {
+    "air-conditioner-maintenance": [
+      "HEAT/HOT WATER",
+      "Indoor Air Quality"
+    ],
+    "cleaning": [
+      "UNSANITARY CONDITION",
+      "Dirty Condition",
+      "Residential Disposal Complaint"
+    ],
+    "electrician": [
+      "ELECTRIC",
+      "Electrical"
+    ],
+    "home-appliance-repair": [
+      "APPLIANCE"
+    ],
+    "locksmith": [
+      "DOOR/WINDOW"
+    ],
+    "plumbing": [
+      "PLUMBING",
+      "Plumbing",
+      "General Construction/Plumbing",
+      "WATER LEAK",
+      "Water System",
+      "Sewer"
+    ]
+  },
+  "dataset": "nyc_311_daily_demand_2024_2025.csv",
+  "dateEndInclusive": "2025-12-31",
+  "dateStart": "2024-01-01",
+  "licenceNote": "Use is subject to NYC Open Data Terms of Use.",
+  "privacy": "Only server-side daily aggregates are stored; no addresses or personal data are included.",
+  "purpose": "Proxy demand data for a university-project forecasting MVP; not marketplace orders.",
+  "regions": [
+    "BRONX",
+    "BROOKLYN",
+    "MANHATTAN",
+    "QUEENS",
+    "STATEN ISLAND"
+  ],
+  "rows": 21930,
+  "source": "NYC Open Data \u2014 311 Service Requests from 2020 to Present",
+  "sourceDatasetId": "erm2-nwe9",
+  "sourceUrl": "https://data.cityofnewyork.us/Social-Services/311-Service-Requests-from-2020-to-Present/erm2-nwe9",
+  "totalRequests": 1677717
+}
