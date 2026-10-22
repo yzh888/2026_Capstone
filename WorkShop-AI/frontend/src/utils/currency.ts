@@ -11,3 +11,9 @@ export function formatMinorCurrency(priceMinor: number, currency = 'TRY', locale
     return `${currency} ${(priceMinor / 100).toFixed(2)}`;
   }
 }
+
+export function formatMinorCurrencyExact(priceMinor: number | string, currency = 'TRY', locale = 'tr-TR') {
+  const numeric = typeof priceMinor === 'string' ? Number(priceMinor) : priceMinor;
+  if (!Number.isFinite(numeric)) return `${currency} ${priceMinor}`;
+  return formatMinorCurrency(numeric, currency, locale);
+}

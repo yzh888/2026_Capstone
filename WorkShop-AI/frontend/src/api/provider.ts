@@ -11,6 +11,7 @@ import type {
   ProviderProfile,
   Review,
   Service,
+  ServiceDescriptionDraft,
   ServiceArea,
   ServicePayload,
 } from "../types/api";
@@ -48,6 +49,18 @@ export const providerApi = {
     apiRequest<{ service: Service }>(`/services/${id}`),
   createService: (payload: ServicePayload) =>
     apiRequest<{ service: Service }>("/services", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  generateServiceDescription: (payload: {
+    categoryName: string;
+    title: string;
+    skills: string[];
+    serviceDetails?: string;
+    tone?: "professional" | "friendly" | "concise";
+    language?: "en" | "tr";
+  }) =>
+    apiRequest<{ draft: ServiceDescriptionDraft }>("/services/generate-description", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
