@@ -1,6 +1,8 @@
 # Pricing V1a Backend delivery contract
 
-Version: Executive scope correction, 2026-10-22. This describes the accepted Backend implementation and its delivery gates. Backend delivery acceptance is not production-release approval.
+Version: Product development sprint, 2026-10-22. This describes the accepted Backend implementation and its delivery gates. Backend delivery acceptance is not production-release approval.
+
+**Product status: incomplete and not accepted.** The subsequent product sprint adds provider declaration/review collection, policy-gated real-table analysis components, owned-quote comparison and a guarded synthetic V3 customer flow. It does not establish genuine real-market acceptance or deliver demand, time or historical pricing. See [product development contract](pricing-product-development.md) and the [unapproved Director policy proposal](pricing-product-policy-proposal.md). The original 68-file foundation and its acceptance below remain historical evidence; the new product changes are a separate delivery.
 
 ## Scope and defaults
 
@@ -20,7 +22,7 @@ Synthetic fixtures and schema-valid approval labels are test data, not organizat
 
 The composed durable path does not import `tools/pricing-staging-dispatcher.js` or `tools/get-market-price-insights.js`. They retain the older Slice C, in-memory, non-authoritative classification contract used by permanent tests, including `v3-pricing-fixture.js` and `d1r-evidence.unit.test.js`. Removing them would remove tested compatibility behavior. `tools/pricing-stage.contract.js` is also imported by the durable runtime for the shared tool name/version, empty arguments and native definition. These modules remain for those actual references; the staging dispatcher must not replace durable admission or dispatch.
 
-The small finalization wrapper composes fresh grounding with deterministic rendering and enforces its disabled mode. The durable-admission wrapper requires the injected transaction to commit before returning and checks deadlines. Source Capture records the original acquisition for independent evidence validation. These establish distinct correctness boundaries and remain intact. No unused runtime executor, Pricing-only model transport or removable infrastructure dependency was demonstrated; this scope correction changes documentation only.
+The small finalization wrapper composes fresh grounding with deterministic rendering and enforces its disabled mode. The durable-admission wrapper requires the injected transaction to commit before returning and checks deadlines. Source Capture records the original acquisition for independent evidence validation. These establish distinct correctness boundaries and remain intact. The earlier scope-correction delivery found no justified runtime removal and changed documentation only; subsequent product extensions are documented separately above.
 
 ### Composition of the accepted 68-file commit
 

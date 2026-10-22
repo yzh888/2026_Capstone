@@ -41,6 +41,9 @@ Migration order:
 21. `021_provider_verification_snapshots.sql`
 22. `022_customer_account_auth_version.sql`
 23. `023_provider_operational_status.sql`
+24. `024_pricing_declarations.sql`
+
+Migration `024` adds `pricing_declarations` for explicitly confirmed provider listing/quote terms, current source amount/currency/category/revision, confirmation time and a separate reviewer/evidence reference. It performs no legacy backfill and grants no production Pricing capability. Exactly one service or quote is referenced; reconfirmation and review are authorized Backend transactions. Test this migration only on a new disposable database before any separately authorized deployment. See `docs/pricing-product-development.md` for collection/API and policy boundaries.
 
 Migration `023` adds `providers.operational_status` with an `active` default, an `active`/`suspended` check, and an index for management queries. It marks Providers whose existing `verification_status` is `suspended` as operationally suspended, while leaving their verification status unchanged. The earlier verification result is not inferred.
 

@@ -32,7 +32,8 @@ const regressions = Object.freeze([
 const characterization = Object.freeze([
   "tests/pricing/coordinate-precision.unit.test.js",
   "tests/pricing/offline-runner.unit.test.js",
-  "tests/pricing/exact-coordinate.unit.test.js"
+  "tests/pricing/exact-coordinate.unit.test.js",
+  "tests/pricing/pricing-product.unit.test.js"
 ]);
 const root = path.resolve(__dirname, '../..');
 const guarded = new Set([...pricing, ...characterization].map(p => path.resolve(root, p)));

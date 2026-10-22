@@ -41,7 +41,7 @@ test('missing Jest test identity fails closed', () => {
 });
 test('manifest has exact original 19+6 and no PostgreSQL or guard modules', () => {
   expect(manifest.pricing).toHaveLength(19); expect(manifest.regressions).toHaveLength(6);
-  expect(new Set([...manifest.pricing, ...manifest.regressions, ...manifest.characterization]).size).toBe(28);
+  expect(new Set([...manifest.pricing, ...manifest.regressions, ...manifest.characterization]).size).toBe(29);
   expect(JSON.stringify(manifest)).not.toMatch(/postgres|[A-Z]:[\\/]/i);
 });
 test.each(['pg','openai','stripe'])('%s SDK import is denied in actual Jest lifecycle', name => {

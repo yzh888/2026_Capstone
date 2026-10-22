@@ -9,7 +9,8 @@ export interface AiContext {
   starts_at?: string | null; ends_at?: string | null; timezone?: string | null;
 }
 export interface CreateConversationInput { client_request_id: string; locale?: string | null; timezone?: string | null }
-export interface SubmitMessageInput { client_request_id: string; expected_revision: number; text: string; context?: AiContext | null }
+export type PricingSelection = {service_id:string}|{quote_id:string};
+export interface SubmitMessageInput { client_request_id: string; expected_revision: number; text: string; context?: AiContext | null; pricing_selection?: PricingSelection; pricing_response_version?: 'pricing-product-v1' }
 export interface AiTaskState {
   problem_description: string | null; category_ids: string[]; location_ref: string | null;
   budget_min_minor: number | null; budget_max_minor: number | null; currency: string | null;
@@ -50,7 +51,16 @@ export interface GroundedResponse {
   coverage: { basis: 'eligible_database_subset'; search_complete: boolean }; caveats: Caveat[];
   metadata: { prompt_version: string | null; schema_version: 'ai-v3-phase4-decision-v1'; location_authority?: LocationAuthority };
 }
-export type PublicResponse = TaskResponse | GroundedResponse;
+export interface PricingResponse {
+  status:'pricing_analysis';clarification:null;message:string;next_action:'review_price_reference'|'manual_search';task_revision:number;
+  pricing:{schema_version:'pricing-insight-public-v1a';outcome:'ok'|'insufficient_data';
+    statistics:{median_minor:string;lower_minor:string;upper_minor:string;interval_label:string}|null;
+    reasons:string[];limitations:{code:string;message:string}[];computed_at:string;expires_at:string;
+    context:unknown;data_source:unknown;accounting:unknown;freshness:unknown;method:unknown};
+  metadata:{schema_version:'ai-v3-pricing-response-v1a';prompt_version:string;location_authority:LocationAuthority;validated_at:string};
+  product_version?:'pricing-product-v1';quotation?:{status:'not_requested'|'cannot_compare'|'compared';message?:string;reason?:string};
+}
+export type PublicResponse = TaskResponse | GroundedResponse | PricingResponse;
 export interface AiConversation { id: string; state_revision: number; task_state: AiTaskState; created_at: string; updated_at: string }
 export interface AiMessage { id: string; turn_id: string | null; sequence_no: string; role: 'user' | 'assistant'; text: string | null; response: PublicResponse | null; status: TurnStatus | null; error_code: string | null; created_at: string; finished_at: string | null }
 export interface ConversationPage extends AiConversation { messages: AiMessage[]; next_cursor: string | null }

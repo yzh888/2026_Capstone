@@ -9,6 +9,14 @@ const fieldNames: Partial<Record<TaskField, string>> = { category_ids: 'Service 
 function AssistantResponse({ response, active, disabled, authorityActive, answer, onDetails }: { response: PublicResponse; active: boolean; disabled: boolean; authorityActive: boolean; answer: (text: string) => void; onDetails: (r: AiRecommendation) => void }) {
   return <>
     <p>{response.message}</p>
+    {response.status==='pricing_analysis'&&<section aria-label="Provider-listed price reference">
+      <strong>{response.pricing.limitations.some(l=>l.code==='SYNTHETIC_DEMONSTRATION_ONLY')?'Synthetic demonstration — not real market evidence':'Provider-listed reference — not a paid-job market average'}</strong>
+      <p>{response.pricing.outcome==='ok'?'Provider-balanced listing reference.':'No comparable numerical reference is available.'}</p>
+      {response.quotation?.status==='compared'&&<p>{response.quotation.message}</p>}
+      {response.quotation?.status==='cannot_compare'&&<p>This quotation cannot be compared: {response.quotation.reason?.replaceAll('_',' ').toLowerCase()}.</p>}
+      <ul>{response.pricing.limitations.map(l=><li key={l.code}>{l.message}</li>)}</ul>
+      <small>Computed {response.pricing.computed_at}. Historical results are not current quotations.</small>
+    </section>}
     {response.status === 'clarification' && response.clarification && <section className="assistant-clarification" aria-label="Clarification question">
       <h3>{response.clarification.question}</h3>
       <p>Details to confirm: {response.clarification.missing_fields.map(f => fieldNames[f] ?? f.replaceAll('_', ' ')).join(', ')}</p>

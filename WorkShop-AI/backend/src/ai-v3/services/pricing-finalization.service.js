@@ -10,6 +10,10 @@ function createPricingFinalization(options={}){
   return Object.freeze({async prepare(decision,scope,client,runtime){
     if(!mapper)throw new PricingEvidenceError('PRICING_EVIDENCE_DISABLED');
     return mapper.render(await grounding.validate(decision,scope,client,runtime),scope,client);
+  },async prepareWithResult(decision,scope,client,runtime){
+    if(!mapper)throw new PricingEvidenceError('PRICING_EVIDENCE_DISABLED');
+    const verified=await grounding.validate(decision,scope,client,runtime);
+    return {dto:mapper.render(verified,scope,client),result:verified.result};
   }});
 }
 module.exports={createPricingFinalization};

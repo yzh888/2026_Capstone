@@ -7,6 +7,7 @@ import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
 import { supportApi } from '../api/support';
 import { ProviderQuoteForm } from '../components/quotes/ProviderQuoteForm';
+import { PricingDeclarationEditor } from '../components/quotes/PricingDeclarationEditor';
 import type { LayoutOutletContext } from '../components/Layout';
 import type { Category, Location, Quote, ServiceRequest } from '../types/api';
 import { formatMinorCurrency } from '../utils/currency';
@@ -113,6 +114,7 @@ export function ProviderRequestDetailPage() {
         <aside className="provider-quote-column">
           {quote ? <section className="request-detail-card provider-own-quote"><div className="card-heading"><div><p className="business-kicker">Your quote</p><h2>Quote details</h2></div><span className={`status-chip ${quote.status}`}>{quote.status}</span></div><strong className="provider-quote-price">{formatMinorCurrency(quote.amountMinor, quote.currency)}</strong><dl><div><dt>Description</dt><dd>{quote.message || 'No description provided.'}</dd></div><div><dt>Expires</dt><dd>{dateTimeLabel(quote.expiresAt)}</dd></div><div><dt>Proposed start</dt><dd>{dateTimeLabel(quote.proposedStartAt)}</dd></div><div><dt>Proposed end</dt><dd>{dateTimeLabel(quote.proposedEndAt)}</dd></div></dl>{quote.status === 'pending' ? <button className="withdraw-quote-button" type="button" onClick={withdraw} disabled={withdrawBusy}>{withdrawBusy ? 'Withdrawing…' : 'Withdraw Quote'}</button> : null}{error ? <p className="error" role="alert">{error}</p> : null}</section> : <section className="request-detail-card"><ProviderQuoteForm request={request} onSubmitted={quoteSubmitted} /></section>}
         </aside>
+        {quote?.status==='pending'&&<PricingDeclarationEditor kind="quote" id={quote.id}/>}
       </div>
     </> : null}
   </div></main>;
