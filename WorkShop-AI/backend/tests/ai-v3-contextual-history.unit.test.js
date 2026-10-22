@@ -45,7 +45,7 @@ test('bounded history cannot turn valid historical identities into current-turn 
   expect(ledger.candidates.size).toBe(0);expect(ledger.facts.size).toBe(0);
   const selection={status:'recommendations',clarification:null,recommendations:[{provider_id:c.provider_id,service_id:c.service_id,rationales:[{need_id:'basic_service',relation:'possible_fit',evidence_ids:c.rationales[0].evidence_ids}],caveat_codes:[]}]};
   try{validateGrounding(selection,{scope:f.ctx.scope,state:f.state,ledger});throw Error('Should reject');}catch(e){expect(e.code).toBe('RECOMMENDATION_GROUNDING_FAILED');expect(e.issues).toContainEqual({code:'CANDIDATE_REQUIRED',path:['recommendations',0]});}
-  const query=f.calls.find(q=>q.sql.includes('FROM ai_tool_events'));expect(query.p).toEqual([f.ids.conversation,f.ids.current]);expect(query.sql).toContain('turn_id=$2');
+  const query=f.calls.find(q=>q.sql.includes('FROM ai_tool_events'));expect(query.p).toEqual([f.ids.conversation,f.ids.current,f.ids.owner]);expect(query.sql).toContain('turn_id=$2');expect(query.sql).toContain('c.user_id=$3');
 });
 test('a current candidate still requires current details; historical pairs cannot supply detail evidence',async()=>{
   const f=fixture(),c=card(),ledger={context:f.ctx.scope,results:[],facts:new Map(),candidates:new Map([[c.provider_id+':'+c.service_id,{provider_id:c.provider_id,service:{provider_id:c.provider_id,service_id:c.service_id}}]])};

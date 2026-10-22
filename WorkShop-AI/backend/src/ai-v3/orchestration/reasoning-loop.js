@@ -9,6 +9,8 @@ const { requestHash } = require('./conversation-state');
 const { assertAiV3RuntimeConfig } = require('../config/env');
 const { PROVIDER_CAPABILITIES } = require('../config/models');
 const { recommendationDecisionSchema, PHASE4_DECISION_VERSION } = require('../schemas/recommendation-decision.schema');
+const { isPricingIntegration } = require('../services/pricing-runtime-integration');
+const { pricingDecisionSchema } = require('../schemas/pricing-decision.schema');
 
 function suppliedPreferenceDetails(task,state,text){
   if(!Array.isArray(task?.needs)||typeof text!=='string'||/^yes[.!]?$/i.test(text.trim()))return false;
@@ -19,11 +21,19 @@ function suppliedPreferenceDetails(task,state,text){
   return changed.length>0&&changed.every(n=>n.importance==='preference'&&typeof n.description==='string'&&n.description.trim().length>0&&text.includes(n.description));
 }
 
-function createReasoningLoop({ client, dispatcher, getContext, validateDecision, config, emit = () => {} }) {
+function createReasoningLoop({ client, dispatcher, getContext, validateDecision, config, emit = () => {}, pricingIntegration }) {
   config = assertAiV3RuntimeConfig(config);
   const capability = PROVIDER_CAPABILITIES[config.provider];
-  const tools = nativeTools(), outputSchema = responsesSchema(recommendationDecisionSchema);
-  return async function runTurn({ scope, deadline, signal, onMetadata = async () => {} }) {
+  const legacyTools = nativeTools(), legacyOutputSchema = responsesSchema(recommendationDecisionSchema);
+  const pricing = isPricingIntegration(pricingIntegration) ? pricingIntegration : null;
+  return async function runTurn({ scope, deadline, signal, onMetadata = async () => {}, pricingRequest = null }) {
+    const pricingEnabled = Boolean(pricing && pricingRequest);
+    const pricingRuntime = {deadline_at:deadline.toISOString(),signal};
+    const tools = pricingEnabled ? [...legacyTools,pricing.nativeTool()] : legacyTools;
+    const outputSchema = pricingEnabled ? pricing.outputSchema() : legacyOutputSchema;
+    const instructions = pricingEnabled ? pricing.instructionsFor(systemInstructions) : systemInstructions;
+    const promptVersion = pricingEnabled ? 'ai-v3-pricing-prompt-v1a' : AI_V3_PROMPT_VERSION;
+    const decisionVersion = pricingEnabled ? 'ai-v3-pricing-decision-v1a' : PHASE4_DECISION_VERSION;
     const started = Date.now(), input = [], seenIds = new Set(), repeated = new Map();
     let rounds = 0, calls = 0, repairs = 0, factualReplans = 0, unchangedUpdates = 0, multiCallCorrections = 0;
     let mode = 'tool';
@@ -36,7 +46,12 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
     const trace = { conversation_id: scope.conversation_id, turn_id: scope.turn_id };
     const stop = code => { throw new AppError(code === 'AI_V3_TIMEOUT' ? 504 : 503, code, 'AI turn could not complete safely.'); };
     const check = () => { if (signal.aborted || Date.now() >= deadline.getTime()) stop('AI_V3_TIMEOUT'); };
-    const context = async () => { check(); const value = await getContext(scope); check(); return value; };
+    const context = async () => {
+      check();const value = await getContext(scope);
+      if(pricingEnabled)value.modelContext={...value.modelContext,pricing:await pricing.context(pricingRequest,
+        {...scope,task_revision:value.state.metadata.revision},pricingRuntime)};
+      check();return value;
+    };
     let current;
     emit('turn_started', trace);
     try {
@@ -45,8 +60,8 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
       while (true) {
         check();
         if (Buffer.byteLength(JSON.stringify(input)) > 786432) stop('CONTEXT_LIMIT');
-        Object.assign(metadata, { model: config.model, prompt_version: AI_V3_PROMPT_VERSION,
-          decision_schema_version: PHASE4_DECISION_VERSION, tool_rounds: rounds, attempted_tool_calls: calls });
+        Object.assign(metadata, { model: config.model, prompt_version: promptVersion,
+          decision_schema_version: decisionVersion, tool_rounds: rounds, attempted_tool_calls: calls });
         const abort = new AbortController();
         const stopRequest = () => abort.abort();
         signal.addEventListener('abort', stopRequest, { once: true });
@@ -56,7 +71,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           Promise.resolve().then(() => {
             check();
             const request = client.createResponse({ input: structuredClone(input), ...(mode === 'tool' ? { tools } : {}), outputSchema,
-              instructions: systemInstructions, signal: abort.signal, remainingMs, mode });
+              instructions, signal: abort.signal, remainingMs, mode });
             // Record versions only after a model invocation was actually attempted.
             return Promise.all([request, onMetadata(metadata)]).then(([value]) => value);
           }),
@@ -87,8 +102,8 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           const count = response.usage?.[field];
           if (Number.isSafeInteger(count) && count >= 0) metadata[field] = (metadata[field] || 0) + count;
         }
-        emit('response_completed', { ...trace, model: config.model, prompt_version: AI_V3_PROMPT_VERSION,
-          decision_schema_version: PHASE4_DECISION_VERSION, round: rounds,
+        emit('response_completed', { ...trace, model: config.model, prompt_version: promptVersion,
+          decision_schema_version: decisionVersion, round: rounds,
           ...(metadata.input_tokens !== null ? { input_tokens: metadata.input_tokens, output_tokens: metadata.output_tokens || 0 } : {}) });
         if (mode === 'terminal' && executable.length) stop(repairs ? 'INVALID_MODEL_DECISION' : 'UNSUPPORTED_MODEL_ITEM');
         if (executable.length > 1) {
@@ -108,7 +123,8 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           seenIds.add(item.call_id); calls++; rounds++;
           Object.assign(metadata, { tool_rounds: rounds, attempted_tool_calls: calls });
           let args, observation, result, preBindingRecovery = false;
-          const known = Object.hasOwn(registry,item.name);
+          const pricingCall = pricingEnabled && item.name === 'get_market_price_insights';
+          const known = Object.hasOwn(registry,item.name) || pricingCall;
           if (known) emit('tool_started', { ...trace, tool_name: item.name, round: rounds, call: calls });
           const revisionBefore = current.state.metadata.revision;
           const stateBefore = current.state;
@@ -119,11 +135,17 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
             if (typeof item.arguments !== 'string' || Buffer.byteLength(item.arguments) > 65536) throw new AppError(400,'INVALID_TOOL_ARGUMENTS','Invalid tool arguments.');
             try { args = JSON.parse(item.arguments); } catch { throw new AppError(400,'INVALID_TOOL_ARGUMENTS','Invalid tool arguments.'); }
             // Arguments stay unchanged. Server scope always uses the real current revision.
-            result = validateToolResult(await dispatcher.dispatch(item.name,args,
-              { ...scope, task_revision: revisionBefore, call_id: item.call_id }));
-            check();
-            observation = projectModelObservation(result,args);
-            if (known) emit(result.status === 'error' ? 'tool_failed' : 'tool_completed',
+            if(pricingCall){
+              observation=await pricing.dispatch(args,{...scope,task_revision:revisionBefore,call_id:item.call_id},
+                pricingRequest,pricingRuntime);
+              check();
+            }else{
+              result = validateToolResult(await dispatcher.dispatch(item.name,args,
+                { ...scope, task_revision: revisionBefore, call_id: item.call_id }));
+              check();
+              observation = projectModelObservation(result,args);
+            }
+            if (known && !pricingCall) emit(result.status === 'error' ? 'tool_failed' : 'tool_completed',
               { ...trace,tool_name:item.name,round:rounds,call:calls,evidence_count:result.evidence.length,
                 ...(result.error ? {code:result.error.code} : {}) });
           } catch (error) {
@@ -194,11 +216,15 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
         }
         let decision, grounded, rawDecision;
         try {
-          const raw=rawDecision=JSON.parse(texts.join(''));
+          const parsed=JSON.parse(texts.join(''));
+          const raw=rawDecision=pricingEnabled ? pricing.parseTerminal(parsed) : parsed;
           // Historical Phase 3 mocked/recorded decisions remain accepted only for
           // their original statuses, with no new selection/citation authority.
-          decision=raw.recommendations===undefined?decisionSchema.parse(raw):recommendationDecisionSchema.parse(raw);
-          if(!['recommendations','no_match'].includes(decision.status))decision=decisionSchema.parse({status:decision.status,clarification:decision.clarification});
+          if(pricingEnabled&&raw.status==='pricing_analysis')decision=pricingDecisionSchema.parse(raw);
+          else{
+            decision=raw.recommendations===undefined?decisionSchema.parse(raw):recommendationDecisionSchema.parse(raw);
+            if(!['recommendations','no_match'].includes(decision.status))decision=decisionSchema.parse({status:decision.status,clarification:decision.clarification});
+          }
         } catch {
           if (capability.requiresSplitToolAndTerminalMode) stop('INVALID_MODEL_DECISION');
           if (repairs++ >= 1) stop('INVALID_MODEL_DECISION');
@@ -231,6 +257,10 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
             instruction: 'The user acknowledged requirements but supplied no details. Ask for the actual requirement details using the task question library, without repeating the unchanged yes/no question or inventing requirements.' }) });
           emit('clarification_repair_requested', trace);
           mode = 'terminal'; continue;
+        }
+        if(decision.status==='pricing_analysis'){
+          grounded=await pricing.select(decision,pricingRequest,
+            {...scope,task_revision:current.state.metadata.revision},pricingRuntime);check();
         }
         if(['recommendations','no_match'].includes(decision.status)){
           emit('recommendation_decision_received',{...trace,selected_count:decision.recommendations.length});
