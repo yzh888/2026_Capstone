@@ -1,12 +1,46 @@
 # Pricing V1a Backend delivery contract
 
-Version: D4-G2R2, 2026-10-22. This describes the accepted Backend implementation and its delivery gates. Backend delivery acceptance is not production-release approval.
+Version: Executive scope correction, 2026-10-22. This describes the accepted Backend implementation and its delivery gates. Backend delivery acceptance is not production-release approval.
 
 ## Scope and defaults
 
-Pricing is a standalone analyzer with injected trusted context, immutable policy and source acquisition interfaces, plus a default-disabled seventh native tool, `get_market_price_insights`. The ordinary V3 registry, prompt and output contract retain the original six tools. The composed seam is branded in process, requires `NODE_ENV=test`, explicit offline dependencies and an owner-bound Backend grant/request ticket. HTTP headers, model arguments and arbitrary objects cannot enable it. No production grant provider or real-market numerical authority exists.
+Pricing is one optional native tool, `get_market_price_insights`, in the existing AI Reasoning V3 system:
+
+`Existing AI Reasoning V3 → get_market_price_insights → trusted Backend Pricing calculation → validated result`
+
+V3's existing `createAiV3Runtime` supplies its existing Responses client to `createReasoningLoop`. The authorized seventh-tool branch calls `pricing-runtime-integration.js`; Backend calculation, source acquisition, validation and deterministic rendering use ordinary JavaScript modules and the existing transaction owner. Pricing creates no LLM client, selects no model and adds no chatbot, agent framework, model server or inference loop. The calculation module's independently testable API is a Backend boundary within this tool.
+
+The ordinary V3 registry, prompt and output contract retain the original six tools. The Pricing seam is branded in process, requires `NODE_ENV=test`, explicit offline dependencies and an owner-bound Backend grant/request ticket. HTTP headers, model arguments and arbitrary objects cannot enable it. Production Pricing remains disabled. No production grant provider or real-market numerical authority exists.
 
 Synthetic fixtures and schema-valid approval labels are test data, not organizational approval. Original six-tool compatibility is covered by the inherited and existing V3 regressions.
+
+### Model dependencies and compatibility modules
+
+`NO_QWEN_INTEGRATION_FOUND_IN_PRICING`: inspection of the committed Pricing source and its 87-file local dependency closure found no Qwen, Tongyi, DashScope, Alibaba or Ollama integration. Pricing-specific source imports no model SDK. The existing V3 `llm/responses-client.js`, `config/models.js` and `config/env.js` are unchanged from before Pricing; their approved provider/model policy is reused. Unrelated AI Review/NLP and historical project integrations are outside this tool's scope.
+
+The composed durable path does not import `tools/pricing-staging-dispatcher.js` or `tools/get-market-price-insights.js`. They retain the older Slice C, in-memory, non-authoritative classification contract used by permanent tests, including `v3-pricing-fixture.js` and `d1r-evidence.unit.test.js`. Removing them would remove tested compatibility behavior. `tools/pricing-stage.contract.js` is also imported by the durable runtime for the shared tool name/version, empty arguments and native definition. These modules remain for those actual references; the staging dispatcher must not replace durable admission or dispatch.
+
+The small finalization wrapper composes fresh grounding with deterministic rendering and enforces its disabled mode. The durable-admission wrapper requires the injected transaction to commit before returning and checks deadlines. Source Capture records the original acquisition for independent evidence validation. These establish distinct correctness boundaries and remain intact. No unused runtime executor, Pricing-only model transport or removable infrastructure dependency was demonstrated; this scope correction changes documentation only.
+
+### Composition of the accepted 68-file commit
+
+Commit `79a373b55779c5808efcd038acd2f1fce2460d9d` contains:
+
+| Category | Files | Scope |
+|---|---:|---|
+| Core Backend Pricing calculation | 6 | `src/pricing`: arithmetic, schemas, analysis, source contract, service and repository |
+| V3 integration and compatibility | 25 | `src/ai-v3`: existing V3 changes, admission, Capture/Evidence, finalization, privacy and tool contracts; includes the two retained Slice C compatibility modules |
+| Permanent tests and fixtures | 31 | Unit/regression tests, JavaScript fixtures and synthetic JSON; excludes runner configuration |
+| Documentation and test configuration | 6 | This document, package script/setup configuration, three Pricing guard/manifest/config files and the offline denial setup |
+| Total | 68 | 31 application-directory files, 31 tests/fixtures, five test-configuration files and one document |
+
+Of the 31 application-directory files, 29 are in the V3 runtime's static local import closure; the other two are the retained staging dispatcher/handler used by tests. The 39 untracked historical/disposable PostgreSQL assets are outside this commit and remain untouched. No essential tests are removed to reduce the file count.
+
+## Runtime and Windows development
+
+Windows remains supported with Node ≥22, the existing project dependencies and the project's existing Backend/PostgreSQL configuration. Pricing introduces no requirement to install Ubuntu, Linux, a WSL distribution, a new Docker engine or an inference provider on a developer PC. Production Pricing has no additional operating-system or model runtime dependency.
+
+The temporary Linux Docker runner was used only for the completed isolated PostgreSQL acceptance after host forwarding failed. Linux-native npm dependencies were installed only inside that disposable runner; existing Windows dependencies were used for the guarded offline tests. The runner, synthetic database, networks and temporary archives were removed, as recorded in the D4-G2R2 report. No permanent model or operating-system installation resulted. The historical acceptance procedure below is evidence, not a prerequisite for running the tool or the Windows offline lane.
 
 ## Contracts and evidence
 
@@ -58,7 +92,7 @@ D4-G2 Gate C was blocked by Windows localhost ECONNREFUSED before its 11 accepta
 
 The explicitly authorized isolated Node 22 runner then passed SELECT 1 on its first attempt and independently checked the exact database, user and run marker on the owned internal network. It used no host mounts, Docker socket, privileged mode or production credentials. Only an allowlisted code/migration payload and existing local dependencies were streamed into a read-only sealed workspace in tmpfs.
 
-**D4-G2R PostgreSQL acceptance remains BLOCKED.** The Windows-provisioned dependency tree includes the Windows-only unrs native resolver binding. Linux Jest validation failed before test discovery; a recovery-only Node CJS resolver could not be loaded because resolver-path validation itself requires the unavailable native binding. No dependencies were installed, framework code patched or checks bypassed. Actual PostgreSQL acceptance: zero cases executed, zero PASS/FAIL/skipped, two launcher/configuration failures. SQL smoke success is not Event/Capture/finalization acceptance.
+**D4-G2R PostgreSQL acceptance was BLOCKED; D4-G2R2 subsequently passed below.** The Windows-provisioned dependency tree includes the Windows-only unrs native resolver binding. Linux Jest validation failed before test discovery; a recovery-only Node CJS resolver could not be loaded because resolver-path validation itself requires the unavailable native binding. No dependencies were installed, framework code patched or checks bypassed during D4-G2R. That run executed zero PostgreSQL cases, zero PASS/FAIL/skipped, with two launcher/configuration failures. SQL smoke success is not Event/Capture/finalization acceptance.
 
 The required final Windows guarded lane ran once in D4-G2R: **1,072 PASS, zero failed/skipped, 28 suites**. Accepted runtime hashes were unchanged. Gate D was not entered in that recovery run.
 
@@ -97,4 +131,4 @@ Docker default-bridge identity changed between historical observations; logs did
 
 Only the designated Pricing worktree may change. Main's original dirty state and the separate V3 integration merge must stay untouched. Preserve all nine protected worktrees: Main, AI_REVIEW_RISK_V1_DELIVERY_WORKTREE, AI_REVIEW_RISK_V1_WORKTREE, AI_REVIEW_V1_WORKTREE, AI_REVIEW_WEEK10_INTEGRATION_WORKTREE, AI_V3_FINAL_DELIVERY_WORKTREE, AI_V3_GIT_HANDOFF_WORKTREE, AI_V3_MAIN_INTEGRATION_WORKTREE and AI_V3_SEARCH_INLINE_WORKTREE. Preserve their HEAD/status/MERGE_HEAD, registry and all 32 refs. Never reset, clean, stash, switch, repair merges or alter historical resources as incidental cleanup.
 
-The D4-G2R2 request authorizes one exact-allowlist 68-file local commit after its 14-case PostgreSQL acceptance and final offline regression pass. Only the designated Pricing branch may advance; the other refs and nine protected worktrees must remain unchanged. Push, merge, archival changes, production capability, Slice E and rollout remain separately gated. Owner-history privacy, coordinate/product UX, provenance/policy, retention/capacity and actual integration/release gates remain open. Production Pricing remains disabled.
+The authorized D4-G2R2 delivery is complete in the exact 68-file local commit `79a373b55779c5808efcd038acd2f1fce2460d9d`, after 14 PostgreSQL and 1,072 guarded offline tests passed. The executive scope correction preserves that commit and all runtime/test behavior; historical PostgreSQL acceptance remains applicable because no database-relevant source changed. Only the designated Pricing branch may advance through an authorized corrective commit; the other refs and nine protected worktrees must remain unchanged. Push, merge, archival changes, production capability, Slice E and rollout remain separately gated. Owner-history privacy, coordinate/product UX, provenance/policy, retention/capacity and actual integration/release gates remain open. Production Pricing remains disabled.
