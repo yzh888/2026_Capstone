@@ -13,13 +13,16 @@ import { UpcomingBookings } from '../components/bookings/BookingShared';
 import type { Booking, Location, ProviderProfile, Quote, ServiceRequest } from '../types/api';
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { all: vi.fn(), get: vi.fn(), quote: vi.fn(), request: vi.fn(), provider: vi.fn(), ownProvider: vi.fn(), locations: vi.fn(), create: vi.fn(), update: vi.fn() } }));
-vi.mock('../api/support', () => ({ supportApi: { listAll: vi.fn() } }));
+vi.mock('../api/support', () => ({ supportApi: { customerActivityNotifications: vi.fn(), providerUnreadMessageNotifications: vi.fn(), providerActivityNotifications: vi.fn(), listAll: vi.fn() } }));
 const booking: Booking = { id: 'b1', customerId: 'c', providerId: 'p', quoteId: 'q', serviceRequestId: 'r', serviceId: null, locationId: 'l', startsAt: '2035-01-10T00:00:00Z', endsAt: '2035-01-10T01:00:00Z', agreedPriceMinor: 18000, currency: 'AUD', status: 'pending', createdAt: '', updatedAt: '' };
 const quote = { id: 'q', serviceRequestId: 'r', providerId: 'p', serviceId: null, amountMinor: 18000, currency: 'AUD', status: 'accepted', message: 'Repair circuit', proposedStartAt: null, proposedEndAt: null } as Quote;
 const request = { id: 'r', customerId: 'c', rawQuery: 'Electrical work', status: 'quoted', locationId: 'l', preferredStartAt: booking.startsAt, preferredEndAt: booking.endsAt } as ServiceRequest;
 function auth(id = 'c') { vi.mocked(useAuth).mockReturnValue({ user: { id, roles: ['customer', 'provider'] } } as ReturnType<typeof useAuth>); }
 beforeEach(() => {
   vi.resetAllMocks(); sessionStorage.clear(); auth();
+  vi.mocked(supportApi.customerActivityNotifications).mockResolvedValue([]);
+  vi.mocked(supportApi.providerUnreadMessageNotifications).mockResolvedValue([]);
+  vi.mocked(supportApi.providerActivityNotifications).mockResolvedValue({ requests: [], bookings: [] });
   vi.mocked(bookingsApi.all).mockResolvedValue([]);
   vi.mocked(bookingsApi.get).mockResolvedValue({ booking });
   vi.mocked(bookingsApi.quote).mockResolvedValue({ quote });
@@ -180,11 +183,19 @@ it.each(['confirmed', 'in_progress', 'completed', 'cancelled'] as const)('provid
   expect(!!screen.queryByRole('button', { name: 'Complete service' })).toBe(status === 'in_progress');
   expect(!!screen.queryByRole('button', { name: 'Cancel booking' })).toBe(status === 'confirmed');
 });
-it('keeps history on a failed list refresh and distinguishes it from no bookings', async () => {
-  vi.mocked(bookingsApi.all).mockResolvedValue([booking]); render(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
-  await screen.findByText('Real Provider'); vi.mocked(bookingsApi.all).mockRejectedValue(new Error('offline'));
-  await userEvent.click(screen.getByRole('button', { name: 'Refresh bookings' })); await screen.findByRole('alert');
-  expect(screen.getByText('Real Provider')).toBeInTheDocument(); expect(screen.queryByText('No bookings yet')).not.toBeInTheDocument();
+it('distinguishes a failed list load from no bookings and recovers through Try again', async () => {
+  vi.mocked(bookingsApi.all).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([booking]);
+  render(<MemoryRouter><BookingsPage role="customer" /></MemoryRouter>);
+  await screen.findByRole('alert');
+  expect(screen.getByRole('alert')).toHaveTextContent('Unable to complete this request. Check your connection and try again.');
+  expect(screen.queryByText('No bookings yet')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Refresh bookings' })).not.toBeInTheDocument();
+  expect(bookingsApi.all).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await screen.findByText('Real Provider');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(bookingsApi.all).toHaveBeenCalledTimes(2);
+  expect(bookingsApi.all).toHaveBeenLastCalledWith(expect.any(AbortSignal), true);
 });
 it('finds only the provider side of a mixed dual-role list', async () => {
   auth('provider-user'); vi.mocked(bookingsApi.all).mockResolvedValue([booking, { ...booking, id: 'as-customer', customerId: 'provider-user', providerId: 'another-provider' }]);

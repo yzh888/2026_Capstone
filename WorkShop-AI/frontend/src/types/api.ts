@@ -413,6 +413,7 @@ export interface ServiceRequestAttachment {
 }
 
 export interface CreateServiceRequestPayload {
+  submissionId?: string;
   rawQuery: string;
   description?: string | null;
   categoryId?: string | null;
