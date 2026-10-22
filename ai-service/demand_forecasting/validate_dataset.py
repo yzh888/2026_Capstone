@@ -20,7 +20,11 @@ except ImportError:  # Support direct execution from ai-service.
 def load_rows(path: Path):
     rows = []
     with path.open(newline="", encoding="utf-8") as handle:
-        for raw in csv.DictReader(handle):
+        reader = csv.DictReader(handle)
+        expected_fields = ["date", "category", "region", "request_count"]
+        if reader.fieldnames != expected_fields:
+            raise ValueError(f"dataset schema must be exactly {expected_fields}")
+        for raw in reader:
             rows.append({
                 "date": date.fromisoformat(raw["date"]),
                 "category": raw["category"],
@@ -30,15 +34,17 @@ def load_rows(path: Path):
     return rows
 
 
-def validate(rows):
+def validate(rows, expected_categories=None, expected_regions=None):
     if not rows:
         raise ValueError("dataset is empty")
     keys = {(row["date"], row["category"], row["region"]) for row in rows}
     if len(keys) != len(rows):
         raise ValueError("duplicate date/category/region rows")
-    if {row["category"] for row in rows} != set(CATEGORY_COMPLAINT_TYPES):
+    categories = set(expected_categories or CATEGORY_COMPLAINT_TYPES)
+    regions = set(expected_regions or REGIONS)
+    if {row["category"] for row in rows} != categories:
         raise ValueError("category coverage does not match the WorkShop catalogue")
-    if {row["region"] for row in rows} != set(REGIONS):
+    if {row["region"] for row in rows} != regions:
         raise ValueError("region coverage is incomplete")
     if any(row["request_count"] < 0 for row in rows):
         raise ValueError("request_count cannot be negative")
@@ -46,7 +52,7 @@ def validate(rows):
     first = min(row["date"] for row in rows)
     last = max(row["date"] for row in rows)
     expected_days = (last - first).days + 1
-    expected_rows = expected_days * len(CATEGORY_COMPLAINT_TYPES) * len(REGIONS)
+    expected_rows = expected_days * len(categories) * len(regions)
     if len(rows) != expected_rows:
         raise ValueError(f"expected a complete daily grid of {expected_rows} rows")
     return first, last
@@ -76,9 +82,10 @@ def evaluate(rows, holdout_days=90):
     for category, item in sorted(totals.items()):
         points = item["points"]
         metrics[category] = {
+            "status": "evaluated" if item["actual"] else "no_source_observations",
             "mae": round(item["absoluteError"] / points, 3),
             "rmse": round(math.sqrt(item["squaredError"] / points), 3),
-            "wape": round(item["absoluteError"] / max(1, item["actual"]), 4),
+            "wape": round(item["absoluteError"] / item["actual"], 4) if item["actual"] else None,
             "testPoints": points,
         }
     return {"method": "mean of the same weekday over the previous four weeks", "holdoutDays": holdout_days, "categories": metrics}
@@ -89,9 +96,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path, default=default_data_dir / "nyc_311_daily_demand_2024_2025.csv")
     parser.add_argument("--report", type=Path, default=default_data_dir / "baseline_metrics.json")
+    parser.add_argument("--metadata", type=Path)
     args = parser.parse_args()
     rows = load_rows(args.input)
-    first, last = validate(rows)
+    metadata = json.loads(args.metadata.read_text(encoding="utf-8")) if args.metadata else {}
+    first, last = validate(
+        rows,
+        metadata.get("catalogueCategories"),
+        metadata.get("regions"),
+    )
     report = {
         "validation": {
             "status": "passed",
