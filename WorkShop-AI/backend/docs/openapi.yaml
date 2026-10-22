@@ -8,7 +8,8 @@ info:
     Times are ISO 8601 with offsets. Weekly availability uses HH:mm local
     time plus an explicit IANA time zone.
 servers:
-  - url: http://localhost:3001/api/v1
+  - url: /api/v1
+    description: Same host as this docs page (works locally and on the deployed server)
 
 tags:
   - name: Health
