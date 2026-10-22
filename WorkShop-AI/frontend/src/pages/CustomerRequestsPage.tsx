@@ -123,7 +123,7 @@ function CustomerRequestList() {
                 <p>{requestCategoryLabel(request) ?? t('requests.shared.serviceRequest')}</p>
                 <h2><Link to={`/customer/requests/${request.id}`}>{request.rawQuery}</Link></h2>
               </div>
-              <span className={`status-chip ${request.status}`}>{t(`requests.requestStatus.${request.status}`)}</span>
+              <div className="provider-request-statuses"><span className={`status-chip ${request.status}`}>{t(`requests.requestStatus.${request.status}`)}</span>{request.providerResponseStatus && request.providerResponseStatus !== 'pending' ? <span className={`status-chip ${request.providerResponseStatus === 'needs_information' ? 'needs-information' : request.providerResponseStatus}`}>{t(`requests.providerResponseStatus.${request.providerResponseStatus}`)}</span> : null}</div>
             </div>
             <dl className="request-card-facts">
               <div><dt>{t('requests.shared.location')}</dt><dd>{locationNames.get(request.locationId) ?? t('requests.shared.locationUnavailable')}</dd></div>

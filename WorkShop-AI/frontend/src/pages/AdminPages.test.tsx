@@ -6,14 +6,26 @@ import App from '../App';
 import { ApiError } from '../api/client';
 import { paymentsApi } from '../api/payments';
 import { providerApi } from '../api/provider';
+import { adminCredentialsApi } from '../api/adminCredentials';
 import { useAuth } from '../auth/AuthContext';
 import i18n from '../i18n';
-import type { Credential, Payment, ProviderProfile, Service, User } from '../types/api';
+import type { AdminProviderDetail, Credential, Payment, Service, User } from '../types/api';
 import { AdminAccountPage, AdminCredentialsPage, AdminPaymentsPage, AdminProvidersPage, AdminServicesPage } from './AdminPages';
 import { DashboardPage } from './DashboardPage';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
-vi.mock('../api/provider', () => ({ providerApi: { listProfiles: vi.fn(), listAdminServices: vi.fn(), listCredentialsPage: vi.fn() } }));
+vi.mock('../api/provider', () => ({ providerApi: {
+  listProfiles: vi.fn(),
+  listAdminProfiles: vi.fn(),
+  getAdminProfile: vi.fn(),
+  listAdminServices: vi.fn(),
+  listCategories: vi.fn(),
+  deactivateService: vi.fn(),
+} }));
+vi.mock('../api/adminCredentials', () => ({
+  adminCredentialsApi: { credentials: vi.fn() },
+  credentialFilename: vi.fn(),
+}));
 vi.mock('../api/payments', () => ({ paymentsApi: { list: vi.fn() } }));
 vi.mock('../api/support', () => ({ supportApi: {
   unreadMessageNotifications: vi.fn(async () => []),
@@ -29,15 +41,18 @@ const adminUser: User = {
   roles: ['admin'], createdAt: '2026-01-15T10:00:00Z', updatedAt: '2026-01-15T10:00:00Z',
 };
 
-const provider: ProviderProfile = {
+const provider: AdminProviderDetail = {
   id: 'provider-1', userId: 'user-1', businessName: 'Bright Sparks', profileDescription: null, experienceYears: 7,
   verificationStatus: 'verified', ratingAverage: 4.5, ratingCount: 12, profileImageUrl: null,
+  ownerDisplayName: 'Pat Provider', ownerEmail: 'pat@example.com', accountStatus: 'active', hasProviderRole: true,
+  operationalStatus: 'active',
   createdAt: '2026-01-15T10:00:00Z', updatedAt: '2026-01-15T10:00:00Z',
-};
+} as AdminProviderDetail;
 
 const service: Service = {
   id: 'service-1', providerId: 'provider-1', categoryId: 'category-1', title: 'Wiring check', description: 'Full home wiring check.',
   priceMinor: 12500, currency: 'USD', skills: ['wiring'], status: 'active',
+  createdAt: '2026-01-15T10:00:00Z', updatedAt: '2026-01-15T10:00:00Z',
 };
 
 const credential: Credential = {
@@ -56,9 +71,12 @@ const serverError = () => new ApiError('An unexpected error occurred.', 500, 'IN
 
 beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ isLoading: false, isAuthenticated: true, user: adminUser } as ReturnType<typeof useAuth>);
-  vi.mocked(providerApi.listProfiles).mockResolvedValue({ providers: [provider], pagination: page(1) });
+  vi.mocked(providerApi.listProfiles).mockResolvedValue({ providers: [provider], pagination: page(1) } as never);
+  vi.mocked(providerApi.listAdminProfiles).mockResolvedValue({ providers: [provider], pagination: page(1) });
+  vi.mocked(providerApi.getAdminProfile).mockResolvedValue({ provider });
   vi.mocked(providerApi.listAdminServices).mockResolvedValue({ services: [service], pagination: page(1) });
-  vi.mocked(providerApi.listCredentialsPage).mockResolvedValue({ credentials: [credential], pagination: page(1) });
+  vi.mocked(providerApi.listCategories).mockResolvedValue({ categories: [], pagination: page(0) });
+  vi.mocked(adminCredentialsApi.credentials).mockResolvedValue({ credentials: [credential], pagination: page(1) });
   vi.mocked(paymentsApi.list).mockResolvedValue({ payments: [payment], pagination: page(1) });
 });
 
@@ -79,78 +97,73 @@ async function switchTo(language: string) {
 describe('admin providers page', () => {
   it('shows provider records in English', async () => {
     mount(<AdminProvidersPage />);
-    expect(await screen.findByRole('heading', { name: 'Bright Sparks' })).toBeInTheDocument();
+    expect(await screen.findByText('Bright Sparks')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Service Providers' })).toBeInTheDocument();
-    expect(screen.getByText('1 visible records')).toBeInTheDocument();
-    expect(screen.getByText('No profile description provided.')).toBeInTheDocument();
-    expect(screen.getByText('verified')).toHaveClass('status-chip', 'verified');
-    expect(screen.getByText('4.5 (12)')).toBeInTheDocument();
-    expect(screen.getByText('7 years')).toBeInTheDocument();
+    expect(screen.getByText('1 provider records match the current filters.')).toBeInTheDocument();
+    expect(screen.getByText('Pat Provider')).toBeInTheDocument();
+    expect(screen.getByText('verified', { selector: '.status-chip' })).toHaveClass('status-chip', 'verified');
     expect(screen.getByText('15 Jan 2026')).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'All visible' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Details' }));
-    expect(screen.getByRole('link', { name: 'Open public profile' })).toHaveAttribute('href', '/providers/provider-1');
+    expect(screen.getByRole('combobox', { name: 'Verification status' })).toHaveValue('');
+    expect(screen.getByRole('link', { name: 'View details' })).toHaveAttribute('href', '/admin/providers/provider-1');
     expect(screen.getByRole('link', { name: 'Credentials' })).toHaveAttribute('href', '/admin/credentials?providerId=provider-1');
   });
 
   it('shows provider records in Turkish and keeps the filter values', async () => {
     await i18n.changeLanguage('tr');
     mount(<AdminProvidersPage />);
-    expect(await screen.findByRole('heading', { name: 'Bright Sparks' })).toBeInTheDocument();
+    expect(await screen.findByText('Bright Sparks')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Hizmet Verenler' })).toBeInTheDocument();
-    expect(screen.getByText('1 görünür kayıt')).toBeInTheDocument();
-    expect(screen.getByText('doğrulandı')).toHaveClass('status-chip', 'verified');
-    expect(screen.getByText('4,5 (12)')).toBeInTheDocument();
-    expect(screen.getByText('7 yıl')).toBeInTheDocument();
+    expect(screen.getByText('1 hizmet veren kaydı geçerli filtrelerle eşleşiyor.')).toBeInTheDocument();
+    expect(screen.getByText('doğrulandı', { selector: '.status-chip' })).toHaveClass('status-chip', 'verified');
     expect(screen.getByText('15 Oca 2026')).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'Doğrulandı' })).toHaveValue('verified');
+    expect(screen.getByRole('option', { name: 'doğrulandı' })).toHaveValue('verified');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Doğrulama durumu' }), 'pending');
-    expect(providerApi.listProfiles).toHaveBeenLastCalledWith(expect.objectContaining({ verificationStatus: 'pending' }));
+    expect(providerApi.listAdminProfiles).toHaveBeenLastCalledWith(expect.objectContaining({ verificationStatus: 'pending' }));
   });
 
   it('keeps the chosen filter when the language changes without requesting again', async () => {
     mount(<AdminProvidersPage />);
-    expect(await screen.findByRole('heading', { name: 'Bright Sparks' })).toBeInTheDocument();
+    expect(await screen.findByText('Bright Sparks')).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Verification status' }), 'pending');
-    await waitFor(() => expect(providerApi.listProfiles).toHaveBeenLastCalledWith(expect.objectContaining({ verificationStatus: 'pending' })));
-    const requestsBefore = vi.mocked(providerApi.listProfiles).mock.calls.length;
+    await waitFor(() => expect(providerApi.listAdminProfiles).toHaveBeenLastCalledWith(expect.objectContaining({ verificationStatus: 'pending' })));
+    const requestsBefore = vi.mocked(providerApi.listAdminProfiles).mock.calls.length;
     await switchTo('tr');
     expect(screen.getByRole('combobox', { name: 'Doğrulama durumu' })).toHaveValue('pending');
-    expect(providerApi.listProfiles).toHaveBeenCalledTimes(requestsBefore);
+    expect(providerApi.listAdminProfiles).toHaveBeenCalledTimes(requestsBefore);
   });
 
   it('updates a visible error when the language changes without requesting again', async () => {
-    vi.mocked(providerApi.listProfiles).mockRejectedValue(serverError());
+    vi.mocked(providerApi.listAdminProfiles).mockRejectedValue(serverError());
     mount(<AdminProvidersPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('An unexpected error occurred.');
     await switchTo('tr');
     expect(screen.getByRole('alert')).toHaveTextContent('Beklenmeyen bir hata oluştu.');
-    expect(providerApi.listProfiles).toHaveBeenCalledTimes(1);
+    expect(providerApi.listAdminProfiles).toHaveBeenCalledTimes(1);
   });
 
   it('updates the empty message when the language changes without requesting again', async () => {
-    vi.mocked(providerApi.listProfiles).mockResolvedValue({ providers: [], pagination: page(0) });
+    vi.mocked(providerApi.listAdminProfiles).mockResolvedValue({ providers: [], pagination: page(0) });
     mount(<AdminProvidersPage />);
     expect(await screen.findByText('No records match the current filter.')).toBeInTheDocument();
     await switchTo('tr');
     expect(screen.getByText('Geçerli filtreyle eşleşen kayıt yok.')).toBeInTheDocument();
-    expect(providerApi.listProfiles).toHaveBeenCalledTimes(1);
+    expect(providerApi.listAdminProfiles).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('admin services page', () => {
   it('labels the status tabs and summary in both languages', async () => {
     mount(<AdminServicesPage />);
-    expect(await screen.findByRole('heading', { name: 'Wiring check' })).toBeInTheDocument();
-    const tabs = screen.getByRole('group', { name: 'Service status' });
-    expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual(['active', 'draft', 'inactive', 'archived']);
-    expect(screen.getByText('1 active services')).toBeInTheDocument();
+    expect(await screen.findByText('Wiring check')).toBeInTheDocument();
+    const statusFilter = screen.getByRole('combobox', { name: 'Service status' });
+    expect(within(statusFilter).getAllByRole('option').map((option) => option.textContent)).toEqual(['active', 'draft', 'inactive', 'archived']);
+    expect(screen.getByText('1 active service records match the current filters.')).toBeInTheDocument();
     await switchTo('tr');
-    const trTabs = screen.getByRole('group', { name: 'Hizmet durumu' });
-    expect(within(trTabs).getAllByRole('button').map((button) => button.textContent)).toEqual(['aktif', 'taslak', 'pasif', 'arşivlenmiş']);
-    expect(screen.getByText('1 aktif hizmet')).toBeInTheDocument();
+    const trFilter = screen.getByRole('combobox', { name: 'Hizmet durumu' });
+    expect(within(trFilter).getAllByRole('option').map((option) => option.textContent)).toEqual(['aktif', 'taslak', 'pasif', 'arşivlenmiş']);
+    expect(screen.getByText('1 aktif hizmet kaydı geçerli filtrelerle eşleşiyor.')).toBeInTheDocument();
     expect(screen.getByText('Fiyat')).toBeInTheDocument();
-    await userEvent.click(within(trTabs).getByRole('button', { name: 'taslak' }));
+    await userEvent.selectOptions(trFilter, 'draft');
     expect(providerApi.listAdminServices).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'draft' }));
   });
 });
@@ -158,15 +171,15 @@ describe('admin services page', () => {
 describe('admin credentials page', () => {
   it('asks for a provider before loading credentials', async () => {
     mount(<AdminCredentialsPage />);
-    expect(await screen.findByRole('option', { name: 'Bright Sparks' })).toBeInTheDocument();
-    expect(screen.getByText(/Choose a provider to view credentials/)).toBeInTheDocument();
+    expect(screen.getByText('Please select a provider from the provider list.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to provider list' })).toHaveAttribute('href', '/admin/providers');
     await switchTo('tr');
-    expect(screen.getByText(/Belgeleri görmek için bir hizmet veren seçin/)).toBeInTheDocument();
-    expect(providerApi.listCredentialsPage).not.toHaveBeenCalled();
+    expect(screen.getByText('Lütfen hizmet veren listesinden bir hizmet veren seçin.')).toBeInTheDocument();
+    expect(adminCredentialsApi.credentials).not.toHaveBeenCalled();
   });
 
   it('switches known credential type labels and keeps unknown codes and user text', async () => {
-    vi.mocked(providerApi.listCredentialsPage).mockResolvedValue({ pagination: page(1), credentials: [
+    vi.mocked(adminCredentialsApi.credentials).mockResolvedValue({ pagination: page(1), credentials: [
       { ...credential, id: 'known', credentialTypeCode: 'professional_licence', credentialName: null, issuer: 'Ankara Chamber' },
       { ...credential, id: 'unknown', credentialTypeCode: 'special_permit_x', credentialName: 'My own certificate', issuer: null },
     ] } as never);
@@ -181,14 +194,14 @@ describe('admin credentials page', () => {
     expect(screen.getByText('special permit x')).toBeInTheDocument();
     expect(screen.getByText('My own certificate')).toBeInTheDocument();
     expect(screen.getByText('Ankara Chamber')).toBeInTheDocument();
-    expect(providerApi.listCredentialsPage).toHaveBeenCalledTimes(1);
+    expect(adminCredentialsApi.credentials).toHaveBeenCalledTimes(1);
   });
 
   it('shows credential records for the selected provider in Turkish', async () => {
     await i18n.changeLanguage('tr');
     mount(<Routes><Route path="/admin/credentials" element={<AdminCredentialsPage />} /></Routes>, '/admin/credentials?providerId=provider-1');
     expect(await screen.findByText('Electrical licence')).toBeInTheDocument();
-    expect(await screen.findByText('Bright Sparks için 1 kayıt')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Bright Sparks' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Veren kurum' })).toBeInTheDocument();
     expect(screen.getByText('beklemede')).toHaveClass('status-chip', 'pending');
     expect(screen.getByText('Herkese açık')).toBeInTheDocument();
@@ -296,6 +309,6 @@ describe('admin route guards', () => {
     vi.mocked(useAuth).mockReturnValue({ isLoading: false, isAuthenticated: true, user: { ...adminUser, id: 'provider-user', roles: ['provider'] } } as ReturnType<typeof useAuth>);
     mount(<App />, '/admin/credentials');
     expect(screen.getByText('403')).toBeInTheDocument();
-    expect(providerApi.listCredentialsPage).not.toHaveBeenCalled();
+    expect(adminCredentialsApi.credentials).not.toHaveBeenCalled();
   });
 });

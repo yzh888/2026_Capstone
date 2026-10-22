@@ -13,6 +13,7 @@ import { LoadingScreen } from "./components/LoadingScreen";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { LandingPage } from "./pages/LandingPage";
+import { HelpCenterPage } from "./pages/HelpCenterPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OAuthCallbackPage } from "./pages/OAuthCallbackPage";
 import { ProfilePage } from "./pages/ProfilePage";
@@ -35,7 +36,7 @@ import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { RoleGuard, WorkspaceGuard } from "./routes/RoleGuard";
 
 import { MessagesPage } from "./pages/MessagesPage";
-import { AdminAccountPage, AdminCredentialsPage, AdminPaymentsPage, AdminProvidersPage, AdminServicesPage } from "./pages/AdminPages";
+import { AdminAccountPage, AdminCredentialsPage, AdminCustomerDetailPage, AdminCustomersPage, AdminPaymentsPage, AdminProviderDetailPage, AdminProvidersPage, AdminServiceDetailPage, AdminServicesPage } from "./pages/AdminPages";
 
 function BookingNotFound() {
   const { t } = useTranslation();
@@ -43,7 +44,7 @@ function BookingNotFound() {
 }
 
 const AssistantPage = lazy(() => import('./pages/AssistantPage').then(module => ({ default: module.AssistantPage })));
-function AssistantRoute() { return <Suspense fallback={<LoadingScreen />}><AssistantPage /></Suspense>; }
+function AssistantRoute() { return <Suspense fallback={<LoadingScreen message="Loading your assistant…" />}><AssistantPage /></Suspense>; }
 
 function HomeRedirect() {
   const auth = useAuth();
@@ -67,6 +68,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<HomeRedirect />} />
+      <Route path="/help" element={<HelpCenterPage />} />
+      <Route path="/faq" element={<HelpCenterPage faqOnly />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/auth/callback" element={<OAuthCallbackPage />} />
@@ -129,8 +132,12 @@ export default function App() {
         <Route element={<RoleGuard allowed={["admin"]} />}>
           <Route element={<Layout workspace="admin" />}>
             <Route path="/admin" element={<DashboardPage role="admin" />} />
+            <Route path="/admin/customers" element={<AdminCustomersPage />} />
+            <Route path="/admin/customers/:customerId" element={<AdminCustomerDetailPage />} />
             <Route path="/admin/providers" element={<AdminProvidersPage />} />
+            <Route path="/admin/providers/:providerId" element={<AdminProviderDetailPage />} />
             <Route path="/admin/services" element={<AdminServicesPage />} />
+            <Route path="/admin/services/:serviceId" element={<AdminServiceDetailPage />} />
             <Route path="/admin/credentials" element={<AdminCredentialsPage />} />
             <Route path="/admin/payments" element={<AdminPaymentsPage />} />
             <Route path="/admin/account" element={<AdminAccountPage />} />
