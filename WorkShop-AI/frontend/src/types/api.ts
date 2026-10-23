@@ -66,6 +66,88 @@ export interface Pagination {
   totalPages: number;
 }
 
+export type CustomerAccountStatus = "pending" | "active" | "suspended" | "closed";
+export type MutableCustomerAccountStatus = "active" | "suspended";
+
+export interface AdminCustomerListItem {
+  id: string;
+  displayName: string;
+  accountStatus: CustomerAccountStatus;
+  roles: UserRole[];
+  createdAt: string;
+}
+
+export interface AdminCustomerDetail extends AdminCustomerListItem {
+  email: string;
+  updatedAt: string;
+}
+
+export interface AdminCustomerListQuery {
+  page?: number;
+  limit?: number;
+  status?: CustomerAccountStatus;
+  q?: string;
+}
+
+export interface UpdateAdminCustomerStatusRequest {
+  accountStatus: MutableCustomerAccountStatus;
+}
+
+export interface AdminCustomersResponse {
+  customers: AdminCustomerListItem[];
+  pagination: Pagination;
+}
+
+export interface AdminCustomerResponse {
+  customer: AdminCustomerDetail;
+}
+
+export type AdminProviderOperationalStatus = "active" | "suspended";
+export type AdminProviderVerificationStatus = "unverified" | "pending" | "verified" | "rejected" | "suspended";
+
+export interface AdminProviderListItem {
+  id: string;
+  userId: string;
+  businessName: string;
+  ownerDisplayName: string;
+  accountStatus: CustomerAccountStatus;
+  hasProviderRole: boolean;
+  verificationStatus: AdminProviderVerificationStatus;
+  operationalStatus: AdminProviderOperationalStatus;
+  createdAt: string;
+}
+
+export interface AdminProviderDetail extends AdminProviderListItem {
+  ownerEmail: string;
+  profileDescription: string | null;
+  experienceYears: number;
+  ratingAverage: number;
+  ratingCount: number;
+  updatedAt: string;
+}
+
+export interface AdminProviderListQuery {
+  page?: number;
+  limit?: number;
+  operationalStatus?: AdminProviderOperationalStatus;
+  accountStatus?: CustomerAccountStatus;
+  verificationStatus?: AdminProviderVerificationStatus;
+  q?: string;
+}
+
+export interface UpdateAdminProviderStatusRequest {
+  operationalStatus: AdminProviderOperationalStatus;
+}
+
+export interface AdminProvidersResponse {
+  providers: AdminProviderListItem[];
+  pagination: Pagination;
+}
+
+export interface AdminProviderResponse {
+  provider: AdminProviderDetail;
+}
+
 export interface SearchResult {
   serviceId: string;
   title: string;
@@ -104,6 +186,19 @@ export interface SearchResult {
   };
 
   rankingReasons?: string[];
+  rankingReasonCodes?: ServerTextCode[];
+}
+
+/** A stable code (with values) for server text, so it can be shown in the user's language. */
+export interface ServerTextCode {
+  code: string | null;
+  params?: Record<string, number | string>;
+}
+
+export interface SuggestedSearch {
+  code?: string;
+  label: string;
+  query: string;
 }
 export interface Category {
   id: string;
@@ -123,6 +218,8 @@ export interface Service {
   currency: string;
   skills: string[];
   status: ServiceStatus;
+  createdAt: string;
+  updatedAt: string;
 }
 export interface ServicePayload {
   categoryId: string;
@@ -283,6 +380,7 @@ export interface ReferenceRequestsResponse {
 
 export type ServiceRequestUrgency = "low" | "normal" | "high" | "emergency";
 export type ServiceRequestStatus = "draft" | "open" | "matched" | "quoted" | "booked" | "cancelled" | "closed";
+export type ProviderResponseStatus = 'pending' | 'needs_information' | 'declined';
 
 export interface ServiceRequest {
   id: string;
@@ -302,9 +400,20 @@ export interface ServiceRequest {
   status: ServiceRequestStatus;
   createdAt: string;
   updatedAt: string;
-  providerResponseStatus?: 'pending' | 'needs_information' | 'declined';
+  providerResponseStatus?: ProviderResponseStatus;
   providerResponseNote?: string | null;
   providerResponseUpdatedAt?: string | null;
+}
+
+export interface DeclineProviderResponsePayload {
+  status: 'declined';
+  note?: string | null;
+}
+
+export interface InformationRequestResponse {
+  serviceRequest: ServiceRequest;
+  conversation: Conversation;
+  message: Message;
 }
 
 export interface ServiceRequestAttachment {
@@ -386,16 +495,15 @@ export interface SearchResponse {
 
 export interface AssistantGuidanceResponse {
   intent: 'greeting' | 'out_of_scope' | 'needs_detail' | 'service_request';
+  messageCode?: string | null;
   message: string | null;
-  suggestedQueries: Array<{
-    label: string;
-    query: string;
-  }>;
+  suggestedQueries: SuggestedSearch[];
 }
 
 export interface SemanticPreviewResponse extends SearchResponse {
   recommendationMethod: 'semantic_preview';
   needsClarification: boolean;
+  messageCode?: string;
   message: string;
 }
 
@@ -405,12 +513,11 @@ export interface RecommendationResponse extends SearchResponse {
   userId: string | null;
   recommendationMethod: 'ai_v2';
   needsClarification: boolean;
+  messageCode?: string;
   message: string;
   clarificationQuestion: string | null;
-  suggestedQueries: Array<{
-    label: string;
-    query: string;
-  }>;
+  clarificationQuestionCode?: string | null;
+  suggestedQueries: SuggestedSearch[];
   semanticConfidence?: number;
 
   parsedRequest: {

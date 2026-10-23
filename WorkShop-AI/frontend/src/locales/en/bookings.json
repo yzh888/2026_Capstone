@@ -1,0 +1,210 @@
+{
+  "status": {
+    "pending": "Awaiting provider confirmation",
+    "confirmed": "Confirmed",
+    "in_progress": "In progress",
+    "completed": "Completed",
+    "cancelled": "Cancelled"
+  },
+  "requestStatus": {
+    "draft": "draft",
+    "open": "open",
+    "matched": "matched",
+    "quoted": "quoted",
+    "booked": "booked",
+    "cancelled": "cancelled",
+    "closed": "closed"
+  },
+  "quoteStatus": {
+    "pending": "pending",
+    "accepted": "accepted",
+    "rejected": "rejected",
+    "withdrawn": "withdrawn",
+    "expired": "expired"
+  },
+  "errors": {
+    "QUOTE_NOT_ACCEPTED": "This quote is no longer accepted. Review your request before booking.",
+    "BOOKING_EXISTS": "This request or quote already has a booking. Check your bookings before continuing.",
+    "PROVIDER_UNAVAILABLE": "The provider is unavailable at this time. Choose another time.",
+    "BOOKING_CONFLICT": "This time is no longer available. Choose another time.",
+    "INVALID_STATUS_TRANSITION": "The booking status changed or this action is no longer available. The latest status will be loaded.",
+    "FORBIDDEN": "You do not have permission to access this booking in this workspace.",
+    "BOOKING_NOT_FOUND": "This booking could not be found.",
+    "QUOTE_NOT_FOUND": "This quote could not be found.",
+    "INVALID_LOCATION": "Choose a valid service location.",
+    "SESSION_CHANGED": "Your account changed. Reload this page.",
+    "tooManyRequests": "Too many requests. Please wait a few minutes before refreshing or trying again.",
+    "sessionExpired": "Your session expired. Sign in again.",
+    "forbidden": "You do not have permission to access this information.",
+    "notFound": "This information is no longer available.",
+    "generic": "Unable to complete this request. Check your connection and try again."
+  },
+  "validation": {
+    "invalidTimes": "Enter valid start and end times.",
+    "startInPast": "Start time must be in the future.",
+    "endBeforeStart": "End time must be later than start time.",
+    "chooseLocation": "Choose a valid service location."
+  },
+  "list": {
+    "title": "Bookings",
+    "statusFilter": "Status",
+    "allStatuses": "All statuses",
+    "loading": "Loading bookings…",
+    "noMatchTitle": "No bookings match this status",
+    "noBookingsTitle": "No bookings yet",
+    "noMatchText": "Choose another status to see your bookings.",
+    "noBookingsText": "Bookings will appear here after an accepted quote is booked.",
+    "pagesLabel": "Booking pages",
+    "previous": "Previous",
+    "next": "Next",
+    "pageSummary": "Page {{current}} of {{pages}} · {{total}} bookings"
+  },
+  "shell": {
+    "allBookings": "← All bookings",
+    "customerWorkspace": "customer workspace",
+    "providerWorkspace": "provider workspace",
+    "tryAgain": "Try again"
+  },
+  "facts": {
+    "status": "Status",
+    "agreedAmount": "Agreed amount",
+    "start": "Start · {{timeZone}}",
+    "end": "End · {{timeZone}}",
+    "requestRef": "Request ref",
+    "requestRefValue": "Request ref · {{ref}}",
+    "bookingRef": "Booking ref",
+    "bookingRefValue": "Booking ref · {{ref}}"
+  },
+  "card": {
+    "serviceProvider": "Service provider",
+    "customer": "Customer",
+    "serviceBooking": "Service booking",
+    "when": "When",
+    "amount": "Amount",
+    "viewBooking": "View booking"
+  },
+  "upcoming": {
+    "viewAll": "View all bookings",
+    "none": "No upcoming bookings."
+  },
+  "contact": {
+    "titleProvider": "Contact provider",
+    "titleCustomer": "Contact customer",
+    "find": "Find linked conversation",
+    "checking": "Checking linked conversations…",
+    "open": "Open conversation · {{ref}}",
+    "none": "No conversation is linked to this request or booking. Starting a linked conversation is not available yet.",
+    "note": "Messages do not confirm, cancel or change the booking."
+  },
+  "actions": {
+    "confirmed": "Confirm booking",
+    "cancelled": "Cancel booking",
+    "in_progress": "Start service",
+    "completed": "Complete service"
+  },
+  "actionQuestion": {
+    "confirmed": "Confirm booking?",
+    "cancelled": "Cancel booking?",
+    "in_progress": "Start service?",
+    "completed": "Complete service?"
+  },
+  "actionYes": {
+    "confirmed": "Yes, confirm booking",
+    "cancelled": "Yes, cancel booking",
+    "in_progress": "Yes, start service",
+    "completed": "Yes, complete service"
+  },
+  "detail": {
+    "title": "Booking details",
+    "paymentTitle": "Payment",
+    "loading": "Loading booking…",
+    "notAvailable": "This booking is not available in your current workspace.",
+    "rebookingCheckFailed": "Rebooking eligibility could not be checked. Retry additional information.",
+    "extrasFailed": "Some additional information could not be loaded. Booking information and permitted actions remain available.",
+    "actionFailed": "{{error}} Check the refreshed status before trying again.",
+    "location": "Location: {{location}}",
+    "locationUnavailable": "Location unavailable",
+    "quoteDescription": "Quote description: {{message}}",
+    "noDescription": "No additional description.",
+    "customerNameUnavailable": "Customer display name is not available from the current booking and conversation API responses.",
+    "viewRequest": "View request",
+    "retryExtras": "Retry additional information",
+    "onlinePayments": "Online payments · Coming soon",
+    "paymentNote": "No payment is collected on this page. Refunds are not available yet.",
+    "paymentNotConfirmed": "The payment entry is available for confirmed bookings. This booking is not currently confirmed.",
+    "returnToDetails": "Return to booking details",
+    "awaitingConfirmation": "Awaiting provider confirmation. Submitting a booking does not confirm it.",
+    "manageTitle": "Manage booking",
+    "refreshStatus": "Refresh status",
+    "keepStatus": "Keep current status",
+    "saving": "Saving…",
+    "cancelWarning": "The cancelled booking will remain in your history. Booking again requires a new availability check and provider confirmation.",
+    "statusChangeWarning": "This changes the booking status for both participants.",
+    "bookAgainTitle": "Book again",
+    "bookAgainText": "Choose and confirm a new time and location. This creates a new booking; it is not a reschedule.",
+    "rebookingUnknown": "Rebooking eligibility cannot be confirmed here. Review the accepted quote and request before continuing.",
+    "paymentLink": "Payment · Coming soon",
+    "reschedule": "Request reschedule · Coming soon",
+    "review": "Review service · Coming soon"
+  },
+  "quoteLink": {
+    "retry": "Retry booking lookup",
+    "checking": "Checking bookings…",
+    "viewBooking": "View booking",
+    "requestClosed": "This request is {{status}}. A new booking cannot be created.",
+    "continue": "Continue booking"
+  },
+  "newBooking": {
+    "noQuote": "Choose an accepted quote from My Requests.",
+    "notYourQuote": "This quote does not belong to your customer account.",
+    "noExistingFound": "No existing booking was found. Review the details before submitting again.",
+    "notEligible": "This request is no longer eligible for booking.",
+    "uncertain": "The submission result is uncertain. Check booking status before trying again.",
+    "checking": "Checking booking information…",
+    "acceptedQuote": "Accepted quote",
+    "serviceRequest": "Service request",
+    "existsTitle": "A booking already exists",
+    "existsText": "This request or quote already has a non-cancelled booking, including completed bookings.",
+    "viewBooking": "View booking",
+    "ineligible": "Only an accepted quote on an eligible request can be booked. This request is {{requestStatus}} and the quote is {{quoteStatus}}.",
+    "previousPending": "A previous submission needs checking before you submit again.",
+    "checkStatus": "Check booking status"
+  },
+  "confirmModal": {
+    "title": "Review your booking",
+    "description": "Review the details and submit your booking.",
+    "cancel": "Cancel",
+    "submitting": "Submitting…",
+    "submit": "Submit Booking",
+    "location": "Service location",
+    "chooseLocation": "Choose a location",
+    "startTime": "Start time",
+    "endTime": "End time",
+    "timeZone": "Times shown in your device time zone: {{timeZone}}",
+    "pendingNote": "After submitting, your booking will await provider confirmation.",
+    "availabilityNote": "Availability is checked at submission and confirmation. Live availability calendar · Coming soon."
+  },
+  "modal": {
+    "closeDialog": "Close dialog"
+  },
+  "paymentStatus": {
+    "pending": "Pending",
+    "authorized": "Authorized",
+    "succeeded": "Paid",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "refunded": "Refunded"
+  },
+  "payment": {
+    "status": "Payment Status",
+    "checking": "Checking…",
+    "unavailable": "Temporarily unavailable",
+    "unpaid": "Unpaid",
+    "amount": "Payment Amount",
+    "records": "Payment Records",
+    "transactions_one": "{{count}} transaction",
+    "transactions_other": "{{count}} transactions",
+    "record": "Payment · {{date}}",
+    "payNow": "Pay now"
+  }
+}

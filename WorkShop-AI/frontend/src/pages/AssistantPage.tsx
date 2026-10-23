@@ -8,6 +8,7 @@ import { toServicePresentation } from '../components/assistant/AiV3Recommendatio
 import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import type { AiRecommendation } from '../types/aiV3';
 import type { SearchLocation } from '../types/api';
+import { useTranslation } from 'react-i18next';
 import { useLocations } from '../hooks/useLocations';
 import '../search.css';
 import '../assistant.css';
@@ -17,8 +18,8 @@ function AssistantServiceDetail({ recommendation, onClose }: { recommendation: A
   return <ServiceDetailModal service={toServicePresentation(recommendation)} locations={locations} locationsStatus={status} onClose={onClose} />;
 }
 
-
 function AssistantWorkspace({ owner }: { owner: string }) {
+  const { t } = useTranslation();
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -30,11 +31,11 @@ function AssistantWorkspace({ owner }: { owner: string }) {
   const recents = recentConversations(owner);
   useEffect(() => { if (!conversationId && initial?.assistantDraft) c.setDraft(initial.assistantDraft.slice(0, 2000)); }, [conversationId, initial?.assistantDraft, c.setDraft]);
   useEffect(() => { setSelected(previous => previous && previous.conversationId !== c.conversation?.id ? null : previous); }, [c.conversation?.id]);
-  return <main className="assistant-page"><header className="assistant-header"><div><p className="search-eyebrow">Local service help</p><h1>AI Assistant</h1></div>
-    <Link to="/customer/assistant" onClick={() => c.startNew()}>New AI conversation</Link>
-    {c.conversation && <button type="button" disabled={['sending', 'processing', 'loading', 'uncertain'].includes(c.phase)} onClick={async () => { if (await c.remove()) navigate('/customer/assistant', { replace: true }); }}>Delete AI conversation</button>}
+  return <main className="assistant-page"><header className="assistant-header"><div><p className="search-eyebrow">{t('assistant.page.eyebrow')}</p><h1>{t('assistant.page.title')}</h1></div>
+    <Link to="/customer/assistant" onClick={() => c.startNew()}>{t('assistant.page.newConversation')}</Link>
+    {c.conversation && <button type="button" disabled={['sending', 'processing', 'loading', 'uncertain'].includes(c.phase)} onClick={async () => { if (await c.remove()) navigate('/customer/assistant', { replace: true }); }}>{t('assistant.page.deleteConversation')}</button>}
   </header>
-    {recents.length > 0 && <details className="assistant-recents"><summary>Recent conversations on this device</summary><p>This is not a complete cross-device history. Only conversation IDs are stored here.</p><ul>{recents.map(id => <li key={id}><Link to={`/customer/assistant/${id}`}>Conversation {id.slice(0, 8)}</Link></li>)}</ul></details>}
+    {recents.length > 0 && <details className="assistant-recents"><summary>{t('assistant.recents.title')}</summary><p>{t('assistant.recents.notice')}</p><ul>{recents.map(id => <li key={id}><Link to={`/customer/assistant/${id}`}>{t('assistant.recents.conversation', { id: id.slice(0, 8) })}</Link></li>)}</ul></details>}
     <ConversationAssistant key={c.conversation?.id ?? 'new'} controller={c} onDetails={r => { if (c.conversation) setSelected({ conversationId: c.conversation.id, recommendation: r }); }} initialLocation={initial?.assistantLocation ?? null} />
     {selected && selected.conversationId === c.conversation?.id && <AssistantServiceDetail recommendation={selected.recommendation} onClose={() => setSelected(null)} />}
   </main>;

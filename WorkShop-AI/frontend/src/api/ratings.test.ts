@@ -1,9 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { apiRequest } from './client';
 import { ratingsApi } from './ratings';
+import { dimensions, emptyRatings, validRatings, statusLabel } from '../types/ratings';
 import { apiClient } from '../../../mobile/src/api/client';
 import { ratingsApi as nativeApi } from '../../../mobile/src/api/ratings';
-import { dimensions, emptyRatings, validRatings, statusLabel } from '../../../mobile/src/types/ratings';
+import * as nativeRatings from '../../../mobile/src/types/ratings';
 vi.mock('./client', () => ({ apiRequest: vi.fn() }));
 vi.mock('../../../mobile/src/api/client', () => ({ apiClient: { getFresh: vi.fn(), post: vi.fn() } }));
 beforeEach(() => vi.clearAllMocks());
@@ -26,10 +27,12 @@ it('serializes only the existing review contract on both platforms', () => {
   ratingsApi.create('b/id', body); nativeApi.create('b/id', body);
   expect(apiRequest).toHaveBeenCalledWith('/bookings/b%2Fid/reviews', { method: 'POST', body: JSON.stringify(body) });
   expect(apiClient.post).toHaveBeenCalledWith('/bookings/b%2Fid/reviews', { body });
-  expect(validRatings(body)).toBe(true);
-  expect(validRatings(emptyRatings)).toBe(false);
-  expect(dimensions).toHaveLength(5);
-  expect(statusLabel('verified')).toBe('Verified');
-  expect(statusLabel('final')).toBe('Final');
-  expect(statusLabel(null)).toBe('Unavailable');
+  for (const helpers of [{ dimensions, emptyRatings, validRatings, statusLabel }, nativeRatings]) {
+    expect(helpers.validRatings(body)).toBe(true);
+    expect(helpers.validRatings(helpers.emptyRatings)).toBe(false);
+    expect(helpers.dimensions).toHaveLength(5);
+    expect(helpers.statusLabel('verified')).toBe('Verified');
+    expect(helpers.statusLabel('final')).toBe('Final');
+    expect(helpers.statusLabel(null)).toBe('Unavailable');
+  }
 });

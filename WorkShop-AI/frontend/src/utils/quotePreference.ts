@@ -1,4 +1,5 @@
 import { assistantSchedule } from './assistantSchedule';
+import i18n, { formatLocale } from '../i18n';
 
 // Quote preferences use the project's Sydney business zone, never the device zone.
 export const QUOTE_TIMEZONE = 'Australia/Sydney';
@@ -44,8 +45,8 @@ export function preferenceErrors(date: string, window: string, now = Date.now())
 }
 export function formatPreference(date: string, window: string) {
   const interval = preferredInterval(date, window);
-  if (!interval) return 'Choose a preferred date and time window.';
-  const day = new Intl.DateTimeFormat('en-AU', { timeZone: QUOTE_TIMEZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(interval.preferredStartAt));
+  if (!interval) return i18n.t('serviceDetail.review.choosePreference');
+  const day = new Intl.DateTimeFormat(formatLocale(), { timeZone: QUOTE_TIMEZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(interval.preferredStartAt));
   return `${day}, ${TIME_WINDOWS.find(item => item.value === window)!.label} (${QUOTE_TIMEZONE})`;
 }
 export function serviceTitleError(title: string) {

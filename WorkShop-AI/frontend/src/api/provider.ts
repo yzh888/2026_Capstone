@@ -1,5 +1,8 @@
 import { apiRequest } from "./client";
 import type {
+  AdminProviderListQuery,
+  AdminProviderResponse,
+  AdminProvidersResponse,
   Availability,
   AvailabilityPayload,
   Category,
@@ -13,9 +16,45 @@ import type {
   Service,
   ServiceArea,
   ServicePayload,
+  UpdateAdminProviderStatusRequest,
 } from "../types/api";
 
+type AdminProviderListOptions = AdminProviderListQuery & {
+  signal?: AbortSignal;
+};
+
 export const providerApi = {
+  listAdminProfiles: ({
+    page = 1,
+    limit = 20,
+    operationalStatus,
+    accountStatus,
+    verificationStatus,
+    q,
+    signal,
+  }: AdminProviderListOptions = {}) => {
+    const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (operationalStatus) query.set("operationalStatus", operationalStatus);
+    if (accountStatus) query.set("accountStatus", accountStatus);
+    if (verificationStatus) query.set("verificationStatus", verificationStatus);
+    if (q) query.set("q", q);
+    return apiRequest<AdminProvidersResponse>(`/admin/providers?${query}`, { signal });
+  },
+  getAdminProfile: (providerId: string, signal?: AbortSignal) =>
+    apiRequest<AdminProviderResponse>(
+      `/admin/providers/${encodeURIComponent(providerId)}`,
+      { signal },
+    ),
+  updateAdminOperationalStatus: (
+    providerId: string,
+    payload: UpdateAdminProviderStatusRequest,
+  ) => apiRequest<AdminProviderResponse>(
+    `/admin/providers/${encodeURIComponent(providerId)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  ),
   listProfiles: ({
     page = 1,
     limit = 20,
@@ -40,8 +79,8 @@ export const providerApi = {
       body: JSON.stringify(payload),
     }),
   getCurrent: () => apiRequest<{ provider: ProviderProfile }>("/providers/me"),
-  getPublic: (id: string) =>
-    apiRequest<{ provider: ProviderProfile }>(`/providers/${id}`, {}, false),
+  getPublic: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ provider: ProviderProfile }>(`/providers/${id}`, { signal }, false),
   updateCurrent: (payload: Partial<CreateProviderRequest>) =>
     apiRequest<{ provider: ProviderProfile }>("/providers/me", {
       method: "PATCH",
@@ -58,19 +97,28 @@ export const providerApi = {
       },
     );
   },
+  removeAvatar: (id: string) =>
+    apiRequest<{ provider: ProviderProfile }>(
+      `/providers/${encodeURIComponent(id)}/avatar`,
+      { method: "DELETE" },
+    ),
   listServices: (providerId: string, status: string = "active") =>
     apiRequest<{ services: Service[]; pagination: Pagination }>(
       `/services?providerId=${providerId}&status=${status}`,
     ),
   listAdminServices: ({
     page = 1,
-    limit = 20,
+    limit = 10,
     status = "active",
+    categoryId,
+    providerId,
     signal,
   }: {
     page?: number;
     limit?: number;
-    status?: string;
+    status?: Service["status"];
+    categoryId?: string;
+    providerId?: string;
     signal?: AbortSignal;
   } = {}) => {
     const query = new URLSearchParams({
@@ -78,13 +126,15 @@ export const providerApi = {
       limit: String(limit),
       status,
     });
+    if (categoryId) query.set("categoryId", categoryId);
+    if (providerId) query.set("providerId", providerId);
     return apiRequest<{ services: Service[]; pagination: Pagination }>(
       `/services?${query}`,
       { signal },
     );
   },
-  getService: (id: string) =>
-    apiRequest<{ service: Service }>(`/services/${id}`),
+  getService: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ service: Service }>(`/services/${encodeURIComponent(id)}`, { signal }),
   createService: (payload: ServicePayload) =>
     apiRequest<{ service: Service }>("/services", {
       method: "POST",
@@ -97,10 +147,10 @@ export const providerApi = {
     }),
   deactivateService: (id: string) =>
     apiRequest<{ service: Service }>(`/services/${id}`, { method: "DELETE" }),
-  listCategories: () =>
+  listCategories: (signal?: AbortSignal) =>
     apiRequest<{ categories: Category[]; pagination: Pagination }>(
-      "/categories?active=true&limit=50",
-      {},
+      "/categories?active=true&limit=100",
+      { signal },
       false,
     ),
   listLocations: () =>

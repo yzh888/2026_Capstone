@@ -226,6 +226,53 @@ describe('targeted service request creation', () => {
     });
   });
 
+  test('the selected provider receives one new request notification', async () => {
+    const submissionId = crypto.randomUUID();
+    const body = baseRequestBody({ submissionId });
+    const first = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+    expect(first.status).toBe(201);
+    const replay = await request(app)
+      .post('/api/v1/service-requests')
+      .set(authorization(actors.customer))
+      .send(body);
+    expect(replay.status).toBe(200);
+
+    const requestId = first.body.serviceRequest.id;
+    const notifications = await db.query(
+      `
+        SELECT user_id, title, body, metadata, dedupe_key
+        FROM notifications
+        WHERE type = 'service_request_received'
+          AND metadata ->> 'requestId' = $1
+      `,
+      [requestId],
+    );
+    expect(notifications.rows).toEqual([
+      {
+        user_id: actors.recipient.user.id,
+        title: 'New service request',
+        body: 'A customer sent you a new service request.',
+        metadata: { requestId, providerId: actors.recipient.provider.id },
+        dedupe_key: `service_request_received:${requestId}`,
+      },
+    ]);
+  });
+
+  test('a rejected request does not create a notification', async () => {
+    const before = await db.query(
+      "SELECT COUNT(*)::int AS count FROM notifications WHERE type = 'service_request_received'",
+    );
+    const response = await createTargetedRequest('customer', { serviceId: inactiveService.id });
+    expect(response.status).toBe(400);
+    const after = await db.query(
+      "SELECT COUNT(*)::int AS count FROM notifications WHERE type = 'service_request_received'",
+    );
+    expect(after.rows[0].count).toBe(before.rows[0].count);
+  });
+
   test('providerId is required', async () => {
     const body = baseRequestBody();
     delete body.providerId;

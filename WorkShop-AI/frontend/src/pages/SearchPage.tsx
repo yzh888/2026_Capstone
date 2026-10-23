@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import '../search.css';
 import { CustomerWelcome } from '../components/onboarding/GettingStarted';
@@ -6,32 +7,22 @@ import { categoriesApi } from '../api/categories';
 import { LocationAutocomplete } from '../components/search/LocationAutocomplete';
 import type { Category, SearchLocation } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
+import { categoryLabel } from '../utils/category';
+import { userMessageText, type UserMessage } from '../utils/errors';
 
 const popularCategories = [
-  { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', description: 'Homes, offices and ongoing care' },
-  { slug: 'electrician', name: 'Electrician', mark: 'EL', tone: 'sky', description: 'Repairs, installs and safety checks' },
-  { slug: 'plumbing', name: 'Plumbing', mark: 'PL', tone: 'blue', description: 'Leaks, fixtures and urgent repairs' },
-  { slug: 'locksmith', name: 'Locksmith', mark: 'LK', tone: 'sand', description: 'Locks, access and emergency help' },
-  { slug: 'air-conditioner-maintenance', name: 'Air-conditioner Maintenance', mark: 'AC', tone: 'mint', description: 'Servicing, cleaning and repairs' },
-  { slug: 'home-appliance-repair', name: 'Home Appliance Repair', mark: 'HR', tone: 'lilac', description: 'Everyday appliance troubleshooting' },
+  { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', descriptionKey: 'cleaning' },
+  { slug: 'electrician', name: 'Electrician', mark: 'EL', tone: 'sky', descriptionKey: 'electrician' },
+  { slug: 'plumbing', name: 'Plumbing', mark: 'PL', tone: 'blue', descriptionKey: 'plumbing' },
+  { slug: 'locksmith', name: 'Locksmith', mark: 'LK', tone: 'sand', descriptionKey: 'locksmith' },
+  { slug: 'air-conditioner-maintenance', name: 'Air-conditioner Maintenance', mark: 'AC', tone: 'mint', descriptionKey: 'airConditionerMaintenance' },
+  { slug: 'home-appliance-repair', name: 'Home Appliance Repair', mark: 'HR', tone: 'lilac', descriptionKey: 'homeApplianceRepair' },
 ] as const;
 
 // after AI takein need delet
-const categories = [
-  { slug: 'cleaning', name: 'Cleaning', mark: 'CL', tone: 'sage', description: 'Homes, offices and ongoing care' },
-  { slug: 'electrician', name: 'Electrician', mark: 'EL', tone: 'sky', description: 'Repairs, installs and safety checks' },
-  { slug: 'plumbing', name: 'Plumbing', mark: 'PL', tone: 'blue', description: 'Leaks, fixtures and urgent repairs' },
-  { slug: 'locksmith', name: 'Locksmith', mark: 'LK', tone: 'sand', description: 'Locks, access and emergency help' },
-  { slug: 'air-conditioner-maintenance', name: 'Air-conditioner Maintenance', mark: 'AC', tone: 'mint', description: 'Servicing, cleaning and repairs' },
-  { slug: 'home-appliance-repair', name: 'Home Appliance Repair', mark: 'HR', tone: 'lilac', description: 'Everyday appliance troubleshooting' },
-] as const;
+const categories = popularCategories;
 
-const quickPrompts = [
-  'Affordable plumber tomorrow morning',
-  'Washing machine repair',
-  'Verified electrician in Istanbul',
-  'Home cleaning this weekend',
-] as const;
+const quickPrompts = ['plumberTomorrow', 'washingMachine', 'electricianIstanbul', 'cleaningWeekend'] as const;
 
 function SearchIcon() {
   return <svg className="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></svg>;
@@ -42,6 +33,7 @@ function LocationIcon() {
 }
 
 export function SearchPage() {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [backendCategories, setBackendCategories] = useState<Category[]>([]);
@@ -49,7 +41,7 @@ export function SearchPage() {
   const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
   const [selectedLocation, setSelectedLocation] = useState<SearchLocation | null>(() =>searchLocationFromParams(searchParams));
   const [radiusKm, setRadiusKm] = useState(() => searchParams.get('radiusKm') ?? '10');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<UserMessage | null>(null);
   
 
   //need delete after AI build
@@ -82,7 +74,7 @@ export function SearchPage() {
 
   const updateQuery = (value: string) => {
     setQuery(value);
-    setError('');
+    setError(null);
   };
 
   const chooseCategory = (category: (typeof popularCategories)[number]) => {
@@ -107,7 +99,7 @@ export function SearchPage() {
   const choosePrompt = (prompt: string) => {
     setQuery(prompt);
     setSelectedCategory('');
-    setError('');
+    setError(null);
   };
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -115,7 +107,7 @@ export function SearchPage() {
     const trimmedQuery = query.trim();
 
     if (!trimmedQuery) {
-      setError('Enter a service or describe what you need.');
+      setError({ key: 'search.home.emptyQuery' });
       return;
     }
 
@@ -129,7 +121,7 @@ export function SearchPage() {
       nextParams.radiusKm = radiusKm;
     }
 
-    setError('');
+    setError(null);
     navigate(`/customer/search/results?${new URLSearchParams(nextParams).toString()}`);
   };
 
@@ -138,50 +130,50 @@ export function SearchPage() {
       <CustomerWelcome onFind={() => { const input = document.getElementById('service-search'); input?.focus(); input?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }} />
       <section className="search-hero" aria-labelledby="search-title">
         <div className="search-hero-copy">
-          <p className="search-eyebrow">Local help, made simpler</p>
-          <h1 id="search-title">Find the right service for the job.</h1>
-          <p>Search by service or describe the problem in your own words. Start broad—you can refine the details later.</p>
+          <p className="search-eyebrow">{t('search.home.eyebrow')}</p>
+          <h1 id="search-title">{t('search.home.title')}</h1>
+          <p>{t('search.home.intro')}</p>
         </div>
         <div className="search-hero-note">
           <span aria-hidden="true">01</span>
-          <div><strong>Tell us what you need</strong><p>Workshop AI keeps discovery clear and focused on the next useful step.</p></div>
+          <div><strong>{t('search.home.noteTitle')}</strong><p>{t('search.home.noteBody')}</p></div>
         </div>
       </section>
 
-      <section className="search-panel" aria-label="Service search">
+      <section className="search-panel" aria-label={t('search.home.panelLabel')}>
         <form className="search-form" onSubmit={submitSearch} noValidate>
-          <label className="search-field-label" htmlFor="service-search">What can we help with?</label>
+          <label className="search-field-label" htmlFor="service-search">{t('search.home.fieldLabel')}</label>
           <div className={`search-input-row${error ? ' search-input-row--error' : ''}`}>
             <SearchIcon />
             <input
               id="service-search"
               value={query}
               onChange={(event) => updateQuery(event.target.value)}
-              placeholder="Search for a service or describe what you need"
+              placeholder={t('search.home.placeholder')}
               autoComplete="off"
               aria-describedby={error ? 'search-error' : 'search-hint'}
               aria-invalid={Boolean(error)}
             />
-            <button type="submit">Search</button>
+            <button type="submit">{t('search.common.search')}</button>
           </div>
-          <p className="search-natural-hint" id="search-hint">Try natural language, like “I need a plumber tomorrow morning”.</p>
-          {error ? <p className="search-error" id="search-error" role="alert">{error}</p> : null}
+          <p className="search-natural-hint" id="search-hint">{t('search.home.hint')}</p>
+          {error ? <p className="search-error" id="search-error" role="alert">{userMessageText(error)}</p> : null}
 
           <div className="search-location-row">
             <div className="search-location-field">
               <span>
                 <LocationIcon />
-                Location
+                {t('search.common.location')}
               </span>
-              <LocationAutocomplete id="home-search-location" ariaLabel="Search location" value={selectedLocation} onChange={setSelectedLocation} />
+              <LocationAutocomplete id="home-search-location" ariaLabel={t('search.home.locationAria')} value={selectedLocation} onChange={setSelectedLocation} />
             </div>
             <label className="search-location-field">
-              <span>Search radius</span>
+              <span>{t('search.common.searchRadius')}</span>
               <select value={radiusKm} disabled={!hasLocation} onChange={(event) => setRadiusKm(event.target.value)}>
-                <option value="5">Within 5 km</option>
-                <option value="10">Within 10 km</option>
-                <option value="20">Within 20 km</option>
-                <option value="50">Within 50 km</option>
+                <option value="5">{t('search.common.withinKm', { km: 5 })}</option>
+                <option value="10">{t('search.common.withinKm', { km: 10 })}</option>
+                <option value="20">{t('search.common.withinKm', { km: 20 })}</option>
+                <option value="50">{t('search.common.withinKm', { km: 50 })}</option>
               </select>
             </label>
           </div>
@@ -192,13 +184,13 @@ export function SearchPage() {
 
       <section className="search-section" aria-labelledby="popular-categories-title">
         <div className="search-section-heading">
-          <div><p className="search-eyebrow">Browse services</p>
-            <h2 id="popular-categories-title">Popular categories</h2>
+          <div><p className="search-eyebrow">{t('search.home.browseEyebrow')}</p>
+            <h2 id="popular-categories-title">{t('search.home.categoriesTitle')}</h2>
           </div>
 
           <div className="search-results-breadcrumb">
             <Link to="/customer/search/results?page=1">
-              View all services →
+              {t('search.home.viewAll')}
             </Link>
           </div>
 
@@ -214,7 +206,7 @@ export function SearchPage() {
             aria-pressed={selectedCategory === category.slug}
           >
             <span className={`search-category-visual search-category-visual--${category.tone}`} aria-hidden="true">{category.mark}</span>
-            <span className="search-category-copy"><strong>{category.name}</strong><small>{category.description}</small></span>
+            <span className="search-category-copy"><strong>{categoryLabel(category.name, category.slug)}</strong><small>{t(`search.home.categoryDescriptions.${category.descriptionKey}`)}</small></span>
             <span className="search-category-arrow" aria-hidden="true">→</span>
           </button>)}
         </div>
@@ -222,11 +214,11 @@ export function SearchPage() {
 
       <section className="search-section search-prompt-section" aria-labelledby="quick-prompts-title">
         <div className="search-section-heading">
-          <div><p className="search-eyebrow">Need a starting point?</p><h2 id="quick-prompts-title">Try a quick prompt</h2></div>
-          <p>These examples fill the search field—you stay in control before submitting.</p>
+          <div><p className="search-eyebrow">{t('search.home.promptsEyebrow')}</p><h2 id="quick-prompts-title">{t('search.home.promptsTitle')}</h2></div>
+          <p>{t('search.home.promptsIntro')}</p>
         </div>
         <div className="search-prompt-list">
-          {quickPrompts.map((prompt) => <button type="button" key={prompt} onClick={() => choosePrompt(prompt)}>{prompt}<span aria-hidden="true">↗</span></button>)}
+          {quickPrompts.map((promptKey) => { const prompt = t(`search.home.prompts.${promptKey}`); return <button type="button" key={promptKey} onClick={() => choosePrompt(prompt)}>{prompt}<span aria-hidden="true">↗</span></button>; })}
         </div>
       </section>
     </div>

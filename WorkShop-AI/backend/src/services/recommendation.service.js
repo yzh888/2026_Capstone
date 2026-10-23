@@ -3,6 +3,9 @@ const { randomUUID } = require('node:crypto');
 const recommendationRepository = require(
   '../repositories/recommendation.repository'
 );
+const marketplaceRepository = require(
+  '../repositories/marketplace.repository'
+);
 const {
   parseRequestWithAi,
   requestAiRecommendations,
@@ -16,18 +19,22 @@ const CLARIFICATION_CONFIDENCE_THRESHOLD = 0.2;
 
 const CLARIFICATION_SUGGESTIONS = Object.freeze([
   {
+    code: 'plumbing',
     label: 'Water leak or plumbing',
     query: 'I need help with a water leak.',
   },
   {
+    code: 'electrical',
     label: 'Electrical or power problem',
     query: 'I have an electrical power problem.',
   },
   {
+    code: 'cleaning',
     label: 'Home or office cleaning',
     query: 'I need my home or office cleaned.',
   },
   {
+    code: 'locksmith',
     label: 'Door lock or lost keys',
     query: 'I am locked out and need help with my door.',
   },
@@ -35,6 +42,38 @@ const CLARIFICATION_SUGGESTIONS = Object.freeze([
 
 const CLARIFICATION_QUESTION =
   'What kind of help do you need? Please describe the problem or choose an example below.';
+
+const CLARIFICATION_QUESTION_CODE = 'whatKindOfHelp';
+
+// The ranking service writes its reasons as fixed English sentences. Each one is
+// paired with a stable code (and any numbers it contains) so clients can show the
+// reason in their own language and fall back to the original text otherwise.
+const RANKING_REASON_PATTERNS = Object.freeze([
+  [/^High semantic relevance$/, 'highSemanticRelevance'],
+  [/^Relevant semantic match$/, 'relevantSemanticMatch'],
+  [/^Within service area \((\d+(?:\.\d+)?) km away\)$/, 'withinServiceArea', 'distanceKm'],
+  [/^Available at the requested time$/, 'availableAtRequestedTime'],
+  [/^Partially available during the requested time \((\d+)% overlap\)$/, 'partiallyAvailable', 'overlapPercent'],
+  [/^Provider reports general availability$/, 'reportsGeneralAvailability'],
+  [/^Provider reports availability$/, 'reportsAvailability'],
+  [/^Price closely fits the requested budget$/, 'priceCloselyFits'],
+  [/^Price partially fits the requested budget$/, 'pricePartiallyFits'],
+  [/^Highly rated and verified provider$/, 'highlyRatedAndVerified'],
+  [/^Highly rated provider$/, 'highlyRated'],
+  [/^Verified provider$/, 'verified'],
+]);
+
+function rankingReasonCode(reason) {
+  for (const [pattern, code, paramName] of RANKING_REASON_PATTERNS) {
+    const match = pattern.exec(reason);
+    if (match) {
+      return paramName
+        ? { code, params: { [paramName]: Number(match[1]) } }
+        : { code, params: {} };
+    }
+  }
+  return { code: null, params: {} };
+}
 
 const AI_CATEGORY_TO_SLUG = Object.freeze({
   Plumbing: 'plumbing',
@@ -157,13 +196,16 @@ function buildPublicResult(candidate, ranking) {
     finalScore: ranking.final_score,
     factorScores: ranking.factor_scores,
     rankingReasons: ranking.ranking_reasons,
+    rankingReasonCodes: (ranking.ranking_reasons || []).map(rankingReasonCode),
 
     createdAt: candidate.createdAt,
   };
 }
 
 async function recommend(body, userId = null) {
-  const parsed = parseSearchText(body.text);
+  const categories = await marketplaceRepository.listAvailableCategoryTerms();
+  const availableSlugs = new Set(categories.map((category) => category.slug));
+  const parsed = parseSearchText(body.text, new Date(), categories);
 
   let categorySlug =
     body.categorySlug || parsed.categorySlug;
@@ -178,10 +220,8 @@ async function recommend(body, userId = null) {
         body.text,
       );
 
-      categorySlug =
-        AI_CATEGORY_TO_SLUG[
-          aiParsed.service_category
-        ] || null;
+      const aiCategorySlug = AI_CATEGORY_TO_SLUG[aiParsed.service_category];
+      categorySlug = availableSlugs.has(aiCategorySlug) ? aiCategorySlug : null;
     } catch (_error) {
       // Category parsing is an optimisation, not a hard requirement.
       // The semantic ranker can still search across nearby services.
@@ -221,11 +261,15 @@ async function recommend(body, userId = null) {
         preferredTime,
       },
       needsClarification: categoryIsUnclear,
+      messageCode: categoryIsUnclear ? 'serviceUnclear' : 'noneNearby',
       message: categoryIsUnclear
         ? 'I could not confidently understand the requested service.'
         : 'No suitable services were found nearby.',
       clarificationQuestion: categoryIsUnclear
         ? CLARIFICATION_QUESTION
+        : null,
+      clarificationQuestionCode: categoryIsUnclear
+        ? CLARIFICATION_QUESTION_CODE
         : null,
       suggestedQueries: categoryIsUnclear
         ? CLARIFICATION_SUGGESTIONS
@@ -361,11 +405,15 @@ async function recommend(body, userId = null) {
     },
 
     needsClarification,
+    messageCode: needsClarification ? 'noConfidentMatch' : 'found',
     message: needsClarification
       ? 'I found no confident semantic match. Please add one more detail.'
       : 'Suitable services were found.',
     clarificationQuestion: needsClarification
       ? CLARIFICATION_QUESTION
+      : null,
+    clarificationQuestionCode: needsClarification
+      ? CLARIFICATION_QUESTION_CODE
       : null,
     suggestedQueries: needsClarification
       ? CLARIFICATION_SUGGESTIONS
@@ -385,4 +433,5 @@ async function recommend(body, userId = null) {
 
 module.exports = {
   recommend,
+  rankingReasonCode,
 };

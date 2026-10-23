@@ -60,7 +60,11 @@ async function listAlternatives(providerId, query) {
   // The same parser the search endpoint uses, so "I need an electrician
   // tomorrow morning" is understood the same way in both places. An explicit
   // query parameter always wins over a value read out of the free text.
-  const parsed = query.q ? parseSearchText(query.q) : {};
+  let parsed = {};
+  if (query.q) {
+    const categories = await marketplaceRepository.listAvailableCategoryTerms();
+    parsed = parseSearchText(query.q, new Date(), categories);
+  }
 
   // "near me" is the customer asking for nearby providers. Without coordinates
   // we cannot answer that, and quietly returning a rating-based list instead

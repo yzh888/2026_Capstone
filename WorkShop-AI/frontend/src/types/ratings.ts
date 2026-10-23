@@ -1,9 +1,12 @@
+import i18n from '../i18n';
+
+/** [submitted field, label translation key, summary average field] */
 export const dimensions = [
-  ['overallRating', 'Overall Rating', 'overall'],
-  ['serviceQualityRating', 'Quality', 'serviceQuality'],
-  ['communicationRating', 'Communication', 'communication'],
-  ['priceSatisfactionRating', 'Price', 'priceSatisfaction'],
-  ['punctualityRating', 'Punctuality', 'punctuality'],
+  ['overallRating', 'ratings.dimensions.overall', 'overall'],
+  ['serviceQualityRating', 'ratings.dimensions.serviceQuality', 'serviceQuality'],
+  ['communicationRating', 'ratings.dimensions.communication', 'communication'],
+  ['priceSatisfactionRating', 'ratings.dimensions.priceSatisfaction', 'priceSatisfaction'],
+  ['punctualityRating', 'ratings.dimensions.punctuality', 'punctuality'],
 ] as const;
 export type RatingKey = typeof dimensions[number][0];
 export type ReviewInput = Record<RatingKey, number> & { reviewText?: string | null };
@@ -19,7 +22,7 @@ export const emptyRatings: Record<RatingKey, number> = { overallRating: 0, servi
 export function validRatings(value: Record<RatingKey, number>) {
   return dimensions.every(([key]) => Number.isInteger(value[key]) && value[key] >= 1 && value[key] <= 5);
 }
+const knownStatuses = ['verified', 'unverified', 'pending', 'rejected', 'suspended', 'insufficient_data', 'provisional', 'final'];
 export function statusLabel(status?: string | null) {
-  const labels: Record<string, string> = { verified: 'Verified', unverified: 'Unverified', pending: 'Pending', rejected: 'Rejected', suspended: 'Suspended', insufficient_data: 'Insufficient data', provisional: 'Provisional', final: 'Final' };
-  return (status && labels[status]) || 'Unavailable';
+  return i18n.t(`ratings.status.${status && knownStatuses.includes(status) ? status : 'unavailable'}` as never) as string;
 }
