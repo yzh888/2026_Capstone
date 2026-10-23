@@ -1,0 +1,15 @@
+.onboarding-card { background: #fffefa; color: #26312f; border: 1px solid #cbd3cf; border-radius: 18px; padding: 22px; margin: 20px 0; overflow-wrap: anywhere; }
+.onboarding-card h2 { font-size: 1.25rem; margin: 0 0 8px; }
+.onboarding-card p { margin: 6px 0 12px; line-height: 1.5; }
+.onboarding-card small { display: block; margin-top: 14px; color: #697470; line-height: 1.5; }
+.onboarding-actions, .onboarding-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.onboarding-heading { justify-content: space-between; }
+.onboarding-steps { padding-left: 24px; }
+.onboarding-steps li { padding: 12px 0; border-bottom: 1px solid #cbd3cf; }
+.onboarding-card a { color: #356c63; font-weight: 700; }
+.onboarding-card .primary-action { color: white; }
+.onboarding-card button, .onboarding-card a { min-height: 44px; }
+.onboarding-card button { cursor: pointer; }
+.onboarding-verification { margin-top: 16px; }
+@media(max-width:640px) { .onboarding-card { padding: 18px; } .onboarding-actions > * { flex: 1; text-align: center; } }
+.onboarding-steps li > a, .onboarding-verification > a { display: inline-flex; align-items: center; margin-right: 16px; }

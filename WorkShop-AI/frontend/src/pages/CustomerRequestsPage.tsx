@@ -51,7 +51,7 @@ export function CustomerRequestsPage() {
       <p>Listing your own requests while using a dual-role account is awaiting an update. Existing requests are preserved.</p>
       <Link to="/customer/search">Find a service</Link></section></div></main>;
   }
-  return <CustomerRequestList />;
+  return user ? <CustomerRequestList key={user.id} /> : null;
 }
 
 function CustomerRequestList() {
@@ -109,9 +109,9 @@ function CustomerRequestList() {
       </section> : null}
       {status === 'ready' && requests.length === 0 ? <section className="request-state">
         <span className="request-state-icon" aria-hidden="true">Q</span>
-        <h2>{filterStatus ? 'No requests match this status' : 'No quote requests yet'}</h2>
-        <p>{filterStatus ? 'Choose another status to see your requests.' : 'Search for a service and submit your first request.'}</p>
-        {!filterStatus && <Link className="primary-action" to="/customer/search">Search services</Link>}
+        <h2>{filterStatus ? 'No requests match this status' : pagination?.total === 0 ? 'No service requests in this view' : 'No requests on this page'}</h2>
+        <p>{filterStatus ? 'Choose another status to see your requests.' : pagination?.total === 0 ? 'Find a service and request a quote, or view Bookings for booked requests.' : 'Return to the first page to see your requests.'}</p>
+        {!filterStatus && <Link className="primary-action" to="/customer/search">Find services</Link>}
       </section> : null}
 
       {status === 'ready' && requests.length > 0 ? <>

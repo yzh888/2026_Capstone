@@ -1,5 +1,5 @@
-import { apiClient } from '@/src/api/client';
-import type { Category } from '@/src/types/search';
+import { apiClient, currentApiAccountId } from '@/src/api/client';
+import type { Category, Pagination } from '@/src/types/search';
 import type {
   Availability,
   Credential,
@@ -17,6 +17,7 @@ export type AvailabilityDraft = Pick<Availability, 'dayOfWeek' | 'startTime' | '
 export interface ProviderWorkspace {
   provider: ProviderProfile;
   services: Service[];
+  servicesPagination?: Pagination;
   serviceAreas: ServiceArea[];
   availability: Availability[];
   categories: Category[];
@@ -28,6 +29,13 @@ export interface ProviderWorkspace {
 const CACHE_TTL = 45_000;
 let workspaceCache: { value: ProviderWorkspace; expiresAt: number } | null = null;
 let workspaceFlight: Promise<ProviderWorkspace> | null = null;
+let workspaceOwner: string | null = null;
+let workspaceRevision = 0;
+function checkWorkspaceOwner() {
+  const owner = currentApiAccountId();
+  if (owner !== workspaceOwner) { workspaceOwner = owner; workspaceRevision++; workspaceCache = null; workspaceFlight = null; }
+  return owner;
+}
 
 function multipart(file: ProviderFile, extra: Record<string, string> = {}) {
   const body = new FormData();
@@ -37,17 +45,23 @@ function multipart(file: ProviderFile, extra: Record<string, string> = {}) {
 }
 
 function replaceWorkspace(mutator: (current: ProviderWorkspace) => ProviderWorkspace) {
-  if (workspaceCache) workspaceCache = { ...workspaceCache, value: mutator(workspaceCache.value) };
+  checkWorkspaceOwner();
+  if (workspaceCache) {
+    workspaceRevision++; workspaceFlight = null;
+    workspaceCache = { ...workspaceCache, value: mutator(workspaceCache.value) };
+  }
 }
 
 export const providerApi = {
   async workspace(force = false): Promise<ProviderWorkspace> {
+    const owner = checkWorkspaceOwner(), revision = workspaceRevision;
     if (!force && workspaceCache && workspaceCache.expiresAt > Date.now()) return workspaceCache.value;
     if (workspaceFlight) return workspaceFlight;
-    workspaceFlight = (async () => {
+    const flight = (async () => {
       const { provider } = await apiClient.get<{ provider: ProviderProfile }>('/providers/me');
+      if (currentApiAccountId() !== owner || revision !== workspaceRevision || provider.userId !== owner) throw new Error('The signed-in provider changed. Please try again.');
       const [services, serviceAreas, availability, categories, locations, portfolio, credentials] = await Promise.all([
-        apiClient.get<{ services: Service[] }>('/services', { query: { providerId: provider.id, limit: 50 } }),
+        apiClient.get<{ services: Service[]; pagination: Pagination }>('/services', { query: { providerId: provider.id, limit: 50 } }),
         apiClient.get<{ serviceAreas: ServiceArea[] }>(`/providers/${provider.id}/service-areas`, { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ availability: Availability[] }>(`/providers/${provider.id}/availability`, { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ categories: Category[] }>('/categories', { authenticated: false, query: { active: true, limit: 50 } }),
@@ -55,13 +69,15 @@ export const providerApi = {
         apiClient.get<{ items: PortfolioItem[] }>(`/providers/${provider.id}/portfolio`, { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ credentials: Credential[] }>(`/providers/${provider.id}/credentials`, { query: { limit: 50 } }),
       ]);
-      const value = { provider, services: services.services, serviceAreas: serviceAreas.serviceAreas, availability: availability.availability, categories: categories.categories, locations: locations.locations, portfolio: portfolio.items, credentials: credentials.credentials };
+      const value = { provider, services: services.services, servicesPagination: services.pagination, serviceAreas: serviceAreas.serviceAreas, availability: availability.availability, categories: categories.categories, locations: locations.locations, portfolio: portfolio.items, credentials: credentials.credentials };
+      if (currentApiAccountId() !== owner || revision !== workspaceRevision || provider.userId !== owner) throw new Error('The signed-in provider changed. Please try again.');
       workspaceCache = { value, expiresAt: Date.now() + CACHE_TTL };
       return value;
     })();
-    try { return await workspaceFlight; } finally { workspaceFlight = null; }
+    workspaceFlight = flight;
+    try { return await flight; } finally { if (workspaceFlight === flight) workspaceFlight = null; }
   },
-  invalidate() { workspaceCache = null; },
+  invalidate() { workspaceRevision++; workspaceCache = null; workspaceFlight = null; },
   async updateProfile(payload: Partial<Pick<ProviderProfile, 'businessName' | 'profileDescription' | 'experienceYears'>>) {
     const result = await apiClient.patch<{ provider: ProviderProfile }>('/providers/me', { body: payload });
     replaceWorkspace((current) => ({ ...current, provider: result.provider }));

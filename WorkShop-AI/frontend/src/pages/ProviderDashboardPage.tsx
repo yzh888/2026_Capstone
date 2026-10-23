@@ -1,3 +1,4 @@
+import { ProviderGettingStarted } from '../components/onboarding/GettingStarted';
 import { UpcomingBookings } from '../components/bookings/BookingShared';
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -9,24 +10,34 @@ import { availabilityTimezone } from "../utils/timezone";
 
 export function ProviderDashboardPage() {
   const { user } = useAuth();
+  return user ? <ProviderDashboard key={user.id} /> : null;
+}
+function ProviderDashboard() {
+  const { user } = useAuth();
   const [provider, setProvider] = useState<ProviderProfile | null>(null);
+  const [activeTotal, setActiveTotal] = useState<number | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [availability, setAvailability] = useState<Availability[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
+    let active = true;
     providerApi
       .getCurrent()
       .then(async ({ provider: p }) => {
+        if (!active || p.userId !== user?.id) return;
         setProvider(p);
         const [serviceResult, availabilityResult] = await Promise.all([
           providerApi.listServices(p.id),
           providerApi.listAvailability(p.id),
         ]);
+        if (!active) return;
+        setActiveTotal(serviceResult.pagination.total);
         setServices(serviceResult.services);
         setAvailability(availabilityResult.availability);
       })
-      .catch((caught) => setError(messageForError(caught)));
-  }, []);
+      .catch((caught) => { if (active) setError(messageForError(caught)); });
+    return () => { active = false; };
+  }, [user?.id]);
   if (error)
     return (
       <main className="business-page">
@@ -70,6 +81,7 @@ export function ProviderDashboardPage() {
             Manage account &amp; profile
           </Link>
         </section>
+        <ProviderGettingStarted provider={provider} activeTotal={activeTotal} services={services} />
         <section className="stat-grid">
           <article>
             <span>Profile completion</span>

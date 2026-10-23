@@ -51,6 +51,7 @@ export interface ProviderProfile {
   profileDescription: string | null;
   experienceYears: number;
   verificationStatus: string;
+  operationalStatus?: string;
   ratingAverage: number | null;
   ratingCount: number;
   profileImageUrl: string | null;

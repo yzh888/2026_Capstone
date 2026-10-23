@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CustomerWelcome } from '@/src/components/onboarding/GettingStarted';
 import { searchApi } from '@/src/api/search';
 import { useAuth } from '@/src/context/AuthContext';
 import { NotificationBell } from '@/src/screens/NotificationsScreen';
@@ -159,6 +160,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
           <NotificationBell />
         </View>
 
+        <CustomerWelcome />
         <Pressable
           accessibilityLabel="Search for services"
           accessibilityRole="button"
