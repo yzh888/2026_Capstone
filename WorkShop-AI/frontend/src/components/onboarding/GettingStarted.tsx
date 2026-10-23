@@ -6,19 +6,7 @@ import { onboardingKey, useDismissed } from './useDismissed';
 import { profileProgress, serviceProgress, verificationCopy } from './progress';
 import './onboarding.css';
 
-export function CustomerWelcome({ onFind }: { onFind?: () => void }) {
-  const { user } = useAuth();
-  if (!user || effectiveWorkspace(user) !== 'customer') return null;
-  return <CustomerIntroduction key={user.id} userId={user.id} onFind={onFind} />;
-}
-function CustomerIntroduction({ userId, onFind }: { userId: string; onFind?: () => void }) {
-  const { dismissed, dismiss } = useDismissed(onboardingKey(userId, 'customer'));
-  if (dismissed) return null;
-  return <section className="onboarding-card" aria-label="Find your first local service"><div><h2>Find your first local service</h2><p>Search for a service, compare providers and request a quote.</p></div><div className="onboarding-actions">
-    {onFind ? <button type="button" className="primary-action" onClick={onFind}>Find services</button> : <Link className="primary-action" to="/customer/search">Find services</Link>}
-    <button type="button" className="secondary-action" onClick={dismiss}>Dismiss</button>
-  </div></section>;
-}
+
 
 export function ProviderGettingStarted({ provider, activeTotal, services = [] }: { provider: ProviderProfile; activeTotal: number | null; services?: Service[] }) {
   const { user } = useAuth();

@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import '../search.css';
-import { CustomerWelcome } from '../components/onboarding/GettingStarted';
 import { categoriesApi } from '../api/categories';
 import { LocationAutocomplete } from '../components/search/LocationAutocomplete';
 import type { Category, SearchLocation } from '../types/api';
@@ -127,7 +126,6 @@ export function SearchPage() {
 
   return <main className="search-page">
     <div className="search-shell">
-      <CustomerWelcome onFind={() => { const input = document.getElementById('service-search'); input?.focus(); input?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }} />
       <section className="search-hero" aria-labelledby="search-title">
         <div className="search-hero-copy">
           <p className="search-eyebrow">{t('search.home.eyebrow')}</p>

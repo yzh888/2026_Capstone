@@ -9,16 +9,8 @@ import { profileProgress, serviceProgress, verificationCopy } from './progress';
 function Action({ label, onPress }: { label: string; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.action, pressed && { opacity: 0.65 }]}><Text style={styles.actionText}>{label}</Text></Pressable>;
 }
-export function CustomerWelcome() {
-  const { user } = useAuth();
-  if (!user || user.roles.includes('provider') || user.roles.includes('admin')) return null;
-  return <CustomerIntroduction key={user.id} userId={user.id} />;
-}
-function CustomerIntroduction({ userId }: { userId: string }) {
-  const { ready, dismissed, dismiss } = useDismissed(onboardingKey(userId, 'customer'));
-  if (!ready || dismissed) return null;
-  return <View style={styles.card}><Text accessibilityRole="header" style={styles.title}>Find your first local service</Text><Text style={styles.copy}>Search for a service, compare providers and request a quote.</Text><View style={styles.actions}><Action label="Find services" onPress={() => router.push('/search')} /><Action label="Dismiss" onPress={dismiss} /></View></View>;
-}
+
+
 export function ProviderGettingStarted({ provider, activeTotal, services = [] }: { provider: ProviderProfile; activeTotal: number | null; services?: Service[] }) {
   const { user } = useAuth();
   if (!user || !user.roles.includes('provider') || user.roles.includes('admin') || provider.userId !== user.id) return null;
