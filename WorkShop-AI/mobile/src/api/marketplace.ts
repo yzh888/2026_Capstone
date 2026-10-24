@@ -83,6 +83,7 @@ export async function loadProviderDetail(
     throw abortError;
   }
 
+  // Section ids; the screen shows a translated name for each one.
   const unavailableSections: string[] = [];
   const read = <T>(result: PromiseSettledResult<T>, section: string): T | null => {
     if (result.status === 'fulfilled') return result.value;
@@ -92,13 +93,13 @@ export async function loadProviderDetail(
 
   return {
     provider,
-    services: read(services, 'Services')?.services ?? [],
-    categories: read(categories, 'Categories')?.categories ?? [],
-    serviceAreas: read(serviceAreas, 'Service areas')?.serviceAreas ?? [],
-    availability: read(availability, 'Availability')?.availability ?? [],
-    portfolio: read(portfolio, 'Portfolio')?.items ?? [],
-    credentials: read(credentials, 'Qualifications')?.credentials ?? [],
-    reviews: read(reviews, 'Reviews')?.reviews ?? [],
+    services: read(services, 'services')?.services ?? [],
+    categories: read(categories, 'categories')?.categories ?? [],
+    serviceAreas: read(serviceAreas, 'serviceAreas')?.serviceAreas ?? [],
+    availability: read(availability, 'availability')?.availability ?? [],
+    portfolio: read(portfolio, 'portfolio')?.items ?? [],
+    credentials: read(credentials, 'credentials')?.credentials ?? [],
+    reviews: read(reviews, 'reviews')?.reviews ?? [],
     unavailableSections,
   };
 }

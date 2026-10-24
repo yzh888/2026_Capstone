@@ -30,6 +30,8 @@ export interface Notification {
     quoteId?: string;
     bookingId?: string;
     referenceRequestId?: string;
+    /** Values the server used to write the body, so the app can show it in the current language. */
+    params?: Record<string, unknown>;
     [key: string]: unknown;
   } | null;
   readAt: string | null;

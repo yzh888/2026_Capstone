@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 
 import ProviderBookingsScreen from '@/src/screens/provider/ProviderBookingsScreen';
@@ -20,11 +21,12 @@ function MyJobsHeader({
   selected: JobsTab;
   onSelect: (tab: JobsTab) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.header}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>PROVIDER WORKSPACE</Text><Text style={styles.title}>My Jobs</Text></View><NotificationBell /></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>{t('providerWorkspace.mobile.kicker')}</Text><Text style={styles.title}>{t('tabs.myJobs')}</Text></View><NotificationBell /></View>
       <Text style={styles.subtitle}>
-        Manage assigned requests and confirmed bookings.
+        {t('providerWorkspace.myJobs.subtitle')}
       </Text>
       <View accessibilityRole="tablist" style={styles.segmentedControl}>
         {(['requests', 'bookings'] as const).map((tab) => {
@@ -41,7 +43,7 @@ function MyJobsHeader({
                 pressed && styles.segmentPressed,
               ]}>
               <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                {tab === 'requests' ? 'Requests' : 'Bookings'}
+                {tab === 'requests' ? t('nav.requests') : t('nav.bookings')}
               </Text>
             </Pressable>
           );

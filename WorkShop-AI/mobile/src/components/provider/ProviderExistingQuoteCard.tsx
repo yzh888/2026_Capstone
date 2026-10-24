@@ -1,16 +1,19 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
 
-import { ApiError } from '@/src/api/client';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
+import { failureMessage } from '@/src/components/provider/providerLabels';
 import {
   formatDateTime,
   formatMoney,
   RequestInfoRow,
 } from '@/src/components/requests/RequestDetailsSections';
+import i18n from '@/src/i18n';
 import { customerRequestDetailStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
 import type { Quote } from '@/src/types/serviceRequests';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
 import { deviceTimezone } from '@/src/utils/timezone';
 
 const DEVICE_TIMEZONE = deviceTimezone();
@@ -24,20 +27,19 @@ export function ProviderExistingQuoteCard({
   onWithdrawn,
   quote,
 }: ProviderExistingQuoteCardProps) {
+  const { t } = useTranslation();
   const [withdrawing, setWithdrawing] = useState(false);
-  const [withdrawError, setWithdrawError] = useState('');
+  const [withdrawError, setWithdrawError] = useState<UserMessage | null>(null);
 
   const withdraw = async () => {
     if (withdrawing || quote.status !== 'pending') return;
     setWithdrawing(true);
-    setWithdrawError('');
+    setWithdrawError(null);
     try {
       const response = await serviceRequestsApi.withdrawQuote(quote.id);
       await onWithdrawn(response.quote);
     } catch (error) {
-      setWithdrawError(
-        error instanceof ApiError ? error.message : 'Unable to withdraw this quote.',
-      );
+      setWithdrawError(failureMessage(error, 'providerWorkspace.quote.withdrawFailed'));
       setWithdrawing(false);
     }
   };
@@ -45,12 +47,12 @@ export function ProviderExistingQuoteCard({
   const confirmWithdraw = () => {
     if (withdrawing || quote.status !== 'pending') return;
     Alert.alert(
-      'Withdraw this quote?',
-      'This action cannot be undone.',
+      i18n.t('providerWorkspace.quote.withdrawTitle'),
+      i18n.t('providerWorkspace.quote.withdrawWarning'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: i18n.t('requests.providerDetail.cancel'), style: 'cancel' },
         {
-          text: 'Withdraw Quote',
+          text: i18n.t('requests.providerDetail.withdrawQuote'),
           style: 'destructive',
           onPress: () => void withdraw(),
         },
@@ -62,11 +64,11 @@ export function ProviderExistingQuoteCard({
 
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Your quote</Text>
+      <Text style={styles.sectionTitle}>{t('requests.providerDetail.yourQuote')}</Text>
       <View style={[styles.quoteCard, accepted && styles.acceptedQuote]}>
         <View style={styles.quoteHeader}>
           <View style={styles.quoteProviderCopy}>
-            <Text style={styles.cardTitle}>Quote details</Text>
+            <Text style={styles.cardTitle}>{t('requests.providerDetail.quoteDetails')}</Text>
           </View>
           <View
             style={[
@@ -78,7 +80,7 @@ export function ProviderExistingQuoteCard({
                 styles.quoteStatusText,
                 accepted && styles.quoteStatusTextAccepted,
               ]}>
-              {quote.status}
+              {t(`requests.quoteStatus.${quote.status}`, { defaultValue: quote.status })}
             </Text>
           </View>
         </View>
@@ -87,27 +89,38 @@ export function ProviderExistingQuoteCard({
           {formatMoney(quote.amountMinor, quote.currency)}
         </Text>
         <Text style={styles.quoteMessage}>
-          {quote.message || 'No description provided.'}
+          {quote.message || t('requests.shared.noDescription')}
         </Text>
         <View style={styles.divider} />
 
         <RequestInfoRow
           icon="event"
-          label={`Proposed start · ${DEVICE_TIMEZONE}`}
+          label={t('providerWorkspace.quote.withTimezone', {
+            label: t('requests.shared.proposedStart'),
+            timezone: DEVICE_TIMEZONE,
+          })}
           value={formatDateTime(quote.proposedStartAt)}
         />
         <RequestInfoRow
           icon="event-available"
-          label={`Proposed end · ${DEVICE_TIMEZONE}`}
+          label={t('providerWorkspace.quote.withTimezone', {
+            label: t('requests.shared.proposedEnd'),
+            timezone: DEVICE_TIMEZONE,
+          })}
           value={formatDateTime(quote.proposedEndAt)}
         />
         <RequestInfoRow
           icon="hourglass-bottom"
-          label={`Expires · ${DEVICE_TIMEZONE}`}
+          label={t('providerWorkspace.quote.withTimezone', {
+            label: t('requests.providerDetail.expires'),
+            timezone: DEVICE_TIMEZONE,
+          })}
           value={formatDateTime(quote.expiresAt)}
         />
 
-        {withdrawError ? <Text style={styles.errorBanner}>{withdrawError}</Text> : null}
+        {withdrawError ? (
+          <Text style={styles.errorBanner}>{userMessageText(withdrawError)}</Text>
+        ) : null}
 
         {quote.status === 'pending' ? (
           <Pressable
@@ -120,7 +133,9 @@ export function ProviderExistingQuoteCard({
             ]}>
             {withdrawing ? <ActivityIndicator color={colors.error} /> : null}
             <Text style={styles.closeButtonText}>
-              {withdrawing ? 'Withdrawing…' : 'Withdraw Quote'}
+              {withdrawing
+                ? t('requests.providerDetail.withdrawing')
+                : t('requests.providerDetail.withdrawQuote')}
             </Text>
           </Pressable>
         ) : null}

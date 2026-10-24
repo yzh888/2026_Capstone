@@ -872,8 +872,7 @@ export const searchResultCardStyles = StyleSheet.create({
         color: colors.accent,
         fontSize: 11,
         fontWeight: '900',
-        letterSpacing: 0.8,
-        textTransform: 'uppercase'
+        letterSpacing: 0.8
     },
     title: {
         color: colors.text,
@@ -1805,8 +1804,7 @@ export const customerProfileStyles = StyleSheet.create({
     statusText: {
         color: colors.primary,
         fontSize: 12,
-        fontWeight: '900',
-        textTransform: 'capitalize'
+        fontWeight: '900'
     },
     section: {
         marginTop: spacing.xl
@@ -1850,7 +1848,6 @@ export const customerProfileStyles = StyleSheet.create({
         color: colors.muted,
         fontSize: 12,
         fontWeight: '800',
-        textTransform: 'uppercase',
         letterSpacing: 0.6
     },
     detailValue: {
@@ -2119,8 +2116,7 @@ export const providerServiceDetailStyles = StyleSheet.create({
         color: colors.accent,
         fontSize: 10,
         fontWeight: '900',
-        letterSpacing: 0.8,
-        textTransform: 'uppercase'
+        letterSpacing: 0.8
     },
     serviceName: {
         color: colors.text,
@@ -2159,7 +2155,6 @@ export const providerServiceDetailStyles = StyleSheet.create({
         color: colors.accent,
         fontSize: 11,
         fontWeight: '900',
-        textTransform: 'uppercase',
         letterSpacing: 0.8
     },
     detailTitle: {
@@ -2496,7 +2491,6 @@ export const createRequestSheetStyles = StyleSheet.create({
         color: colors.accent,
         fontSize: 10,
         fontWeight: '900',
-        textTransform: 'uppercase',
         letterSpacing: 0.8
     },
     summaryService: {
@@ -2780,7 +2774,6 @@ export const customerRequestsStyles = StyleSheet.create({
         color: colors.accent,
         fontSize: 11,
         fontWeight: '900',
-        textTransform: 'uppercase',
         letterSpacing: 0.8
     },
     cardTitle: {
@@ -2816,8 +2809,7 @@ export const customerRequestsStyles = StyleSheet.create({
     statusText: {
         color: colors.text,
         fontSize: 11,
-        fontWeight: '900',
-        textTransform: 'capitalize'
+        fontWeight: '900'
     },
     cardFacts: {
         gap: spacing.sm,
@@ -2838,7 +2830,6 @@ export const customerRequestsStyles = StyleSheet.create({
         color: colors.muted,
         fontSize: 10,
         fontWeight: '800',
-        textTransform: 'uppercase',
         letterSpacing: 0.5
     },
     factValue: {
@@ -3472,7 +3463,6 @@ export const customerBookingDetailStyles = StyleSheet.create({
         color: colors.muted,
         fontSize: 10,
         fontWeight: '800',
-        textTransform: 'uppercase',
         letterSpacing: 0.5
     },
     infoValue: {
@@ -3676,7 +3666,6 @@ export const customerRequestDetailStyles = StyleSheet.create({
         color: colors.muted,
         fontSize: 10,
         fontWeight: '800',
-        textTransform: 'uppercase',
         letterSpacing: 0.6
     },
     description: {
@@ -3708,7 +3697,6 @@ export const customerRequestDetailStyles = StyleSheet.create({
         color: colors.muted,
         fontSize: 10,
         fontWeight: '800',
-        textTransform: 'uppercase',
         letterSpacing: 0.5
     },
     infoValue: {
@@ -3829,8 +3817,7 @@ export const customerRequestDetailStyles = StyleSheet.create({
     quoteStatusText: {
         color: colors.text,
         fontSize: 10,
-        fontWeight: '900',
-        textTransform: 'capitalize'
+        fontWeight: '900'
     },
     quoteStatusTextAccepted: {
         color: colors.white
@@ -4115,4 +4102,17 @@ export const supportStyles = StyleSheet.create({
     primaryAction: { flex: 1, alignItems: 'center', padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.primary },
     secondaryActionText: { color: colors.primary, fontWeight: '900' },
     primaryActionText: { color: colors.white, fontWeight: '900' }
+});
+export const languageSelectorStyles = StyleSheet.create({
+    container: { gap: spacing.xs },
+    label: { color: colors.muted, fontSize: 12, fontWeight: '800' },
+    options: { flexDirection: 'row', gap: spacing.sm },
+    option: {
+        flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm,
+        borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, backgroundColor: colors.surface
+    },
+    optionSelected: { borderColor: colors.primary, backgroundColor: colors.primary },
+    optionPressed: { opacity: 0.8 },
+    optionText: { color: colors.text, fontSize: 14, fontWeight: '800' },
+    optionTextSelected: { color: colors.white }
 });

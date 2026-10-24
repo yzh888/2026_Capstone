@@ -1,4 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, Text } from 'react-native';
 
 import { buttonStyles as styles } from '@/src/styles';
@@ -35,14 +36,15 @@ export function PrimaryButton({ label, loading, disabled, onPress }: PrimaryButt
 }
 
 export function GoogleButton({ onPress }: { onPress(): void }) {
+  const { t } = useTranslation();
   return (
     <Pressable
-      accessibilityLabel="Continue with Google"
+      accessibilityLabel={t('continueWithGoogle')}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [styles.google, pressed && styles.googlePressed]}>
       <MaterialIcons color="#4285F4" name="g-mobiledata" size={31} />
-      <Text style={styles.googleText}>Continue with Google</Text>
+      <Text style={styles.googleText}>{t('continueWithGoogle')}</Text>
     </Pressable>
   );
 }

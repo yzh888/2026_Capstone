@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   FlatList,
@@ -26,12 +27,16 @@ import { ApiError } from '@/src/api/client';
 import { marketplaceApi, resolvePublicMediaUrl } from '@/src/api/marketplace';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
 import { useAuth } from '@/src/context/AuthContext';
+import i18n from '@/src/i18n';
 import { customerBookingsStyles as styles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
 import type { Booking, BookingStatus } from '@/src/types/bookings';
 import type { ProviderProfile } from '@/src/types/marketplace';
 import type { Pagination } from '@/src/types/search';
 import type { ServiceRequest } from '@/src/types/serviceRequests';
+import { bookingStatusLabel } from '@/src/utils/bookingLabels';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
+import { formatDateTime as formatAppDateTime, formatMoney } from '@/src/utils/format';
 import { deviceTimezone } from '@/src/utils/timezone';
 
 interface CustomerBookingsScreenProps {
@@ -41,46 +46,35 @@ interface CustomerBookingsScreenProps {
 
 const PAGE_SIZE = 10;
 const DEVICE_TIMEZONE = deviceTimezone();
-export const BOOKING_STATUS_FILTERS: { label: string; value?: BookingStatus }[] = [
-  { label: 'All statuses' },
-  { label: 'Awaiting provider confirmation', value: 'pending' },
-  { label: 'Confirmed', value: 'confirmed' },
-  { label: 'In progress', value: 'in_progress' },
-  { label: 'Completed', value: 'completed' },
-  { label: 'Cancelled', value: 'cancelled' },
-];
 
-const STATUS_LABELS: Record<BookingStatus, string> = {
-  pending: 'Awaiting provider confirmation',
-  confirmed: 'Confirmed',
-  in_progress: 'In progress',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-};
-
-function formatMoney(amountMinor: number, currency: string) {
-  try {
-    const formatter = new Intl.NumberFormat('en-AU', {
-      style: 'currency',
-      currency,
-    });
-    const fractionDigits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
-    return formatter.format(amountMinor / 10 ** fractionDigits);
-  } catch {
-    return `${currency} ${(amountMinor / 100).toFixed(2)}`;
-  }
+// Filters store a translation key; `label` is looked up when it is read, so it follows the language.
+export interface BookingStatusFilter {
+  labelKey: string;
+  value?: BookingStatus;
+  readonly label: string;
 }
 
+function makeStatusFilter(labelKey: string, value?: BookingStatus): BookingStatusFilter {
+  return {
+    labelKey,
+    value,
+    get label() {
+      return i18n.t(labelKey, { defaultValue: value ?? labelKey });
+    },
+  };
+}
+
+export const BOOKING_STATUS_FILTERS: BookingStatusFilter[] = [
+  makeStatusFilter('bookings.list.allStatuses'),
+  makeStatusFilter('bookings.status.pending', 'pending'),
+  makeStatusFilter('bookings.status.confirmed', 'confirmed'),
+  makeStatusFilter('bookings.status.in_progress', 'in_progress'),
+  makeStatusFilter('bookings.status.completed', 'completed'),
+  makeStatusFilter('bookings.status.cancelled', 'cancelled'),
+];
+
 function formatDateTime(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Time unavailable';
-  return date.toLocaleString('en-AU', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  return formatAppDateTime(value) || i18n.t('bookings.customerList.timeUnavailable');
 }
 
 function statusTone(status: BookingStatus) {
@@ -91,12 +85,14 @@ function statusTone(status: BookingStatus) {
   return styles.statusPending;
 }
 
-function bookingListError(error: unknown) {
-  if (error instanceof ApiError) return error.message;
-  return 'Unable to load your bookings. Check your connection and try again.';
+function bookingListError(error: unknown): UserMessage {
+  // Server errors keep the original error so they are translated when shown.
+  if (error instanceof ApiError) return { error };
+  return { key: 'bookings.customerList.loadFailed' };
 }
 
 function ServiceImage({ imageUrl, label }: { imageUrl?: string; label: string }) {
+  const { t } = useTranslation();
   const [failed, setFailed] = useState(false);
   const resolvedUrl = resolvePublicMediaUrl(imageUrl ?? null);
 
@@ -104,7 +100,7 @@ function ServiceImage({ imageUrl, label }: { imageUrl?: string; label: string })
     <View style={styles.imageFrame}>
       {resolvedUrl && !failed ? (
         <Image
-          accessibilityLabel={`${label} service`}
+          accessibilityLabel={t('bookings.customerList.serviceImage', { label })}
           contentFit="cover"
           onError={() => setFailed(true)}
           source={{ uri: resolvedUrl }}
@@ -132,10 +128,11 @@ export function BookingCard({
   request?: ServiceRequest;
   showImage?: boolean;
 }) {
-  const summary = request?.rawQuery || 'Service booking';
+  const { t } = useTranslation();
+  const summary = request?.rawQuery || t('bookings.card.serviceBooking');
   return (
     <Pressable
-      accessibilityLabel={`View booking ${summary}`}
+      accessibilityLabel={t('bookings.customerList.viewBookingLabel', { summary })}
       accessibilityRole="button"
       onPress={
         onPress ??
@@ -151,14 +148,14 @@ export function BookingCard({
         <View style={styles.cardTopRow}>
           <View style={styles.cardHeading}>
             <Text numberOfLines={1} style={styles.providerName}>
-              {counterpartyName || 'Service provider'}
+              {counterpartyName || t('bookings.card.serviceProvider')}
             </Text>
             <Text numberOfLines={2} style={styles.summary}>
               {summary}
             </Text>
           </View>
           <View style={[styles.statusBadge, statusTone(booking.status)]}>
-            <Text style={styles.statusText}>{STATUS_LABELS[booking.status]}</Text>
+            <Text style={styles.statusText}>{bookingStatusLabel(booking.status)}</Text>
           </View>
         </View>
 
@@ -179,10 +176,12 @@ export function BookingCard({
 
         <View style={styles.cardFooter}>
           <Text style={styles.reference}>
-            Booking ref · {booking.id.slice(0, 8).toUpperCase()}
+            {t('bookings.facts.bookingRefValue', {
+              ref: booking.id.slice(0, 8).toUpperCase(),
+            })}
           </Text>
           <View style={styles.viewAction}>
-            <Text style={styles.viewActionText}>View booking</Text>
+            <Text style={styles.viewActionText}>{t('bookings.card.viewBooking')}</Text>
             <MaterialIcons color={colors.primary} name="arrow-forward" size={18} />
           </View>
         </View>
@@ -195,6 +194,7 @@ export default function CustomerBookingsScreen({
   bottomContentInset = 0,
   header,
 }: CustomerBookingsScreenProps) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
@@ -204,7 +204,7 @@ export default function CustomerBookingsScreen({
   const [serviceImages, setServiceImages] = useState(new Map<string, string>());
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
@@ -247,7 +247,7 @@ export default function CustomerBookingsScreen({
   const loadFirstPage = useCallback(
     async (signal?: AbortSignal, background = false) => {
       if (!background) setScreenStatus('loading');
-      setErrorMessage('');
+      setErrorMessage(null);
       try {
         const result = await fetchCustomerPage(1, signal);
         setBookings(result.bookings);
@@ -350,7 +350,7 @@ export default function CustomerBookingsScreen({
 
     loadingMoreRef.current = true;
     setLoadingMore(true);
-    setErrorMessage('');
+    setErrorMessage(null);
     try {
       const result = await fetchCustomerPage(pagination.page + 1);
       setBookings((current) => [
@@ -377,9 +377,9 @@ export default function CustomerBookingsScreen({
     <SafeAreaView edges={['top']} style={styles.safe}>
       {header ?? (
         <View style={styles.header}>
-          <Text style={styles.eyebrow}>YOUR SCHEDULE</Text>
-          <Text style={styles.title}>Bookings</Text>
-          <Text style={styles.subtitle}>Track bookings created from accepted quotes.</Text>
+          <Text style={styles.eyebrow}>{t('bookings.customerList.eyebrow')}</Text>
+          <Text style={styles.title}>{t('bookings.list.title')}</Text>
+          <Text style={styles.subtitle}>{t('bookings.customerList.subtitle')}</Text>
         </View>
       )}
 
@@ -393,7 +393,7 @@ export default function CustomerBookingsScreen({
           return (
             <Pressable
               accessibilityRole="button"
-              key={filter.label}
+              key={filter.labelKey}
               onPress={() => setStatusFilter(filter.value)}
               style={[styles.filterChip, selected && styles.filterChipSelected]}>
               <Text
@@ -401,7 +401,7 @@ export default function CustomerBookingsScreen({
                   styles.filterChipText,
                   selected && styles.filterChipTextSelected,
                 ]}>
-                {filter.label}
+                {t(filter.labelKey)}
               </Text>
             </Pressable>
           );
@@ -411,18 +411,18 @@ export default function CustomerBookingsScreen({
       {screenStatus === 'loading' ? (
         <View style={styles.centerState}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Loading your bookings…</Text>
+          <Text style={styles.stateTitle}>{t('bookings.customerList.loading')}</Text>
         </View>
       ) : screenStatus === 'error' ? (
         <View style={styles.centerState}>
           <MaterialIcons color={colors.error} name="error-outline" size={43} />
-          <Text style={styles.stateTitle}>We couldn&apos;t load your bookings</Text>
-          <Text style={styles.stateCopy}>{errorMessage}</Text>
+          <Text style={styles.stateTitle}>{t('bookings.customerList.loadFailedTitle')}</Text>
+          <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void loadFirstPage()}
             style={styles.retryButton}>
-            <Text style={styles.retryButtonText}>Try again</Text>
+            <Text style={styles.retryButtonText}>{t('bookings.shell.tryAgain')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -433,12 +433,12 @@ export default function CustomerBookingsScreen({
           ListHeaderComponent={
             errorMessage ? (
               <View style={styles.inlineError}>
-                <Text style={styles.inlineErrorText}>{errorMessage}</Text>
+                <Text style={styles.inlineErrorText}>{userMessageText(errorMessage)}</Text>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => void loadMore()}
                   style={styles.inlineRetryButton}>
-                  <Text style={styles.inlineRetryText}>Try again</Text>
+                  <Text style={styles.inlineRetryText}>{t('bookings.shell.tryAgain')}</Text>
                 </Pressable>
               </View>
             ) : null
@@ -449,12 +449,10 @@ export default function CustomerBookingsScreen({
                 <MaterialIcons color={colors.primary} name="event-note" size={34} />
               </View>
               <Text style={styles.stateTitle}>
-                {statusFilter ? 'No bookings match this status' : 'No bookings yet'}
+                {statusFilter ? t('bookings.list.noMatchTitle') : t('bookings.list.noBookingsTitle')}
               </Text>
               <Text style={styles.stateCopy}>
-                {statusFilter
-                  ? 'Choose another status to see your bookings.'
-                  : 'Bookings will appear here after an accepted quote is booked.'}
+                {statusFilter ? t('bookings.list.noMatchText') : t('bookings.list.noBookingsText')}
               </Text>
             </View>
           }

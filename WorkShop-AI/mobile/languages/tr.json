@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSPhotoLibraryUsageDescription": "Workshop AI'ın işletme profili ve portföy fotoğraflarını seçmesine izin verin.",
+    "NSCameraUsageDescription": "$(PRODUCT_NAME) uygulamasının kameranıza erişmesine izin verin."
+  }
+}

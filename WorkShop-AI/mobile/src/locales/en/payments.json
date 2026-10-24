@@ -1,0 +1,99 @@
+{
+  "page": {
+    "title": "Secure payment",
+    "preparing": "Preparing secure payment…",
+    "summary": "Booking summary",
+    "cardPayment": "Card payment",
+    "recovered": "This existing payment was recovered after the secure card session ended. Its status can be checked safely, but the card form cannot be restored because the Stripe client secret is not stored."
+  },
+  "result": {
+    "complete": "Payment complete",
+    "notCompleted": "Payment not completed",
+    "processing": "Payment processing",
+    "checking": "Checking…",
+    "refresh": "Refresh payment status"
+  },
+  "form": {
+    "submit": "Pay securely",
+    "submitting": "Confirming payment…",
+    "cardNote": "Card details are sent directly to Stripe and never pass through WorkShop AI.",
+    "unconfirmed": "Payment status could not be confirmed. Refresh before trying again."
+  },
+  "message": {
+    "succeeded": "Payment successful.",
+    "succeededCard": "Payment successful. Paid with {{brand}} •••• {{last4}}.",
+    "failed": "Payment failed. Check the card details and try again.",
+    "authorized": "Payment is authorized and is still being finalized.",
+    "cancelled": "Payment was cancelled.",
+    "processing": "Payment is still processing. Refresh the status before taking any further action."
+  },
+  "errors": {
+    "notStarted": "The previous payment was not created successfully. Start a new payment.",
+    "unreachable": "Cannot reach the backend payment service.",
+    "stripeUnreachable": "The backend could not connect to Stripe.",
+    "notConfigured": "Stripe Sandbox configuration has not been loaded by the backend.",
+    "prepareFailed": "Unable to prepare the Stripe payment.",
+    "notConfirmed": "Payment is only available for confirmed bookings.",
+    "wrongBooking": "The saved payment does not belong to this booking."
+  },
+  "stripeErrors": {
+    "card_declined": "Your card was declined.",
+    "insufficient_funds": "Your card has insufficient funds.",
+    "lost_card": "Your card was declined.",
+    "stolen_card": "Your card was declined.",
+    "expired_card": "Your card has expired.",
+    "incorrect_cvc": "Your card's security code is incorrect.",
+    "incorrect_number": "Your card number is incorrect.",
+    "invalid_expiry_month": "Your card's expiration month is invalid.",
+    "invalid_expiry_year": "Your card's expiration year is invalid.",
+    "processing_error": "An error occurred while processing your card. Try again.",
+    "authentication_required": "Your bank needs you to confirm this payment. Try again and complete the verification.",
+    "payment_intent_authentication_failure": "The card verification was not completed. Try again."
+  },
+  "paymentSection": {
+    "checking": "Checking payment status…",
+    "unavailable": "Payment information is temporarily unavailable. Pull down to try again.",
+    "currentStatus": "Current status",
+    "amount": "Payment amount",
+    "paidAt": "Paid at",
+    "noRecords": "No Stripe payment records are available for this booking.",
+    "preparing": "Preparing payment…",
+    "review": "Review payment",
+    "check": "Check payment status",
+    "history": "Payment history",
+    "paidOn": "Paid · {{date}}",
+    "createdOn": "Created · {{date}}"
+  },
+  "startErrors": {
+    "appNotConfigured": "Stripe is not configured in this app. Set EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY and rebuild the development app.",
+    "incompleteSession": "The payment service returned an incomplete payment session.",
+    "BOOKING_ALREADY_PAID": "This booking has already been paid.",
+    "BOOKING_CANCELLED": "A cancelled booking cannot be paid.",
+    "BOOKING_PRICE_MISSING": "This booking does not have an amount available to pay.",
+    "PAYMENT_NOT_FOUND": "The payment record is no longer available.",
+    "STRIPE_NOT_CONFIGURED": "The payment service is not configured.",
+    "startFailed": "Unable to start the payment. Check your connection and try again.",
+    "statusCheckNeeded": "The payment could not be prepared. Its status must be checked before another payment can be started.",
+    "creationUncertain": "The payment creation result could not be confirmed. Refresh this page before taking any further action."
+  },
+  "resultScreen": {
+    "title": "Payment result",
+    "checkingText": "The result is being confirmed with the payment service.",
+    "succeededTitle": "Payment succeeded",
+    "refundedTitle": "Payment refunded",
+    "unavailableTitle": "Payment status unavailable",
+    "notFinal": "The payment result has not been finalized yet.",
+    "succeeded": "The backend has confirmed that this booking was paid successfully.",
+    "failed": "The payment was not completed.",
+    "cancelled": "The payment was cancelled and was not completed.",
+    "refunded": "The backend reports that this payment has been refunded.",
+    "unavailable": "The payment result cannot be confirmed right now. Check again before taking any further action.",
+    "sheetCancelled": "The Payment Sheet was closed. The backend has not confirmed a final payment result.",
+    "sheetInitError": "The Payment Sheet could not be prepared. The backend has not confirmed a final payment result.",
+    "sheetError": "Stripe could not complete the Payment Sheet. The backend still reports this payment as pending.",
+    "information": "Payment information",
+    "sessionEnded": "This payment can be checked safely, but its secure card session is no longer available and cannot be restored.",
+    "notRetryable": "This payment can no longer be retried. Its latest status is shown above.",
+    "cannotConfirm": "The payment result cannot be confirmed right now. Check the status before trying again."
+  }
+}
