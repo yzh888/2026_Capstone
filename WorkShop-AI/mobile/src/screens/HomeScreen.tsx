@@ -1,6 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,10 +13,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { searchApi } from '@/src/api/search';
 import { useAuth } from '@/src/context/AuthContext';
+import { formatLocale } from '@/src/i18n';
 import { NotificationBell } from '@/src/screens/NotificationsScreen';
 import { homeStyles as styles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
 import type { Category, SearchResult } from '@/src/types/search';
+import { categoryLabel, formatRating, upperText } from '@/src/utils/searchText';
 
 interface HomeScreenProps {
   bottomContentInset?: number;
@@ -42,7 +45,7 @@ function getCategoryIcon(category: Category): MaterialIconName {
 
 function formatPrice(priceMinor: number, currency: string) {
   try {
-    return new Intl.NumberFormat('en-AU', {
+    return new Intl.NumberFormat(formatLocale(), {
       style: 'currency',
       currency,
       maximumFractionDigits: 0,
@@ -67,13 +70,14 @@ function SectionMessage({
   message: string;
   onRetry?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.sectionMessage}>
       <MaterialIcons color={colors.muted} name="info-outline" size={20} />
       <Text style={styles.sectionMessageText}>{message}</Text>
       {onRetry ? (
         <Pressable accessibilityRole="button" onPress={onRetry}>
-          <Text style={styles.retryText}>Retry</Text>
+          <Text style={styles.retryText}>{t('search.states.retry')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -81,6 +85,7 @@ function SectionMessage({
 }
 
 export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [services, setServices] = useState<SearchResult[]>([]);
@@ -137,7 +142,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
     });
   }, [services]);
 
-  const firstName = user?.displayName?.trim().split(/\s+/)[0] || 'there';
+  const firstName = user?.displayName?.trim().split(/\s+/)[0];
   const retryCategories = () => setCategoryReloadKey((value) => value + 1);
   const retryRecommendations = () =>
     setRecommendationReloadKey((value) => value + 1);
@@ -152,15 +157,17 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
         showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.eyebrow}>WELCOME BACK</Text>
-            <Text style={styles.greeting}>Hi, {firstName}</Text>
-            <Text style={styles.subtitle}>What service do you need today?</Text>
+            <Text style={styles.eyebrow}>{upperText(t('search.mobileHome.eyebrow'))}</Text>
+            <Text style={styles.greeting}>
+              {firstName ? t('search.mobileHome.greeting', { name: firstName }) : t('search.mobileHome.greetingNoName')}
+            </Text>
+            <Text style={styles.subtitle}>{t('search.mobileHome.subtitle')}</Text>
           </View>
           <NotificationBell />
         </View>
 
         <Pressable
-          accessibilityLabel="Search for services"
+          accessibilityLabel={t('search.mobileHome.searchShortcut')}
           accessibilityRole="button"
           onPress={() => router.push('/search')}
           style={({ pressed }) => [
@@ -168,29 +175,29 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
             pressed && styles.pressed,
           ]}>
           <MaterialIcons color={colors.primary} name="search" size={24} />
-          <Text style={styles.searchShortcutText}>Search for services</Text>
+          <Text style={styles.searchShortcutText}>{t('search.mobileHome.searchShortcut')}</Text>
           <MaterialIcons color={colors.muted} name="arrow-forward" size={21} />
         </Pressable>
 
-        <Pressable accessibilityRole="button" accessibilityLabel="Open AI Assistant" onPress={() => router.push('/(tabs)/assistant')} style={styles.searchShortcut}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('search.mobileHome.openAssistant')} onPress={() => router.push('/(tabs)/assistant')} style={styles.searchShortcut}>
           <MaterialIcons color={colors.primary} name="chat-bubble-outline" size={24} />
-          <Text style={styles.searchShortcutText}>Ask AI to find a service</Text>
+          <Text style={styles.searchShortcutText}>{t('search.mobileHome.askAi')}</Text>
           <MaterialIcons color={colors.muted} name="arrow-forward" size={21} />
         </Pressable>
 
         <View style={styles.section}>
-          <SectionHeader title="Browse categories" />
+          <SectionHeader title={t('search.mobileHome.browseCategories')} />
           {categoryStatus === 'loading' ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator color={colors.primary} />
             </View>
           ) : categoryStatus === 'error' ? (
             <SectionMessage
-              message="Categories are unavailable right now."
+              message={t('search.mobileHome.categoriesError')}
               onRetry={retryCategories}
             />
           ) : categories.length === 0 ? (
-            <SectionMessage message="No service categories are available yet." />
+            <SectionMessage message={t('search.mobileHome.noCategories')} />
           ) : (
             <ScrollView
               contentContainerStyle={styles.horizontalContent}
@@ -198,7 +205,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
               showsHorizontalScrollIndicator={false}>
               {categories.map((category) => (
                 <Pressable
-                  accessibilityLabel={`Browse ${category.name}`}
+                  accessibilityLabel={t('search.mobileHome.browseCategory', { name: categoryLabel(category.name, category.slug) })}
                   accessibilityRole="button"
                   key={category.id}
                   onPress={() =>
@@ -219,7 +226,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
                     />
                   </View>
                   <Text numberOfLines={2} style={styles.categoryName}>
-                    {category.name}
+                    {categoryLabel(category.name, category.slug)}
                   </Text>
                 </Pressable>
               ))}
@@ -228,18 +235,18 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
         </View>
 
         <View style={styles.section}>
-          <SectionHeader title="Recommended providers" />
+          <SectionHeader title={t('search.mobileHome.recommendedProviders')} />
           {recommendationStatus === 'loading' ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator color={colors.primary} />
             </View>
           ) : recommendationStatus === 'error' ? (
             <SectionMessage
-              message="Providers could not be loaded."
+              message={t('search.mobileHome.providersError')}
               onRetry={retryRecommendations}
             />
           ) : providers.length === 0 ? (
-            <SectionMessage message="No providers are available yet." />
+            <SectionMessage message={t('search.mobileHome.noProviders')} />
           ) : (
             <ScrollView
               contentContainerStyle={styles.horizontalContent}
@@ -247,7 +254,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
               showsHorizontalScrollIndicator={false}>
               {providers.slice(0, 8).map((provider) => (
                 <Pressable
-                  accessibilityLabel={`View ${provider.businessName}`}
+                  accessibilityLabel={t('search.mobileHome.viewItem', { name: provider.businessName })}
                   accessibilityRole="button"
                   key={provider.providerId}
                   onPress={() =>
@@ -262,24 +269,24 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
                   ]}>
                   <View style={styles.providerVisual}>
                     <Text style={styles.providerInitials}>
-                      {provider.businessName.slice(0, 2).toUpperCase()}
+                      {upperText(provider.businessName.slice(0, 2))}
                     </Text>
                   </View>
                   <Text numberOfLines={1} style={styles.cardTitle}>
                     {provider.businessName}
                   </Text>
                   <Text numberOfLines={1} style={styles.cardMeta}>
-                    {provider.categoryName}
+                    {categoryLabel(provider.categoryName, provider.categorySlug)}
                   </Text>
                   <View style={styles.cardFooter}>
                     <View style={styles.ratingRow}>
                       <MaterialIcons color={colors.accent} name="star" size={17} />
-                      <Text style={styles.ratingText}>{provider.ratingAverage.toFixed(1)}</Text>
+                      <Text style={styles.ratingText}>{formatRating(provider.ratingAverage)}</Text>
                     </View>
                     {provider.verificationStatus === 'verified' ? (
                       <View style={styles.verifiedBadge}>
                         <MaterialIcons color={colors.primary} name="verified" size={15} />
-                        <Text style={styles.verifiedText}>Verified</Text>
+                        <Text style={styles.verifiedText}>{t('search.common.verified')}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -290,18 +297,18 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
         </View>
 
         <View style={styles.section}>
-          <SectionHeader title="Recommended services" />
+          <SectionHeader title={t('search.mobileHome.recommendedServices')} />
           {recommendationStatus === 'loading' ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator color={colors.primary} />
             </View>
           ) : recommendationStatus === 'error' ? (
             <SectionMessage
-              message="Services could not be loaded."
+              message={t('search.mobileHome.servicesError')}
               onRetry={retryRecommendations}
             />
           ) : services.length === 0 ? (
-            <SectionMessage message="No services are available yet." />
+            <SectionMessage message={t('search.mobileHome.noServices')} />
           ) : (
             <ScrollView
               contentContainerStyle={styles.horizontalContent}
@@ -309,7 +316,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
               showsHorizontalScrollIndicator={false}>
               {services.slice(0, 8).map((service) => (
                 <Pressable
-                  accessibilityLabel={`View ${service.title}`}
+                  accessibilityLabel={t('search.mobileHome.viewItem', { name: service.title })}
                   accessibilityRole="button"
                   key={service.serviceId}
                   onPress={() =>
@@ -327,7 +334,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
                   ]}>
                   <View style={styles.serviceVisual}>
                     <MaterialIcons color={colors.primary} name="design-services" size={29} />
-                    <Text style={styles.serviceCategory}>{service.categoryName}</Text>
+                    <Text style={styles.serviceCategory}>{categoryLabel(service.categoryName, service.categorySlug)}</Text>
                   </View>
                   <Text numberOfLines={2} style={styles.cardTitle}>
                     {service.title}

@@ -1,6 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Text, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, Text, View } from 'react-native';
 
+import i18n, { formatLocale } from '@/src/i18n';
 import {
   customerRequestDetailStyles as styles,
   customerRequestsStyles as requestListStyles,
@@ -11,75 +13,49 @@ import type {
   ServiceRequest,
   ServiceRequestStatus,
 } from '@/src/types/serviceRequests';
+import {
+  formatDate,
+  formatDateTime as formatLocalDateTime,
+  formatMoney as formatLocalMoney,
+  formatTime,
+} from '@/src/utils/format';
+import { formatBudget, requestStatusLabel, urgencyLabel } from '@/src/utils/requestLabels';
 import { deviceTimezone } from '@/src/utils/timezone';
 
 const DEVICE_TIMEZONE = deviceTimezone();
 
+// Translated labels are already capitalised, so the shared "capitalize" style is not applied to them.
+export const requestLabelStyles = StyleSheet.create({
+  asWritten: { textTransform: 'none' },
+});
+
+// These helpers are called while rendering, so their text follows the current language.
 export function formatMoney(amountMinor: number, currency: string) {
-  try {
-    const formatter = new Intl.NumberFormat('en-AU', {
-      style: 'currency',
-      currency,
-    });
-    const fractionDigits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
-    return formatter.format(amountMinor / 10 ** fractionDigits);
-  } catch {
-    return `${currency} ${(amountMinor / 100).toFixed(2)}`;
-  }
-}
-
-function formatBudget(request: ServiceRequest) {
-  const minimum = request.budgetMinMinor;
-  const maximum = request.budgetMaxMinor;
-
-  if (minimum == null && maximum == null) return 'Not specified';
-  if (minimum != null && maximum != null) {
-    return `${formatMoney(minimum, request.currency)} – ${formatMoney(maximum, request.currency)}`;
-  }
-  if (minimum != null) return `From ${formatMoney(minimum, request.currency)}`;
-  return `Up to ${formatMoney(maximum!, request.currency)}`;
+  return formatLocalMoney(amountMinor, currency);
 }
 
 export function formatDateTime(value: string | null) {
-  if (!value) return 'Not specified';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Unavailable';
-  return date.toLocaleString('en-AU', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  if (!value) return i18n.t('requests.shared.notSpecified');
+  if (Number.isNaN(new Date(value).getTime())) return i18n.t('requests.shared.unavailable');
+  return formatLocalDateTime(value);
 }
 
 export function formatSchedule(startValue: string | null, endValue: string | null) {
-  if (!startValue) return 'Flexible';
+  if (!startValue) return i18n.t('requests.shared.flexible');
   const start = new Date(startValue);
-  if (Number.isNaN(start.getTime())) return 'Unavailable';
+  if (Number.isNaN(start.getTime())) return i18n.t('requests.shared.unavailable');
 
-  const date = start.toLocaleDateString('en-AU', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-  const startTime = start.toLocaleTimeString('en-AU', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  const date = formatDate(start);
+  const startTime = formatTime(start);
   if (!endValue) return `${date}, ${startTime}`;
 
   const end = new Date(endValue);
   if (Number.isNaN(end.getTime())) return `${date}, ${startTime}`;
-  const endTime = end.toLocaleTimeString('en-AU', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  return `${date}, ${startTime}–${endTime}`;
+  return `${date}, ${startTime}–${formatTime(end)}`;
 }
 
 export function formatLocation(location: Location | null) {
-  if (!location) return 'Location unavailable';
+  if (!location) return i18n.t('requests.shared.locationUnavailable');
   return [location.address, location.district, location.city].filter(Boolean).join(', ');
 }
 
@@ -107,7 +83,7 @@ export function RequestInfoRow({
         <MaterialIcons color={colors.primary} name={icon} size={19} />
       </View>
       <View style={styles.infoCopy}>
-        <Text style={styles.infoLabel}>{label}</Text>
+        <Text style={styles.infoLabel}>{label.toLocaleUpperCase(formatLocale())}</Text>
         <Text style={styles.infoValue}>{value}</Text>
       </View>
     </View>
@@ -121,17 +97,22 @@ export function RequestSummaryCard({
   categoryName?: string;
   request: ServiceRequest;
 }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.summaryCard}>
       <View style={styles.summaryTopRow}>
-        <Text style={styles.eyebrow}>{categoryName ?? 'SERVICE REQUEST'}</Text>
+        <Text style={styles.eyebrow}>
+          {categoryName ?? t('requests.shared.serviceRequest').toLocaleUpperCase(formatLocale())}
+        </Text>
         <View style={[requestListStyles.statusBadge, statusTone(request.status)]}>
-          <Text style={requestListStyles.statusText}>{request.status}</Text>
+          <Text style={[requestListStyles.statusText, requestLabelStyles.asWritten]}>
+            {requestStatusLabel(request.status)}
+          </Text>
         </View>
       </View>
       <Text style={styles.requestTitle}>{request.rawQuery}</Text>
       <Text style={styles.submittedAt}>
-        Submitted {formatDateTime(request.createdAt)}
+        {t('requests.customerDetail.submitted', { date: formatDateTime(request.createdAt) })}
       </Text>
     </View>
   );
@@ -144,26 +125,27 @@ export function RequestOverviewSection({
   categoryName?: string;
   request: ServiceRequest;
 }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Request overview</Text>
+      <Text style={styles.sectionTitle}>{t('requests.shared.requestOverview')}</Text>
       <View style={styles.card}>
-        <Text style={styles.descriptionLabel}>Description</Text>
+        <Text style={styles.descriptionLabel}>{t('requests.shared.description').toLocaleUpperCase(formatLocale())}</Text>
         <Text style={styles.description}>
-          {request.description || 'No additional details were provided.'}
+          {request.description || t('requests.customerDetail.noAdditionalDetails')}
         </Text>
         <View style={styles.divider} />
         <RequestInfoRow
           icon="category"
-          label="Category"
-          value={categoryName ?? 'Not specified'}
+          label={t('requests.shared.category')}
+          value={categoryName ?? t('requests.shared.notSpecified')}
         />
         <RequestInfoRow
           icon="priority-high"
-          label="Urgency"
-          value={request.urgency.charAt(0).toUpperCase() + request.urgency.slice(1)}
+          label={t('requests.shared.urgency')}
+          value={urgencyLabel(request.urgency)}
         />
-        <RequestInfoRow icon="payments" label="Budget" value={formatBudget(request)} />
+        <RequestInfoRow icon="payments" label={t('requests.shared.budget')} value={formatBudget(request)} />
       </View>
     </View>
   );
@@ -176,18 +158,19 @@ export function RequestScheduleLocationSection({
   location: Location | null;
   request: ServiceRequest;
 }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Schedule & location</Text>
+      <Text style={styles.sectionTitle}>{t('requests.shared.scheduleLocation')}</Text>
       <View style={styles.card}>
         <RequestInfoRow
           icon="event"
-          label={`Preferred time · ${DEVICE_TIMEZONE}`}
+          label={t('requests.shared.preferredTimeZone', { timeZone: DEVICE_TIMEZONE })}
           value={formatSchedule(request.preferredStartAt, request.preferredEndAt)}
         />
         <RequestInfoRow
           icon="location-on"
-          label="Service location"
+          label={t('requests.shared.serviceLocation')}
           value={formatLocation(location)}
         />
       </View>

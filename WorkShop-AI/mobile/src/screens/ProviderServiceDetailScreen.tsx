@@ -1,3 +1,4 @@
+import { formatLocale } from '@/src/i18n';
 import { ProviderRatings } from '@/src/components/ratings/Ratings';
 import { providerServiceDetailStyles as styles } from '@/src/styles';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -5,6 +6,7 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Pressable,
@@ -19,30 +21,13 @@ import { loadProviderDetail, resolvePublicMediaUrl } from '@/src/api/marketplace
 import { CreateServiceRequestSheet } from '@/src/components/requests/CreateServiceRequestSheet';
 import { colors, spacing } from '@/src/theme';
 import type { ProviderDetailData, Service } from '@/src/types/marketplace';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
+import { formatDate, formatMoney, formatNumber } from '@/src/utils/format';
+import { categoryLabel, formatRating, initialsText, weekdayName } from '@/src/utils/searchText';
 import { availabilityTimezone } from '@/src/utils/timezone';
-
-const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
-}
-
-function formatPrice(amountMinor: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amountMinor / 100);
-  } catch {
-    return `${currency} ${(amountMinor / 100).toFixed(2)}`;
-  }
-}
-
-function initials(value: string) {
-  return value
-    .split(/[\s-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase();
 }
 
 function displayTime(value: string) {
@@ -80,9 +65,10 @@ function ServiceCard({
   selected: boolean;
   service: Service;
 }) {
+  const { t } = useTranslation();
   return (
     <Pressable
-      accessibilityLabel={`Select ${service.title}`}
+      accessibilityLabel={t('serviceDetail.provider.selectService', { title: service.title })}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [
@@ -92,13 +78,13 @@ function ServiceCard({
       ]}>
       <View style={[styles.serviceMark, selected && styles.serviceMarkSelected]}>
         <Text style={[styles.serviceMarkText, selected && styles.serviceMarkTextSelected]}>
-          {initials(category)}
+          {initialsText(category)}
         </Text>
       </View>
       <View style={styles.serviceCardBody}>
-        <Text numberOfLines={1} style={styles.serviceCategory}>{category}</Text>
+        <Text numberOfLines={1} style={styles.serviceCategory}>{category.toLocaleUpperCase(formatLocale())}</Text>
         <Text numberOfLines={2} style={styles.serviceName}>{service.title}</Text>
-        <Text style={styles.servicePrice}>{formatPrice(service.priceMinor, service.currency)}</Text>
+        <Text style={styles.servicePrice}>{formatMoney(service.priceMinor, service.currency)}</Text>
       </View>
       <MaterialIcons
         color={selected ? colors.primary : colors.muted}
@@ -110,6 +96,7 @@ function ServiceCard({
 }
 
 export default function ProviderServiceDetailScreen() {
+  const { t } = useTranslation();
   const rawParams = useLocalSearchParams<{
     providerId?: string | string[];
     serviceId?: string | string[];
@@ -127,20 +114,20 @@ export default function ProviderServiceDetailScreen() {
   const [data, setData] = useState<ProviderDetailData | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(requestedServiceId ?? null);
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [requestSheetVisible, setRequestSheetVisible] = useState(false);
 
   useEffect(() => {
     if (!providerId) {
-      setErrorMessage('The provider ID is missing. Return to search and try again.');
+      setErrorMessage({ key: 'serviceDetail.provider.missingId' });
       setStatus('error');
       return undefined;
     }
 
     const controller = new AbortController();
     setStatus('loading');
-    setErrorMessage('');
+    setErrorMessage(null);
     loadProviderDetail(providerId, controller.signal)
       .then((nextData) => {
         setData(nextData);
@@ -151,7 +138,7 @@ export default function ProviderServiceDetailScreen() {
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === 'AbortError') return;
         setErrorMessage(
-          error instanceof ApiError ? error.message : 'Unable to load this provider. Try again.',
+          error instanceof ApiError ? { error } : { key: 'serviceDetail.provider.loadFailed' },
         );
         setStatus('error');
       });
@@ -165,15 +152,19 @@ export default function ProviderServiceDetailScreen() {
     }
   }, [requestQuote, selectedService, status]);
   const categoryById = useMemo(
-    () => new Map(data?.categories.map((category) => [category.id, category.name]) ?? []),
+    () => new Map(data?.categories.map((category) => [category.id, category]) ?? []),
     [data?.categories],
   );
+  const categoryName = (categoryId: string) => {
+    const category = categoryById.get(categoryId);
+    return category ? categoryLabel(category.name, category.slug) : t('serviceDetail.provider.serviceFallback');
+  };
   const provider = data?.provider;
   const avatarUrl = resolvePublicMediaUrl(provider?.profileImageUrl ?? null);
   const areaLabels = data?.serviceAreas.map((area) => {
     const place = area.location;
-    const label = place ? [place.district, place.city].filter(Boolean).join(', ') : 'Service area';
-    return `${label} · ${area.radiusKm} km radius`;
+    const label = place ? [place.district, place.city].filter(Boolean).join(', ') : t('search.location.serviceArea');
+    return t('serviceDetail.provider.areaRadius', { label, radius: formatNumber(area.radiusKm) });
   }) ?? [];
   const availableWindows = data?.availability.filter((item) => item.isAvailable) ?? [];
   const scheduleTimezone = availabilityTimezone(data?.availability ?? []);
@@ -190,7 +181,7 @@ export default function ProviderServiceDetailScreen() {
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.centerState}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Loading provider details…</Text>
+          <Text style={styles.stateTitle}>{t('serviceDetail.provider.loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -200,17 +191,17 @@ export default function ProviderServiceDetailScreen() {
     return (
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.errorHeader}>
-          <Pressable accessibilityLabel="Go back" hitSlop={12} onPress={() => router.back()}>
+          <Pressable accessibilityLabel={t('serviceDetail.provider.goBack')} hitSlop={12} onPress={() => router.back()}>
             <MaterialIcons color={colors.text} name="arrow-back" size={26} />
           </Pressable>
         </View>
         <View style={styles.centerState}>
           <MaterialIcons color={colors.error} name="error-outline" size={42} />
-          <Text style={styles.stateTitle}>Provider unavailable</Text>
-          <Text style={styles.stateCopy}>{errorMessage}</Text>
+          <Text style={styles.stateTitle}>{t('serviceDetail.provider.unavailable')}</Text>
+          <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           {providerId ? (
             <Pressable onPress={() => setRetryCount((count) => count + 1)} style={styles.retryButton}>
-              <Text style={styles.retryText}>Retry</Text>
+              <Text style={styles.retryText}>{t('search.states.retry')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -228,7 +219,7 @@ export default function ProviderServiceDetailScreen() {
           <View style={styles.heroPatternOne} />
           <View style={styles.heroPatternTwo} />
           <Pressable
-            accessibilityLabel="Back to search results"
+            accessibilityLabel={t('search.comparison.backToSearchResults')}
             hitSlop={10}
             onPress={() => router.back()}
             style={styles.backButton}>
@@ -240,14 +231,14 @@ export default function ProviderServiceDetailScreen() {
           <View style={styles.avatarShell}>
             {avatarUrl ? (
               <Image
-                accessibilityLabel={`${provider.businessName} profile image`}
+                accessibilityLabel={t('serviceDetail.provider.profileImage', { name: provider.businessName })}
                 contentFit="cover"
                 source={avatarUrl}
                 style={styles.avatarImage}
                 transition={180}
               />
             ) : (
-              <Text style={styles.avatarText}>{initials(provider.businessName)}</Text>
+              <Text style={styles.avatarText}>{initialsText(provider.businessName)}</Text>
             )}
           </View>
           <Text style={styles.providerName}>{provider.businessName}</Text>
@@ -256,14 +247,14 @@ export default function ProviderServiceDetailScreen() {
               <MaterialIcons color={colors.accent} name="star" size={18} />
               <Text style={styles.metaText}>
                 {provider.ratingCount > 0 && provider.ratingAverage !== null
-                  ? provider.ratingAverage.toFixed(1)
-                  : 'No reviews yet'}
+                  ? formatRating(provider.ratingAverage)
+                  : t('serviceDetail.provider.noReviews')}
               </Text>
             </View>
             {provider.verificationStatus === 'verified' ? (
               <View style={styles.metaItem}>
                 <MaterialIcons color={colors.primary} name="verified" size={18} />
-                <Text style={styles.verifiedText}>Verified</Text>
+                <Text style={styles.verifiedText}>{t('serviceDetail.summary.verified')}</Text>
               </View>
             ) : null}
           </View>
@@ -277,11 +268,11 @@ export default function ProviderServiceDetailScreen() {
           <View style={styles.statsRow}>
             <View style={styles.statCard}>
               <Text style={styles.statValue}>{provider.experienceYears}</Text>
-              <Text style={styles.statLabel}>Years experience</Text>
+              <Text style={styles.statLabel}>{t('serviceDetail.provider.yearsExperience')}</Text>
             </View>
             <View style={styles.statCard}>
               <Text style={styles.statValue}>{data.services.length}</Text>
-              <Text style={styles.statLabel}>Active services</Text>
+              <Text style={styles.statLabel}>{t('serviceDetail.provider.activeServices')}</Text>
             </View>
           </View>
         </View>
@@ -290,27 +281,31 @@ export default function ProviderServiceDetailScreen() {
           <View style={styles.partialWarning}>
             <MaterialIcons color={colors.accent} name="cloud-off" size={19} />
             <Text style={styles.partialWarningText}>
-              Some details could not load: {data.unavailableSections.join(', ')}.
+              {t('serviceDetail.provider.partialLoad', {
+                sections: data.unavailableSections
+                  .map((section) => t(`serviceDetail.provider.sections.${section}`, { defaultValue: section }))
+                  .join(', '),
+              })}
             </Text>
           </View>
         ) : null}
 
         <View style={styles.section}>
-          <SectionHeading title="About" />
+          <SectionHeading title={t('serviceDetail.provider.about')} />
           {provider.profileDescription ? (
             <Text style={styles.bodyCopy}>{provider.profileDescription}</Text>
           ) : (
-            <EmptySection>No provider description has been added.</EmptySection>
+            <EmptySection>{t('serviceDetail.provider.noDescription')}</EmptySection>
           )}
         </View>
 
         <View style={styles.section}>
-          <SectionHeading detail="Choose a service to see full details" title="Services" />
+          <SectionHeading detail={t('serviceDetail.provider.servicesHint')} title={t('serviceDetail.provider.services')} />
           {data.services.length ? (
             <View style={styles.serviceList}>
               {data.services.map((service) => (
                 <ServiceCard
-                  category={categoryById.get(service.categoryId) ?? 'Service'}
+                  category={categoryName(service.categoryId)}
                   key={service.id}
                   onPress={() => selectService(service.id)}
                   selected={service.id === selectedServiceId}
@@ -319,23 +314,23 @@ export default function ProviderServiceDetailScreen() {
               ))}
             </View>
           ) : (
-            <EmptySection>No active services are available from this provider.</EmptySection>
+            <EmptySection>{t('serviceDetail.provider.noServices')}</EmptySection>
           )}
         </View>
 
         <View onLayout={(event) => setDetailY(event.nativeEvent.layout.y)} style={styles.section}>
-          <SectionHeading title="Selected service" />
+          <SectionHeading title={t('serviceDetail.summary.selectedService')} />
           {selectedService ? (
             <View style={styles.detailCard}>
               <View style={styles.detailTopRow}>
                 <View style={styles.detailHeading}>
                   <Text style={styles.detailCategory}>
-                    {categoryById.get(selectedService.categoryId) ?? 'Service'}
+                    {categoryName(selectedService.categoryId).toLocaleUpperCase(formatLocale())}
                   </Text>
                   <Text style={styles.detailTitle}>{selectedService.title}</Text>
                 </View>
                 <Text style={styles.detailPrice}>
-                  {formatPrice(selectedService.priceMinor, selectedService.currency)}
+                  {formatMoney(selectedService.priceMinor, selectedService.currency)}
                 </Text>
               </View>
               <Text style={styles.bodyCopy}>{selectedService.description}</Text>
@@ -353,20 +348,20 @@ export default function ProviderServiceDetailScreen() {
                   <MaterialIcons color={colors.primary} name="schedule" size={19} />
                   <Text style={styles.inlineInfoText}>
                     {availableWindows.slice(0, 3).map((window) => (
-                      `${dayNames[window.dayOfWeek]} ${displayTime(window.startTime)}–${displayTime(window.endTime)}`
+                      `${weekdayName(window.dayOfWeek)} ${displayTime(window.startTime)}–${displayTime(window.endTime)}`
                     )).join('  •  ')} · {scheduleTimezone}
                   </Text>
                 </View>
               ) : null}
             </View>
           ) : (
-            <EmptySection>Select an available service to view its details.</EmptySection>
+            <EmptySection>{t('serviceDetail.provider.selectServiceHint')}</EmptySection>
           )}
         </View>
 
         <View style={styles.section}>
           <ProviderRatings key={provider.id} providerId={provider.id} verificationStatus={provider.verificationStatus} />
-          <SectionHeading title="Customer reviews" />
+          <SectionHeading title={t('serviceDetail.provider.customerReviews')} />
           {data.reviews.length ? data.reviews.map((review) => (
             <View key={review.id} style={styles.reviewCard}>
               <View style={styles.reviewTopRow}>
@@ -380,23 +375,27 @@ export default function ProviderServiceDetailScreen() {
                     />
                   ))}
                 </View>
-                <Text style={styles.reviewDate}>{new Date(review.createdAt).toLocaleDateString()}</Text>
+                <Text style={styles.reviewDate}>{formatDate(review.createdAt)}</Text>
               </View>
-              <Text style={styles.reviewText}>{review.reviewText || 'Rating submitted without a written review.'}</Text>
+              <Text style={styles.reviewText}>{review.reviewText || t('serviceDetail.provider.ratingOnly')}</Text>
             </View>
           )) : (
-            <EmptySection>No customer reviews are available yet.</EmptySection>
+            <EmptySection>{t('serviceDetail.provider.noCustomerReviews')}</EmptySection>
           )}
         </View>
       </ScrollView>
 
       <View style={[styles.ctaBar, { bottom: bottomNavigationOffset }]}>
         <View style={styles.ctaSummary}>
-          <Text style={styles.ctaLabel}>{selectedService ? 'Selected service' : 'Choose a service'}</Text>
-          <Text numberOfLines={1} style={styles.ctaService}>{selectedService?.title ?? 'No service selected'}</Text>
+          <Text style={styles.ctaLabel}>
+            {selectedService ? t('serviceDetail.summary.selectedService') : t('serviceDetail.provider.chooseService')}
+          </Text>
+          <Text numberOfLines={1} style={styles.ctaService}>
+            {selectedService?.title ?? t('serviceDetail.provider.noServiceSelected')}
+          </Text>
         </View>
         <Pressable
-          accessibilityLabel="Message provider"
+          accessibilityLabel={t('serviceDetail.provider.messageProvider')}
           accessibilityRole="button"
           onPress={() => router.push({ pathname: '/messages', params: { providerId: provider.id } })}
           style={({ pressed }) => [
@@ -418,14 +417,14 @@ export default function ProviderServiceDetailScreen() {
             !selectedService && styles.ctaButtonDisabled,
             pressed && selectedService && styles.ctaButtonPressed,
           ]}>
-          <Text style={styles.ctaButtonText}>Create request</Text>
+          <Text style={styles.ctaButtonText}>{t('serviceDetail.provider.createRequest')}</Text>
           <MaterialIcons color={colors.white} name="arrow-forward" size={20} />
         </Pressable>
       </View>
 
       {selectedService ? (
         <CreateServiceRequestSheet
-          categoryName={categoryById.get(selectedService.categoryId) ?? 'Service'}
+          categoryName={categoryName(selectedService.categoryId)}
           serviceAreas={data.serviceAreas}
           onClose={() => setRequestSheetVisible(false)}
           onCreated={(request) => {

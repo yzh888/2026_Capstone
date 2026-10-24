@@ -1,0 +1,63 @@
+{
+  "review": {
+    "title": "Hizmeti değerlendir",
+    "yourReview": "Değerlendirmeniz",
+    "checking": "Değerlendirme kontrol ediliyor…",
+    "retryCheck": "Değerlendirme kontrolünü yeniden dene",
+    "submitted": "Değerlendirme başarıyla gönderildi.",
+    "alreadyReviewed": "Bu rezervasyon zaten değerlendirildi.",
+    "score": "{{label}}: {{value}} / 5",
+    "starOption": "5 üzerinden {{value}}",
+    "textLabel": "Yorum (isteğe bağlı)",
+    "submit": "Değerlendirmeyi gönder",
+    "submitting": "Gönderiliyor…"
+  },
+  "dimensions": {
+    "overall": "Genel puan",
+    "serviceQuality": "Kalite",
+    "communication": "İletişim",
+    "priceSatisfaction": "Fiyat",
+    "punctuality": "Dakiklik"
+  },
+  "summary": {
+    "title": "Puan özeti",
+    "loading": "Puanlar yükleniyor…",
+    "retry": "Puanları yeniden yükle",
+    "reviewCount_one": "{{count}} değerlendirme",
+    "reviewCount_other": "{{count}} değerlendirme",
+    "noReviews": "Henüz değerlendirme yok.",
+    "distribution": "Genel puan dağılımı",
+    "starReviews": "{{star}} yıldızlı değerlendirmeler"
+  },
+  "trust": {
+    "title": "Güven Puanı",
+    "loading": "Güven Puanı yükleniyor…",
+    "retry": "Güven Puanını yeniden yükle",
+    "outOf": "/ 100",
+    "dataSufficiency": "Veri yeterliliği: {{status}}",
+    "countUnavailable": "Puan ve değerlendirme sayısı kullanılamıyor.",
+    "retryCount": "Değerlendirme sayısını yeniden yükle",
+    "loadingCount": "Değerlendirme sayısı yükleniyor…",
+    "rating": "Puan: {{value}} / 5",
+    "reviewCount": "Değerlendirme sayısı: {{count}}",
+    "verification": "Doğrulama:"
+  },
+  "status": {
+    "verified": "Doğrulandı",
+    "unverified": "Doğrulanmadı",
+    "pending": "Beklemede",
+    "rejected": "Reddedildi",
+    "suspended": "Askıya alındı",
+    "insufficient_data": "Yetersiz veri",
+    "provisional": "Geçici",
+    "final": "Kesin",
+    "unavailable": "Kullanılamıyor"
+  },
+  "errors": {
+    "checkFailed": "Değerlendirme kontrol edilemedi.",
+    "incomplete": "Her ölçüt için 1 ile 5 arasında bir puan seçin.",
+    "tooLong": "Yorum en fazla 5000 karakter olmalıdır.",
+    "submitFailed": "Değerlendirme gönderilemedi.",
+    "loadFailed": "Veriler yüklenemedi."
+  }
+}

@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Pressable,
@@ -13,11 +14,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
 import { supportApi } from '@/src/api/support';
 import { ProviderExistingQuoteCard } from '@/src/components/provider/ProviderExistingQuoteCard';
+import { categoryLabel, failureMessage } from '@/src/components/provider/providerLabels';
 import { ProviderQuoteForm } from '@/src/components/provider/ProviderQuoteForm';
 import {
   RequestOverviewSection,
@@ -29,6 +30,12 @@ import { customerRequestDetailStyles as styles, supportStyles } from '@/src/styl
 import { colors, spacing } from '@/src/theme';
 import type { Category } from '@/src/types/search';
 import type { Location, Quote, ServiceRequest } from '@/src/types/serviceRequests';
+import {
+  messageForError,
+  TranslatableError,
+  userMessageText,
+  type UserMessage,
+} from '@/src/utils/errors';
 
 function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
@@ -42,6 +49,7 @@ function goBackToRequests() {
 }
 
 export default function ProviderRequestDetailScreen() {
+  const { t } = useTranslation();
   const tabBarHeight = useBottomTabBarHeight();
   const { conversations, refreshConversations } = useSupport();
   const params = useLocalSearchParams<{ requestId?: string | string[] }>();
@@ -51,29 +59,29 @@ export default function ProviderRequestDetailScreen() {
   const [location, setLocation] = useState<Location | null>(null);
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
+  const [successKey, setSuccessKey] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [responseAction, setResponseAction] = useState<'information' | 'decline' | null>(null);
   const [informationMessage, setInformationMessage] = useState('');
   const [declineNote, setDeclineNote] = useState('');
   const [responseBusy, setResponseBusy] = useState(false);
-  const [responseError, setResponseError] = useState('');
+  const [responseError, setResponseError] = useState<UserMessage | null>(null);
   const [createdConversationId, setCreatedConversationId] = useState<string | null>(null);
   const [conversationBusy, setConversationBusy] = useState(false);
-  const [conversationError, setConversationError] = useState('');
+  const [conversationError, setConversationError] = useState<unknown>(null);
 
   const load = useCallback(
     async (signal?: AbortSignal, showLoading = true) => {
       if (!requestId) {
-        setErrorMessage('The request ID is missing.');
+        setErrorMessage({ key: 'providerWorkspace.requestDetail.missingId' });
         setScreenStatus('error');
         return false;
       }
 
       if (showLoading) setScreenStatus('loading');
-      setErrorMessage('');
+      setErrorMessage(null);
 
       try {
         const [requestResponse, categoryResponse, locationResponse, quoteResponse] =
@@ -97,11 +105,7 @@ export default function ProviderRequestDetailScreen() {
         return true;
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return false;
-        setErrorMessage(
-          error instanceof ApiError
-            ? error.message
-            : 'Unable to load this assigned request.',
-        );
+        setErrorMessage(failureMessage(error, 'providerWorkspace.requestDetail.loadFailed'));
         setScreenStatus('error');
         return false;
       }
@@ -123,14 +127,14 @@ export default function ProviderRequestDetailScreen() {
 
   const quoteSubmitted = useCallback(async () => {
     const refreshed = await load(undefined, false);
-    if (refreshed) setSuccessMessage('Quote submitted successfully.');
+    if (refreshed) setSuccessKey('requests.providerDetail.quoteSubmitted');
   }, [load]);
 
   const quoteWithdrawn = useCallback(
     async (withdrawnQuote: Quote) => {
       setQuote(withdrawnQuote);
       const refreshed = await load(undefined, false);
-      if (refreshed) setSuccessMessage('Quote withdrawn successfully.');
+      if (refreshed) setSuccessKey('requests.providerDetail.quoteWithdrawn');
     },
     [load],
   );
@@ -144,7 +148,7 @@ export default function ProviderRequestDetailScreen() {
     const message = informationMessage.trim();
     if (!request || !message || responseBusy) return;
     setResponseBusy(true);
-    setResponseError('');
+    setResponseError(null);
     try {
       const result = await serviceRequestsApi.requestInformation(request.id, message);
       setRequest(result.serviceRequest);
@@ -153,7 +157,7 @@ export default function ProviderRequestDetailScreen() {
       setResponseAction(null);
       void refreshConversations().catch(() => { /* The returned conversation is already usable locally. */ });
     } catch (error) {
-      setResponseError(error instanceof ApiError ? error.message : 'Unable to request more information.');
+      setResponseError(failureMessage(error, 'providerWorkspace.requestDetail.informationFailed'));
     } finally {
       setResponseBusy(false);
     }
@@ -162,7 +166,7 @@ export default function ProviderRequestDetailScreen() {
   const declineRequest = async () => {
     if (!request || responseBusy) return;
     setResponseBusy(true);
-    setResponseError('');
+    setResponseError(null);
     try {
       const note = declineNote.trim();
       const result = await serviceRequestsApi.updateProviderResponse(request.id, {
@@ -173,7 +177,7 @@ export default function ProviderRequestDetailScreen() {
       setDeclineNote('');
       setResponseAction(null);
     } catch (error) {
-      setResponseError(error instanceof ApiError ? error.message : 'Unable to decline this request.');
+      setResponseError(failureMessage(error, 'providerWorkspace.requestDetail.declineFailed'));
     } finally {
       setResponseBusy(false);
     }
@@ -182,15 +186,15 @@ export default function ProviderRequestDetailScreen() {
   const openLinkedConversation = async () => {
     if (!request || conversationBusy) return;
     setConversationBusy(true);
-    setConversationError('');
+    setConversationError(null);
     try {
       const knownId = createdConversationId ?? linkedConversation?.id;
       const conversationId = knownId ?? (await supportApi.allConversations())
         .find((item) => item.serviceRequestId === request.id)?.id;
-      if (!conversationId) throw new Error('No linked conversation is available yet.');
+      if (!conversationId) throw new TranslatableError('providerWorkspace.requestDetail.noConversation');
       router.push({ pathname: '/(provider)/messages', params: { conversationId } });
     } catch (error) {
-      setConversationError(error instanceof Error ? error.message : 'Unable to open this conversation.');
+      setConversationError(error);
     } finally {
       setConversationBusy(false);
     }
@@ -201,12 +205,14 @@ export default function ProviderRequestDetailScreen() {
     [request],
   );
 
+  const categoryName = category ? categoryLabel(category.name, category.slug) : undefined;
+
   if (screenStatus === 'loading') {
     return (
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.stateContainer}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Loading request…</Text>
+          <Text style={styles.stateTitle}>{t('providerWorkspace.requestDetail.loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -217,7 +223,7 @@ export default function ProviderRequestDetailScreen() {
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.errorHeader}>
           <Pressable
-            accessibilityLabel="Back to provider requests"
+            accessibilityLabel={t('providerWorkspace.requestDetail.back')}
             accessibilityRole="button"
             hitSlop={12}
             onPress={goBackToRequests}
@@ -227,13 +233,13 @@ export default function ProviderRequestDetailScreen() {
         </View>
         <View style={styles.stateContainer}>
           <MaterialIcons color={colors.error} name="error-outline" size={44} />
-          <Text style={styles.stateTitle}>Request unavailable</Text>
-          <Text style={styles.stateCopy}>{errorMessage}</Text>
+          <Text style={styles.stateTitle}>{t('requests.shared.requestUnavailable')}</Text>
+          <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void load()}
             style={styles.retryButton}>
-            <Text style={styles.retryButtonText}>Try again</Text>
+            <Text style={styles.retryButtonText}>{t('requests.shared.tryAgain')}</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -244,7 +250,7 @@ export default function ProviderRequestDetailScreen() {
     <SafeAreaView edges={['top']} style={styles.safe}>
       <View style={styles.header}>
         <Pressable
-          accessibilityLabel="Back to provider requests"
+          accessibilityLabel={t('providerWorkspace.requestDetail.back')}
           accessibilityRole="button"
           hitSlop={12}
           onPress={goBackToRequests}
@@ -252,7 +258,7 @@ export default function ProviderRequestDetailScreen() {
           <MaterialIcons color={colors.text} name="arrow-back" size={25} />
         </Pressable>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Request details</Text>
+          <Text style={styles.headerTitle}>{t('requests.shared.requestDetails')}</Text>
           <Text style={styles.reference}>{reference}</Text>
         </View>
         <View style={styles.headerSpacer} />
@@ -272,43 +278,47 @@ export default function ProviderRequestDetailScreen() {
           />
         }
         showsVerticalScrollIndicator={false}>
-        {successMessage ? (
-          <Text style={styles.successBanner}>{successMessage}</Text>
+        {successKey ? (
+          <Text style={styles.successBanner}>{t(successKey)}</Text>
         ) : null}
-        <RequestSummaryCard categoryName={category?.name} request={request} />
-        <RequestOverviewSection categoryName={category?.name} request={request} />
+        <RequestSummaryCard categoryName={categoryName} request={request} />
+        <RequestOverviewSection categoryName={categoryName} request={request} />
         <RequestScheduleLocationSection location={location} request={request} />
 
         {request.providerResponseStatus !== 'pending' || (request.status === 'open' && !quote) ? <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Provider response</Text>
+          <Text style={styles.sectionTitle}>{t('providerWorkspace.requestDetail.responseTitle')}</Text>
           <View style={styles.card}>
             {request.providerResponseStatus === 'needs_information' ? (
-              <><Text style={styles.cardTitle}>Information requested</Text><Text style={styles.cardCopy}>Your question was sent in Messages. You can still quote when you have enough detail.</Text></>
+              <><Text style={styles.cardTitle}>{t('requests.providerDetail.informationSummaryTitle')}</Text><Text style={styles.cardCopy}>{t('requests.providerDetail.informationSummaryBody')}</Text></>
             ) : request.providerResponseStatus === 'declined' ? (
-              <><Text style={styles.cardTitle}>Request declined</Text><Text style={styles.cardCopy}>{request.providerResponseNote || 'You declined this request.'}</Text></>
+              <><Text style={styles.cardTitle}>{t('requests.providerDetail.declinedSummaryTitle')}</Text><Text style={styles.cardCopy}>{request.providerResponseNote || t('requests.providerDetail.declinedSummaryDefault')}</Text></>
             ) : (
-              <Text style={styles.cardCopy}>Respond here if you need more detail or cannot take this request.</Text>
+              <Text style={styles.cardCopy}>{t('providerWorkspace.requestDetail.responseIntro')}</Text>
             )}
             {request.status === 'open' && request.providerResponseStatus !== 'declined' && !quote ? (
               <>
-                {responseAction === null ? <View style={styles.quoteActions}>{request.providerResponseStatus !== 'needs_information' ? <Pressable accessibilityRole="button" onPress={() => { setResponseAction('information'); setResponseError(''); }} style={styles.viewProviderButton}><Text style={styles.viewProviderButtonText}>Request information</Text></Pressable> : null}<Pressable accessibilityRole="button" onPress={() => { setResponseAction('decline'); setResponseError(''); }} style={styles.rejectQuoteButton}><Text style={styles.rejectQuoteButtonText}>Decline request</Text></Pressable></View> : null}
-                {responseAction === 'information' ? <><TextInput maxLength={5000} multiline onChangeText={setInformationMessage} placeholder="What information do you need?" placeholderTextColor={colors.muted} style={supportStyles.responseInput} value={informationMessage} />{responseError ? <Text style={styles.bookingErrorText}>{responseError}</Text> : null}<View style={supportStyles.actionRow}><Pressable accessibilityRole="button" disabled={responseBusy} onPress={() => { setResponseAction(null); setResponseError(''); }} style={supportStyles.secondaryAction}><Text style={supportStyles.secondaryActionText}>Cancel</Text></Pressable><Pressable accessibilityRole="button" disabled={responseBusy || !informationMessage.trim()} onPress={() => void requestInformation()} style={supportStyles.primaryAction}>{responseBusy ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={supportStyles.primaryActionText}>Send request</Text>}</Pressable></View></> : null}
-                {responseAction === 'decline' ? <><Text style={styles.sectionHint}>Declining closes this request and cannot be withdrawn.</Text><TextInput maxLength={1000} multiline onChangeText={setDeclineNote} placeholder="Reason (optional)" placeholderTextColor={colors.muted} style={supportStyles.responseInput} value={declineNote} />{responseError ? <Text style={styles.bookingErrorText}>{responseError}</Text> : null}<View style={supportStyles.actionRow}><Pressable accessibilityRole="button" disabled={responseBusy} onPress={() => { setResponseAction(null); setResponseError(''); }} style={supportStyles.secondaryAction}><Text style={supportStyles.secondaryActionText}>Cancel</Text></Pressable><Pressable accessibilityRole="button" disabled={responseBusy} onPress={() => void declineRequest()} style={styles.rejectQuoteButton}>{responseBusy ? <ActivityIndicator color={colors.error} size="small" /> : <Text style={styles.rejectQuoteButtonText}>Decline request</Text>}</Pressable></View></> : null}
+                {responseAction === null ? <View style={styles.quoteActions}>{request.providerResponseStatus !== 'needs_information' ? <Pressable accessibilityRole="button" onPress={() => { setResponseAction('information'); setResponseError(null); }} style={styles.viewProviderButton}><Text style={styles.viewProviderButtonText}>{t('requests.providerDetail.requestInformation')}</Text></Pressable> : null}<Pressable accessibilityRole="button" onPress={() => { setResponseAction('decline'); setResponseError(null); }} style={styles.rejectQuoteButton}><Text style={styles.rejectQuoteButtonText}>{t('requests.providerDetail.declineRequest')}</Text></Pressable></View> : null}
+                {responseAction === 'information' ? <><TextInput maxLength={5000} multiline onChangeText={setInformationMessage} placeholder={t('requests.providerDetail.informationQuestion')} placeholderTextColor={colors.muted} style={supportStyles.responseInput} value={informationMessage} />{responseError ? <Text style={styles.bookingErrorText}>{userMessageText(responseError)}</Text> : null}<View style={supportStyles.actionRow}><Pressable accessibilityRole="button" disabled={responseBusy} onPress={() => { setResponseAction(null); setResponseError(null); }} style={supportStyles.secondaryAction}><Text style={supportStyles.secondaryActionText}>{t('requests.providerDetail.cancel')}</Text></Pressable><Pressable accessibilityRole="button" disabled={responseBusy || !informationMessage.trim()} onPress={() => void requestInformation()} style={supportStyles.primaryAction}>{responseBusy ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={supportStyles.primaryActionText}>{t('requests.providerDetail.sendRequest')}</Text>}</Pressable></View></> : null}
+                {responseAction === 'decline' ? <><Text style={styles.sectionHint}>{t('requests.providerDetail.declineWarning')}</Text><TextInput maxLength={1000} multiline onChangeText={setDeclineNote} placeholder={t('providerWorkspace.requestDetail.reasonPlaceholder')} placeholderTextColor={colors.muted} style={supportStyles.responseInput} value={declineNote} />{responseError ? <Text style={styles.bookingErrorText}>{userMessageText(responseError)}</Text> : null}<View style={supportStyles.actionRow}><Pressable accessibilityRole="button" disabled={responseBusy} onPress={() => { setResponseAction(null); setResponseError(null); }} style={supportStyles.secondaryAction}><Text style={supportStyles.secondaryActionText}>{t('requests.providerDetail.cancel')}</Text></Pressable><Pressable accessibilityRole="button" disabled={responseBusy} onPress={() => void declineRequest()} style={styles.rejectQuoteButton}>{responseBusy ? <ActivityIndicator color={colors.error} size="small" /> : <Text style={styles.rejectQuoteButtonText}>{t('requests.providerDetail.declineRequest')}</Text>}</Pressable></View></> : null}
               </>
             ) : null}
           </View>
         </View> : null}
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Conversation</Text>
+          <Text style={styles.sectionTitle}>{t('providerWorkspace.requestDetail.conversationTitle')}</Text>
           <Pressable
             accessibilityRole="button"
             disabled={conversationBusy}
             onPress={() => void openLinkedConversation()}
             style={styles.viewProviderButton}>
-            <Text style={styles.viewProviderButtonText}>{conversationBusy ? 'Opening…' : conversationError ? 'Try again' : 'Open linked conversation'}</Text>
+            <Text style={styles.viewProviderButtonText}>{conversationBusy
+                ? t('providerWorkspace.requestDetail.opening')
+                : conversationError
+                  ? t('requests.shared.tryAgain')
+                  : t('providerWorkspace.requestDetail.openConversation')}</Text>
           </Pressable>
-          {conversationError ? <Text style={styles.bookingErrorText}>{conversationError}</Text> : null}
+          {conversationError ? <Text style={styles.bookingErrorText}>{messageForError(conversationError)}</Text> : null}
         </View>
 
         {quote ? (
@@ -317,13 +327,11 @@ export default function ProviderRequestDetailScreen() {
           <ProviderQuoteForm onSubmitted={quoteSubmitted} request={request} />
         ) : (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Quote</Text>
+            <Text style={styles.sectionTitle}>{t('providerWorkspace.requestDetail.quoteTitle')}</Text>
             <View style={styles.emptyCard}>
               <MaterialIcons color={colors.muted} name="block" size={31} />
-              <Text style={styles.emptyTitle}>Quotes are closed</Text>
-              <Text style={styles.emptyText}>
-                This request is no longer accepting quotes.
-              </Text>
+              <Text style={styles.emptyTitle}>{t('requests.providerDetail.quotesClosed')}</Text>
+              <Text style={styles.emptyText}>{t('requests.providerDetail.quotesClosedBody')}</Text>
             </View>
           </View>
         )}

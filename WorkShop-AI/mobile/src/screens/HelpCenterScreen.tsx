@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Linking,
@@ -11,21 +12,41 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { faqs, guides, helpCategories } from '@/src/content/help';
+import i18n, { formatLocale } from '@/src/i18n';
 import { supportContact } from '@/src/utils/supportContact';
 import { colors, radius, spacing } from '@/src/theme';
 
+type LocalizedFaq = { id: string; category: string; question: string; answer: string };
+
+/** FAQ text in the current language; English from content/help.ts is the fallback. */
+export function localizedFaqs(): LocalizedFaq[] {
+  return faqs.map((item) => ({
+    id: item.id,
+    category: item.category,
+    question: i18n.t(`help.faqs.${item.id}.question`, { defaultValue: item.question }),
+    answer: i18n.t(`help.faqs.${item.id}.answer`, { defaultValue: item.answer }),
+  }));
+}
+
+/** Matches the query against the text shown in the current language (Turkish-aware lower case). */
+export function filterFaqs(items: LocalizedFaq[], query: string, category: string) {
+  const locale = formatLocale();
+  const needle = query.trim().toLocaleLowerCase(locale);
+  return items.filter(
+    (item) =>
+      (category === 'all' || category === item.category) &&
+      `${item.question} ${item.answer}`.toLocaleLowerCase(locale).includes(needle),
+  );
+}
+
 export default function HelpCenterScreen() {
+  const { t } = useTranslation();
   const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const visible = faqs.filter(
-    (item) =>
-      (category === 'all' || category === item.category) &&
-      `${item.question} ${item.answer}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+  // Recomputed on every render, so a language change re-runs the search in the new language.
+  const visible = filterFaqs(localizedFaqs(), query, category);
   const contact = supportContact(
     process.env.EXPO_PUBLIC_SUPPORT_EMAIL,
     process.env.EXPO_PUBLIC_SUPPORT_URL,
@@ -36,10 +57,7 @@ export default function HelpCenterScreen() {
     try {
       await Linking.openURL(contact);
     } catch {
-      Alert.alert(
-        'Could not open support',
-        'Please try again or check whether an email or browser app is available.',
-      );
+      Alert.alert(t('help.openFailedTitle'), t('help.openFailedBody'));
     } finally {
       setBusy(false);
     }
@@ -51,38 +69,39 @@ export default function HelpCenterScreen() {
         contentContainerStyle={styles.content}
       >
         <Text accessibilityRole="header" style={styles.title}>
-          How can we help?
+          {t('help.title')}
         </Text>
         <Text style={styles.copy}>
-          Answers and practical steps for customers and local professionals.
+          {t('help.intro')}
         </Text>
         {guides.map((guide) => (
           <View style={styles.card} key={guide.id}>
             <Text accessibilityRole="header" style={styles.heading}>
-              {guide.title}
+              {t(`help.guides.${guide.id}.title`, { defaultValue: guide.title })}
             </Text>
             {guide.steps.map((step, index) => (
               <Text key={step} style={styles.copy}>
-                {index + 1}. {step}
+                {index + 1}.{' '}
+                {t(`help.guides.${guide.id}.steps.${index + 1}`, { defaultValue: step })}
               </Text>
             ))}
           </View>
         ))}
         <Text accessibilityRole="header" style={styles.heading}>
-          Frequently asked questions
+          {t('help.faqHeading')}
         </Text>
-        <Text style={styles.label}>Search questions</Text>
+        <Text style={styles.label}>{t('help.searchLabel')}</Text>
         <TextInput
-          accessibilityLabel="Search questions"
+          accessibilityLabel={t('help.searchLabel')}
           autoCapitalize="none"
           value={query}
           onChangeText={setQuery}
-          placeholder="Try quotes or bookings"
+          placeholder={t('help.searchPlaceholder')}
           placeholderTextColor={colors.muted}
           style={styles.input}
         />
         <View style={styles.categories}>
-          {[{ id: 'all', label: 'All questions' }, ...helpCategories].map(
+          {[{ id: 'all', label: t('help.allQuestions') }, ...helpCategories].map(
             (item) => (
               <Pressable
                 key={item.id}
@@ -100,14 +119,14 @@ export default function HelpCenterScreen() {
                     category === item.id && styles.selectedText,
                   ]}
                 >
-                  {item.label}
+                  {t(`help.categories.${item.id}`, { defaultValue: item.label })}
                 </Text>
               </Pressable>
             ),
           )}
         </View>
         <Text accessibilityLiveRegion="polite" style={styles.copy}>
-          {visible.length} questions found
+          {t('help.resultCount', { count: visible.length })}
         </Text>
         {visible.length ? (
           visible.map((item) => {
@@ -116,6 +135,7 @@ export default function HelpCenterScreen() {
               <View style={styles.card} key={item.id}>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityHint={t('help.expandHint')}
                   accessibilityState={{ expanded: open }}
                   onPress={() =>
                     setExpanded((current) =>
@@ -136,10 +156,8 @@ export default function HelpCenterScreen() {
           })
         ) : (
           <View style={styles.card}>
-            <Text style={styles.heading}>No matching questions</Text>
-            <Text style={styles.copy}>
-              Try a different phrase or browse all questions.
-            </Text>
+            <Text style={styles.heading}>{t('help.emptyTitle')}</Text>
+            <Text style={styles.copy}>{t('help.emptyBody')}</Text>
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -148,19 +166,15 @@ export default function HelpCenterScreen() {
               }}
               style={styles.category}
             >
-              <Text style={styles.categoryText}>Clear search and filters</Text>
+              <Text style={styles.categoryText}>{t('help.clearFilters')}</Text>
             </Pressable>
           </View>
         )}
         <View style={[styles.card, styles.support]}>
           <Text accessibilityRole="header" style={styles.heading}>
-            Contact Support
+            {t('help.contactHeading')}
           </Text>
-          <Text style={styles.copy}>
-            Include the page name, what you were trying to do and any error
-            message. Do not include passwords, card details or identity
-            documents.
-          </Text>
+          <Text style={styles.copy}>{t('help.contactBody')}</Text>
           {contact ? (
             <Pressable
               accessibilityRole="link"
@@ -170,14 +184,11 @@ export default function HelpCenterScreen() {
               style={styles.category}
             >
               <Text style={styles.categoryText}>
-                {busy ? 'Opening support…' : 'Contact Support →'}
+                {busy ? t('help.opening') : t('help.contactAction')}
               </Text>
             </Pressable>
           ) : (
-            <Text style={styles.copy}>
-              Direct support is not available yet. You can use the guides and
-              troubleshooting answers above.
-            </Text>
+            <Text style={styles.copy}>{t('help.notConfigured')}</Text>
           )}
         </View>
       </ScrollView>

@@ -1,6 +1,7 @@
 import { searchFiltersModalStyles as styles } from '@/src/styles';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -17,6 +18,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LocationAutocomplete } from '@/src/components/search/LocationAutocomplete';
 import { colors } from '@/src/theme';
 import type { Category, SearchLocation, SearchRouteParams } from '@/src/types/search';
+import { categoryLabel, formatRating, upperText } from '@/src/utils/searchText';
+
+// Option values are sent to the API unchanged; only the labels are translated.
+const RATING_OPTIONS = ['', '4.5', '4', '3'];
+const TIME_OPTIONS = [
+  { value: '', labelKey: 'search.filters.anyTime' },
+  { value: '09:00', labelKey: 'search.filters.morning' },
+  { value: '14:00', labelKey: 'search.filters.afternoon' },
+  { value: '18:00', labelKey: 'search.filters.evening' },
+];
 
 interface SearchFiltersModalProps {
   categories: Category[];
@@ -47,6 +58,7 @@ function locationFromParams(params: SearchRouteParams): SearchLocation | null {
 }
 
 export function SearchFiltersModal({ categories, params, visible, onApply, onClose }: SearchFiltersModalProps) {
+  const { t } = useTranslation();
   const [categoryId, setCategoryId] = useState(params.categoryId ?? '');
   const [location, setLocation] = useState<SearchLocation | null>(() => locationFromParams(params));
   const [radiusKm, setRadiusKm] = useState(params.radiusKm ?? '10');
@@ -56,6 +68,7 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
   const [availableOn, setAvailableOn] = useState(params.availableOn ?? '');
   const [availableTime, setAvailableTime] = useState(params.availableTime ?? '');
   const [verified, setVerified] = useState(params.verificationStatus === 'verified');
+  // Holds a translation key so the message follows a language change.
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -76,15 +89,15 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
     const minPriceMinor = toMinor(minPrice);
     const maxPriceMinor = toMinor(maxPrice);
     if (minPriceMinor === null || maxPriceMinor === null) {
-      setError('Use non-negative prices with up to two decimal places.');
+      setError('search.filters.priceInvalid');
       return;
     }
     if (minPriceMinor && maxPriceMinor && Number(maxPriceMinor) < Number(minPriceMinor)) {
-      setError('Maximum price must be at least the minimum price.');
+      setError('search.filters.priceOrder');
       return;
     }
     if (availableOn && !/^\d{4}-\d{2}-\d{2}$/.test(availableOn)) {
-      setError('Use YYYY-MM-DD for the availability date.');
+      setError('search.mobile.filters.dateInvalid');
       return;
     }
 
@@ -125,26 +138,26 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.safe}>
           <View style={styles.header}>
             <View>
-              <Text style={styles.eyebrow}>REFINE RESULTS</Text>
-              <Text style={styles.title}>Filters</Text>
+              <Text style={styles.eyebrow}>{upperText(t('search.filters.eyebrow'))}</Text>
+              <Text style={styles.title}>{t('search.filters.title')}</Text>
             </View>
-            <Pressable accessibilityLabel="Close filters" hitSlop={12} onPress={onClose}>
+            <Pressable accessibilityLabel={t('search.mobile.filters.close')} hitSlop={12} onPress={onClose}>
               <MaterialIcons color={colors.text} name="close" size={28} />
             </Pressable>
           </View>
 
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            <Text style={styles.sectionTitle}>Category</Text>
+            <Text style={styles.sectionTitle}>{t('search.filters.category')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={styles.chipRow}>
-                <FilterChip label="All" onPress={() => setCategoryId('')} selected={!categoryId} />
+                <FilterChip label={t('search.mobile.filters.all')} onPress={() => setCategoryId('')} selected={!categoryId} />
                 {categories.map((category) => (
-                  <FilterChip key={category.id} label={category.name} onPress={() => setCategoryId(category.id)} selected={categoryId === category.id} />
+                  <FilterChip key={category.id} label={categoryLabel(category.name, category.slug)} onPress={() => setCategoryId(category.id)} selected={categoryId === category.id} />
                 ))}
               </View>
             </ScrollView>
 
-            <Text style={styles.sectionTitle}>Location</Text>
+            <Text style={styles.sectionTitle}>{t('search.common.location')}</Text>
             <LocationAutocomplete onChange={setLocation} value={location} />
             {location ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.radiusRow}>
@@ -156,58 +169,54 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
               </ScrollView>
             ) : null}
 
-            <Text style={styles.sectionTitle}>Price</Text>
+            <Text style={styles.sectionTitle}>{t('search.mobile.filters.price')}</Text>
             <View style={styles.twoColumns}>
-              <Field label="Minimum" onChangeText={setMinPrice} placeholder="0" value={minPrice} />
-              <Field label="Maximum" onChangeText={setMaxPrice} placeholder="Any" value={maxPrice} />
+              <Field label={t('search.filters.minPrice')} onChangeText={setMinPrice} placeholder="0" value={minPrice} />
+              <Field label={t('search.filters.maxPrice')} onChangeText={setMaxPrice} placeholder={t('search.filters.maxPlaceholder')} value={maxPrice} />
             </View>
 
-            <Text style={styles.sectionTitle}>Rating</Text>
+            <Text style={styles.sectionTitle}>{t('search.filters.rating')}</Text>
             <View style={styles.chipRow}>
-              {[
-                ['', 'Any'],
-                ['4.5', '4.5+'],
-                ['4', '4.0+'],
-                ['3', '3.0+'],
-              ].map(([value, label]) => (
-                <FilterChip key={label} label={label} onPress={() => setMinRating(value)} selected={minRating === value} />
+              {RATING_OPTIONS.map((value) => (
+                <FilterChip
+                  key={value || 'any'}
+                  label={value ? `${formatRating(Number(value))}+` : t('search.filters.anyRating')}
+                  onPress={() => setMinRating(value)}
+                  selected={minRating === value}
+                />
               ))}
             </View>
 
-            <Text style={styles.sectionTitle}>Availability</Text>
+            <Text style={styles.sectionTitle}>{t('search.filters.availability')}</Text>
             <Field
               keyboardType="numbers-and-punctuation"
-              label="Date"
+              label={t('search.mobile.filters.date')}
               onChangeText={(value) => {
                 setAvailableOn(value);
                 if (!value) setAvailableTime('');
               }}
-              placeholder="YYYY-MM-DD"
+              placeholder={t('search.mobile.filters.datePlaceholder')}
               value={availableOn}
             />
             <View style={[styles.chipRow, !availableOn && styles.disabledRow]}>
-              {[
-                ['', 'Any time'],
-                ['09:00', 'Morning'],
-                ['14:00', 'Afternoon'],
-                ['18:00', 'Evening'],
-              ].map(([value, label]) => (
+              {TIME_OPTIONS.map((option) => (
                 <FilterChip
                   disabled={!availableOn}
-                  key={label}
-                  label={label}
-                  onPress={() => setAvailableTime(value)}
-                  selected={availableTime === value}
+                  key={option.labelKey}
+                  label={t(option.labelKey)}
+                  onPress={() => setAvailableTime(option.value)}
+                  selected={availableTime === option.value}
                 />
               ))}
             </View>
 
             <View style={styles.switchRow}>
               <View style={styles.switchCopy}>
-                <Text style={styles.switchTitle}>Verified providers only</Text>
-                <Text style={styles.switchDescription}>Show providers with verified status.</Text>
+                <Text style={styles.switchTitle}>{t('search.filters.verifiedOnly')}</Text>
+                <Text style={styles.switchDescription}>{t('search.mobile.filters.verifiedDescription')}</Text>
               </View>
               <Switch
+                accessibilityLabel={t('search.filters.verifiedOnly')}
                 onValueChange={setVerified}
                 thumbColor={colors.white}
                 trackColor={{ false: colors.border, true: colors.primary }}
@@ -215,15 +224,15 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
               />
             </View>
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? <Text style={styles.error}>{t(error)}</Text> : null}
           </ScrollView>
 
           <View style={styles.footer}>
             <Pressable onPress={clear} style={styles.secondaryButton}>
-              <Text style={styles.secondaryButtonText}>Clear all</Text>
+              <Text style={styles.secondaryButtonText}>{t('search.filters.clearAll')}</Text>
             </Pressable>
             <Pressable onPress={apply} style={styles.primaryButton}>
-              <Text style={styles.primaryButtonText}>Show results</Text>
+              <Text style={styles.primaryButtonText}>{t('search.mobile.filters.showResults')}</Text>
             </Pressable>
           </View>
         </KeyboardAvoidingView>

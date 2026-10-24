@@ -3,9 +3,11 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactElement } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
 
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { SupportProvider } from '@/src/context/SupportContext';
+import { LanguageProvider, useLanguageReady } from '@/src/i18n/LanguageProvider';
 import { rootLayoutStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
 
@@ -25,11 +27,13 @@ function MobileStripeProvider({ children }: { children: ReactElement }) {
 
 function RootNavigator() {
   const { isAuthenticated, loading, user } = useAuth();
+  const { t } = useTranslation();
+  const languageReady = useLanguageReady();
   const isProvider = Boolean(user?.roles.includes('provider'));
 
-  if (loading) {
+  if (loading || !languageReady) {
     return (
-      <View accessibilityLabel="Loading your session" style={styles.loading}>
+      <View accessibilityLabel={t('loadingSession')} style={styles.loading}>
         <ActivityIndicator color={colors.primary} size="large" />
       </View>
     );
@@ -48,7 +52,7 @@ function RootNavigator() {
         <Stack.Protected guard={isAuthenticated && isProvider}>
           <Stack.Screen name="(provider)" />
         </Stack.Protected>
-        <Stack.Screen name="help" options={{ headerShown: true, title: 'Help Center' }} />
+        <Stack.Screen name="help" options={{ headerShown: true, title: t('nav.helpCenter') }} />
         <Stack.Protected guard={false}>
           <Stack.Screen name="modal" />
         </Stack.Protected>
@@ -59,12 +63,14 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <MobileStripeProvider>
-      <AuthProvider>
-        <SupportProvider>
-          <RootNavigator />
-        </SupportProvider>
-      </AuthProvider>
-    </MobileStripeProvider>
+    <LanguageProvider>
+      <MobileStripeProvider>
+        <AuthProvider>
+          <SupportProvider>
+            <RootNavigator />
+          </SupportProvider>
+        </AuthProvider>
+      </MobileStripeProvider>
+    </LanguageProvider>
   );
 }

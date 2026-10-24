@@ -1,6 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Alert,
@@ -13,7 +14,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { bookingsApi } from '@/src/api/bookings';
-import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { paymentsApi } from '@/src/api/payments';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
@@ -21,12 +21,19 @@ import {
   BookingInformationSection,
   BookingSummaryCard,
 } from '@/src/components/bookings/BookingDetailsSections';
+import {
+  bookingErrorMessage,
+  paymentStatusText,
+  type ProviderPaymentStatus,
+} from '@/src/components/provider/providerLabels';
 import { useAuth } from '@/src/context/AuthContext';
+import i18n, { formatLocale } from '@/src/i18n';
 import { customerBookingDetailStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
 import type { Booking, BookingStatus } from '@/src/types/bookings';
-import type { Payment, PaymentStatus } from '@/src/types/payments';
+import type { Payment } from '@/src/types/payments';
 import type { Location, Quote } from '@/src/types/serviceRequests';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
 
 type ProviderBookingAction = Exclude<BookingStatus, 'pending'>;
 
@@ -34,25 +41,6 @@ interface ProviderBookingDetailScreenProps {
   bottomContentInset?: number;
 }
 
-const ACTION_LABELS: Record<ProviderBookingAction, string> = {
-  confirmed: 'Confirm booking',
-  cancelled: 'Cancel booking',
-  in_progress: 'Start service',
-  completed: 'Complete service',
-};
-
-type ProviderPaymentStatus = PaymentStatus | 'unpaid' | 'unavailable';
-
-const PAYMENT_STATUS_LABELS: Record<ProviderPaymentStatus, string> = {
-  unpaid: 'Unpaid',
-  unavailable: 'Temporarily unavailable',
-  pending: 'Pending',
-  authorized: 'Authorized',
-  succeeded: 'Paid',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-  refunded: 'Refunded',
-};
 
 function relevantPayment(payments: Payment[], bookingId: string) {
   const matching = payments
@@ -98,27 +86,10 @@ function goBackToBookings() {
   });
 }
 
-function bookingError(error: unknown) {
-  if (error instanceof ApiError) {
-    const messages: Record<string, string> = {
-      BOOKING_NOT_FOUND: 'This booking could not be found.',
-      INVALID_STATUS_TRANSITION:
-        'The booking status changed or this action is no longer available.',
-      PROVIDER_UNAVAILABLE: 'Your availability no longer permits this action.',
-      BOOKING_CONFLICT: 'This booking now conflicts with another scheduled booking.',
-      FORBIDDEN: 'This booking is not available in your provider account.',
-    };
-    if (messages[error.code]) return messages[error.code];
-    if (error.status === 401) return 'Your session expired. Sign in again.';
-    if (error.status === 404) return 'This booking is no longer available.';
-    if (error.status === 429) return 'Too many requests. Please wait before trying again.';
-  }
-  return 'Unable to complete this request. Check your connection and try again.';
-}
-
 export default function ProviderBookingDetailScreen({
   bottomContentInset = 0,
 }: ProviderBookingDetailScreenProps) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const userId = user?.id;
   const params = useLocalSearchParams<{ bookingId?: string | string[] }>();
@@ -130,10 +101,11 @@ export default function ProviderBookingDetailScreen({
     useState<ProviderPaymentStatus>('unpaid');
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
-  const [refreshError, setRefreshError] = useState('');
-  const [extraError, setExtraError] = useState('');
-  const [actionError, setActionError] = useState('');
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
+  const [refreshError, setRefreshError] = useState<UserMessage | null>(null);
+  const [extrasFailed, setExtrasFailed] = useState(false);
+  // The reason is kept as a message so the whole sentence is built in the current language.
+  const [actionError, setActionError] = useState<UserMessage | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [activeAction, setActiveAction] = useState<ProviderBookingAction | null>(null);
   const actionLock = useRef(false);
@@ -141,14 +113,14 @@ export default function ProviderBookingDetailScreen({
   const load = useCallback(
     async (signal?: AbortSignal, initial = true) => {
       if (!bookingId || !userId) {
-        setErrorMessage('The booking ID is missing.');
+        setErrorMessage({ key: 'providerWorkspace.bookingDetail.missingId' });
         setScreenStatus('error');
         return false;
       }
 
       if (initial) setScreenStatus('loading');
-      setErrorMessage('');
-      setRefreshError('');
+      setErrorMessage(null);
+      setRefreshError(null);
 
       try {
         const [{ booking: nextBooking }, { provider }] = await Promise.all([
@@ -160,7 +132,7 @@ export default function ProviderBookingDetailScreen({
           nextBooking.customerId === userId
         ) {
           setBooking(null);
-          setErrorMessage('This booking is not available in your provider account.');
+          setErrorMessage({ key: 'providerWorkspace.bookingDetail.errors.notInAccount' });
           setScreenStatus('error');
           return false;
         }
@@ -191,17 +163,15 @@ export default function ProviderBookingDetailScreen({
         } else {
           setPaymentStatus('unavailable');
         }
-        setExtraError(
+        setExtrasFailed(
           [quoteResult, locationsResult].some(
             (result) => result.status === 'rejected',
-          )
-            ? 'Some additional information could not be loaded. Booking information and permitted actions remain available.'
-            : '',
+          ),
         );
         return true;
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return false;
-        const message = bookingError(error);
+        const message = bookingErrorMessage(error);
         if (initial) {
           setErrorMessage(message);
           setScreenStatus('error');
@@ -238,14 +208,12 @@ export default function ProviderBookingDetailScreen({
 
       actionLock.current = true;
       setActiveAction(action);
-      setActionError('');
+      setActionError(null);
       try {
         const result = await bookingsApi.updateStatus(booking.id, action);
         setBooking(result.booking);
       } catch (error) {
-        setActionError(
-          `${bookingError(error)} Check the refreshed status before trying again.`,
-        );
+        setActionError(bookingErrorMessage(error));
       } finally {
         await load(undefined, false);
         actionLock.current = false;
@@ -258,14 +226,14 @@ export default function ProviderBookingDetailScreen({
   const confirmAction = (action: ProviderBookingAction) => {
     if (activeAction) return;
     Alert.alert(
-      `${ACTION_LABELS[action]}?`,
+      i18n.t(`bookings.actionQuestion.${action}`),
       action === 'cancelled'
-        ? 'The cancelled booking will remain in your history. Booking again requires a new availability check and provider confirmation.'
-        : 'This changes the booking status for both participants.',
+        ? i18n.t('bookings.detail.cancelWarning')
+        : i18n.t('bookings.detail.statusChangeWarning'),
       [
-        { text: 'Keep current status', style: 'cancel' },
+        { text: i18n.t('bookings.detail.keepStatus'), style: 'cancel' },
         {
-          text: `Yes, ${ACTION_LABELS[action].toLowerCase()}`,
+          text: i18n.t(`bookings.actionYes.${action}`),
           style: action === 'cancelled' ? 'destructive' : 'default',
           onPress: () => void performAction(action),
         },
@@ -278,7 +246,7 @@ export default function ProviderBookingDetailScreen({
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.centerState}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Loading booking…</Text>
+          <Text style={styles.stateTitle}>{t('bookings.detail.loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -289,23 +257,23 @@ export default function ProviderBookingDetailScreen({
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.header}>
           <Pressable
-            accessibilityLabel="Back to provider bookings"
+            accessibilityLabel={t('providerWorkspace.bookingDetail.back')}
             accessibilityRole="button"
             onPress={goBackToBookings}
             style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
             <MaterialIcons color={colors.text} name="arrow-back" size={22} />
           </Pressable>
-          <Text style={styles.headerTitle}>Booking details</Text>
+          <Text style={styles.headerTitle}>{t('bookings.detail.title')}</Text>
         </View>
         <View style={styles.centerState}>
           <MaterialIcons color={colors.error} name="error-outline" size={43} />
-          <Text style={styles.stateTitle}>Booking unavailable</Text>
-          <Text style={styles.stateCopy}>{errorMessage}</Text>
+          <Text style={styles.stateTitle}>{t('providerWorkspace.bookingDetail.unavailableTitle')}</Text>
+          <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void load()}
             style={styles.primaryButton}>
-            <Text style={styles.primaryButtonText}>Try again</Text>
+            <Text style={styles.primaryButtonText}>{t('requests.shared.tryAgain')}</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -319,7 +287,7 @@ export default function ProviderBookingDetailScreen({
     <SafeAreaView edges={['top']} style={styles.safe}>
       <View style={styles.header}>
         <Pressable
-          accessibilityLabel="Back to provider bookings"
+          accessibilityLabel={t('providerWorkspace.bookingDetail.back')}
           accessibilityRole="button"
           disabled={busy}
           onPress={goBackToBookings}
@@ -327,7 +295,7 @@ export default function ProviderBookingDetailScreen({
           <MaterialIcons color={colors.text} name="arrow-back" size={22} />
         </Pressable>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Booking details</Text>
+          <Text style={styles.headerTitle}>{t('bookings.detail.title')}</Text>
           <Text style={styles.headerReference}>
             #{booking.id.slice(0, 8).toUpperCase()}
           </Text>
@@ -350,34 +318,32 @@ export default function ProviderBookingDetailScreen({
           />
         }
         showsVerticalScrollIndicator={false}>
-        {refreshError ? <Text style={styles.errorBanner}>{refreshError}</Text> : null}
+        {refreshError ? <Text style={styles.errorBanner}>{userMessageText(refreshError)}</Text> : null}
 
         <BookingSummaryCard
           booking={booking}
-          counterpartyName="Customer"
-          title="Service booking"
+          counterpartyName={t('bookings.card.customer')}
+          title={t('bookings.card.serviceBooking')}
         />
 
         {booking.status === 'pending' ? (
           <View style={styles.pendingBanner}>
             <MaterialIcons color={colors.accent} name="schedule" size={20} />
-            <Text style={styles.pendingText}>
-              Awaiting provider confirmation. Submitting a booking does not confirm it.
-            </Text>
+            <Text style={styles.pendingText}>{t('bookings.detail.awaitingConfirmation')}</Text>
           </View>
         ) : null}
 
         <BookingInformationSection booking={booking} location={location} quote={quote}>
           <View style={styles.quoteNote}>
             <View style={styles.summaryTopRow}>
-              <Text style={styles.infoLabel}>Payment status</Text>
+              <Text style={styles.infoLabel}>{t('providerWorkspace.bookingDetail.paymentStatus').toLocaleUpperCase(formatLocale())}</Text>
               <View
                 style={[
                   styles.statusBadge,
                   paymentStatusTone(paymentStatus),
                 ]}>
                 <Text style={styles.statusText}>
-                  {PAYMENT_STATUS_LABELS[paymentStatus]}
+                  {paymentStatusText(paymentStatus)}
                 </Text>
               </View>
             </View>
@@ -387,26 +353,30 @@ export default function ProviderBookingDetailScreen({
             onPress={() => router.push({ pathname: '/(provider)/messages', params: { providerId: booking.providerId, bookingId: booking.id } })}
             style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
             <MaterialIcons color={colors.primary} name="chat-bubble-outline" size={20} />
-            <Text style={styles.secondaryButtonText}>Open Conversation</Text>
+            <Text style={styles.secondaryButtonText}>{t('providerWorkspace.bookingDetail.openConversation')}</Text>
           </Pressable>
         </BookingInformationSection>
 
-        {extraError ? (
+        {extrasFailed ? (
           <View style={styles.extraErrorCard}>
-            <Text style={styles.extraErrorText}>{extraError}</Text>
+            <Text style={styles.extraErrorText}>{t('bookings.detail.extrasFailed')}</Text>
             <Pressable
               accessibilityRole="button"
               disabled={refreshing || busy}
               onPress={() => void refresh()}>
-              <Text style={styles.retryLink}>Retry additional information</Text>
+              <Text style={styles.retryLink}>{t('bookings.detail.retryExtras')}</Text>
             </Pressable>
           </View>
         ) : null}
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Manage booking</Text>
+          <Text style={styles.sectionTitle}>{t('bookings.detail.manageTitle')}</Text>
           <View style={styles.card}>
-            {actionError ? <Text style={styles.errorBanner}>{actionError}</Text> : null}
+            {actionError ? (
+              <Text style={styles.errorBanner}>
+                {t('bookings.detail.actionFailed', { error: userMessageText(actionError) })}
+              </Text>
+            ) : null}
             {actions.map((action) => {
               const isCancel = action === 'cancelled';
               const isActive = activeAction === action;
@@ -430,7 +400,7 @@ export default function ProviderBookingDetailScreen({
                     style={
                       isCancel ? styles.cancelButtonText : styles.primaryButtonText
                     }>
-                    {isActive ? 'Saving…' : ACTION_LABELS[action]}
+                    {isActive ? t('bookings.detail.saving') : t(`bookings.actions.${action}`)}
                   </Text>
                 </Pressable>
               );
@@ -447,7 +417,9 @@ export default function ProviderBookingDetailScreen({
                 <ActivityIndicator color={colors.primary} size="small" />
               ) : null}
               <Text style={styles.secondaryButtonText}>
-                {refreshing ? 'Refreshing…' : 'Refresh Status'}
+                {refreshing
+                  ? t('providerWorkspace.bookingDetail.refreshing')
+                  : t('bookings.detail.refreshStatus')}
               </Text>
             </Pressable>
           </View>
