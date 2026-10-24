@@ -46,6 +46,7 @@ export function ProviderServiceFormPage() {
     status: "active" as ServiceStatus,
   });
   const [busy, setBusy] = useState(false),
+    [generating, setGenerating] = useState(false),
     [error, setError] = useState<UserMessage | null>(null),
     [fieldErrors, setFieldErrors] = useState<FieldErrors<ServiceField>>({});
   const change = (field: ServiceField, value: string) => {
@@ -108,11 +109,11 @@ export function ProviderServiceFormPage() {
   const generateDescription = async () => {
     const category = categories.find((item) => item.id === form.categoryId);
     if (!category || form.title.trim().length < 2) {
-      setError("Choose a category and enter a service name before generating a description.");
+      setError({ key: "providerWorkspace.serviceForm.generateMissingInput" });
       return;
     }
     setGenerating(true);
-    setError("");
+    setError(null);
     try {
       const skills = form.skills.split(",").map((item) => item.trim()).filter(Boolean);
       const { draft } = await providerApi.generateServiceDescription({
@@ -124,8 +125,9 @@ export function ProviderServiceFormPage() {
         language: "en",
       });
       setForm((current) => ({ ...current, description: draft.description }));
+      setFieldErrors((current) => ({ ...current, description: undefined }));
     } catch (x) {
-      setError(messageForError(x));
+      setError({ error: x });
     } finally {
       setGenerating(false);
     }
@@ -182,6 +184,17 @@ export function ProviderServiceFormPage() {
                 required
               />
             </label>
+            <button
+              className="secondary-action ai-generate-action"
+              type="button"
+              disabled={busy || generating}
+              onClick={generateDescription}
+            >
+              {generating
+                ? t("providerWorkspace.serviceForm.generating")
+                : t("providerWorkspace.serviceForm.generateDescription")}
+            </button>
+            <p className="hint">{t("providerWorkspace.serviceForm.generateHint")}</p>
             <FieldError inputId={SERVICE_FIELD_IDS.description} error={fieldErrors.description} />
             <label>
               {t("providerWorkspace.serviceForm.price")}

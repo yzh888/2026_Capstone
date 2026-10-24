@@ -57,6 +57,7 @@ it('shows provider navigation only for a dual-role account', () => {
   expect(within(providerNavigation).getAllByRole('link').map((link) => link.textContent)).toEqual([
     'Dashboard',
     'Messages',
+    'Demand forecast',
     'Requests',
     'Bookings',
   ]);

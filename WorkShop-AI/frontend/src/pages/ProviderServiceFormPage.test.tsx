@@ -7,7 +7,7 @@ import i18n from '../i18n';
 import { ProviderServiceFormPage } from './ProviderServiceFormPage';
 
 vi.mock('../api/provider', () => ({
-  providerApi: { listCategories: vi.fn(), getService: vi.fn(), createService: vi.fn(), updateService: vi.fn() },
+  providerApi: { listCategories: vi.fn(), getService: vi.fn(), createService: vi.fn(), updateService: vi.fn(), generateServiceDescription: vi.fn() },
 }));
 
 beforeEach(async () => {
@@ -49,6 +49,26 @@ describe('ProviderServiceFormPage validation', () => {
     await userEvent.type(screen.getByLabelText(/^Fiyat \(TRY\)/), '10.005');
     await userEvent.click(screen.getByRole('button', { name: 'Hizmeti kaydet' }));
     expect(screen.getByLabelText(/^Fiyat \(TRY\)/)).toHaveAttribute('aria-invalid', 'true');
+    expect(providerApi.createService).not.toHaveBeenCalled();
+  });
+
+  it('generates an editable description without saving the service', async () => {
+    vi.mocked(providerApi.listCategories).mockResolvedValue({
+      categories: [{ id: 'category-1', name: 'Plumbing', slug: 'plumbing' }],
+    } as never);
+    vi.mocked(providerApi.generateServiceDescription).mockResolvedValue({
+      draft: { description: 'Professional blocked drain repair.', language: 'en', modelVersion: 'test', promptVersion: 'v1' },
+    });
+    render(<MemoryRouter><ProviderServiceFormPage /></MemoryRouter>);
+
+    await userEvent.selectOptions(await screen.findByLabelText('Kategori'), 'category-1');
+    await userEvent.type(screen.getByLabelText('Hizmet adı'), 'Blocked drain repair');
+    await userEvent.click(screen.getByRole('button', { name: 'Yapay zekâ ile açıklama oluştur' }));
+
+    expect(await screen.findByDisplayValue('Professional blocked drain repair.')).toBeInTheDocument();
+    expect(providerApi.generateServiceDescription).toHaveBeenCalledWith(expect.objectContaining({
+      categoryName: 'Plumbing', title: 'Blocked drain repair', language: 'en',
+    }));
     expect(providerApi.createService).not.toHaveBeenCalled();
   });
 });
