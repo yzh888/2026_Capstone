@@ -9,6 +9,7 @@ import { bookingsApi } from '../api/bookings';
 import { Modal } from '../components/Modal';
 import { ApiError } from '../api/client';
 import { supportApi } from '../api/support';
+import i18n from '../i18n';
 import type { Quote, ServiceRequest, ProviderProfile, Location, Booking, Conversation } from '../types/api';
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 'c' } }) }));
 vi.mock('../components/messages/RequestConversations', () => ({ RequestConversations: () => null }));
@@ -33,7 +34,7 @@ beforeEach(() => {
   vi.mocked(supportApi.listAll).mockResolvedValue([]);
   vi.mocked(supportApi.createConversation).mockResolvedValue({ conversation: { id: 'conversation-new' } as never });
 });
-afterEach(cleanup);
+afterEach(async () => { cleanup(); await i18n.changeLanguage('en'); });
 function Navigation() { const navigate = useNavigate(); return <button onClick={() => navigate(-1)}>Browser back</button>; }
 function MessageDestination() { return <p>Message destination: {useLocation().pathname}</p>; }
 function mount(path = '/customer/requests/r', state?: unknown) {
@@ -161,4 +162,24 @@ it('uses a clear fallback for an invalid direct route', async () => {
   mount('/customer/bookings/new'); await screen.findByText('Choose an accepted quote from My Requests.');
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   await screen.findByText('My requests fallback'); expect(bookingsApi.create).not.toHaveBeenCalled();
+});
+it('shows a decline note without a preset code exactly as stored in either language', async () => {
+  // The provider chose Other and typed words that match a preset.
+  vi.mocked(serviceRequestsApi.get).mockResolvedValue({ serviceRequest: { ...request, status: 'closed', providerResponseStatus: 'declined', providerResponseNote: 'Outside my service area' } });
+  vi.mocked(serviceRequestsApi.listQuotes).mockResolvedValue({ quotes: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 0 } });
+  mount();
+  expect(await screen.findByText('Outside my service area')).toBeInTheDocument();
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByText('Outside my service area')).toBeInTheDocument();
+  expect(screen.queryByText('Hizmet bölgemin dışında')).not.toBeInTheDocument();
+  expect(serviceRequestsApi.get).toHaveBeenCalledTimes(1);
+});
+it('shows a preset decline reason code in the reader language', async () => {
+  vi.mocked(serviceRequestsApi.get).mockResolvedValue({ serviceRequest: { ...request, status: 'closed', providerResponseStatus: 'declined', providerResponseReason: 'unavailable_time', providerResponseNote: 'Unavailable at requested time' } });
+  vi.mocked(serviceRequestsApi.listQuotes).mockResolvedValue({ quotes: [], pagination: { page: 1, limit: 100, total: 0, totalPages: 0 } });
+  mount();
+  expect(await screen.findByText('Unavailable at requested time')).toBeInTheDocument();
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByText('İstenen zamanda uygun değilim')).toBeInTheDocument();
+  expect(serviceRequestsApi.get).toHaveBeenCalledTimes(1);
 });

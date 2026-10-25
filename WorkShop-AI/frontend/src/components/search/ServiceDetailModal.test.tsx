@@ -1,12 +1,15 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { supportApi } from '../../api/support';
+import { ApiError } from '../../api/client';
+import { serviceRequestsApi } from '../../api/serviceRequests';
 import i18n from '../../i18n';
-import type { SearchResult } from '../../types/api';
+import type { Location, SearchResult } from '../../types/api';
 import { ServiceDetailModal } from './ServiceDetailModal';
 
+vi.mock('../../api/serviceRequests', () => ({ serviceRequestsApi: { create: vi.fn(), uploadAttachment: vi.fn() } }));
 vi.mock('../../api/support', () => ({
   supportApi: {
     createConversation: vi.fn(),
@@ -58,5 +61,39 @@ describe('ServiceDetailModal', () => {
     render(<MemoryRouter><ServiceDetailModal service={service} locations={[]} locationsStatus="success" onClose={vi.fn()} /></MemoryRouter>);
     expect(screen.getByRole('button', { name: 'Teklif İste' })).toBeInTheDocument();
     expect(screen.getByText('Henüz değerlendirme yok')).toBeInTheDocument();
+  });
+
+  it('shows category names and decimals in the selected language', async () => {
+    const rated = { ...service, categoryName: 'Cleaning', ratingAverage: 4.5, ratingCount: 2, distanceKm: 2.5 };
+    render(<MemoryRouter><ServiceDetailModal service={rated} locations={[]} locationsStatus="success" onClose={vi.fn()} /></MemoryRouter>);
+    expect(screen.getAllByText('Cleaning').length).toBeGreaterThan(0);
+    expect(screen.getByText('4.5 (2 reviews)', { exact: false })).toBeInTheDocument();
+
+    await act(() => i18n.changeLanguage('tr'));
+
+    expect(screen.getAllByText('Temizlik').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Cleaning')).not.toBeInTheDocument();
+    expect(screen.getByText('4,5 (2 değerlendirme)', { exact: false })).toBeInTheDocument();
+    expect(screen.getAllByText('2,5 km uzaklıkta').length).toBeGreaterThan(0);
+  });
+
+  it('shows a failed submission in the current language without sending it again', async () => {
+    const user = userEvent.setup();
+    const locations = [{ id: 'location-1', city: 'Istanbul', district: 'Kadıköy' } as Location];
+    vi.mocked(serviceRequestsApi.create).mockRejectedValue(new ApiError('Service request creation failed.', 500, 'INTERNAL_SERVER_ERROR', undefined));
+    render(<MemoryRouter><ServiceDetailModal service={service} locations={locations} locationsStatus="success" onClose={vi.fn()} initialStep="booking" /></MemoryRouter>);
+
+    await user.type(screen.getByLabelText('Preferred date'), '2035-01-10');
+    await user.click(screen.getByRole('radio', { name: '09:00–12:00' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Service location' }), 'location-1');
+    await user.click(screen.getByRole('button', { name: 'Continue to Review' }));
+    await user.click(screen.getByRole('button', { name: 'Submit Request' }));
+
+    // A 500 leaves the result unconfirmed, so the message also asks for an unchanged retry.
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Service request creation failed\. The creation result is unconfirmed\./);
+    await act(() => i18n.changeLanguage('tr'));
+    expect(screen.getByRole('alert')).toHaveTextContent(/^Beklenmeyen bir hata oluştu\. Oluşturma sonucu doğrulanamadı\./);
+    expect(screen.queryByText(/Service request creation failed/)).not.toBeInTheDocument();
+    expect(serviceRequestsApi.create).toHaveBeenCalledTimes(1);
   });
 });

@@ -27,6 +27,7 @@ function mapServiceRequest(row) {
     updatedAt: row.updated_at,
     providerResponseStatus: row.provider_response_status,
     providerResponseNote: row.provider_response_note,
+    providerResponseReason: row.provider_response_reason ?? null,
     providerResponseUpdatedAt: row.provider_response_updated_at,
   };
 }
@@ -465,6 +466,7 @@ async function markProviderNeedsInformation(serviceRequestId, providerId, client
       SET
         provider_response_status = 'needs_information',
         provider_response_note = NULL,
+        provider_response_reason = NULL,
         provider_response_updated_at = NOW()
       WHERE id = $1
         AND provider_id = $2
@@ -487,6 +489,7 @@ async function resetProviderResponseToPending(serviceRequestId, providerId, clie
       SET
         provider_response_status = 'pending',
         provider_response_note = NULL,
+        provider_response_reason = NULL,
         provider_response_updated_at = NULL
       WHERE id = $1
         AND provider_id = $2
@@ -509,6 +512,7 @@ async function updateProviderResponse(id, providerId, providerResponse, client) 
       SET
         provider_response_status = $3,
         provider_response_note = $4,
+        provider_response_reason = $5,
         provider_response_updated_at = NOW(),
         status = 'closed'
       WHERE id = $1
@@ -520,6 +524,7 @@ async function updateProviderResponse(id, providerId, providerResponse, client) 
       providerId,
       providerResponse.status,
       providerResponse.note ?? null,
+      providerResponse.reason ?? null,
     ],
   );
 

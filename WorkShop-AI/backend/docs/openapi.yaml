@@ -906,7 +906,21 @@ components:
           type: string
           nullable: true
           description: >
-            An optional explanation supplied by the provider.
+            An optional explanation supplied by the provider. Shown exactly as
+            stored.
+        providerResponseReason:
+          type: string
+          nullable: true
+          enum:
+            - unavailable_time
+            - service_area
+            - service_scope
+            - agreement
+            - other
+          description: >
+            The preset reason chosen when declining, or null when none was
+            sent. Clients translate a preset code and show the note as stored
+            otherwise.
         providerResponseUpdatedAt:
           type: string
           format: date-time
@@ -4733,6 +4747,17 @@ paths:
                       type: string
                       enum:
                         - declined
+                    reason:
+                      type: string
+                      enum:
+                        - unavailable_time
+                        - service_area
+                        - service_scope
+                        - agreement
+                        - other
+                      description: >
+                        Optional preset reason code. Older clients may send
+                        only a note.
                     note:
                       type: string
                       minLength: 1
@@ -4752,6 +4777,7 @@ paths:
                 summary: Decline the request
                 value:
                   status: declined
+                  reason: other
                   note: Outside my current service capacity.
               informationSufficient:
                 summary: Confirm that the supplied information is sufficient

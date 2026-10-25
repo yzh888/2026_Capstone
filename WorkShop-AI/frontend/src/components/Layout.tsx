@@ -103,6 +103,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
     <div
       className={`workspace-layout workspace-layout--${activeRole}`}
     >
+      <a className="skip-link" href="#workspace-main">{t("accessibility.skipToContent")}</a>
       {activeRole === "customer" ? (
         <header className="customer-navbar">
           <div className="customer-navbar-inner">
@@ -124,6 +125,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
 
             <div className="customer-navbar-actions">
               <LanguageSwitcher />
+              <NavLink to="/help">{t("nav.help")}</NavLink>
               <NavLink to="/customer/account">{t("nav.account")}</NavLink>
               <button
                 className="customer-navbar-signout"
@@ -198,6 +200,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
 
               {activeRole === "admin" && <>
                 <NavLink to="/admin" end>{t("admin.nav.overview")}</NavLink>
+                <NavLink to="/admin/customers">{t("admin.nav.customers")}</NavLink>
                 <NavLink to="/admin/providers">{t("admin.nav.providers")}</NavLink>
                 <NavLink to="/admin/services">{t("admin.nav.serviceListings")}</NavLink>
                 <NavLink to="/admin/credentials">{t("admin.nav.providerCredentials")}</NavLink>
@@ -206,6 +209,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
             </nav>
 
             <div className="workspace-sidebar-footer">
+              <NavLink to="/help" onClick={() => setMenuOpen(false)}>{t("nav.helpCenter")}</NavLink>
               <NavLink
                 to={`${home}/account`}
                 onClick={() => setMenuOpen(false)}
@@ -226,7 +230,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
         </>
       )}
 
-      <div className="workspace-content">
+      <div className="workspace-content" id="workspace-main" tabIndex={-1}>
         {error != null && (
           <div className="global-notice" role="alert">
             {messageForError(error)}

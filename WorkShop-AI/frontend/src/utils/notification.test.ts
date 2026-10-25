@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import i18n from '../i18n';
 import type { Notification } from '../types/api';
@@ -150,5 +152,41 @@ describe('notificationBody for unknown types', () => {
     const item = notification('loyalty_bonus', { params: { amountMinor: 100 } }, 'You earned a bonus.');
     await i18n.changeLanguage('tr');
     expect(notificationBody(item)).toBe('You earned a bonus.');
+  });
+});
+
+// Every type the backend can send must keep a translated title and body in both languages.
+const backendSource = readFileSync(resolve(__dirname, '../../../backend/src/services/notification.service.js'), 'utf8');
+const backendTypes = [...backendSource.slice(backendSource.indexOf('NOTIFICATION_TYPES'), backendSource.indexOf('});', backendSource.indexOf('NOTIFICATION_TYPES'))).matchAll(/:\s*'([a-z_]+)'/g)].map((match) => match[1]);
+
+describe('backend notification types', () => {
+  it('reads the backend type list', () => {
+    expect(backendTypes).toEqual(expect.arrayContaining(['service_request_received', 'payment_refunded', 'quote_received']));
+  });
+
+  it.each(['en', 'tr'])('has a translated title for every backend type in %s', async (language) => {
+    await i18n.changeLanguage(language);
+    for (const type of backendTypes) {
+      expect(i18n.exists(`activity.notificationTitles.${type}`), `${language} title for ${type}`).toBe(true);
+    }
+  });
+
+  it.each(['en', 'tr'])('has a translated body for every backend type in %s', async (language) => {
+    await i18n.changeLanguage(language);
+    // The provider writes the body of an information request, so it is shown as stored.
+    for (const type of backendTypes.filter((type) => type !== 'request_information_requested')) {
+      expect(notificationBody(notification(type)), `${language} body for ${type}`).not.toBe('Stored English body.');
+    }
+  });
+
+  it('shows the new-request and refund notifications in the current language', async () => {
+    const request = notification('service_request_received');
+    const refund = withParams('payment_refunded', { amountMinor: 18000, currency: 'TRY' });
+    expect(notificationBody(request)).toBe('A customer sent you a new service request.');
+    expect(notificationBody(refund)).toBe('A refund of ₺180.00 was issued to the original card.');
+    await i18n.changeLanguage('tr');
+    expect(notificationBody(request)).toBe('Bir müşteri size yeni bir hizmet talebi gönderdi.');
+    expect(notificationBody(refund)).toBe('₺180,00 tutarında bir iade orijinal karta yapıldı.');
+    expect(i18n.t('activity.notificationTitles.payment_refunded')).toBe('Ödeme iade edildi');
   });
 });

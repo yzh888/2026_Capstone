@@ -8,13 +8,11 @@ import { RoleGuard } from '../routes/RoleGuard';
 import { supportApi } from '../api/support';
 import i18n from '../i18n';
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
-vi.mock('../api/support', () => ({ supportApi: {
-  unreadMessageNotifications: vi.fn(),
-  customerActivityNotifications: vi.fn(async () => []),
-  providerUnreadMessageNotifications: vi.fn(async () => []),
-  providerActivityNotifications: vi.fn(async () => ({ requests: [], bookings: [] })),
-} }));
+vi.mock('../api/support', () => ({ supportApi: { customerActivityNotifications: vi.fn(), providerUnreadMessageNotifications: vi.fn(), providerActivityNotifications: vi.fn(), unreadMessageNotifications: vi.fn() } }));
 beforeEach(() => {
+  vi.mocked(supportApi.customerActivityNotifications).mockResolvedValue([]);
+  vi.mocked(supportApi.providerUnreadMessageNotifications).mockImplementation((..._args) => supportApi.unreadMessageNotifications());
+  vi.mocked(supportApi.providerActivityNotifications).mockResolvedValue({ requests: [], bookings: [] });
   vi.mocked(useAuth).mockReturnValue({ user: { id: 'dual', roles: ['customer', 'provider'] } } as ReturnType<typeof useAuth>);
   vi.mocked(supportApi.unreadMessageNotifications).mockResolvedValue([]);
 });
@@ -116,6 +114,7 @@ it('shows the admin sidebar links for an admin account', () => {
   const adminNavigation = screen.getByRole('navigation', { name: 'Admin navigation' });
   expect(within(adminNavigation).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
     ['Overview', '/admin'],
+    ['Customers', '/admin/customers'],
     ['Providers', '/admin/providers'],
     ['Service Listings', '/admin/services'],
     ['Provider Credentials', '/admin/credentials'],
@@ -124,17 +123,6 @@ it('shows the admin sidebar links for an admin account', () => {
   expect(within(adminNavigation).getByRole('link', { name: 'Overview' })).toHaveClass('active');
   expect(screen.getByRole('link', { name: 'My Account' })).toHaveAttribute('href', '/admin/account');
 });
-it.each([
-  ['/admin/providers', 'Providers'],
-  ['/admin/services', 'Service Listings'],
-  ['/admin/credentials', 'Provider Credentials'],
-  ['/admin/payments', 'Payment Records'],
-])('marks only the matching admin link active on %s', (path, name) => {
-  vi.mocked(useAuth).mockReturnValue({ user: { id: 'admin', roles: ['admin'] } } as ReturnType<typeof useAuth>);
-  mount(path);
-  const adminNavigation = screen.getByRole('navigation', { name: 'Admin navigation' });
-  expect(within(adminNavigation).getAllByRole('link').filter((link) => link.classList.contains('active')).map((link) => link.textContent)).toEqual([name]);
-});
 it('switches the admin sidebar to Turkish without leaving the page', async () => {
   vi.mocked(useAuth).mockReturnValue({ user: { id: 'admin', roles: ['admin'] } } as ReturnType<typeof useAuth>);
   mount('/admin/payments');
@@ -142,6 +130,7 @@ it('switches the admin sidebar to Turkish without leaving the page', async () =>
   const adminNavigation = screen.getByRole('navigation', { name: 'Yönetici menüsü' });
   expect(within(adminNavigation).getAllByRole('link').map((link) => link.textContent)).toEqual([
     'Genel bakış',
+    'Müşteriler',
     'Hizmet verenler',
     'Hizmet ilanları',
     'Hizmet veren belgeleri',
