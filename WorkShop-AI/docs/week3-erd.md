@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `027`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `031` (the Pricing tables from `028`, `029` and `031` are included in the main diagram below). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -144,6 +144,97 @@ erDiagram
         uuid campaign_id PK,FK
         varchar target_type FK
         uuid service_id PK,FK
+    }
+
+    PRICING_DECLARATIONS {
+        uuid id PK
+        uuid service_id FK,UK
+        uuid quote_id FK,UK
+        uuid category_id FK
+        bigint amount_minor
+        char currency
+        text source_revision
+        jsonb details
+        uuid confirmed_by FK
+        timestamptz confirmed_at
+        text review_status
+        uuid reviewed_by FK
+        timestamptz reviewed_at
+        text review_reference
+    }
+
+    PRICING_OBSERVATION_COVERAGE {
+        text kind PK
+        timestamptz started_at
+    }
+
+    PRICING_DECLARATION_EVENTS {
+        bigint id PK
+        uuid service_id FK
+        uuid quote_id FK
+        uuid provider_id FK
+        uuid category_id FK
+        text event_kind
+        timestamptz recorded_at
+        jsonb snapshot
+    }
+
+    PRICING_DEMAND_EVENTS {
+        uuid request_id PK,FK
+        uuid category_id FK
+        char country_code
+        text city
+        text district
+        timestamptz submitted_at
+        timestamptz recorded_at
+    }
+
+    PRICING_REGISTRY_INSTALLATION {
+        boolean singleton PK
+        uuid instance_id UK
+        text origin
+    }
+
+    PRICING_APPROVAL_AUTHORITIES {
+        uuid user_id PK,FK
+        text purpose PK
+        timestamptz revoked_at
+    }
+
+    PRICING_REGISTRY_VERSIONS {
+        uuid id PK
+        jsonb configuration
+        jsonb analytics_policy
+        text content_digest
+        uuid created_by FK
+        timestamptz created_at
+        timestamptz revoked_at
+    }
+
+    PRICING_REGISTRY_APPROVALS {
+        uuid version_id PK,FK
+        text purpose PK
+        uuid approved_by FK
+        text reference
+        timestamptz approved_at
+        timestamptz revoked_at
+    }
+
+    PRICING_REGISTRY_DEPLOYMENT {
+        boolean singleton PK
+        boolean enabled
+        uuid version_id FK
+        uuid revision
+        uuid changed_by FK
+    }
+
+    PRICING_PILOT_ADMISSIONS {
+        uuid user_id PK,FK
+        uuid version_id FK
+        uuid grant_id
+        uuid admitted_by FK
+        timestamptz expires_at
+        timestamptz revoked_at
     }
 
     AVAILABILITY {
@@ -571,6 +662,26 @@ erDiagram
     CATEGORIES ||--o{ CAMPAIGN_CATEGORIES : is_selected
     CAMPAIGNS ||--o{ CAMPAIGN_SERVICES : selects_services
     SERVICES ||--o{ CAMPAIGN_SERVICES : is_selected
+
+    SERVICES o|--o| PRICING_DECLARATIONS : declares_listing_price
+    QUOTES o|--o| PRICING_DECLARATIONS : declares_quote_price
+    CATEGORIES ||--o{ PRICING_DECLARATIONS : binds_category
+    USERS ||--o{ PRICING_DECLARATIONS : confirms_or_reviews
+    SERVICES o|--o{ PRICING_DECLARATION_EVENTS : listing_versions
+    QUOTES o|--o{ PRICING_DECLARATION_EVENTS : quote_versions
+    PROVIDERS ||--o{ PRICING_DECLARATION_EVENTS : owns_source
+    CATEGORIES o|--o{ PRICING_DECLARATION_EVENTS : categorizes
+    SERVICE_REQUESTS ||--o| PRICING_DEMAND_EVENTS : first_submission
+    CATEGORIES o|--o{ PRICING_DEMAND_EVENTS : categorizes
+    USERS ||--o{ PRICING_APPROVAL_AUTHORITIES : holds
+    USERS ||--o{ PRICING_REGISTRY_VERSIONS : drafts
+    PRICING_REGISTRY_VERSIONS ||--o{ PRICING_REGISTRY_APPROVALS : approved_by_purpose
+    USERS ||--o{ PRICING_REGISTRY_APPROVALS : approves
+    PRICING_REGISTRY_VERSIONS o|--o| PRICING_REGISTRY_DEPLOYMENT : deployed
+    USERS o|--o{ PRICING_REGISTRY_DEPLOYMENT : changes
+    USERS ||--o| PRICING_PILOT_ADMISSIONS : admitted
+    PRICING_REGISTRY_VERSIONS ||--o{ PRICING_PILOT_ADMISSIONS : pins_version
+    USERS ||--o{ PRICING_PILOT_ADMISSIONS : admits
     PROVIDERS ||--o{ AVAILABILITY : schedules
 
     USERS ||--o{ SERVICE_REQUESTS : creates

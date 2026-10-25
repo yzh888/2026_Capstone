@@ -102,10 +102,13 @@ suite('fresh combined Main + V3 + Pricing PostgreSQL acceptance',()=>{
  afterAll(async()=>{await closePool();if(db)await db.end();await dropTestSchema();});
  afterEach(async()=>{beforeLock=null;await db.query(`UPDATE ${S}.categories SET is_active=true WHERE id=$1`,[parent]);const restored=await db.query(`UPDATE ${S}.services SET status='active' WHERE id=ANY($1::uuid[]) AND status<>'active' RETURNING id`,[services]);for(const row of restored.rows)await confirm('service',row.id,providers[services.indexOf(row.id)]);});
 
- test('actual public migration ledger matches all 29 source checksums and Pricing starts disabled',async()=>{
+ test('actual public migration ledger matches all local source checksums and Pricing starts disabled',async()=>{
   const {getOrderedSqlFiles,migrationDirectory,readSqlFile}=require('../database/scripts/common');
   const local=getOrderedSqlFiles(migrationDirectory).map(readSqlFile);
-  expect(local.map(m=>Number(m.filename.slice(0,3)))).toEqual(Array.from({length:29},(_,i)=>i+1));
+  const numbers=local.map(m=>Number(m.filename.slice(0,3)));
+  // Numbers are unique and increasing; gaps are allowed (030 is reserved by another member).
+  expect(numbers).toEqual([...new Set(numbers)].sort((a,b)=>a-b));
+  expect(numbers).toEqual(expect.arrayContaining([...Array.from({length:29},(_,i)=>i+1),31]));
   const ledger=(await db.query('SELECT filename,trim(checksum) checksum FROM public.schema_migrations ORDER BY filename')).rows;
   expect(ledger).toEqual(local.map(({filename,checksum})=>({filename,checksum})));
   const deployment=(await db.query(`SELECT enabled,version_id FROM ${S}.pricing_registry_deployment`)).rows;
