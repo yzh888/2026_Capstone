@@ -426,7 +426,14 @@ function extractTables(sqlSources) {
         uniques: [],
       };
 
-      for (const entry of entries) {
+      let anonymousConstraintCount = 0;
+      for (const rawEntry of entries) {
+        // Unnamed table constraints (CHECK (...), PRIMARY KEY (...), UNIQUE (...),
+        // FOREIGN KEY (...)) get a stable synthetic name so they are validated
+        // exactly like named ones.
+        const entry = /^(?:CHECK|PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY)\s*\(/i.test(rawEntry)
+          ? `CONSTRAINT ${tableName}_unnamed_${(anonymousConstraintCount += 1)} ${rawEntry}`
+          : rawEntry;
         const constraintMatch = entry.match(/^CONSTRAINT\s+([a-z_][a-z0-9_]*)\s+([\s\S]+)$/i);
 
         if (constraintMatch) {
@@ -475,6 +482,20 @@ function extractTables(sqlSources) {
         });
         if (/\bPRIMARY\s+KEY\b/i.test(definition)) table.primaryKey.push(columnName);
         if (/\bUNIQUE\b/i.test(definition)) table.uniques.push([columnName]);
+
+        const inlineReference = definition.match(/\bREFERENCES\s+([a-z_][a-z0-9_]*)\s*\(([^)]+)\)/i);
+        if (inlineReference) {
+          const constraintName = `${tableName}_${columnName}_fkey`;
+          const onDeleteMatch = definition.match(/\bON\s+DELETE\s+(CASCADE|RESTRICT|SET\s+NULL)\b/i);
+          assert(onDeleteMatch, `${constraintName}: explicit ON DELETE action is required`);
+          table.foreignKeys.push({
+            columns: [columnName],
+            onDelete: normalizeWhitespace(onDeleteMatch[1]),
+            referencedTable: inlineReference[1].toLowerCase(),
+            referencedColumns: inlineReference[2].split(',').map((item) => item.trim()),
+            constraintName,
+          });
+        }
       }
 
       assert(table.primaryKey.length > 0, `${tableName}: no primary key found`);
@@ -541,7 +562,7 @@ function extractTables(sqlSources) {
 function extractIndexes(sqlSources, tables) {
   const indexes = new Map();
   const definitions = new Set();
-  const indexRegex = /CREATE\s+(UNIQUE\s+)?INDEX\s+([a-z_][a-z0-9_]*)\s+ON\s+([a-z_][a-z0-9_]*)\s+(?:USING\s+([a-z_][a-z0-9_]*)\s+)?\(([^;]+?)\)\s*(WHERE\s+[\s\S]+?)?;/gi;
+  const indexRegex = /CREATE\s+(UNIQUE\s+)?INDEX\s+([a-z_][a-z0-9_]*)\s+ON\s+([a-z_][a-z0-9_]*)\s*(?:USING\s+([a-z_][a-z0-9_]*)\s*)?\(([^;]+?)\)\s*(WHERE\s+[\s\S]+?)?;/gi;
 
   for (const source of sqlSources) {
     indexRegex.lastIndex = 0;
@@ -575,7 +596,7 @@ function extractIndexes(sqlSources, tables) {
 function validateRoutinesAndTriggers(sqlSources, tables) {
   const combinedSql = sqlSources.map((source) => source.sql).join('\n');
   const functions = new Set();
-  const functionRegex = /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+([a-z_][a-z0-9_]*)\s*\(/gi;
+  const functionRegex = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([a-z_][a-z0-9_]*)\s*\(/gi;
   let match;
 
   while ((match = functionRegex.exec(combinedSql))) {
@@ -807,6 +828,11 @@ function validateRequiredSchema(tables, combinedSql) {
     'ai_messages.execution_metadata',
     'ai_tool_events.arguments',
     'ai_tool_events.result',
+    // Pricing (028/029): each one is CHECKed to be a JSON object.
+    'pricing_declarations.details',
+    'pricing_declaration_events.snapshot',
+    'pricing_registry_versions.configuration',
+    'pricing_registry_versions.analytics_policy',
   ]);
   for (const [tableName, table] of tables) {
     for (const [columnName, column] of table.columns) {
