@@ -45,6 +45,7 @@ const FIXED_BODY_TYPES = new Set([
   'reference_request_accepted',
   'reference_request_declined',
   'reference_response_received',
+  'service_request_received',
 ]);
 
 function isObject(value: unknown): value is Params {

@@ -303,6 +303,10 @@ function getDatabaseConfig() {
   return config;
 }
 
+function getDatabaseSchema() {
+  return parseOrThrow(databaseEnvSchema, process.env, 'Database').DB_SCHEMA;
+}
+
 function getAuthConfig() {
   const parsedAuthEnv = parseOrThrow(authEnvSchema, process.env, 'Authentication');
 
@@ -321,6 +325,7 @@ function getAuthConfig() {
 module.exports = {
   getAuthConfig,
   getDatabaseConfig,
+  getDatabaseSchema,
   getGeoapifyConfig,
   isGeoapifyConfigured,
   getGoogleConfig,
