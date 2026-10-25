@@ -11,6 +11,8 @@ import type {
   ServiceRequestsResponse,
   UpdateQuotePayload,
   ServiceRequestAttachment,
+  DeclineProviderResponsePayload,
+  InformationRequestResponse,
 } from '../types/api';
 
 export const serviceRequestsApi = {
@@ -44,6 +46,20 @@ export const serviceRequestsApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+  },
+
+  updateProviderResponse(id: string, payload: DeclineProviderResponsePayload) {
+    return apiRequest<{ serviceRequest: ServiceRequest }>(
+      `/service-requests/${encodeURIComponent(id)}/provider-response`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    );
+  },
+
+  requestInformation(id: string, message: string) {
+    return apiRequest<InformationRequestResponse>(
+      `/service-requests/${encodeURIComponent(id)}/information-requests`,
+      { method: 'POST', body: JSON.stringify({ message }) },
+    );
   },
 
   listQuotes(id: string, page = 1, limit = 1) {

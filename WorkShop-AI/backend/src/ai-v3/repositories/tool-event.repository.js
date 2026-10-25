@@ -5,6 +5,17 @@ const { AppError } = require('../../utils/app-error');
 const { taskStateSchema } = require('../schemas/task-state.schema');
 const { validateToolResult } = require('../schemas/tool-results.schemas');
 
+// Separate from the private recovery listing. Pricing JSONB is excluded by SQL
+// before an evidence reader can materialize it; keep this six-tool list closed.
+const LEGACY_EVIDENCE_SQL = `SELECT e.id,e.conversation_id,e.turn_id,e.tool_name,e.tool_version,
+  e.task_revision,e.arguments,e.status,e.result
+  FROM ai_tool_events e JOIN ai_conversations c ON c.id=e.conversation_id
+  JOIN ai_messages m ON m.id=e.turn_id AND m.conversation_id=e.conversation_id
+  WHERE e.conversation_id=$1 AND e.turn_id=$2 AND c.user_id=$3 AND m.role='user'
+    AND e.tool_name IN ('get_service_categories','resolve_location','update_task_state',
+      'search_providers','get_provider_details','check_provider_availability')
+  ORDER BY e.started_at,e.id`;
+
 const object = z.record(z.string(), z.unknown());
 const eventSchema = z.object({
   conversation_id: z.string().uuid(), turn_id: z.string().uuid(),
@@ -73,6 +84,12 @@ function createToolEventRepository() {
       // Terminal rows cannot be overwritten, including their completed result.
       return r.rows[0] || null;
     },
+    async listLegacyEvidence(scope, client) {
+      if (!client || typeof client.query !== 'function') throw new TypeError('Owned evidence client required.');
+      const values = [scope.conversation_id, scope.turn_id, scope.user_id].map(value => z.string().uuid().parse(value));
+      return (await client.query(LEGACY_EVIDENCE_SQL, values)).rows;
+    },
+    // Private internal listing; never use for model/history/public evidence.
     async list(conversationId, turnId, client) {
       return (await (client || getPool()).query(
         'SELECT * FROM ai_tool_events WHERE conversation_id=$1 AND turn_id=$2 ORDER BY started_at,id',
@@ -87,4 +104,4 @@ function createToolEventRepository() {
   };
 }
 
-module.exports = { createToolEventRepository };
+module.exports = { createToolEventRepository, LEGACY_EVIDENCE_SQL };

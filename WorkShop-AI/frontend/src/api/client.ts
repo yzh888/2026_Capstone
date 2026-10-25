@@ -63,7 +63,7 @@ async function parseError(response: Response): Promise<ApiError> {
   return new ApiError(error?.message || fallback[response.status] || `Request failed (${response.status}).`, response.status, error?.code || 'HTTP_ERROR', error, response.status === 429 ? retryAfterMs : 0);
 }
 
-async function rawRequest<T>(path: string, options: RequestInit = {}, accessToken?: string | null): Promise<T> {
+async function rawRequest<T>(path: string, options: RequestInit = {}, accessToken?: string | null, readResponse?: (response: Response) => Promise<T>): Promise<T> {
   const scope = accessToken || 'public';
   const retryAt = readCooldowns.get(scope) || 0;
   if (retryAt > Date.now()) throw new ApiError('Too many requests. Please wait before trying again.', 429, 'RATE_LIMITED', undefined, retryAt - Date.now());
@@ -90,7 +90,7 @@ async function rawRequest<T>(path: string, options: RequestInit = {}, accessToke
     throw error;
   }
   if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  return readResponse ? readResponse(response) : response.json() as Promise<T>;
 }
 
 async function rotateTokens(): Promise<AuthSession> {
@@ -110,11 +110,11 @@ async function rotateTokens(): Promise<AuthSession> {
   finally { if (refreshFlight?.promise === promise) refreshFlight = null; }
 }
 
-async function requestWithRefresh<T>(path: string, options: RequestInit, authenticated: boolean): Promise<T> {
+async function requestWithRefresh<T>(path: string, options: RequestInit, authenticated: boolean, readResponse?: (response: Response) => Promise<T>): Promise<T> {
   const generation = authGeneration;
   const token = authenticated ? tokenStore?.getAccessToken() : null;
   try {
-    const value = await rawRequest<T>(path, options, token);
+    const value = await rawRequest<T>(path, options, token, readResponse);
     if (authenticated) assertSession(generation);
     return value;
   } catch (error) {
@@ -135,7 +135,7 @@ async function requestWithRefresh<T>(path: string, options: RequestInit, authent
     }
     assertSession(generation);
     try {
-      const value = await rawRequest<T>(path, options, nextToken);
+      const value = await rawRequest<T>(path, options, nextToken, readResponse);
       assertSession(generation);
       return value;
     } catch (retryError) {
@@ -219,4 +219,12 @@ export async function cachedApiRead<T>(path: string, signal?: AbortSignal, force
     pending.then(value => { cleanup(); if (!signal.aborted) resolve(value); }, error => { cleanup(); if (!signal.aborted) reject(error); });
     if (signal.aborted) abort();
   });
+}
+
+// Protected binary reads use the same session refresh and rate-limit handling as JSON.
+export function apiFileRequest(path: string, signal?: AbortSignal) {
+  return requestWithRefresh(path, { signal, headers: { Accept: '*/*' } }, true, async response => ({
+    blob: await response.blob(),
+    disposition: response.headers.get('Content-Disposition'),
+  }));
 }

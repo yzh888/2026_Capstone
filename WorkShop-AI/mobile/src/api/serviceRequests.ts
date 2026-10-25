@@ -1,4 +1,5 @@
 import { apiClient } from '@/src/api/client';
+import type { Conversation, Message } from '@/src/api/support';
 import type {
   CreateQuotePayload,
   CreateServiceRequestPayload,
@@ -10,6 +11,7 @@ import type {
   ServiceRequestsResponse,
   ServiceRequestStatus,
   ServiceRequestAttachment,
+  DeclineProviderResponsePayload,
 } from '@/src/types/serviceRequests';
 
 interface ListServiceRequestsOptions {
@@ -58,6 +60,19 @@ export const serviceRequestsApi = {
       `/service-requests/${encodeURIComponent(requestId)}`,
       { body },
     ),
+  updateProviderResponse: (requestId: string, body: DeclineProviderResponsePayload) =>
+    apiClient.patch<{ serviceRequest: ServiceRequest }>(
+      `/service-requests/${encodeURIComponent(requestId)}/provider-response`,
+      { body },
+    ),
+  requestInformation: (requestId: string, message: string) =>
+    apiClient.post<{
+      serviceRequest: ServiceRequest;
+      conversation: Conversation;
+      message: Message;
+    }>(`/service-requests/${encodeURIComponent(requestId)}/information-requests`, {
+      body: { message },
+    }),
   listQuotes: (
     requestId: string,
     { page = 1, limit = 100, signal }: ListQuotesOptions = {},

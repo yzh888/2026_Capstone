@@ -8,9 +8,10 @@ export type Phase = 'empty' | 'loading' | 'idle' | 'sending' | 'processing' | 'u
 export interface ConversationView {
   conversation: AiConversation | null; messages: AiMessage[]; phase: Phase;
   draft: string; notice: UserMessage | null; errorCode: string; turn: TurnResult | null;
+  freshness: 'confirmed' | 'unconfirmed';
   cooldownUntil: number; nextCursor: string | null; recoveryAvailable: boolean;
 }
-const empty = (): ConversationView => ({ conversation: null, messages: [], phase: 'empty', draft: '', notice: null, errorCode: '', turn: null, cooldownUntil: 0, nextCursor: null, recoveryAvailable: false });
+const empty = (): ConversationView => ({ freshness: 'confirmed', conversation: null, messages: [], phase: 'empty', draft: '', notice: null, errorCode: '', turn: null, cooldownUntil: 0, nextCursor: null, recoveryAvailable: false });
 export function mergeMessages(previous: AiMessage[], incoming: AiMessage[]) {
   const byId = new Map(previous.map(message => [message.id, message]));
   incoming.forEach(message => byId.set(message.id, message));
@@ -58,6 +59,8 @@ export function createConversationStore(options: Options) {
   let creation: CreateConversationInput | null = null;
   let requireRecovery = false;
   let acknowledged: string | undefined;
+  let admissionCallback: ((turnId: string) => void) | undefined;
+  const confirmAdmission = (turnId: string) => { const callback=admissionCallback; admissionCallback=undefined; callback?.(turnId); };
   let cooldownTimer: ReturnType<typeof setTimeout> | undefined;
   const patch = (next: Partial<ConversationView>) => { view = { ...view, ...next }; listeners.forEach(listener => listener()); };
   const live = (signal: AbortSignal) => !signal.aborted && signal === abort.signal;
@@ -90,10 +93,11 @@ export function createConversationStore(options: Options) {
     const origin = page.messages.find(message => message.role === 'user' && message.id === turnId);
     if (!origin || origin.status === 'processing') return false;
     const response = page.messages.find(message => message.role === 'assistant' && message.turn_id === turnId)?.response ?? null;
+    const sentText=receipt?.text;
     receipt = null; requireRecovery = false;
-    patch({ turn: { conversation_id: page.id, turn_id: turnId, status: origin.status!, error_code: origin.error_code, response },
+    patch({ freshness: 'confirmed', turn: { conversation_id: page.id, turn_id: turnId, status: origin.status!, error_code: origin.error_code, response },
       phase: origin.status === 'completed' ? 'idle' : 'error',
-      draft: origin.status === 'completed' && acknowledged === turnId ? '' : view.draft,
+      draft: origin.status === 'completed' && acknowledged === turnId && view.draft.trim() === sentText ? '' : view.draft,
       notice: origin.status === 'completed' ? null : { key: 'assistant.notices.turnNotCompleted' }, errorCode: origin.error_code ?? '' });
     return true;
   }
@@ -106,7 +110,8 @@ export function createConversationStore(options: Options) {
     });
   }
   async function poll(turnId: string, signal: AbortSignal) {
-    patch({ phase: 'processing' });
+    requireRecovery=true;
+    patch({ phase: 'processing', freshness:'unconfirmed' });
     for (let count = 0; count < 12; count++) {
       await pause(Math.min(2000 * 1.4 ** count, 8000), signal);
       const page = await read(signal, { turn_id: turnId });
@@ -116,6 +121,12 @@ export function createConversationStore(options: Options) {
   }
   async function recover(signal: AbortSignal, append = false) {
     const page = await read(signal, append && view.nextCursor ? { cursor: view.nextCursor } : {}, !append);
+    // A newer processing turn takes precedence over a completed historical one.
+    const active = page.messages.find(message => message.role === 'user' && message.status === 'processing');
+    if (active && !receipt) {
+      patch({ turn: { conversation_id: page.id, turn_id: active.id, status: 'processing', error_code: null, response: null } });
+      await poll(active.id, signal); return;
+    }
     // Unknown deliveries require explicit idempotent replay; text equality is never evidence.
     if (view.turn?.turn_id) {
       const turnPage = page.messages.some(message => message.id === view.turn?.turn_id) ? page : await read(signal, { turn_id: view.turn.turn_id });
@@ -124,14 +135,12 @@ export function createConversationStore(options: Options) {
         requireRecovery = false; await poll(view.turn.turn_id, signal); return;
       }
     }
-    const active = page.messages.find(message => message.role === 'user' && message.status === 'processing');
-    if (active && !receipt) { requireRecovery = false; patch({ turn: { conversation_id: page.id, turn_id: active.id, status: 'processing', error_code: null, response: null } }); await poll(active.id, signal); return; }
     if (!page.next_cursor) requireRecovery = false;
-    patch({ phase: receipt ? 'uncertain' : 'idle', errorCode: '', notice: receipt ? { key: 'assistant.notices.deliveryUnconfirmed' } : null });
+    patch({ freshness: requireRecovery ? 'unconfirmed' : 'confirmed', phase: receipt ? 'uncertain' : 'idle', errorCode: '', notice: receipt ? { key: 'assistant.notices.deliveryUnconfirmed' } : null });
   }
   function reset(next?: string) {
     abort.abort(); abort = new AbortController();
-    busy = false; id = next; receipt = null; creation = null; requireRecovery = false; acknowledged = undefined;
+    busy = false; id = next; receipt = null; creation = null; requireRecovery = false; acknowledged = undefined; admissionCallback=undefined;
     patch({ ...empty(), cooldownUntil: view.cooldownUntil });
   }
   const store = {
@@ -147,19 +156,21 @@ export function createConversationStore(options: Options) {
       if (!next) return;
       if (view.cooldownUntil > Date.now()) { patch({ phase: 'error', recoveryAvailable: true, notice: { key: 'assistant.notices.cooldownReload' } }); return; }
       busy = true; const signal = abort.signal;
-      patch({ phase: 'loading', recoveryAvailable: true });
+      patch({ phase: 'loading', freshness: 'unconfirmed', recoveryAvailable: true });
       try { await recover(signal); }
       catch (error) { if (live(signal)) showError(error, false); }
       finally { if (live(signal)) busy = false; patch({}); }
     },
-    async send(text?: string, context?: AiContext | null) {
+    async send(text?: string, context?: AiContext | null, onAdmitted?: (turnId:string)=>void, pricing?: {selection?:SubmitMessageInput['pricing_selection'];version?:SubmitMessageInput['pricing_response_version']}) {
       if (text === undefined ? !store.canRetry() : !store.canSend() || !text.trim() || text.trim().length > 2000) return;
       busy = true; const signal = abort.signal;
       if (text !== undefined) {
-        receipt = { client_request_id: options.uuid(), expected_revision: view.conversation?.state_revision ?? 0, text: text.trim(), context: context == null ? null : JSON.parse(JSON.stringify(context)) as AiContext };
+        receipt = { client_request_id: options.uuid(), expected_revision: view.conversation?.state_revision ?? 0, text: text.trim(), context: context == null ? null : JSON.parse(JSON.stringify(context)) as AiContext,
+          ...(pricing?{pricing_response_version:pricing.version??'pricing-product-v1',...(pricing.selection?{pricing_selection:structuredClone(pricing.selection)}:{})}:{}) };
+        admissionCallback=onAdmitted;
         acknowledged = undefined;
       }
-      patch({ phase: 'sending', notice: null, errorCode: '', ...(text !== undefined ? { draft: text, turn: null } : {}) });
+      patch({ phase: 'sending', freshness:'unconfirmed', notice: null, errorCode: '', ...(text !== undefined ? { draft: text, turn: null } : {}) });
       let admitted = false;
       try {
         if (!id) {
@@ -173,7 +184,7 @@ export function createConversationStore(options: Options) {
         }
         const result = await aiV3Api.submit(id, receipt!, signal);
         if (!live(signal)) return;
-        admitted = true; acknowledged = result.turn_id;
+        admitted = true; acknowledged = result.turn_id; confirmAdmission(result.turn_id);
         patch({ turn: result });
         if (result.status === 'processing') await poll(result.turn_id, signal);
         else {
@@ -184,12 +195,14 @@ export function createConversationStore(options: Options) {
       } catch (error) {
         if (!live(signal)) return;
         const e = failure(error);
-        if (!admitted && e.definite) {
+        if (!admitted && !e.turnId && e.definite) {
+          admissionCallback=undefined;
           receipt = null; creation = null;
           requireRecovery = ['STATE_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'TURN_IN_PROGRESS'].includes(e.code);
         }
+        if(requireRecovery)patch({freshness:'unconfirmed'});
         showError(error, Boolean(receipt));
-        if (e.turnId && id) { acknowledged = e.turnId; patch({ turn: { conversation_id: id, turn_id: e.turnId, status: 'processing', error_code: e.code, response: null } }); }
+        if (e.turnId && id) { acknowledged = e.turnId; confirmAdmission(e.turnId); patch({ turn: { conversation_id: id, turn_id: e.turnId, status: 'processing', error_code: e.code, response: null } }); }
         // No automatic replay or recovery reads after errors, permissions, disabled responses or 429.
       } finally { if (live(signal)) { busy = false; patch({}); } }
     },
