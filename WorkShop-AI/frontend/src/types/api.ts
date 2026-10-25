@@ -401,11 +401,15 @@ export interface ServiceRequest {
   updatedAt: string;
   providerResponseStatus?: ProviderResponseStatus;
   providerResponseNote?: string | null;
+  providerResponseReason?: DeclineReasonCode | null;
   providerResponseUpdatedAt?: string | null;
 }
 
+export type DeclineReasonCode = 'unavailable_time' | 'service_area' | 'service_scope' | 'agreement' | 'other';
+
 export interface DeclineProviderResponsePayload {
   status: 'declined';
+  reason?: DeclineReasonCode;
   note?: string | null;
 }
 

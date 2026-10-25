@@ -6,6 +6,8 @@
  *      -> a `payments` row (processor 'stripe', status pending) plus a Stripe
  *         PaymentIntent for the booking amount. Returns `clientSecret`, which a
  *         frontend can later hand to Stripe Elements to collect a real card.
+ *         A booking has at most one payable intent: calling this again before
+ *         the customer pays returns the same intent (`reused: true`).
  *   2. Without a frontend, POST /payments/:paymentId/stripe/test-confirm with
  *      { "card": "visa" | "mastercard" | "declined" } confirms the intent with
  *      one of Stripe's built-in test cards (test mode keys only).
@@ -19,6 +21,7 @@
  * PaymentIntent id and show the brand/last4 Stripe reports back.
  */
 const { getStripeConfig } = require('../config/env');
+const { withTransaction } = require('../config/database');
 const workflowRepository = require('../repositories/workflow.repository');
 const stripePaymentRepository = require('../repositories/stripe-payment.repository');
 const { getStripe } = require('./stripe-client.service');
@@ -104,11 +107,49 @@ async function applyIntent(record, intent) {
   };
 }
 
-async function createStripePayment(bookingId, userId) {
-  const stripe = getStripe(); // 503 before any database write when not configured
-  const { publishableKey } = getStripeConfig();
+// Intent states a customer can still pay: hand the same clientSecret back.
+const REUSABLE_INTENT_STATUSES = new Set(['requires_payment_method', 'requires_confirmation', 'requires_action']);
+// Intent states where money has moved or is moving: never open another one.
+const SETTLED_INTENT_STATUSES = new Set(['succeeded', 'processing', 'requires_capture']);
 
-  const booking = await workflowRepository.findBookingById(bookingId);
+function intentMatchesBooking(intent, booking) {
+  return Number(intent.amount) === Number(booking.agreedPriceMinor)
+    && String(intent.currency || '').toLowerCase() === String(booking.currency || '').toLowerCase();
+}
+
+async function createIntentFor(stripe, payment, bookingId) {
+  return stripe.paymentIntents.create(
+    {
+      amount: payment.amountMinor,
+      currency: payment.currency.toLowerCase(),
+      // Newer Stripe API versions reject payment_method_types: the methods
+      // shown come from Dashboard settings. 'never' keeps only methods that
+      // need no browser redirect (cards), so a server-side confirm with a
+      // test card works without a return_url.
+      automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
+      description: `WorkShop AI booking ${bookingId}`,
+      metadata: { paymentId: payment.id, bookingId, payerId: payment.payerId },
+    },
+    // Protects one payment row: the SDK's automatic retries of this call
+    // never create a second intent. One-intent-per-booking is enforced by
+    // the booking row lock in preparePayment.
+    { idempotencyKey: `workshop-payment-${payment.id}` },
+  );
+}
+
+/**
+ * Runs inside one transaction holding `SELECT ... FOR UPDATE` on the booking,
+ * so two calls for the same booking (double click, retry, two tabs) run one
+ * after the other: the second one finds the first one's open payment and
+ * reuses it instead of creating another PaymentIntent.
+ *
+ * Returns one of:
+ *   { payment, intent, reused }       -> hand intent.client_secret back
+ *   { payment, settledIntent }        -> an earlier attempt is paid / paying
+ *   { stripeError }                   -> Stripe create failed (row kept as failed)
+ */
+async function preparePayment(stripe, bookingId, userId, client) {
+  const booking = await workflowRepository.findBookingById(bookingId, client, true);
   if (!booking) throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking was not found.');
   if (booking.customerId !== userId) {
     throw new AppError(403, 'FORBIDDEN', 'Only the booking customer can pay for this booking.');
@@ -119,41 +160,79 @@ async function createStripePayment(bookingId, userId) {
   if (!(booking.agreedPriceMinor > 0)) {
     throw new AppError(409, 'BOOKING_PRICE_MISSING', 'This booking has no agreed price to charge.');
   }
-  if (await stripePaymentRepository.hasSucceededPayment(booking.id)) {
+  if (await stripePaymentRepository.hasSucceededPayment(booking.id, client)) {
     throw new AppError(409, 'BOOKING_ALREADY_PAID', 'This booking has already been paid.');
   }
 
-  const payment = await stripePaymentRepository.createPendingPayment(booking, userId);
+  const open = await stripePaymentRepository.findOpenStripePayment(booking.id, client);
+  if (open) {
+    const intent = await retrieveIntent(open.externalPaymentId);
 
-  let intent;
-  try {
-    intent = await stripe.paymentIntents.create(
-      {
-        amount: payment.amountMinor,
-        currency: payment.currency.toLowerCase(),
-        // Newer Stripe API versions reject payment_method_types: the methods
-        // shown come from Dashboard settings. 'never' keeps only methods that
-        // need no browser redirect (cards), so a server-side confirm with a
-        // test card works without a return_url.
-        automatic_payment_methods: { enabled: true, allow_redirects: 'never' },
-        description: `WorkShop AI booking ${booking.id}`,
-        metadata: { paymentId: payment.id, bookingId: booking.id, payerId: userId },
-      },
-      // Retrying the same create call never makes a second charge.
-      { idempotencyKey: `workshop-payment-${payment.id}` },
-    );
-  } catch (error) {
-    await stripePaymentRepository.applyStatus(payment.id, 'failed');
-    throw stripeError(error);
+    if (SETTLED_INTENT_STATUSES.has(intent.status)) {
+      return { payment: open, settledIntent: intent };
+    }
+    if (REUSABLE_INTENT_STATUSES.has(intent.status) && intentMatchesBooking(intent, booking)) {
+      return { payment: open, intent, reused: true };
+    }
+    if (REUSABLE_INTENT_STATUSES.has(intent.status)) {
+      // The agreed price changed since this intent was made: close it at
+      // Stripe so it can never be paid, then open a new one below.
+      try {
+        await stripe.paymentIntents.cancel(intent.id);
+      } catch (error) {
+        throw stripeError(error);
+      }
+    }
+    // Cancelled at Stripe (just now or earlier): retire the local row.
+    await stripePaymentRepository.applyStatus(open.id, 'cancelled', client);
   }
 
-  const saved = await stripePaymentRepository.attachExternalId(payment.id, intent.id);
+  const payment = await stripePaymentRepository.createPendingPayment(booking, userId, client);
+  let intent;
+  try {
+    intent = await createIntentFor(stripe, payment, booking.id);
+  } catch (error) {
+    await stripePaymentRepository.applyStatus(payment.id, 'failed', client);
+    return { stripeError: error };
+  }
+  const saved = await stripePaymentRepository.attachExternalId(payment.id, intent.id, client);
+  return { payment: saved, intent, reused: false };
+}
+
+/**
+ * Starts (or resumes) the Stripe payment of a booking. A booking has at most
+ * one payable PaymentIntent at a time: calling this again while the customer
+ * has not paid yet returns the same intent and clientSecret (`reused: true`).
+ */
+async function createStripePayment(bookingId, userId) {
+  const stripe = getStripe(); // 503 before any database write when not configured
+  const { publishableKey } = getStripeConfig();
+
+  const result = await withTransaction((client) => preparePayment(stripe, bookingId, userId, client));
+
+  if (result.stripeError) throw stripeError(result.stripeError);
+
+  if (result.settledIntent) {
+    // Bring the local row up to date (and notify once) before answering.
+    const record = await stripePaymentRepository.findStripePaymentById(result.payment.id);
+    if (record) await applyIntent(record, result.settledIntent);
+    if (result.settledIntent.status === 'succeeded') {
+      throw new AppError(409, 'BOOKING_ALREADY_PAID', 'This booking has already been paid.', {
+        paymentId: result.payment.id,
+      });
+    }
+    throw new AppError(409, 'PAYMENT_IN_PROGRESS', 'A payment for this booking is already being processed.', {
+      paymentId: result.payment.id,
+    });
+  }
+
   return {
-    payment: saved,
+    payment: result.payment,
+    reused: result.reused,
     stripe: {
-      paymentIntentId: intent.id,
-      status: intent.status,
-      clientSecret: intent.client_secret,
+      paymentIntentId: result.intent.id,
+      status: result.intent.status,
+      clientSecret: result.intent.client_secret,
       publishableKey,
     },
   };
@@ -190,6 +269,13 @@ async function testConfirmStripePayment(paymentId, userId, card) {
   const record = await requireOwnedPayment(paymentId, userId);
   if (!['pending', 'failed'].includes(record.payment.status)) {
     throw new AppError(409, 'PAYMENT_NOT_PENDING', `Payment is already ${record.payment.status}.`);
+  }
+  if (record.bookingStatus === 'cancelled') {
+    throw new AppError(409, 'BOOKING_CANCELLED', 'A cancelled booking cannot be paid.');
+  }
+  // An older duplicate attempt must not charge a booking that is already paid.
+  if (await stripePaymentRepository.hasSucceededPayment(record.payment.bookingId)) {
+    throw new AppError(409, 'BOOKING_ALREADY_PAID', 'This booking has already been paid.');
   }
 
   try {

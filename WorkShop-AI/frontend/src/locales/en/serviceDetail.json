@@ -56,7 +56,9 @@
     "retryAfter": " Wait for the Retry-After cooldown, then retry manually.",
     "unconfirmed": "{{error}} The creation result is unconfirmed. Retry this unchanged submission to recover it safely.",
     "submitted": "Service request submitted successfully.",
-    "attachmentsFailed": "Your request was submitted, but one or more attachments could not be uploaded. {{error}} Retry to upload only the failed files."
+    "attachmentsFailed": "Your request was submitted, but one or more attachments could not be uploaded. {{error}} Retry to upload only the failed files.",
+    "cooldownActive": "Please wait for the Retry-After cooldown before retrying.",
+    "noSavedSubmission": "No saved submission is available."
   },
   "form": {
     "backToDetails": "Back to service details",

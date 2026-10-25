@@ -4,6 +4,7 @@
  * jest mocks, so these run without the `stripe` package or real keys.
  */
 jest.mock('../src/services/stripe-client.service', () => ({ getStripe: jest.fn() }));
+jest.mock('../src/config/database', () => ({ withTransaction: jest.fn() }));
 jest.mock('../src/repositories/workflow.repository', () => ({ findBookingById: jest.fn() }));
 jest.mock('../src/repositories/stripe-payment.repository', () => ({
   PROCESSOR: 'stripe',
@@ -11,6 +12,7 @@ jest.mock('../src/repositories/stripe-payment.repository', () => ({
   attachExternalId: jest.fn(),
   createPendingPayment: jest.fn(),
   findStripePaymentByExternalId: jest.fn(),
+  findOpenStripePayment: jest.fn(),
   findStripePaymentById: jest.fn(),
   hasSucceededPayment: jest.fn(),
   markRefunded: jest.fn(),
@@ -21,6 +23,7 @@ jest.mock('../src/services/notification.service', () => ({
 }));
 
 const { getStripe } = require('../src/services/stripe-client.service');
+const { withTransaction } = require('../src/config/database');
 const workflowRepository = require('../src/repositories/workflow.repository');
 const repo = require('../src/repositories/stripe-payment.repository');
 const { notifyUsers } = require('../src/services/notification.service');
@@ -31,6 +34,7 @@ const CUSTOMER = '22222222-2222-4222-8222-222222222222';
 const PROVIDER_USER = '33333333-3333-4333-8333-333333333333';
 const PAYMENT_ID = '44444444-4444-4444-8444-444444444444';
 const STRANGER = '55555555-5555-4555-8555-555555555555';
+const TX = { name: 'transaction-client' };
 
 const booking = {
   id: BOOKING_ID,
@@ -85,11 +89,13 @@ beforeEach(() => {
   process.env.STRIPE_PUBLISHABLE_KEY = 'pk_test_unit';
   process.env.STRIPE_WEBHOOK_SECRET = 'whsec_unit';
   stripe = {
-    paymentIntents: { create: jest.fn(), confirm: jest.fn(), retrieve: jest.fn() },
+    paymentIntents: { create: jest.fn(), confirm: jest.fn(), retrieve: jest.fn(), cancel: jest.fn() },
     webhooks: { constructEvent: jest.fn() },
     refunds: { create: jest.fn() },
   };
   getStripe.mockReturnValue(stripe);
+  withTransaction.mockImplementation(async (work) => work(TX));
+  repo.findOpenStripePayment.mockResolvedValue(null);
   repo.hasSucceededPayment.mockResolvedValue(false);
   repo.createPendingPayment.mockResolvedValue({ ...pendingPayment, externalPaymentId: null });
   repo.attachExternalId.mockResolvedValue(pendingPayment);
@@ -117,7 +123,8 @@ describe('createStripePayment', () => {
 
     const result = await service.createStripePayment(BOOKING_ID, CUSTOMER);
 
-    expect(repo.createPendingPayment).toHaveBeenCalledWith(booking, CUSTOMER);
+    expect(workflowRepository.findBookingById).toHaveBeenCalledWith(BOOKING_ID, TX, true);
+    expect(repo.createPendingPayment).toHaveBeenCalledWith(booking, CUSTOMER, TX);
     const [params, options] = stripe.paymentIntents.create.mock.calls[0];
     expect(params).toMatchObject({
       amount: 12500,
@@ -126,7 +133,8 @@ describe('createStripePayment', () => {
       metadata: { paymentId: PAYMENT_ID, bookingId: BOOKING_ID },
     });
     expect(options).toEqual({ idempotencyKey: `workshop-payment-${PAYMENT_ID}` });
-    expect(repo.attachExternalId).toHaveBeenCalledWith(PAYMENT_ID, 'pi_test_123');
+    expect(repo.attachExternalId).toHaveBeenCalledWith(PAYMENT_ID, 'pi_test_123', TX);
+    expect(result.reused).toBe(false);
     expect(result.stripe).toEqual({
       paymentIntentId: 'pi_test_123',
       status: 'requires_payment_method',
@@ -159,8 +167,131 @@ describe('createStripePayment', () => {
 
     await expect(service.createStripePayment(BOOKING_ID, CUSTOMER))
       .rejects.toMatchObject({ statusCode: 502, code: 'STRIPE_ERROR' });
-    expect(repo.applyStatus).toHaveBeenCalledWith(PAYMENT_ID, 'failed');
+    expect(repo.applyStatus).toHaveBeenCalledWith(PAYMENT_ID, 'failed', TX);
     expect(repo.attachExternalId).not.toHaveBeenCalled();
+  });
+
+  test('a second call for an unpaid booking reuses the same PaymentIntent', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(booking);
+    repo.findOpenStripePayment.mockResolvedValue(pendingPayment);
+    stripe.paymentIntents.retrieve.mockResolvedValue(
+      intent('requires_payment_method', { amount: 12500, currency: 'aud' }),
+    );
+
+    const result = await service.createStripePayment(BOOKING_ID, CUSTOMER);
+
+    expect(result.reused).toBe(true);
+    expect(result.payment.id).toBe(PAYMENT_ID);
+    expect(result.stripe.clientSecret).toBe('pi_test_123_secret_abc');
+    expect(repo.createPendingPayment).not.toHaveBeenCalled();
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+  });
+
+  test('a declined earlier attempt is reused too (the customer retries with another card)', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(booking);
+    repo.findOpenStripePayment.mockResolvedValue({ ...pendingPayment, status: 'failed' });
+    stripe.paymentIntents.retrieve.mockResolvedValue(intent('requires_payment_method', {
+      amount: 12500, currency: 'aud', last_payment_error: { code: 'card_declined' },
+    }));
+
+    const result = await service.createStripePayment(BOOKING_ID, CUSTOMER);
+
+    expect(result.reused).toBe(true);
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+  });
+
+  test('concurrent calls for one booking create exactly one PaymentIntent', async () => {
+    // Fake of Postgres: transactions on the same booking run one at a time
+    // (what SELECT ... FOR UPDATE gives us) and rows live in memory.
+    let queue = Promise.resolve();
+    withTransaction.mockImplementation((work) => {
+      const run = queue.then(() => work(TX));
+      queue = run.catch(() => {});
+      return run;
+    });
+    const rows = [];
+    workflowRepository.findBookingById.mockResolvedValue(booking);
+    repo.findOpenStripePayment.mockImplementation(async () => rows.find((row) => row.externalPaymentId) || null);
+    repo.createPendingPayment.mockImplementation(async () => {
+      const row = { ...pendingPayment, id: `payment-${rows.length + 1}`, externalPaymentId: null };
+      rows.push(row);
+      return row;
+    });
+    repo.attachExternalId.mockImplementation(async (id, externalId) => {
+      const row = rows.find((candidate) => candidate.id === id);
+      row.externalPaymentId = externalId;
+      return row;
+    });
+    stripe.paymentIntents.create.mockResolvedValue(intent('requires_payment_method'));
+    stripe.paymentIntents.retrieve.mockResolvedValue(
+      intent('requires_payment_method', { amount: 12500, currency: 'aud' }),
+    );
+
+    const results = await Promise.all([
+      service.createStripePayment(BOOKING_ID, CUSTOMER),
+      service.createStripePayment(BOOKING_ID, CUSTOMER),
+      service.createStripePayment(BOOKING_ID, CUSTOMER),
+    ]);
+
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
+    expect(rows).toHaveLength(1);
+    expect(new Set(results.map((r) => r.stripe.paymentIntentId))).toEqual(new Set(['pi_test_123']));
+    expect(results.map((r) => r.reused)).toEqual([false, true, true]);
+  });
+
+  test('an earlier attempt that already succeeded at Stripe: row synced, 409, no new intent', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(booking);
+    repo.findOpenStripePayment.mockResolvedValue(pendingPayment);
+    stripe.paymentIntents.retrieve.mockResolvedValue(intent('succeeded', { amount: 12500, currency: 'aud' }));
+
+    await expect(service.createStripePayment(BOOKING_ID, CUSTOMER))
+      .rejects.toMatchObject({ statusCode: 409, code: 'BOOKING_ALREADY_PAID' });
+    expect(repo.applyStatus).toHaveBeenCalledWith(PAYMENT_ID, 'succeeded');
+    expect(notifyUsers).toHaveBeenCalledTimes(1);
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+  });
+
+  test('an earlier attempt still processing: 409 PAYMENT_IN_PROGRESS, no new intent', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(booking);
+    repo.findOpenStripePayment.mockResolvedValue(pendingPayment);
+    stripe.paymentIntents.retrieve.mockResolvedValue(intent('processing', { amount: 12500, currency: 'aud' }));
+
+    await expect(service.createStripePayment(BOOKING_ID, CUSTOMER))
+      .rejects.toMatchObject({ statusCode: 409, code: 'PAYMENT_IN_PROGRESS' });
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+  });
+
+  test('price changed: old intent cancelled at Stripe, row cancelled, one new intent', async () => {
+    workflowRepository.findBookingById.mockResolvedValue({ ...booking, agreedPriceMinor: 15000 });
+    repo.findOpenStripePayment.mockResolvedValue(pendingPayment);
+    stripe.paymentIntents.retrieve.mockResolvedValue(
+      intent('requires_payment_method', { amount: 12500, currency: 'aud' }),
+    );
+    stripe.paymentIntents.create.mockResolvedValue({ ...intent('requires_payment_method'), id: 'pi_new' });
+    repo.createPendingPayment.mockResolvedValue({ ...pendingPayment, id: 'payment-2', amountMinor: 15000, externalPaymentId: null });
+    repo.attachExternalId.mockResolvedValue({ ...pendingPayment, id: 'payment-2', amountMinor: 15000, externalPaymentId: 'pi_new' });
+
+    const result = await service.createStripePayment(BOOKING_ID, CUSTOMER);
+
+    expect(stripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_test_123');
+    expect(repo.applyStatus).toHaveBeenCalledWith(PAYMENT_ID, 'cancelled', TX);
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
+    expect(stripe.paymentIntents.create.mock.calls[0][0].amount).toBe(15000);
+    expect(result).toMatchObject({ reused: false, stripe: { paymentIntentId: 'pi_new' } });
+  });
+
+  test('an intent cancelled at Stripe is retired and replaced', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(booking);
+    repo.findOpenStripePayment.mockResolvedValue(pendingPayment);
+    stripe.paymentIntents.retrieve.mockResolvedValue(intent('canceled', { amount: 12500, currency: 'aud' }));
+    stripe.paymentIntents.create.mockResolvedValue(intent('requires_payment_method'));
+
+    const result = await service.createStripePayment(BOOKING_ID, CUSTOMER);
+
+    expect(stripe.paymentIntents.cancel).not.toHaveBeenCalled();
+    expect(repo.applyStatus).toHaveBeenCalledWith(PAYMENT_ID, 'cancelled', TX);
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
+    expect(result.reused).toBe(false);
   });
 
   test('503 STRIPE_NOT_CONFIGURED is passed through from the client', async () => {
@@ -232,6 +363,18 @@ describe('testConfirmStripePayment', () => {
     repo.findStripePaymentById.mockResolvedValueOnce(record({ ...pendingPayment, status: 'succeeded' }));
     await expect(service.testConfirmStripePayment(PAYMENT_ID, CUSTOMER, 'visa'))
       .rejects.toMatchObject({ code: 'PAYMENT_NOT_PENDING' });
+    expect(stripe.paymentIntents.confirm).not.toHaveBeenCalled();
+  });
+
+  test('an older pending attempt cannot charge a booking that is already paid or cancelled', async () => {
+    repo.hasSucceededPayment.mockResolvedValueOnce(true);
+    await expect(service.testConfirmStripePayment(PAYMENT_ID, CUSTOMER, 'visa'))
+      .rejects.toMatchObject({ code: 'BOOKING_ALREADY_PAID' });
+
+    repo.findStripePaymentById.mockResolvedValueOnce({ ...record(), bookingStatus: 'cancelled' });
+    await expect(service.testConfirmStripePayment(PAYMENT_ID, CUSTOMER, 'visa'))
+      .rejects.toMatchObject({ code: 'BOOKING_CANCELLED' });
+
     expect(stripe.paymentIntents.confirm).not.toHaveBeenCalled();
   });
 });
