@@ -4,7 +4,7 @@ The Backend foundation is technically accepted. **The original Week 10 AI Pricin
 
 ## Implemented business path
 
-Migration `024_pricing_declarations.sql` creates a nullable-by-absence declaration for an existing listing or quotation. It backfills nothing and changes no legacy amount meanings. The declaration records the exact current amount/currency/category/revision, explicit basis/quantity/versioned scope/inclusions, provider confirmation time and separate review identity/reference. Source edits invalidate it; confirmation or review updates the source revision. Reconfirmation resets prior review. A provider cannot attest independent verification or edit another provider's record. An independent active administrator reviews a specific current declaration, with an evidence reference and a different identity from its confirmer.
+Migration `028_pricing_declarations.sql` creates a nullable-by-absence declaration for an existing listing or quotation. It backfills nothing and changes no legacy amount meanings. The declaration records the exact current amount/currency/category/revision, explicit basis/quantity/versioned scope/inclusions, provider confirmation time and separate review identity/reference. Source edits invalidate it; confirmation or review updates the source revision. Reconfirmation resets prior review. A provider cannot attest independent verification or edit another provider's record. An independent active administrator reviews a specific current declaration, with an evidence reference and a different identity from its confirmer.
 
 Authenticated API at `/api/v1/pricing-declarations`:
 
@@ -14,7 +14,7 @@ Authenticated API at `/api/v1/pricing-declarations`:
 
 Existing provider service editing and pending-quote detail pages include explicit declaration forms. Unknown metadata stays unknown until those forms are deliberately completed. A reviewed declaration is not proof that a job was paid.
 
-`declared-listings.js` reads the accepted category/active-provider/public-serviceable cohort, with its complete ordered 257th sentinel, then joins current declarations in the same source statement. It uses the existing exact calculation engine and strict source schemas; source classes and whole package definitions are supplied by an explicit Backend policy registry. Missing policy returns insufficiency without querying prices. Approved thresholds and packages are never inferred from model text. This component can evaluate current declared listing facts; the old r2 production Evidence reader continues refusing numerical production claims. Promoting an approved real-data population through a future production evidence contract remains separately gated.
+`declared-listings.js` reads the accepted category/active-provider/public-serviceable cohort, with its complete ordered 257th sentinel, then joins current declarations in the same source statement. It uses the existing exact calculation engine and strict source schemas; source classes and whole package definitions are supplied by an explicit Backend policy registry. Missing policy returns insufficiency without querying prices. Approved thresholds and packages are never inferred from model text. This component can evaluate current declared listing facts; the old r2 production Evidence reader continues refusing numerical production claims. The separate v3 declared-source Evidence composition now implements that production-shaped path, with default-off admission and explicit pilot/data/policy gates; it is not enabled or accepted on genuine data.
 
 `quotation-comparison.js` loads only a current quote belonging to the authenticated customer through its request, eligible linked service/provider/category and exact currency. It requires matching versioned terms, quantity, inclusions and the request's exact server-resolved location. Missing terms, stale/inactive quotes or mismatched contexts yield cannot_compare; foreign owners receive no amount. It locks the quote/provider during finalization and computes the signed rational minor-unit difference from the unrounded provider median. It makes no fairness verdict and performs no quote/booking mutation.
 
@@ -28,7 +28,15 @@ The customer sends the existing V3 message with optional `pricing_selection: {se
 
 The existing React conversation component accepts an explicit `pricingDevelopmentEnabled` flag (default false) for the synthetic comparison controls. Its request receipt preserves selection/version across exact retries. The response/history parser accepts the versioned synthetic Pricing DTO, rejects private extra projection fields and invalid statistical/quotation shapes, and the existing history UI displays the deterministic explanation and synthetic/paid-market limitations. A host must wire the development service and flag explicitly in an isolated synthetic environment; these are not an enabled customer pilot.
 
+## Continued functional implementation
+
+The subsequent uncommitted implementation adds the separate v3 declared-source Evidence writer/reader and opt-in marketplace composition, prospective observation migration 029, historical/UTC-period analysis, first-submission demand aggregation, evaluated seasonal-naive baseline and versioned customer DTO. The old r2 production guard is unchanged. The original v1 development composition remains synthetic-only; the new narrowly scoped v3 composition is implemented, still disabled and without genuine-data approval. Details, data definitions, limits and configuration are in `pricing-functional-contract.md`.
+
+The actual HTTP serializer and existing-conversation request receipt now preserve Pricing selectors/version; the previous implementation dropped them. An owned pending quote can hand off to the existing assistant behind a trusted server capability check. The new administrator-only GET review endpoint supplies the current declaration/revision for the existing POST review workflow. No model or conversation app was added.
+
 ## Original requirement coverage
+
+Functional closure now supplies the durable default-OFF production registry/admission/deployment composition, with empty authority/installation registries and no approved values (migration 029). Normal V3 startup reuses its existing single transport. Explicit declaration-version manifests bind admitted sources; current approval/role/account/deployment/enrollment checks and locks protect final persistence. The actual protected Assistant route is now registered in App.tsx. Temporal review bounds, demand ingestion availability, UTC session independence and mixed-version historical reads have focused regressions. See the functional contract for lifecycle APIs, operational provisioning boundaries and browser-demo instructions. Genuine environment/data/policy approval remains absent.
 
 | Requirement | Current implementation | Product acceptance |
 |---|---|---|
@@ -37,6 +45,8 @@ The existing React conversation component accepts an explicit `pricingDevelopmen
 | Category/location and natural-language question | Existing V3 transport/tools, structured confirmation, guarded selection and deterministic response/history | Mocked transport demonstration; no genuine customer/model pilot |
 | Owned quotation comparison | Strict owner/current quote relationship, exact comparable terms and signed difference; safe cannot_compare | Technical synthetic path; genuine quote/cohort acceptance blocked |
 | Average paid local market price | No paid-job population and no arithmetic market-average claim | Unsupported |
-| Demand/time/historical pricing | No forecasting, surcharge or history model/dataset | Unsupported, requires explicit product decisions |
+| Historical listing pricing | Prospective immutable source events and exact comparable-period medians/changes | Synthetic validation; genuine observations and policy pending |
+| Time dimension | Observed confirmation-period comparison in explicit UTC periods | No dynamic surcharge terms or inferred seasonal/weekend adjustment |
+| Observed demand / initial forecast | First-open submission adapter, full daily counts, rolling holdout seasonal-naive baseline | Synthetic validation; live policy/coverage/volume/quality gates required |
 
 Run the established `npm run test:pricing:offline` for the inherited 1,072 cases plus the new product cases; no baseline test was removed. Instance-pinned PostgreSQL tests use only their newly created database and stay outside normal discovery. Synthetic success is not real-market acceptance. The Director's pending comparison-policy proposal is in `pricing-product-policy-proposal.md`.

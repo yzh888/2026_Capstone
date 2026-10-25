@@ -117,7 +117,7 @@ function card(value: unknown) {
   array(c.caveats, caveat, 10); array(c.evidence_ids, uuid, 160); timestamp(c.observed_at); timestamp(c.expires_at);
 }
 function pricingResponse(value:unknown){
-  const r=object(value,['status','clarification','message','next_action','task_revision','pricing','metadata'],['product_version','quotation']);
+  const r=object(value,['status','clarification','message','next_action','task_revision','pricing','metadata'],['product_version','quotation','source','scope_choice','analytics','provider_price']);
   oneOf(r.status,['pricing_analysis']);check(r.clarification===null);text(r.message,2000,1);integer(r.task_revision);
   const m=object(r.metadata,['schema_version','prompt_version','location_authority','validated_at']);
   oneOf(m.schema_version,['ai-v3-pricing-response-v1a']);oneOf(m.prompt_version,['ai-v3-pricing-prompt-v1a']);authority(m.location_authority);timestamp(m.validated_at);
@@ -146,12 +146,13 @@ function pricingResponse(value:unknown){
   check(limits.some(l=>l.code==='NOT_PAID_MARKET_DATA')&&limits.some(l=>l.code==='LISTING_REFERENCE_NOT_JOB_QUOTE'));
   check((source.population==='synthetic_fixture')===limits.some(l=>l.code==='SYNTHETIC_DEMONSTRATION_ONLY'));
   if(p.outcome==='ok'){
-    check(source.population==='synthetic_fixture'&&reasons.length===0&&a.counts_state==='exact'&&a.cohort_state==='complete'&&(a.sample_count as number)>0);
+    check((source.population==='synthetic_fixture'||r.product_version==='pricing-product-v2')&&reasons.length===0&&a.counts_state==='exact'&&a.cohort_state==='complete'&&(a.sample_count as number)>0);
     const s=object(p.statistics,['median_minor','lower_minor','upper_minor','interval_label']);money(s.median_minor);money(s.lower_minor);money(s.upper_minor);oneOf(s.interval_label,['empirical middle-half provider interval']);check(BigInt(s.lower_minor as string)<=BigInt(s.median_minor as string)&&BigInt(s.median_minor as string)<=BigInt(s.upper_minor as string));
   }else{check(p.statistics===null&&reasons.length>0);}
   if(r.product_version!==undefined){
-    oneOf(r.product_version,['pricing-product-v1']);check(r.quotation!==undefined);
-    const q=r.quotation as Record<string,unknown>;
+    oneOf(r.product_version,['pricing-product-v1','pricing-product-v2']);check(r.quotation!==undefined);
+    const details=r.product_version==='pricing-product-v2'?object(r.quotation,['comparison','absolute_difference','percentage_difference','median_relation','interval_position','message']):null;
+    const q=(details?details.comparison:r.quotation) as Record<string,unknown>;
     if(q.status==='not_requested')object(q,['status']);
     else if(q.status==='cannot_compare'){object(q,['status','reason']);oneOf(q.reason,['UNKNOWN_QUOTE_TERMS','QUOTE_NOT_CURRENT','CONTEXT_MISMATCH','REFERENCE_UNAVAILABLE']);}
     else {
@@ -162,7 +163,58 @@ function pricingResponse(value:unknown){
       check(BigInt(d.numerator as string)===BigInt(q.amount_minor as string)*BigInt(e.denominator as string)-BigInt(e.numerator as string));
       oneOf(q.claim,['difference_from_provider_listed_reference_not_fairness_verdict']);text(q.message,600,1);
     }
-  }else check(r.quotation===undefined);
+    if(details){
+      const fraction=(v:unknown)=>{const x=object(v,['numerator','denominator']);check(/^-?(0|[1-9]\d{0,39})$/.test(text(x.numerator,41,1))&&x.numerator!=='-0'&&/^[1-9]\d{0,39}$/.test(text(x.denominator,40,1)));return {n:BigInt(x.numerator as string),d:BigInt(x.denominator as string)};};
+      if(q.status!=='compared')Object.values(details).slice(1).forEach(v=>check(v===null));
+      else{
+        const signed=q.difference_from_median as {numerator:string;denominator:string},median=q.reference_median_exact as {numerator:string;denominator:string};
+        const n=BigInt(signed.numerator),d=BigInt(signed.denominator),abs=fraction(details.absolute_difference);
+        check(abs.n>=0n&&abs.n*d===(n<0n?-n:n)*abs.d);
+        if(BigInt(median.numerator)===0n)check(details.percentage_difference===null);
+        else{const pct=fraction(details.percentage_difference);check(pct.n*BigInt(median.numerator)===n*100n*pct.d);}
+        oneOf(details.median_relation,[n<0n?'below':n>0n?'above':'equal']);oneOf(details.interval_position,['above','below','within']);text(details.message,1000,1);
+      }
+      const src=object(r.source,['evidence_version','catalogue_version','admitted_classes']);
+      oneOf(src.evidence_version,['pricing-aggregate-evidence-v3']);text(src.catalogue_version,80,1);
+      array(src.admitted_classes,v=>oneOf(v,['provider_declared','independently_verified']),2,1);
+      if(r.provider_price!==undefined){
+        const price=r.provider_price as Record<string,unknown>;
+        if(price.status==='available'){
+          object(price,['status','service_id','provider_id','amount_minor','currency','source_class','confirmed_at','claim']);
+          uuid(price.service_id);uuid(price.provider_id);money(price.amount_minor);priceCurrency(price.currency);timestamp(price.confirmed_at);
+          check(c.comparison!==null);
+          const expected=(c.comparison as {currency:Record<string,unknown>}).currency,actual=price.currency as Record<string,unknown>;
+          check(['code','fraction_digits','registry_version'].every(k=>actual[k]===expected[k]));
+          oneOf(price.source_class,src.admitted_classes as string[]);oneOf(price.claim,['current_provider_listing_not_paid_job_price']);
+        }else{object(price,['status']);oneOf(price.status,['not_requested','unavailable']);}
+      }
+      const choice=object(r.scope_choice,['status','question','options']);oneOf(choice.status,['confirmed','required']);
+      nullable(choice.question,v=>text(v,400,1));const options=array(choice.options,v=>{const x=object(v,['id','label']);text(x.id,80,1);text(x.label,160,1);},256);
+      check(choice.status==='required'?choice.question!==null&&p.outcome!=='ok':choice.question===null&&options.length===0);
+      const an=object(r.analytics,['schema_version','population','policy_version','history','time','demand','forecast']);
+      oneOf(an.schema_version,['pricing-observed-analytics-v1']);oneOf(an.population,[source.population]);nullable(an.policy_version,v=>text(v,80,1));
+      const history=object(an.history,['status','periods','change','claim']);oneOf(history.status,['observed_changes','insufficient_history','unavailable']);
+      oneOf(history.claim,['observed_provider_listing_changes_not_market_trend']);
+      const periods=array(history.periods,v=>{const x=object(v,['start','end','provider_count','sample_count','median_minor','median_exact']);timestamp(x.start);timestamp(x.end);check((x.start as string)<(x.end as string));integer(x.provider_count,2,256);integer(x.sample_count,2,256);check((x.provider_count as number)<=(x.sample_count as number));money(x.median_minor);const f=fraction(x.median_exact);check(f.n>=0n&&f.d<=8n);},12);
+      if(history.status==='observed_changes'){check(periods.length>=2);const change=fraction(history.change),first=fraction((periods[0] as Record<string,unknown>).median_exact),last=fraction((periods.at(-1) as Record<string,unknown>).median_exact);check(change.n*first.d*last.d===(last.n*first.d-first.n*last.d)*change.d);}
+      else check(periods.length===0&&history.change===null);
+      const time=object(an.time,['status','timezone','dynamic_surcharges','message']);oneOf(time.status,['observed_period_comparison','insufficient_data','unavailable']);oneOf(time.timezone,['UTC']);oneOf(time.dynamic_surcharges,['unsupported']);text(time.message,300,1);
+      check((time.status==='observed_period_comparison')===(history.status==='observed_changes'));
+      const demand=object(an.demand,['status','definition','timezone','buckets']);oneOf(demand.status,['observed','insufficient_history','low_volume','incomplete_period','unavailable']);oneOf(demand.definition,['first_submitted_request_including_later_cancellations']);oneOf(demand.timezone,['UTC']);
+      const buckets=array(demand.buckets,v=>{const x=object(v,['start','end','count']);timestamp(x.start);timestamp(x.end);integer(x.count,0,1000000);check(Date.parse(x.end as string)-Date.parse(x.start as string)===86400000);},366);
+      if(demand.status!=='observed')check(buckets.length===0);
+      const forecast=an.forecast as Record<string,unknown>;
+      if(forecast.status==='forecast'){
+        object(forecast,['status','method','start','end','predicted_count','holdout_buckets','mae','naive_mae','claim']);
+        check(demand.status==='observed'&&buckets.length>0);timestamp(forecast.start);timestamp(forecast.end);
+        check(forecast.start===(buckets.at(-1) as Record<string,unknown>).end&&Date.parse(forecast.end as string)-Date.parse(forecast.start as string)===86400000);
+        integer(forecast.predicted_count,0,1000000);integer(forecast.holdout_buckets,2,90);
+        const mae=fraction(forecast.mae),naive=fraction(forecast.naive_mae);check(mae.n>=0n&&naive.n>=0n&&mae.n*naive.d<=naive.n*mae.d);
+        oneOf(forecast.claim,['baseline_estimate_not_validated_market_accuracy']);
+      }else{object(forecast,['status','method']);oneOf(forecast.status,['insufficient_history','model_quality_insufficient','unavailable']);}
+      oneOf(forecast.method,['seasonal_naive_v1']);
+    }else check(r.source===undefined&&r.scope_choice===undefined&&r.analytics===undefined&&r.provider_price===undefined);
+  }else check(r.quotation===undefined&&r.source===undefined&&r.scope_choice===undefined&&r.analytics===undefined&&r.provider_price===undefined);
 }
 function publicResponse(value: unknown) {
   check(value !== null && typeof value === 'object');

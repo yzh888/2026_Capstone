@@ -49,5 +49,6 @@ const executionUpdateSchema = z.object({
   output_tokens: z.number().int().nonnegative().nullable(),
   duration_ms: z.number().int().nonnegative().optional(),
   stop_code: z.string().regex(/^[A-Z][A-Z0-9_]{0,79}$/).optional(),
+  sdk_failure: require('../schemas/sdk-failure.schema').sdkFailureSchema.optional(),
 }); // Deliberately strips all non-operational keys.
 module.exports = { initialTaskState, requestHash, executionMetadata, executionUpdateSchema };

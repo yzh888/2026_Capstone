@@ -9,8 +9,8 @@ export interface AiContext {
   starts_at?: string | null; ends_at?: string | null; timezone?: string | null;
 }
 export interface CreateConversationInput { client_request_id: string; locale?: string | null; timezone?: string | null }
-export type PricingSelection = {service_id:string}|{quote_id:string};
-export interface SubmitMessageInput { client_request_id: string; expected_revision: number; text: string; context?: AiContext | null; pricing_selection?: PricingSelection; pricing_response_version?: 'pricing-product-v1' }
+export type PricingSelection = {service_id:string}|{quote_id:string}|{package_id:string};
+export interface SubmitMessageInput { client_request_id: string; expected_revision: number; text: string; context?: AiContext | null; pricing_selection?: PricingSelection; pricing_response_version?: 'pricing-product-v1'|'pricing-product-v2' }
 export interface AiTaskState {
   problem_description: string | null; category_ids: string[]; location_ref: string | null;
   budget_min_minor: number | null; budget_max_minor: number | null; currency: string | null;
@@ -58,7 +58,17 @@ export interface PricingResponse {
     reasons:string[];limitations:{code:string;message:string}[];computed_at:string;expires_at:string;
     context:unknown;data_source:unknown;accounting:unknown;freshness:unknown;method:unknown};
   metadata:{schema_version:'ai-v3-pricing-response-v1a';prompt_version:string;location_authority:LocationAuthority;validated_at:string};
-  product_version?:'pricing-product-v1';quotation?:{status:'not_requested'|'cannot_compare'|'compared';message?:string;reason?:string};
+  product_version?:'pricing-product-v1'|'pricing-product-v2';
+  quotation?:{status?:'not_requested'|'cannot_compare'|'compared';message?:string|null;reason?:string;comparison?:{status:'not_requested'|'cannot_compare'|'compared';reason?:string}};
+  source?:{evidence_version:'pricing-aggregate-evidence-v3';catalogue_version:string;admitted_classes:('provider_declared'|'independently_verified')[]};
+  scope_choice?:{status:'confirmed'|'required';question:string|null;options:{id:string;label:string}[]};
+  provider_price?:{status:'not_requested'|'unavailable'}|{status:'available';service_id:string;provider_id:string;amount_minor:string;
+    currency:{code:string;fraction_digits:number;registry_version:string};source_class:'provider_declared'|'independently_verified';confirmed_at:string;claim:'current_provider_listing_not_paid_job_price'};
+  analytics?:{schema_version:'pricing-observed-analytics-v1';population:'synthetic_fixture'|'marketplace_public_listings';policy_version:string|null;
+    history:{status:'observed_changes'|'insufficient_history'|'unavailable';periods:{start:string;end:string;provider_count:number;sample_count:number;median_minor:string;median_exact:{numerator:string;denominator:string}}[];change:{numerator:string;denominator:string}|null;claim:string};
+    time:{status:string;timezone:'UTC';dynamic_surcharges:'unsupported';message:string};
+    demand:{status:string;definition:string;timezone:'UTC';buckets:{start:string;end:string;count:number}[]};
+    forecast:{status:string;method:string;start?:string;end?:string;predicted_count?:number;claim?:string}};
 }
 export type PublicResponse = TaskResponse | GroundedResponse | PricingResponse;
 export interface AiConversation { id: string; state_revision: number; task_state: AiTaskState; created_at: string; updated_at: string }

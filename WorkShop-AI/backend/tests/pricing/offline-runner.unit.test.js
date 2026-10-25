@@ -39,9 +39,10 @@ test('missing deny setup fails closed', () => {
 test('missing Jest test identity fails closed', () => {
   expect(loadGuard(undefined).run).toThrow('test identity');
 });
-test('manifest has exact original 19+6 and no PostgreSQL or guard modules', () => {
+test('manifest keeps original 19+6 plus guarded characterization, without SQL or guard modules', () => {
   expect(manifest.pricing).toHaveLength(19); expect(manifest.regressions).toHaveLength(6);
-  expect(new Set([...manifest.pricing, ...manifest.regressions, ...manifest.characterization]).size).toBe(29);
+  expect(manifest.characterization).toContain('tests/pricing/package-resolution.unit.test.js');
+  expect(new Set([...manifest.pricing, ...manifest.regressions, ...manifest.characterization]).size).toBe(31);
   expect(JSON.stringify(manifest)).not.toMatch(/postgres|[A-Z]:[\\/]/i);
 });
 test.each(['pg','openai','stripe'])('%s SDK import is denied in actual Jest lifecycle', name => {

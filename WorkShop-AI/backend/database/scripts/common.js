@@ -40,6 +40,19 @@ function readSqlFile(file) {
   };
 }
 
+// Numeric allocations can have gaps in an isolated team checkout. Prefixes
+// must still be unique and strictly ordered; filenames/checksums identify the
+// actual applied history. No missing migration content is manufactured.
+function validateMigrationOrder(files) {
+  let previous = 0;
+  for (const file of files) {
+    const match = /^(\d{3})_[a-z0-9_]+\.sql$/.exec(file.filename);
+    const prefix = match ? Number(match[1]) : 0;
+    if (prefix <= previous) throw new Error(`Migration prefixes must be unique and ordered: ${file.filename}`);
+    previous = prefix;
+  }
+}
+
 module.exports = {
   calculateChecksum,
   createMigrationTableSql,
@@ -47,5 +60,6 @@ module.exports = {
   migrationDirectory,
   readSqlFile,
   seedDirectory,
+  validateMigrationOrder,
 };
 

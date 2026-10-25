@@ -10,6 +10,8 @@ const {declarationInputSchema,reviewInputSchema}=require('../pricing/declaration
 function createPricingDeclarationRouter(service=createDeclarationService({transaction:withTransaction})){
   const router=express.Router(),params=z.object({kind:z.enum(['service','quote']),id:z.string().uuid()}).strict();
   router.use(authenticate);
+  router.get('/:kind/:id/review',requireRole('admin'),validateRequest({params}),asyncHandler(async(req,res)=>
+    res.json({pricing:await service.getReview(req.params.kind,req.params.id,req.auth.userId)})));
   router.get('/:kind/:id',requireRole('provider'),validateRequest({params}),asyncHandler(async(req,res)=>
     res.json({pricing:await service.get(req.params.kind,req.params.id,req.auth.userId)})));
   router.put('/:kind/:id',requireRole('provider'),validateRequest({params,body:declarationInputSchema}),asyncHandler(async(req,res)=>

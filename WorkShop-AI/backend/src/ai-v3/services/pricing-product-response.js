@@ -14,7 +14,7 @@ const productResponseSchema=z.object({...pricingPublicResponseSchema.shape,produ
         ctx.addIssue({code:'custom',message:'Quotation must use the grounded reference.'});
     }
   });
-const supportedPricingResponseSchema=z.union([pricingPublicResponseSchema,productResponseSchema]);
+const supportedPricingResponseSchema=z.union([pricingPublicResponseSchema,productResponseSchema,require('./pricing-extended-response').extendedResponseSchema]);
 function createQuotationFinalizer({loadSelection,loadContext,clock}){
   const proofs=new WeakMap();
   async function current(scope,client,result){

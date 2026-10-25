@@ -5,6 +5,12 @@ const {declarationInputSchema,reviewInputSchema}=require('./declaration-contract
 function createDeclarationService({transaction,repo=repository}){
   if(typeof transaction!=='function')throw new TypeError('Backend transaction required.');
   return {
+    getReview(kind,id,userId){return transaction(async client=>{
+      const row=await repo.readSource(kind,id,userId,client,{reviewer:true});
+      return {declaration_id:row.declaration_id,source_revision:row.source_revision,amount_minor:row.amount_minor,
+        currency:row.currency,details:repo.currentDeclaration(row),confirmed_at:row.confirmed_at,
+        review_status:repo.currentDeclaration(row)?row.review_status:'unknown'};
+    });},
     get(kind,id,userId){return transaction(async client=>{
       const row=await repo.readSource(kind,id,userId,client,{provider:true});
       return {source_revision:row.source_revision,amount_minor:row.amount_minor,currency:row.currency,

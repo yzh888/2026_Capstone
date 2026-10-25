@@ -21,6 +21,7 @@ import { ProviderServicesPage } from "./pages/ProviderServicesPage";
 import { PublicProviderProfilePage } from "./pages/PublicProviderProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { SearchPage } from "./pages/SearchPage";
+import { AssistantPage } from './pages/AssistantPage';
 import { SearchResultsPage } from "./pages/SearchResultsPage";
 import { ServiceComparisonPage } from "./pages/ServiceComparisonPage";
 import { CustomerRequestsPage } from "./pages/CustomerRequestsPage";
@@ -76,6 +77,7 @@ export default function App() {
             <Route path="/customer/dashboard" element={<Navigate to="/customer/search" replace />} />
             <Route path="/customer/account" element={<ProfilePage workspace="customer" />} />
             <Route path="/customer/search" element={<SearchPage />} />
+            <Route path="/customer/assistant/:conversationId?" element={<AssistantPage />} />
             <Route path="/customer/search/results" element={<SearchResultsPage />} />
             <Route path="/customer/search/compare" element={<ServiceComparisonPage />} />
             <Route path="/customer/bookings" element={<BookingsPage role="customer" />} />

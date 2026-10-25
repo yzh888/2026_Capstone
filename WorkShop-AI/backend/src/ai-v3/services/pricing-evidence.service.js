@@ -14,6 +14,7 @@ const {TOOL_NAME,TOOL_VERSION,ownerSchema,authoritySchema,manifestSchema,envelop
 const {MANIFEST_VERSION,EVIDENCE_VERSION,SOURCE_BINDING_VERSION,manifestR2Schema,envelopeR2Schema,
   storedEventR2Schema}=require('../schemas/pricing-evidence-r2.schema');
 const equal=(a,b)=>canonicalStringify(a)===canonicalStringify(b);
+const {EVIDENCE_V3,manifestV3Schema,envelopeV3Schema,storedEventV3Schema}=require('../schemas/pricing-evidence-v3.schema');
 const fail=code=>{throw new PricingEvidenceError(code);};
 const captureSchema=z.object({capture_version:z.literal('pricing-source-capture-v1'),
   analysis_input:analysisInputSchema,outcome:outcomeSchema,acquisition:acquisitionSchema.nullable()}).strict();
@@ -106,8 +107,12 @@ function convertCapturedReceiptR2({receipt,result}){
   return boundedParse(manifestR2Schema,{...receipt,manifest_version:MANIFEST_VERSION,
     receipt_digest:digest(receipt),population_provenance_state:state},48000);
 }
-function expectedEnvelope(event,authority,verified,id,r2=false){
-  const {receipt,result}=verified,manifest=r2?convertCapturedReceiptR2(verified):convertVerifiedReceipt(receipt);
+function expectedEnvelope(event,authority,verified,id,r2=false,r3=false){
+  const {receipt,result}=verified,manifest=r3?manifestV3Schema.parse({...receipt,
+    manifest_version:'pricing-provenance-manifest-v3',receipt_digest:digest(receipt),
+    configuration:verified.configuration,configuration_digest:verified.configuration_digest,
+    declaration_digest:verified.declaration_digest,population_provenance_state:verified.population})
+    :r2?convertCapturedReceiptR2(verified):convertVerifiedReceipt(receipt);
   const evidence={id,kind:'pricing_aggregate',evidence_version:r2?EVIDENCE_VERSION:'pricing-aggregate-evidence-v1a',tool_event_id:event.id,
     tool_name:TOOL_NAME,tool_version:TOOL_VERSION,owner_scope:authority.owner_scope,
     location_authority_revision:authority.state.metadata.location_authority.revision,
@@ -115,9 +120,10 @@ function expectedEnvelope(event,authority,verified,id,r2=false){
     algorithm_version:result.algorithm_version,policy_version:result.policy_version,policy_digest:result.policy_digest,
     outcome:result.status,result_digest:digest(result),analytical_digest:analyticalDigest(result),manifest_digest:digest(manifest),manifest,
     source_binding_version:r2?SOURCE_BINDING_VERSION:'pricing-acquisition-to-manifest-v1',source_snapshot_digest:receipt.source_snapshot_digest,
-    ...(r2?{population_provenance_state:manifest.population_provenance_state}:{}),
+    ...(r2&&!r3?{population_provenance_state:manifest.population_provenance_state}:{}),
     observed_at:result.computed_at,expires_at:result.expires_at};
-  return boundedParse(r2?envelopeR2Schema:envelopeSchema,{tool_event_id:event.id,tool_name:TOOL_NAME,tool_version:TOOL_VERSION,status:'ok',
+  if(r3){evidence.evidence_version=EVIDENCE_V3;evidence.source_binding_version='pricing-acquisition-to-manifest-v3';}
+  return boundedParse(r3?envelopeV3Schema:r2?envelopeR2Schema:envelopeSchema,{tool_event_id:event.id,tool_name:TOOL_NAME,tool_version:TOOL_VERSION,status:'ok',
     task_revision:authority.owner_scope.task_revision,observed_at:result.computed_at,expires_at:result.expires_at,
     data:{schema_version:'pricing-tool-data-v1a',insight_ref:id,result},evidence:[evidence],error:null},60000);
 }
@@ -133,7 +139,7 @@ function verifyEventIdentity(event,scope){
 // backend-owned dependencies. No caller/model can submit a raw evidence object.
 // sourceCapture.load returns the ORIGINAL bounded acquisition/input, not a fresh
 // DB query. Verifying that original artifact is not D2 final re-grounding.
-function createEvidenceService({mode='production',clock,authorityProvider,eventRepository,sourceCapture,ids=randomUUID}={},r2=false){
+function createEvidenceService({mode='production',clock,authorityProvider,eventRepository,sourceCapture,sourceAdapter,ids=randomUUID}={},r2=false,r3=false){
   const enabled=mode==='offline_mock';
   if(enabled&&[clock,authorityProvider?.resolve,eventRepository?.get,sourceCapture?.load,ids].some(f=>typeof f!=='function'))throw new TypeError('Trusted offline evidence dependencies required.');
   async function load(eventId,scope,client){
@@ -144,14 +150,21 @@ function createEvidenceService({mode='production',clock,authorityProvider,eventR
     const raw=await boundedCall(()=>authorityProvider.resolve(scope,client),{clock,deadline_at:lookupDeadline});
     const now=instantSchema.parse(clock()),authority=validateAuthority(raw,scope,now);
     const runtime={clock,deadline_at:authority.deadline_at};
-    const schema=r2?z.union([storedEventSchema,storedEventR2Schema]):storedEventSchema;
+    const schema=r3?z.union([storedEventSchema,storedEventR2Schema,storedEventV3Schema]):r2?z.union([storedEventSchema,storedEventR2Schema]):storedEventSchema;
     const event=boundedParse(schema,await boundedCall(()=>eventRepository.get(eventId,client),runtime),65536);
     if(event.id!==eventId)fail('PRICING_EVENT_MISMATCH');
     verifyEventIdentity(event,scope);
     return {event,authority,runtime,now};
   }
   async function source(event,authority,runtime,client){
-    return verifyCapturedSource(await boundedCall(()=>sourceCapture.load(event,client),runtime),authority);
+    const capture=await boundedCall(()=>sourceCapture.load(event,client),runtime);
+    if(capture.capture_version==='pricing-source-capture-v3'){
+      if(!r3||sourceAdapter?.evidenceVersion!=='r3')fail('PRICING_MANIFEST_UNSUPPORTED');
+      const verified=sourceAdapter.verify(capture,authority);
+      await boundedCall(()=>sourceAdapter.revalidateConfiguration(authority.owner_scope,client,verified.configuration_digest),runtime);
+      return {...verified,configuration:capture.configuration};
+    }
+    return verifyCapturedSource(capture,authority);
   }
   return Object.freeze({
     async create(eventId,scope,client){
@@ -160,7 +173,7 @@ function createEvidenceService({mode='production',clock,authorityProvider,eventR
         if(event.status!=='processing'||event.result!==null||event.task_revision!==scope.task_revision
           ||event.arguments.analysis_context_hash!==authority.context.context_hash)fail('PRICING_EVENT_MISMATCH');
         const verified=await source(event,authority,runtime,client);
-        const envelope=expectedEnvelope(event,authority,verified,ids(),r2);
+        const envelope=expectedEnvelope(event,authority,verified,ids(),r2,r3);
         if(envelope.observed_at>clock()||envelope.expires_at<=clock())fail('PRICING_EVIDENCE_EXPIRED');
         return envelope; // Caller may persist only through a separately validated Pricing event adapter.
       }catch(error){if(error instanceof PricingEvidenceError)throw error;throw new PricingEvidenceError();}
@@ -181,7 +194,8 @@ function createEvidenceService({mode='production',clock,authorityProvider,eventR
         if(event.arguments.analysis_context_hash!==authority.context.context_hash
           ||envelope.evidence[0].query_context_hash!==queryContextHash(authority,event.arguments))fail('PRICING_CONTEXT_MISMATCH');
         const amended=envelope.evidence[0].evidence_version===EVIDENCE_VERSION;
-        const expected=expectedEnvelope(event,authority,await source(event,authority,runtime,client),envelope.data.insight_ref,amended);
+        const v3=envelope.evidence[0].evidence_version===EVIDENCE_V3;
+        const expected=expectedEnvelope(event,authority,await source(event,authority,runtime,client),envelope.data.insight_ref,amended,v3);
         if(!equal(envelope,expected))fail('PRICING_EVIDENCE_MISMATCH');
         if(envelope.expires_at<=clock())fail('PRICING_EVIDENCE_EXPIRED');
         return {kind:'current',envelope};
@@ -192,4 +206,5 @@ function createEvidenceService({mode='production',clock,authorityProvider,eventR
 // Version choice is Backend composition, never a model/client provenance input.
 function createPricingEvidenceService(options){return createEvidenceService(options);}
 function createPricingEvidenceR2Service(options){return createEvidenceService(options,true);}
-module.exports={createPricingEvidenceService,createPricingEvidenceR2Service,verifyCapturedSource,convertVerifiedReceipt,queryContextHash,sourceLeaf};
+function createPricingEvidenceV3Service(options){return createEvidenceService(options,true,true);}
+module.exports={createPricingEvidenceService,createPricingEvidenceR2Service,createPricingEvidenceV3Service,verifyCapturedSource,convertVerifiedReceipt,queryContextHash,sourceLeaf};

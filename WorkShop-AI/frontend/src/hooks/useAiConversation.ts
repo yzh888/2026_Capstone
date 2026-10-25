@@ -167,7 +167,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     return () => clearTimeout(timer);
   }, [view.cooldownUntil]);
 
-  async function perform(text?: string, context?: AiContext | null, onAdmitted?: (turnId: string) => void, pricing?: {selection?: SubmitMessageInput['pricing_selection']}) {
+  async function perform(text?: string, context?: AiContext | null, onAdmitted?: (turnId: string) => void, pricing?: {selection?: SubmitMessageInput['pricing_selection'];version?:SubmitMessageInput['pricing_response_version']}) {
     if (!owner || busy.current || current.current.freshness === 'unconfirmed' || rejected.current || current.current.cooldownUntil > Date.now() || (routeId && !current.current.conversation)) return;
     if (text !== undefined && (pending.current || !text.trim() || text.trim().length > 2000 || ['loading', 'processing', 'sending', 'uncertain'].includes(current.current.phase))) return;
     if (text === undefined && !pending.current && !creation.current) return;
@@ -181,7 +181,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
         creation.current ??= { client_request_id: crypto.randomUUID(), locale: navigator.language || null, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null };
         // Preserve the first user action even if the create response is lost.
         if (!pending.current) pending.current = { client_request_id: crypto.randomUUID(), expected_revision: 0, text: text!.trim(), context: structuredClone(context ?? null),
-          ...(pricing?{pricing_response_version:'pricing-product-v1' as const,...(pricing.selection?{pricing_selection:structuredClone(pricing.selection)}:{})}:{}) };
+          ...(pricing?{pricing_response_version:pricing.version??'pricing-product-v1',...(pricing.selection?{pricing_selection:structuredClone(pricing.selection)}:{})}:{}) };
         const conversation = await aiV3Api.create(creation.current, signal);
         signal.throwIfAborted(); localId.current = conversation.id;
         update({ conversation, recoveryAvailable: true });
@@ -191,7 +191,8 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
         // in flight. The same-ID route handoff above preserves this receipt.
         createdCallback.current?.(conversation.id);
       }
-      pending.current ??= { client_request_id: crypto.randomUUID(), expected_revision: current.current.conversation!.state_revision, text: text!.trim(), context: structuredClone(context ?? null) };
+      pending.current ??= { client_request_id: crypto.randomUUID(), expected_revision: current.current.conversation!.state_revision, text: text!.trim(), context: structuredClone(context ?? null),
+        ...(pricing?{pricing_response_version:pricing.version??'pricing-product-v1',...(pricing.selection?{pricing_selection:structuredClone(pricing.selection)}:{})}:{}) };
       const result = await aiV3Api.submit(localId.current!, pending.current, signal);
       signal.throwIfAborted();
       delivered = true;
@@ -257,7 +258,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
     canSend: Boolean(owner) && visible.freshness !== 'unconfirmed' && !rejected.current && (!routeId || Boolean(visible.conversation)) && !pending.current && !['loading', 'sending', 'processing', 'uncertain'].includes(visible.phase) && visible.cooldownUntil <= Date.now(),
     canRetry: visible.freshness !== 'unconfirmed' && visible.phase === 'uncertain' && Boolean(pending.current) && visible.cooldownUntil <= Date.now(),
     setDraft: (draft: string) => update({ draft }),
-    send: (text: string, context?: AiContext | null, onAdmitted?: (turnId: string) => void, pricing?: {selection?: SubmitMessageInput['pricing_selection']}) => perform(text, context, onAdmitted, pricing),
+    send: (text: string, context?: AiContext | null, onAdmitted?: (turnId: string) => void, pricing?: {selection?: SubmitMessageInput['pricing_selection'];version?:SubmitMessageInput['pricing_response_version']}) => perform(text, context, onAdmitted, pricing),
     retry: () => perform(), reload, remove,
     startNew: () => { controller.current.abort(); controller.current = new AbortController(); busy.current = false; pending.current = null; admissionCallback.current = null; rejected.current = null; creation.current = null; acknowledgedTurn.current = null; localId.current = undefined; update(empty(owner)); },
   };

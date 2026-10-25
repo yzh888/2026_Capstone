@@ -104,6 +104,7 @@ app.use('/api/v1/users', userRouter);
 app.use('/api/v1/categories', categoryRouter);
 app.use('/api/v1/services', serviceRouter);
 app.use('/api/v1/pricing-declarations', require('./routes/pricing-declaration.routes').createPricingDeclarationRouter());
+app.use('/api/v1/admin/pricing-registry', require('./routes/pricing-registry.routes').createPricingRegistryRouter());
 app.use(
   '/api/v1/location-suggestions',
   rateLimit({

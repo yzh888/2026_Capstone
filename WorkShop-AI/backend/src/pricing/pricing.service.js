@@ -135,4 +135,4 @@ function createPricingService({environment,clock,contextProvider,policyRegistry,
     },
   });
 }
-module.exports={createPricingService,normalizeListingRow};
+module.exports={createPricingService,normalizeListingRow,canAcquire};

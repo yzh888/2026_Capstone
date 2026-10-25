@@ -16,14 +16,18 @@ const comparisonSchema=z.discriminatedUnion('status',[
 ]).superRefine((v,ctx)=>{if(v.status==='compared'&&(v.message!==comparisonMessage(v)
   ||BigInt(v.difference_from_median.numerator)!==BigInt(v.amount_minor)*BigInt(v.reference_median_exact.denominator)-BigInt(v.reference_median_exact.numerator)
   ||v.difference_from_median.denominator!==v.reference_median_exact.denominator))ctx.addIssue({code:'custom',message:'Invalid exact quotation comparison.'});});
-async function compareOwnedQuotation({quoteId,userId,context,result,client,now,reader=readSource}){
+async function compareOwnedQuotation({quoteId,userId,context,result,client,now,reader=readSource,policy}){
   if(!quoteId)return {status:'not_requested'};
   const row=await reader('quote',quoteId,userId,client,{lock:true}),details=currentDeclaration(row);
   const cannot=reason=>({status:'cannot_compare',reason});
   if(row.status!=='pending'||row.request_currency&&row.request_currency!==row.currency
     ||['cancelled','closed','booked'].includes(row.request_status)
     ||row.expires_at&&new Date(row.expires_at).toISOString()<=now)return cannot('QUOTE_NOT_CURRENT');
-  if(!details||row.review_status==='rejected')return cannot('UNKNOWN_QUOTE_TERMS');
+  if(!details||row.review_status==='rejected'||row.confirmed_by!==undefined&&row.confirmed_by!==row.provider_user_id)
+    return cannot('UNKNOWN_QUOTE_TERMS');
+  if(policy&&(!require('./schemas').instantSchema.safeParse(row.confirmed_at).success
+    ||row.confirmed_at>now||Date.parse(now)-Date.parse(row.confirmed_at)>=policy.max_price_age_seconds*1000))
+    return cannot('UNKNOWN_QUOTE_TERMS');
   if(row.service_eligible===false)return cannot('CONTEXT_MISMATCH');
   const target=context.comparison;
   if(!target||row.category_id!==target.category_id||row.currency!==target.currency.code

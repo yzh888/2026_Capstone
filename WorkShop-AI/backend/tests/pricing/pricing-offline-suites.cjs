@@ -30,10 +30,12 @@ const regressions = Object.freeze([
   "tests/ai-v3-objective-change.unit.test.js"
 ]);
 const characterization = Object.freeze([
+  "tests/pricing/package-resolution.unit.test.js",
   "tests/pricing/coordinate-precision.unit.test.js",
   "tests/pricing/offline-runner.unit.test.js",
   "tests/pricing/exact-coordinate.unit.test.js",
-  "tests/pricing/pricing-product.unit.test.js"
+  "tests/pricing/pricing-product.unit.test.js",
+  "tests/pricing/pricing-functional.unit.test.js"
 ]);
 const root = path.resolve(__dirname, '../..');
 const guarded = new Set([...pricing, ...characterization].map(p => path.resolve(root, p)));

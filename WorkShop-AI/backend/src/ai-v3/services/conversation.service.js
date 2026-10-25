@@ -320,10 +320,9 @@ function createConversationService(options = {}) {
           const pricingResponse=message.role==='assistant'&&message.structured_content?.status==='pricing_analysis';
           if(pricingResponse){
             if(!pricing)throw new AppError(409,'PRICING_COMPATIBILITY_CONFLICT','Saved response requires its original supported contract.');
-            historyTicket??=await pricing.admitRequest({user_id:userId,conversation_id:id},client,
-              message.structured_content.product_version?{pricing_response_version:message.structured_content.product_version}:undefined);
             const origin=await messages.findTurn(id,message.turn_id,client);
-            pricing.readSaved(message.structured_content,origin,historyTicket);
+            historyTicket??=await pricing.admitHistory({user_id:userId,conversation_id:id},client);
+            pricing.readHistory(message.structured_content,origin,historyTicket);
           }
           projected.push(publicMessage(message,pricingResponse));
         }

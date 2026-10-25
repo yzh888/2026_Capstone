@@ -16,13 +16,19 @@ function purpose(clause) {
 }
 // Bounded English declarations. Unrecognized location instructions are never
 // interpreted as authorization; unrelated requirements are not a revocation.
-function ordinaryRequirement(quote) {
+function ordinaryRequirement(quote, activeScope) {
   // These clauses preserve existing authority only. They never authorize a
   // location, and unparsed public place mentions are checked separately.
   return purpose(quote)
+    // Scope-only answers preserve active authority, never establish or revive
+    // it (including via a carried form). Full-clause matches leave extra
+    // destination/withdrawal wording and public-place checks fail-closed.
+    || activeScope && (/^I mean (?:a |an |the )?(?:standard )?(?:(?:plumbing|electrical|cleaning|painting|faucet|tap|drain) )?(?:job|repair|installation|service)(?:,\s*(?:fixed price|hourly)(?: for (?:one|two|[1-9]\d{0,3}) (?:jobs?|hours?))?)?$/iu.test(quote)
+      || /^The (?:materials|labou?r|tax|travel) (?:is|are) (?:included|excluded)$/iu.test(quote))
     // A price-comparison question changes no destination. Keep this bounded;
     // unparsed destinations and catalogue-place mentions are still checked.
-    || /^Is the quotation I received reasonable compared with comparable local listings$/iu.test(quote)
+      || /^Is the (?:quotation I received reasonable compared with comparable local listings|quote I received higher than comparable local listings)$/iu.test(quote)
+    || /^(?:Please )?find (?:a |an |some )?(?:local )?(?:service )?providers?$/iu.test(quote)
     || /^(?:Actually,\s*)?(?:The|My|Our|It)\b.*\b(?:leaks?|drips?|clogged|broken|damaged|noisy|blocked|working|works|pressure|temperature|stops?|starts?)\b/iu.test(quote)
     || /^(?:Please )?(?:update|reconsider|explain|compare|describe|show|tell)\b.*\b(?:requirements?|needs?|provider|service|price|cost|repair|details?|recommendation)\b/iu.test(quote)
     || /^(?:What|How|Can you|Could you)\b.*\b(?:price|cost|requirements?|provider|service|repair|details?|recommendation)\b/iu.test(quote)
@@ -36,14 +42,14 @@ function unparsedDestination(quote) {
   return /\b(?:in|at)\s+|\b(?:here|there|abroad|upstairs|downstairs)\b/iu.test(withoutTime)
     || /\bto\s+(?!(?:repair|fix|install|replace|clean|paint|continue|confirm|explain|update|reconsider|know|see|check|turn)\b)/iu.test(withoutTime);
 }
-function language(body) {
+function language(body, activeScope = false) {
   const items = clauses(body), destinations = [], positions = [], continuations = [];
   const ordinary = [];
   let uncertain = false, withdrawal = false;
   for (const quote of items) {
     // This bounded question refers to existing authority; it supplies no place.
     // With no active location, the normal structured/clarification flow applies.
-    if (/^How much does a plumber cost in my area$/iu.test(quote)) { ordinary.push(quote); continue; }
+      if (/^How much does a plumber (?:normally )?cost in my area$/iu.test(quote)) { ordinary.push(quote); continue; }
     const incidental = quote.match(/^(?:My|Our) (?:friend|sister|brother|mother|father|colleague|neighbour|neighbor) (?:lives?|works?|is|was) in (.+)$/iu);
     if (incidental && placeLabels(incidental[1])
       && !/\b(?:and|but|then|instead|elsewhere|somewhere|not|need|want|service|send|move|change|use|location|destination|address)\b/iu.test(incidental[1])) continue;
@@ -56,10 +62,15 @@ function language(body) {
     if (same) { continuations.push(placeLabels(same[1])); continue; }
     const direct = quote.match(/^(?:Actually,\s*)?(?:I|We) (?:need|want|would like) (.+?) (?:in|at|to) (.+)$/iu);
     const send = quote.match(/^(?:Please\s+)?(?:send|arrange|find|book|schedule) (.+?) (?:in|at|to) (.+)$/iu);
+    // A bounded service-price inquiry explicitly names its comparison destination.
+    // Stage the same owned proof as a declaration; resolution and provenance
+    // validation must still establish authority. No free-form model place trust.
+    const price = quote.match(/^How much does (?:a|an) (plumber|electrician|cleaner|painter|handyman|technician) (?:(?:usually|normally|typically) )?(?:charge|cost) in (.+)$/iu);
     const temporal = direct && /^(?:night|noon|midnight|dawn|dusk|the (?:morning|afternoon|evening))$/iu.test(direct[2]);
     if (!temporal && (direct || send) && purpose('I need ' + (direct || send)[1])) {
       destinations.push(placeLabels((direct || send)[2])); continue;
     }
+    if (price) { destinations.push(placeLabels(price[2])); continue; }
     const position = explicitPlaceLabels(body, quote);
     if (position) { positions.push(position); continue; }
     if (/\b(?:elsewhere|somewhere|wherever|instead|other (?:place|location|address|city|district|town)|another (?:place|location|address|city|district|town)|different (?:place|location|address|city|district|town)|destination|service address)\b/iu.test(quote)
@@ -70,7 +81,7 @@ function language(body) {
       || /\b(?:service|repair|plumber|electrician|provider|technician|job)\b.*\b(?:in|at)\b/iu.test(quote)
       || /\b(?:location|address|destination)\b/iu.test(quote)) {
       if (!temporal) uncertain = true;
-    } else if (!ordinaryRequirement(quote)) uncertain = true;
+    } else if (!ordinaryRequirement(quote, activeScope)) uncertain = true;
     if (unparsedDestination(quote)) uncertain = true;
     ordinary.push(quote);
   }
@@ -100,7 +111,7 @@ async function linkedAnswer(state, turn, conversationId, client, questionId = nu
 }
 async function prepareLocationAuthority(original, turn, { catalog, client, conversationId }) {
   const state = taskStateSchema.parse(original), previous = state.metadata.location_authority;
-  const active = hasActiveLocationAuthority(state), parsed = language(turn.body);
+  const active = hasActiveLocationAuthority(state), parsed = language(turn.body, active);
   // Unknown clauses fail closed. Even recognized requirement grammar cannot
   // hide an unparsed catalogue destination. This query grants no authority and
   // never reads private addresses.

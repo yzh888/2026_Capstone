@@ -37,8 +37,18 @@ function createAiV3Runtime(config, options = {}) {
     } });
 }
 const config = getAiV3RuntimeConfig();
-const runtime = createAiV3Runtime(config);
-const service = createConversationService({ config, runtime });
+const pricing = config.enabled && config.valid
+  ? require('./services/pricing-production').createProductionPricing({transaction:boundedTransaction}) : null;
+function composeService(config,pricing){
+  if(!pricing){
+    const runtime = createAiV3Runtime(config);
+    return createConversationService({config,runtime});
+  }
+  const transaction=pricing.transaction;
+  const runtime=createAiV3Runtime(config,{transaction,pricingIntegration:pricing.integration});
+  return {...createConversationService({config,runtime,transaction}),pricingCapabilities:pricing.pricingCapabilities};
+}
+const service=composeService(config,pricing);
 // Requiring the module does not connect to PostgreSQL or any external AI service.
 const aiV3Router = createRouter(service);
 const initializeAiV3 = () => service.initialize();

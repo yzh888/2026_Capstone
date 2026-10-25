@@ -6,7 +6,7 @@ const {boundedCall}=require('../../pricing/source-contract');
 const {ownerSchema,authoritySchema,internalArgumentsSchema,PricingEvidenceError,boundedParse}=require('../schemas/pricing-evidence.schema');
 const {sourceCaptureSchema,storageRecordSchema,physicalRowSchema,pricingEventDtoSchema,storageErrorSchema,
   TOOL_NAME,TOOL_VERSION,MAX_RESULT_BYTES,MAX_EVENT_BYTES}=require('../schemas/pricing-storage.schema');
-const {createPricingEvidenceService,createPricingEvidenceR2Service,verifyCapturedSource,queryContextHash}=require('../services/pricing-evidence.service');
+const {createPricingEvidenceService,createPricingEvidenceR2Service,createPricingEvidenceV3Service,verifyCapturedSource,queryContextHash}=require('../services/pricing-evidence.service');
 const {requireRetrievalState}=require('../services/eligibility.service');
 const {validateNeedReferences}=require('../services/need-provenance');
 const {hasActiveLocationAuthority}=require('../services/location-authority.service');
@@ -25,15 +25,15 @@ const SQL=Object.freeze({
   finish:"UPDATE ai_tool_events e SET status=$5,result=$6,error_code=$7,finished_at=NOW() FROM ai_conversations c,ai_messages m WHERE e.id=$4 AND e.conversation_id=$2 AND e.turn_id=$3 AND c.id=e.conversation_id AND c.user_id=$1 AND m.id=e.turn_id AND m.conversation_id=e.conversation_id AND m.role='user' AND m.processing_status='processing' AND (m.execution_metadata->>'deadline_at')::timestamptz>clock_timestamp() AND e.status='processing' RETURNING "+projection,
 });
 function receiptFrom(envelope){
-  const e=envelope.evidence[0],{manifest_version,population_provenance_state,receipt_digest,...fields}=e.manifest;
+  const e=envelope.evidence[0],{manifest_version,population_provenance_state,receipt_digest,configuration,configuration_digest,declaration_digest,...fields}=e.manifest;
   return {receipt_version:'pricing-acquisition-receipt-v1',source_snapshot_digest:e.source_snapshot_digest,...fields};
 }
 // No pool, transaction owner or live composition. Every method requires the
 // caller's existing Backend client; that caller owns commit/rollback and locks.
 function createPricingEventRepository(options={}){
-  const {mode='production',clock,turnRepository,authorityProvider,catalog,evidenceVersion='r2'}=options;
+  const {mode='production',clock,turnRepository,authorityProvider,catalog,evidenceVersion='r2',sourceAdapter}=options;
   if(mode==='offline_mock'&&([clock,turnRepository?.scope,authorityProvider?.resolve,catalog?.activeCategories].some(f=>typeof f!=='function')
-    ||!['v1a','r2'].includes(evidenceVersion)))throw new TypeError('Trusted Pricing persistence dependencies required.');
+    ||!['v1a','r2','r3'].includes(evidenceVersion)))throw new TypeError('Trusted Pricing persistence dependencies required.');
   function bind(scopeInput,runtime){
     if(mode!=='offline_mock')fail('PRICING_EVIDENCE_DISABLED');
     const scope=ownerSchema.parse(scopeInput),params=[scope.user_id,scope.conversation_id,scope.turn_id];
@@ -85,7 +85,8 @@ function createPricingEventRepository(options={}){
         const v=record.envelope,e=v.evidence[0];
         if(v.tool_event_id!==row.id||v.task_revision!==row.task_revision||e.location_authority_revision!==a.state.metadata.location_authority.revision
           ||e.query_context_hash!==queryContextHash(a,args)||v.observed_at>clock()||v.expires_at<=clock())fail('PRICING_EVIDENCE_EXPIRED');
-        const verified=verifyCapturedSource(record.original_capture,a);
+        const verified=record.original_capture.capture_version==='pricing-source-capture-v3'&&evidenceVersion==='r3'
+          ?sourceAdapter.verify(record.original_capture,a):verifyCapturedSource(record.original_capture,a);
         if(!equal(verified.result,v.data.result)||!equal(verified.receipt,receiptFrom(v)))fail('PRICING_CAPTURE_MISMATCH');
       }else if(row.status==='processing'){
         if(record!==null||row.error_code!==null)fail();
@@ -126,8 +127,8 @@ function createPricingEventRepository(options={}){
     const completeSuccess=guarded(async(id,rawCapture,client)=>{
       const capture=boundedParse(sourceCaptureSchema,rawCapture,MAX_RESULT_BYTES),event=await get(id,client);
       if(event.status!=='processing')fail('PRICING_EVENT_TERMINAL');
-      const factory=evidenceVersion==='r2'?createPricingEvidenceR2Service:createPricingEvidenceService;
-      const service=factory({mode,clock,authorityProvider,eventRepository,sourceCapture:{load:async()=>capture}});
+      const factory=evidenceVersion==='r3'?createPricingEvidenceV3Service:evidenceVersion==='r2'?createPricingEvidenceR2Service:createPricingEvidenceService;
+      const service=factory({mode,clock,authorityProvider,eventRepository,sourceAdapter,sourceCapture:{load:async()=>capture}});
       const envelope=await run(()=>service.create(id,scope,client));
       const record=boundedParse(storageRecordSchema,{storage_version:'pricing-event-source-record-v1',owner_scope:scope,outcome:'success',
         envelope,original_capture:capture,capture_digest:digest(capture),error:null},MAX_RESULT_BYTES);

@@ -6,6 +6,7 @@ const {
   migrationDirectory,
   readSqlFile,
   seedDirectory,
+  validateMigrationOrder,
 } = require('./common');
 
 const repositoryRoot = path.resolve(__dirname, '../../..');
@@ -832,9 +833,8 @@ function validateDatabaseArtifacts() {
   const migrationFiles = getOrderedSqlFiles(migrationDirectory).map(readSqlFile);
   assert(migrationFiles.length >= 7, `Expected seven migrations, found ${migrationFiles.length}`);
 
-  migrationFiles.forEach((file, index) => {
-    const expectedPrefix = String(index + 1).padStart(3, '0');
-    assert(file.filename.startsWith(`${expectedPrefix}_`), `Migration order gap at ${file.filename}`);
+  validateMigrationOrder(migrationFiles);
+  migrationFiles.forEach((file) => {
     validateBalancedSql(file.sql, file.filename);
   });
 
