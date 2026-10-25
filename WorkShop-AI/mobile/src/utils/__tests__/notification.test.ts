@@ -82,6 +82,17 @@ describe('notificationBody for older notifications', () => {
       .toBe('Hatırlatma: rezervasyonunuz 21 Eki 2026 09:30 UTC tarihinde başlıyor (24 saat içinde).');
   });
 
+  it('translates a new service request and follows a language switch', async () => {
+    const item = notification('service_request_received', { requestId: 'r1' }, 'A customer sent you a new service request.', 'New service request');
+    expect(notificationTitle(item)).toBe('New service request');
+    expect(notificationBody(item)).toBe('A customer sent you a new service request.');
+    await i18n.changeLanguage('tr');
+    expect(notificationTitle(item)).toBe('Yeni hizmet talebi');
+    expect(notificationBody(item)).toBe('Bir müşteri size yeni bir hizmet talebi gönderdi.');
+    await i18n.changeLanguage('en');
+    expect(notificationBody(item)).toBe('A customer sent you a new service request.');
+  });
+
   it('translates fixed bodies and keeps the provider question and unknown types as stored', async () => {
     await i18n.changeLanguage('tr');
     expect(notificationBody(notification('review_reminder'))).toBe('Rezervasyonunuz tamamlandı. Diğer müşterilere yardımcı olmak için bir değerlendirme bırakın.');

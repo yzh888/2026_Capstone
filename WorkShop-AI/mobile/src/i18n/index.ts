@@ -22,7 +22,6 @@ export function currentLanguage(): LanguageCode {
   return isSupportedLanguage(i18n.language) ? i18n.language : DEFAULT_LANGUAGE;
 }
 
-/** The locale used for dates, numbers and currencies in the current language. */
 export function formatLocale() {
   return localeForLanguage(currentLanguage());
 }

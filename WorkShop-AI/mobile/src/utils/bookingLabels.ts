@@ -5,7 +5,6 @@ import type { Location } from '../types/serviceRequests';
 import type { UserMessage } from './errors';
 import { formatDateTime, formatMoney } from './format';
 
-/** The label shown for a booking status; the status value itself is never changed. */
 export function bookingStatusLabel(status: BookingStatus) {
   return i18n.t(`bookings.status.${status}`, { defaultValue: status });
 }
@@ -24,7 +23,6 @@ export function formatBookingLocation(location: Location | null) {
   return [location.address, location.district, location.city].filter(Boolean).join(', ');
 }
 
-/** Message for an error while loading or cancelling a booking on the customer detail screen. */
 export function customerBookingError(error: unknown): UserMessage {
   if (error instanceof ApiError) {
     if (error.code === 'BOOKING_NOT_FOUND') return { key: 'bookings.errors.BOOKING_NOT_FOUND' };

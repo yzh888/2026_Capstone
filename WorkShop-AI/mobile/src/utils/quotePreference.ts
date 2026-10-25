@@ -44,7 +44,6 @@ export function preferenceErrors(date: string, window: string, now = Date.now())
   else if (!windowAvailable(date, window, now)) errors.preferredWindow = `${VALIDATION}.windowInvalid`;
   return errors;
 }
-/** Display only: the weekday and date follow the app language; the stored values stay unchanged. */
 export function formatPreference(date: string, window: string) {
   const interval = preferredInterval(date, window);
   if (!interval) return i18n.t('requests.createSheet.choosePreference');

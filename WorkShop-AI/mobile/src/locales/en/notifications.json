@@ -45,6 +45,7 @@
     "reference_request_accepted": "A previous customer accepted your reference request.",
     "reference_request_declined": "A previous customer declined your reference request.",
     "reference_response_received": "A previous customer responded to your reference request.",
+    "service_request_received": "A customer sent you a new service request.",
     "booking_created_from_quote": "A customer created a booking from your accepted quote.",
     "booking_confirmed_with_id": "Booking {{bookingId}} is now confirmed.",
     "booking_in_progress_with_id": "Booking {{bookingId}} is now in progress.",

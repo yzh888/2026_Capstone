@@ -28,14 +28,12 @@ const PAYMENT_START_ERROR_CODES = [
   'STRIPE_NOT_CONFIGURED',
 ];
 
-/** Message for a failed payment, from the decline code the backend reported. */
 export function stripeDeclineMessage(code: string | null | undefined): UserMessage {
   return code && STRIPE_ERROR_CODES.includes(code)
     ? { key: `payments.stripeErrors.${code}` }
     : { key: 'payments.resultScreen.failed' };
 }
 
-/** Message for an error thrown while starting a payment from the booking detail screen. */
 export function paymentStartError(error: unknown): UserMessage {
   if (error instanceof ApiError) {
     if (PAYMENT_START_ERROR_CODES.includes(error.code)) {

@@ -25,7 +25,6 @@ export function formatNumber(value: number, options: Intl.NumberFormatOptions = 
   return new Intl.NumberFormat(formatLocale(), options).format(value);
 }
 
-/** Formats integer minor units (such as cents or kuruş) for display; the stored amount is never changed. */
 export function formatMoney(amountMinor: number, currency: string) {
   try {
     const formatter = new Intl.NumberFormat(formatLocale(), { style: 'currency', currency });
@@ -37,6 +36,5 @@ export function formatMoney(amountMinor: number, currency: string) {
 }
 
 export function formatDistanceKm(distanceKm: number) {
-  // "km" is the same in English and Turkish; the number follows the language.
   return `${formatNumber(distanceKm, { maximumFractionDigits: 1 })} km`;
 }

@@ -1,4 +1,5 @@
-import { StyleSheet } from 'react-native';
+import { StyleSheet, type TextStyle } from 'react-native';
+import type { CSSStyle } from 'react-native-reanimated';
 import { colors, radius, spacing } from '@/src/theme';
 export const sharedStyles = StyleSheet.create({
     screen: {
@@ -96,7 +97,8 @@ export const customerTabLayoutStyles = StyleSheet.create({
         elevation: 10
     }
 });
-export const helloWaveStyles = StyleSheet.create({
+// Reanimated CSS animation props are not part of React Native's StyleSheet types.
+export const helloWaveStyles: { wave: CSSStyle<TextStyle> } = {
     wave: {
         fontSize: 28,
         lineHeight: 32,
@@ -111,7 +113,7 @@ export const helloWaveStyles = StyleSheet.create({
         animationIterationCount: 4,
         animationDuration: '300ms'
     }
-});
+};
 const authScreenLocalStyles = StyleSheet.create({
     scroll: {
         flexGrow: 1,

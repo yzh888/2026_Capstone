@@ -16,7 +16,6 @@ export function ratingStatusLabel(status?: string | null) {
   return i18n.t(`ratings.status.${status}`, { defaultValue: unavailable });
 }
 
-/** Averages are shown with two decimal places, or a dash when there is no average yet. */
 export function formatAverage(value: number | null | undefined) {
   return value == null ? '—' : formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
