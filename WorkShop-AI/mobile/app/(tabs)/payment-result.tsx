@@ -3,6 +3,7 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useStripe } from '@stripe/stripe-react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   AppState,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { formatLocale } from '@/src/i18n';
 import { bookingsApi } from '@/src/api/bookings';
 import {
   canRetryStripePayment,
@@ -32,6 +34,8 @@ import type {
   StripePaymentSheetOutcome,
   SyncStripePaymentResponse,
 } from '@/src/types/payments';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
+import { paymentResultMessage } from '@/src/utils/paymentMessages';
 
 type ResultState = 'loading' | 'ready' | 'unavailable';
 
@@ -52,6 +56,7 @@ function paymentBelongsToBooking(
 }
 
 export default function PaymentResultRoute() {
+  const { t } = useTranslation();
   const tabBarHeight = useBottomTabBarHeight();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const params = useLocalSearchParams<{
@@ -68,11 +73,12 @@ export default function PaymentResultRoute() {
   const [payment, setPayment] = useState<Payment | null>(null);
   const [syncedResult, setSyncedResult] =
     useState<SyncStripePaymentResponse | null>(null);
-  const [declineMessage, setDeclineMessage] = useState<string | null>(null);
+  // The decline code is kept (not Stripe's text) and translated when shown.
+  const [declineCode, setDeclineCode] = useState<string | null>(null);
   const [sheetOutcome, setSheetOutcome] =
     useState<StripePaymentSheetOutcome | undefined>(routeSheetOutcome);
   const [retrying, setRetrying] = useState(false);
-  const [retryError, setRetryError] = useState('');
+  const [retryError, setRetryError] = useState<UserMessage | null>(null);
   const statusLock = useRef(false);
   const retryLock = useRef(false);
 
@@ -88,8 +94,8 @@ export default function PaymentResultRoute() {
 
     statusLock.current = true;
     setState('loading');
-    setDeclineMessage(null);
-    setRetryError('');
+    setDeclineCode(null);
+    setRetryError(null);
     try {
       const synced = await paymentsApi.syncStripe(paymentId);
       if (!paymentBelongsToBooking(synced.payment, paymentId, bookingId)) {
@@ -97,7 +103,7 @@ export default function PaymentResultRoute() {
       }
       setPayment(synced.payment);
       setSyncedResult(synced);
-      setDeclineMessage(synced.stripe.decline?.message || null);
+      setDeclineCode(synced.stripe.decline?.code || null);
       setState('ready');
       if (['succeeded', 'cancelled', 'refunded'].includes(synced.payment.status)) {
         clearStripePaymentSession(paymentId);
@@ -145,11 +151,11 @@ export default function PaymentResultRoute() {
 
     retryLock.current = true;
     setRetrying(true);
-    setRetryError('');
+    setRetryError(null);
     try {
       const latestBooking = (await bookingsApi.get(bookingId, undefined, true)).booking;
       if (latestBooking.status !== 'confirmed') {
-        setRetryError('Payment is only available for confirmed bookings.');
+        setRetryError({ key: 'payments.errors.notConfirmed' });
         return;
       }
 
@@ -159,14 +165,12 @@ export default function PaymentResultRoute() {
       }
       setPayment(latest.payment);
       setSyncedResult(latest);
-      setDeclineMessage(latest.stripe.decline?.message || null);
+      setDeclineCode(latest.stripe.decline?.code || null);
       if (!canRetryStripePayment(session, latest)) {
         if (['succeeded', 'cancelled', 'refunded'].includes(latest.payment.status)) {
           clearStripePaymentSession(paymentId);
         }
-        setRetryError(
-          'This payment can no longer be retried. Its latest status is shown above.',
-        );
+        setRetryError({ key: 'payments.resultScreen.notRetryable' });
         return;
       }
 
@@ -177,16 +181,12 @@ export default function PaymentResultRoute() {
       setSheetOutcome(outcome);
       const confirmed = await checkStatus();
       if (!confirmed) {
-        setRetryError(
-          'The payment result cannot be confirmed right now. Check the status before trying again.',
-        );
+        setRetryError({ key: 'payments.resultScreen.cannotConfirm' });
       }
     } catch {
       const confirmed = await checkStatus();
       if (!confirmed) {
-        setRetryError(
-          'The payment result cannot be confirmed right now. Check the status before trying again.',
-        );
+        setRetryError({ key: 'payments.resultScreen.cannotConfirm' });
       }
     } finally {
       retryLock.current = false;
@@ -217,10 +217,8 @@ export default function PaymentResultRoute() {
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.centerState}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Checking payment status…</Text>
-          <Text style={styles.stateCopy}>
-            The result is being confirmed with the payment service.
-          </Text>
+          <Text style={styles.stateTitle}>{t('payments.paymentSection.checking')}</Text>
+          <Text style={styles.stateCopy}>{t('payments.resultScreen.checkingText')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -258,50 +256,36 @@ export default function PaymentResultRoute() {
       ? colors.error
       : colors.accent;
   const title = succeeded
-    ? 'Payment succeeded'
+    ? t('payments.resultScreen.succeededTitle')
     : failed
-      ? 'Payment not completed'
+      ? t('payments.result.notCompleted')
       : refunded
-        ? 'Payment refunded'
+        ? t('payments.resultScreen.refundedTitle')
         : state === 'unavailable'
-          ? 'Payment status unavailable'
-          : 'Payment processing';
+          ? t('payments.resultScreen.unavailableTitle')
+          : t('payments.result.processing');
 
-  let message = 'The payment result has not been finalized yet.';
-  if (succeeded) {
-    message = 'The backend has confirmed that this booking was paid successfully.';
-  } else if (payment?.status === 'failed') {
-    message = declineMessage || 'The payment was not completed.';
-  } else if (payment?.status === 'cancelled') {
-    message = 'The payment was cancelled and was not completed.';
-  } else if (refunded) {
-    message = 'The backend reports that this payment has been refunded.';
-  } else if (state === 'unavailable') {
-    message =
-      'The payment result cannot be confirmed right now. Check again before taking any further action.';
-  } else if (processing && sheetOutcome === 'cancelled') {
-    message =
-      'The Payment Sheet was closed. The backend has not confirmed a final payment result.';
-  } else if (processing && sheetOutcome === 'init_error') {
-    message =
-      'The Payment Sheet could not be prepared. The backend has not confirmed a final payment result.';
-  } else if (processing && sheetOutcome === 'error') {
-    message =
-      'Stripe could not complete the Payment Sheet. The backend still reports this payment as pending.';
-  }
+  const message = userMessageText(
+    paymentResultMessage({
+      status: payment?.status,
+      unavailable: state === 'unavailable',
+      declineCode,
+      sheetOutcome,
+    }),
+  );
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
       <View style={styles.header}>
         <Pressable
-          accessibilityLabel="Return to booking details"
+          accessibilityLabel={t('bookings.detail.returnToDetails')}
           accessibilityRole="button"
           onPress={returnToBooking}
           style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
           <MaterialIcons color={colors.text} name="arrow-back" size={22} />
         </Pressable>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Payment result</Text>
+          <Text style={styles.headerTitle}>{t('payments.resultScreen.title')}</Text>
         </View>
         <View style={styles.headerSpacer} />
       </View>
@@ -322,14 +306,14 @@ export default function PaymentResultRoute() {
 
         {payment ? (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Payment information</Text>
+            <Text style={styles.sectionTitle}>{t('payments.resultScreen.information')}</Text>
             <View style={styles.card}>
               <View style={styles.infoRow}>
                 <View style={styles.infoIcon}>
                   <MaterialIcons color={colors.primary} name="payments" size={19} />
                 </View>
                 <View style={styles.infoCopy}>
-                  <Text style={styles.infoLabel}>Amount</Text>
+                  <Text style={styles.infoLabel}>{t('bookings.card.amount').toLocaleUpperCase(formatLocale())}</Text>
                   <Text style={styles.infoValue}>
                     {formatBookingMoney(payment.amountMinor, payment.currency)}{' '}
                     ({payment.currency})
@@ -346,7 +330,7 @@ export default function PaymentResultRoute() {
                     />
                   </View>
                   <View style={styles.infoCopy}>
-                    <Text style={styles.infoLabel}>Paid at</Text>
+                    <Text style={styles.infoLabel}>{t('payments.paymentSection.paidAt').toLocaleUpperCase(formatLocale())}</Text>
                     <Text style={styles.infoValue}>
                       {formatBookingDateTime(payment.paidAt)}
                     </Text>
@@ -358,13 +342,12 @@ export default function PaymentResultRoute() {
         ) : null}
 
         {recoverableSessionEnded ? (
-          <Text style={styles.errorBanner}>
-            This payment can be checked safely, but its secure card session is no
-            longer available and cannot be restored.
-          </Text>
+          <Text style={styles.errorBanner}>{t('payments.resultScreen.sessionEnded')}</Text>
         ) : null}
 
-        {retryError ? <Text style={styles.errorBanner}>{retryError}</Text> : null}
+        {retryError ? (
+          <Text style={styles.errorBanner}>{userMessageText(retryError)}</Text>
+        ) : null}
 
         <Pressable
           accessibilityRole="button"
@@ -388,11 +371,11 @@ export default function PaymentResultRoute() {
           <Text style={styles.primaryButtonText}>
             {primaryAction === 'retry'
               ? retrying
-                ? 'Preparing payment…'
-                : 'Try again'
+                ? t('payments.paymentSection.preparing')
+                : t('bookings.shell.tryAgain')
               : primaryAction === 'check'
-                ? 'Check payment status'
-                : 'Return to booking details'}
+                ? t('payments.paymentSection.check')
+                : t('bookings.detail.returnToDetails')}
           </Text>
         </Pressable>
 
@@ -405,7 +388,7 @@ export default function PaymentResultRoute() {
               styles.secondaryButton,
               (pressed || retrying) && styles.pressed,
             ]}>
-            <Text style={styles.secondaryButtonText}>Return to booking details</Text>
+            <Text style={styles.secondaryButtonText}>{t('bookings.detail.returnToDetails')}</Text>
           </Pressable>
         ) : null}
       </ScrollView>

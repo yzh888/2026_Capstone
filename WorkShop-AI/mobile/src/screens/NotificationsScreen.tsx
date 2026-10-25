@@ -1,18 +1,23 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSupport } from '@/src/context/SupportContext';
+import { formatLocale } from '@/src/i18n';
 import { supportStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
 import type { Notification } from '@/src/api/support';
+import { formatDateTime } from '@/src/utils/format';
+import { notificationBody, notificationTitle } from '@/src/utils/notification';
 
 export function NotificationBell() {
+  const { t } = useTranslation();
   const { unreadActivityCount: count, workspace } = useSupport();
   return <Pressable
-    accessibilityLabel={`Notifications${count ? `, ${count} unread` : ''}`}
+    accessibilityLabel={count ? t('notifications.screen.bellUnread', { count }) : t('notifications.screen.bell')}
     accessibilityRole="button"
     onPress={() => router.push((workspace === 'provider' ? '/(provider)/notifications' : '/notifications') as never)}
     style={styles.bell}>
@@ -48,6 +53,7 @@ function destination(item: Notification, workspace: 'customer' | 'provider') {
 }
 
 export default function NotificationsScreen() {
+  const { t } = useTranslation();
   const { markNotificationRead, notifications, refreshNotifications, workspace } = useSupport();
   const [loading, setLoading] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -76,10 +82,10 @@ export default function NotificationsScreen() {
 
   return <SafeAreaView edges={['top']} style={styles.safe}>
     <View style={styles.header}>
-      <Pressable accessibilityLabel="Go back" onPress={() => router.back()} style={[styles.backButton, { backgroundColor: 'transparent' }]}>
+      <Pressable accessibilityLabel={t('notifications.screen.back')} onPress={() => router.back()} style={[styles.backButton, { backgroundColor: 'transparent' }]}>
         <MaterialIcons color={colors.primary} name="arrow-back" size={24} />
       </Pressable>
-      <View style={styles.headerCopy}><Text style={styles.eyebrow}>{workspace.toUpperCase()} WORKSPACE</Text><Text style={styles.title}>Notifications</Text></View>
+      <View style={styles.headerCopy}><Text style={styles.eyebrow}>{t(`messages.mobile.workspace.${workspace}`).toLocaleUpperCase(formatLocale())}</Text><Text style={styles.title}>{t('notifications.screen.title')}</Text></View>
     </View>
     <FlatList
       contentContainerStyle={styles.listContent}
@@ -87,12 +93,15 @@ export default function NotificationsScreen() {
       keyExtractor={(item) => item.id}
       onRefresh={() => void refresh()}
       refreshing={loading}
-      ListEmptyComponent={<View style={styles.center}><MaterialIcons color={colors.primary} name="notifications-none" size={46} /><Text style={styles.stateTitle}>No notifications yet</Text><Text style={styles.stateCopy}>Updates about activities will appear here.</Text></View>}
-      renderItem={({ item }) => <Pressable disabled={openingId === item.id} onPress={() => void open(item)} style={[styles.card, !item.readAt && styles.cardUnread]}>
-        <View style={styles.avatar}><MaterialIcons color={colors.primary} name={item.type === 'message_received' ? 'chat-bubble-outline' : 'notifications-none'} size={23} /></View>
-        <View style={styles.grow}><Text style={styles.cardTitle}>{item.title}</Text>{item.body ? <Text style={styles.cardCopy}>{item.body}</Text> : null}<Text style={styles.time}>{new Date(item.createdAt).toLocaleString()}</Text></View>
-        {openingId === item.id ? <ActivityIndicator color={colors.primary} /> : !item.readAt ? <View style={styles.unreadDot} /> : <MaterialIcons color={colors.muted} name="chevron-right" size={22} />}
-      </Pressable>}
+      ListEmptyComponent={<View style={styles.center}><MaterialIcons color={colors.primary} name="notifications-none" size={46} /><Text style={styles.stateTitle}>{t('notifications.screen.emptyTitle')}</Text><Text style={styles.stateCopy}>{t('notifications.screen.emptyBody')}</Text></View>}
+      renderItem={({ item }) => {
+        const body = notificationBody(item);
+        return <Pressable disabled={openingId === item.id} onPress={() => void open(item)} style={[styles.card, !item.readAt && styles.cardUnread]}>
+          <View style={styles.avatar}><MaterialIcons color={colors.primary} name={item.type === 'message_received' ? 'chat-bubble-outline' : 'notifications-none'} size={23} /></View>
+          <View style={styles.grow}><Text style={styles.cardTitle}>{notificationTitle(item)}</Text>{body ? <Text style={styles.cardCopy}>{body}</Text> : null}<Text style={styles.time}>{formatDateTime(item.createdAt)}</Text></View>
+          {openingId === item.id ? <ActivityIndicator color={colors.primary} /> : !item.readAt ? <View style={styles.unreadDot} /> : <MaterialIcons color={colors.muted} name="chevron-right" size={22} />}
+        </Pressable>;
+      }}
     />
   </SafeAreaView>;
 }

@@ -1,5 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Tabs } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HapticTab } from '@/components/haptic-tab';
@@ -9,6 +10,7 @@ import { useSupport } from '@/src/context/SupportContext';
 
 export default function ProviderTabLayout() {
   const { unreadActivityCount, unreadMessageCount } = useSupport();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, spacing.xs);
   const tabBarHeight = 58 + bottomInset;
@@ -41,8 +43,8 @@ export default function ProviderTabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Dashboard',
-          tabBarAccessibilityLabel: 'Provider dashboard',
+          title: t('tabs.dashboard'),
+          tabBarAccessibilityLabel: t('tabs.providerDashboardLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="dashboard" size={size} />
           ),
@@ -51,9 +53,9 @@ export default function ProviderTabLayout() {
       <Tabs.Screen
         name="messages"
         options={{
-          title: 'Messages',
-          tabBarBadge: unreadMessageCount ? (unreadMessageCount > 99 ? '99+' : unreadMessageCount) : undefined,
-          tabBarAccessibilityLabel: 'Provider messages',
+          title: t('tabs.messages'),
+          tabBarBadge: unreadMessageCount ? (unreadMessageCount > 99 ? t('tabs.badgeOverflow') : unreadMessageCount) : undefined,
+          tabBarAccessibilityLabel: t('tabs.providerMessagesLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="chat-bubble-outline" size={size} />
           ),
@@ -62,9 +64,9 @@ export default function ProviderTabLayout() {
       <Tabs.Screen
         name="jobs"
         options={{
-          title: 'My Jobs',
-          tabBarBadge: unreadActivityCount ? (unreadActivityCount > 99 ? '99+' : unreadActivityCount) : undefined,
-          tabBarAccessibilityLabel: 'Provider requests and bookings',
+          title: t('tabs.myJobs'),
+          tabBarBadge: unreadActivityCount ? (unreadActivityCount > 99 ? t('tabs.badgeOverflow') : unreadActivityCount) : undefined,
+          tabBarAccessibilityLabel: t('tabs.providerJobsLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="assignment" size={size} />
           ),
@@ -73,8 +75,8 @@ export default function ProviderTabLayout() {
       <Tabs.Screen
         name="services"
         options={{
-          title: 'Services',
-          tabBarAccessibilityLabel: 'Provider services',
+          title: t('tabs.services'),
+          tabBarAccessibilityLabel: t('tabs.providerServicesLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="handyman" size={size} />
           ),
@@ -91,8 +93,8 @@ export default function ProviderTabLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile',
-          tabBarAccessibilityLabel: 'Provider profile',
+          title: t('tabs.profile'),
+          tabBarAccessibilityLabel: t('tabs.providerProfileLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="business" size={size} />
           ),

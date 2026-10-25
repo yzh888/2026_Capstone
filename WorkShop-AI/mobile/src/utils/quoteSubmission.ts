@@ -1,3 +1,5 @@
+import { TranslatableError } from './errors';
+
 // Local to the quote flow. The public API client still owns auth refresh and HTTP errors.
 export function createQuoteSubmission<P extends object, F, R extends { id: string }>(
   create: (payload: P) => Promise<{ serviceRequest: R }>,
@@ -22,7 +24,7 @@ export function createQuoteSubmission<P extends object, F, R extends { id: strin
     edit() { return !locked && !busy; },
     async submit(build: () => P, files: F[]): Promise<R | undefined> {
       if (busy) return;
-      if (Date.now() < retryAt) throw new Error('Please wait for the Retry-After cooldown before retrying.');
+      if (Date.now() < retryAt) throw new TranslatableError('requests.createSheet.cooldownActive');
       busy = true;
       try {
         if (!locked) {
@@ -30,7 +32,7 @@ export function createQuoteSubmission<P extends object, F, R extends { id: strin
           const content = JSON.stringify(payload);
           if (!snapshot || snapshot.content !== content || snapshot.files.length !== files.length || snapshot.files.some((file, index) => fileKey(file) !== fileKey(files[index]))) snapshot = { payload: { ...payload, submissionId: uuid() }, files: [...files], content };
         }
-        if (!snapshot) throw new Error('No saved submission is available.');
+        if (!snapshot) throw new TranslatableError('requests.createSheet.noSavedSubmission');
         locked = true;
         if (!created) created = (await create(snapshot.payload)).serviceRequest;
         while (uploaded < snapshot.files.length) {

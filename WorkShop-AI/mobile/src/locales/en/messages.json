@@ -1,0 +1,81 @@
+{
+  "partner": {
+    "provider": "Service provider",
+    "customer": "Customer"
+  },
+  "list": {
+    "ariaLabel": "Conversations",
+    "title": "Messages",
+    "providerIntro": "Receive and reply to customers contacting your business.",
+    "customerIntro": "Your enquiries to service providers and their replies.",
+    "loading": "Loading conversations…",
+    "retry": "Retry conversations",
+    "providerEmpty": "No customer messages yet. Conversations will appear here when customers contact your business.",
+    "customerEmpty": "No enquiries yet. Contact a provider from a service page.",
+    "requestConversation": "Request conversation",
+    "bookingConversation": "Booking conversation",
+    "generalEnquiry": "General enquiry",
+    "reference": "Conversation ref · {{ref}}",
+    "updated": "Updated {{time}}",
+    "loadMore": "Load more conversations"
+  },
+  "empty": {
+    "title": "Select a conversation",
+    "body": "Your messages and replies are saved here."
+  },
+  "conversation": {
+    "ariaLabel": "Conversation",
+    "chooseProvider": "Choose a provider from a service page to start a conversation.",
+    "notInProviderWorkspace": "This conversation is not available in your provider workspace.",
+    "uncertainDelivery": "Delivery could not be confirmed. Your text is saved below. Refresh messages and check before choosing to send again.",
+    "belongsToCustomer": "This conversation belongs to your customer workspace",
+    "belongsToProvider": "This conversation belongs to your provider workspace",
+    "switchHint": "Switch workspace to read and reply using the correct identity.",
+    "switchToCustomer": "Switch to Customer and open conversation",
+    "switchToProvider": "Switch to Provider and open conversation",
+    "backToMessages": "Back to messages",
+    "myEnquiries": "← My enquiries",
+    "customerMessages": "← Customer messages",
+    "opening": "Opening conversation",
+    "requestConversation": "Request conversation",
+    "generalEnquiry": "General enquiry",
+    "viewRequest": "View request",
+    "retry": "Retry messages",
+    "loading": "Loading conversation…",
+    "loadingEarlier": "Loading…",
+    "loadEarlier": "Load earlier messages",
+    "noMessages": "No messages yet.",
+    "you": "You",
+    "yourMessage": "Your message",
+    "characterCount": "{{length}} / 5,000",
+    "sending": "Sending…",
+    "send": "Send message"
+  },
+  "requestConversations": {
+    "ariaLabel": "Request conversations",
+    "title": "Private conversations",
+    "checking": "Checking conversations…",
+    "retry": "Retry conversations",
+    "open": "Open conversation · {{ref}}",
+    "providerEmpty": "The customer has not started a conversation for this request.",
+    "customerEmpty": "No conversations are linked to this request.",
+    "checkAgain": "Check again"
+  },
+  "mobile": {
+    "workspace": {
+      "customer": "Customer workspace",
+      "provider": "Provider workspace"
+    },
+    "loadConversationsFailed": "Unable to load conversations. Check your connection and try again.",
+    "emptyTitle": "No messages yet",
+    "providerEmpty": "Customer conversations will appear here.",
+    "customerEmpty": "Open a provider and tap Message to start a conversation.",
+    "noLinkedConversation": "No conversation is linked to this request or booking yet.",
+    "openFailed": "Unable to open this conversation.",
+    "loadFailed": "Unable to load messages.",
+    "loadEarlierFailed": "Unable to load earlier messages.",
+    "deliveryUncertain": "Delivery could not be confirmed. Your message is still in the box; check the conversation before sending again.",
+    "backToConversations": "Back to conversations",
+    "placeholder": "Write a message…"
+  }
+}

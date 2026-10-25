@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,6 +18,8 @@ import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { searchApi } from '@/src/api/search';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
+import { requestLabelStyles } from '@/src/components/requests/RequestDetailsSections';
+import i18n, { formatLocale } from '@/src/i18n';
 import { customerRequestsStyles as styles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
 import type { Pagination } from '@/src/types/search';
@@ -25,6 +28,14 @@ import type {
   ServiceRequest,
   ServiceRequestStatus,
 } from '@/src/types/serviceRequests';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
+import { formatDate, formatTime } from '@/src/utils/format';
+import {
+  formatBudget,
+  providerResponseStatusLabel,
+  requestStatusLabel,
+  urgencyLabel,
+} from '@/src/utils/requestLabels';
 import { deviceTimezone } from '@/src/utils/timezone';
 
 interface CustomerRequestsScreenProps {
@@ -40,61 +51,31 @@ const VISIBLE_REQUEST_STATUSES = new Set<ServiceRequestStatus>([
   'quoted',
   'closed',
 ]);
-const STATUS_FILTERS: { label: string; value?: VisibleRequestStatus }[] = [
-  { label: 'All' },
-  { label: 'Open', value: 'open' },
-  { label: 'Quoted', value: 'quoted' },
-  { label: 'Closed', value: 'closed' },
+// The value is sent to the API; only the label is translated.
+const STATUS_FILTERS: { id: string; value?: VisibleRequestStatus }[] = [
+  { id: 'all' },
+  { id: 'open', value: 'open' },
+  { id: 'quoted', value: 'quoted' },
+  { id: 'closed', value: 'closed' },
 ];
 
 function visibleRequests(requests: ServiceRequest[]) {
   return requests.filter((request) => VISIBLE_REQUEST_STATUSES.has(request.status));
 }
 
-function formatBudget(request: ServiceRequest) {
-  const format = (amountMinor: number) => {
-    try {
-      return new Intl.NumberFormat('en-AU', {
-        style: 'currency',
-        currency: request.currency,
-      }).format(amountMinor / 100);
-    } catch {
-      return `${request.currency} ${(amountMinor / 100).toFixed(2)}`;
-    }
-  };
-
-  if (request.budgetMinMinor == null && request.budgetMaxMinor == null) {
-    return 'Not specified';
-  }
-  if (request.budgetMinMinor != null && request.budgetMaxMinor != null) {
-    return `${format(request.budgetMinMinor)} – ${format(request.budgetMaxMinor)}`;
-  }
-  if (request.budgetMinMinor != null) return `From ${format(request.budgetMinMinor)}`;
-  return `Up to ${format(request.budgetMaxMinor!)}`;
-}
-
 function formatSchedule(request: ServiceRequest) {
-  if (!request.preferredStartAt) return 'Flexible';
+  if (!request.preferredStartAt) return i18n.t('requests.shared.flexible');
   const start = new Date(request.preferredStartAt);
-  const date = start.toLocaleDateString('en-AU', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-  const startTime = start.toLocaleTimeString('en-AU', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const timeOptions = { hour: '2-digit', minute: '2-digit' } as const;
+  const date = formatDate(start);
+  const startTime = formatTime(start, timeOptions);
   if (!request.preferredEndAt) return `${date}, ${startTime}`;
-  const endTime = new Date(request.preferredEndAt).toLocaleTimeString('en-AU', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const endTime = formatTime(request.preferredEndAt, timeOptions);
   return `${date}, ${startTime}–${endTime}`;
 }
 
 function formatLocation(location?: Location) {
-  if (!location) return 'Location unavailable';
+  if (!location) return i18n.t('requests.shared.locationUnavailable');
   return [location.address, location.district, location.city].filter(Boolean).join(', ');
 }
 
@@ -108,7 +89,7 @@ function statusTone(status: ServiceRequestStatus) {
 }
 
 export function RequestCard({
-  actionLabel = 'View request',
+  actionLabel,
   categoryName,
   location,
   onPress,
@@ -120,9 +101,10 @@ export function RequestCard({
   onPress?: () => void;
   request: ServiceRequest;
 }) {
+  const { t } = useTranslation();
   return (
     <Pressable
-      accessibilityLabel={`View request ${request.rawQuery}`}
+      accessibilityLabel={t('requests.list.viewRequestLabel', { title: request.rawQuery })}
       accessibilityRole="button"
       onPress={
         onPress ??
@@ -135,14 +117,16 @@ export function RequestCard({
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.cardTopRow}>
         <View style={styles.cardHeading}>
-          <Text style={styles.cardCategory}>{categoryName}</Text>
+          <Text style={styles.cardCategory}>{categoryName.toLocaleUpperCase(formatLocale())}</Text>
           <Text numberOfLines={2} style={styles.cardTitle}>
             {request.rawQuery}
           </Text>
         </View>
         <View style={styles.statusColumn}>
           <View style={[styles.statusBadge, statusTone(request.status)]}>
-            <Text style={styles.statusText}>{request.status}</Text>
+            <Text style={[styles.statusText, requestLabelStyles.asWritten]}>
+              {requestStatusLabel(request.status)}
+            </Text>
           </View>
           {request.providerResponseStatus !== 'pending' ? (
             <View
@@ -152,10 +136,8 @@ export function RequestCard({
                   ? styles.statusClosed
                   : styles.statusQuoted,
               ]}>
-              <Text style={styles.statusText}>
-                {request.providerResponseStatus === 'declined'
-                  ? 'Declined'
-                  : 'Information requested'}
+              <Text style={[styles.statusText, requestLabelStyles.asWritten]}>
+                {providerResponseStatusLabel(request.providerResponseStatus)}
               </Text>
             </View>
           ) : null}
@@ -166,7 +148,7 @@ export function RequestCard({
         <View style={styles.factRow}>
           <MaterialIcons color={colors.muted} name="location-on" size={18} />
           <View style={styles.factCopy}>
-            <Text style={styles.factLabel}>Location</Text>
+            <Text style={styles.factLabel}>{t('requests.shared.location').toLocaleUpperCase(formatLocale())}</Text>
             <Text numberOfLines={2} style={styles.factValue}>
               {formatLocation(location)}
             </Text>
@@ -175,34 +157,34 @@ export function RequestCard({
         <View style={styles.factRow}>
           <MaterialIcons color={colors.muted} name="schedule" size={18} />
           <View style={styles.factCopy}>
-            <Text style={styles.factLabel}>Preferred time · {DEVICE_TIMEZONE}</Text>
+            <Text style={styles.factLabel}>
+              {t('requests.shared.preferredTimeZone', { timeZone: DEVICE_TIMEZONE }).toLocaleUpperCase(formatLocale())}
+            </Text>
             <Text style={styles.factValue}>{formatSchedule(request)}</Text>
           </View>
         </View>
         <View style={styles.factRow}>
           <MaterialIcons color={colors.muted} name="payments" size={18} />
           <View style={styles.factCopy}>
-            <Text style={styles.factLabel}>Budget</Text>
+            <Text style={styles.factLabel}>{t('requests.shared.budget').toLocaleUpperCase(formatLocale())}</Text>
             <Text style={styles.factValue}>{formatBudget(request)}</Text>
           </View>
         </View>
         <View style={styles.factRow}>
           <MaterialIcons color={colors.muted} name="priority-high" size={18} />
           <View style={styles.factCopy}>
-            <Text style={styles.factLabel}>Urgency</Text>
-            <Text style={styles.factValue}>
-              {request.urgency.charAt(0).toUpperCase() + request.urgency.slice(1)}
-            </Text>
+            <Text style={styles.factLabel}>{t('requests.shared.urgency').toLocaleUpperCase(formatLocale())}</Text>
+            <Text style={styles.factValue}>{urgencyLabel(request.urgency)}</Text>
           </View>
         </View>
       </View>
 
       <View style={styles.cardFooter}>
         <Text style={styles.createdText}>
-          Created {new Date(request.createdAt).toLocaleDateString('en-AU')}
+          {t('requests.shared.created', { date: formatDate(request.createdAt) })}
         </Text>
         <View style={styles.viewAction}>
-          <Text style={styles.viewActionText}>{actionLabel}</Text>
+          <Text style={styles.viewActionText}>{actionLabel ?? t('requests.list.viewRequest')}</Text>
           <MaterialIcons color={colors.primary} name="arrow-forward" size={18} />
         </View>
       </View>
@@ -214,6 +196,7 @@ export default function CustomerRequestsScreen({
   bottomContentInset = 0,
   header,
 }: CustomerRequestsScreenProps) {
+  const { t } = useTranslation();
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [categories, setCategories] = useState(new Map<string, string>());
@@ -221,7 +204,7 @@ export default function CustomerRequestsScreen({
   const [statusFilter, setStatusFilter] = useState<VisibleRequestStatus | undefined>();
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
@@ -229,7 +212,7 @@ export default function CustomerRequestsScreen({
   const loadFirstPage = useCallback(
     async (signal?: AbortSignal, background = false) => {
       if (!background) setScreenStatus('loading');
-      setErrorMessage('');
+      setErrorMessage(null);
       try {
         const [requestResponse, categoryResponse, locationResponse] = await Promise.all([
           serviceRequestsApi.list({
@@ -254,9 +237,7 @@ export default function CustomerRequestsScreen({
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return;
         setErrorMessage(
-          error instanceof ApiError
-            ? error.message
-            : 'Unable to load your service requests.',
+          error instanceof ApiError ? { error } : { key: 'requests.list.loadFailed' },
         );
         setScreenStatus('error');
       }
@@ -321,12 +302,14 @@ export default function CustomerRequestsScreen({
       {header ?? (
         <View style={styles.header}>
           <View>
-            <Text style={styles.eyebrow}>QUOTE JOURNEY</Text>
-            <Text style={styles.title}>My requests</Text>
-            <Text style={styles.subtitle}>Track the service requests you have submitted.</Text>
+            <Text style={styles.eyebrow}>
+              {t('requests.list.eyebrow').toLocaleUpperCase(formatLocale())}
+            </Text>
+            <Text style={styles.title}>{t('requests.list.title')}</Text>
+            <Text style={styles.subtitle}>{t('requests.list.subtitle')}</Text>
           </View>
           <Pressable
-            accessibilityLabel="Find a service"
+            accessibilityLabel={t('requests.customerList.findService')}
             accessibilityRole="button"
             onPress={() => router.push('/search')}
             style={styles.findButton}>
@@ -336,6 +319,7 @@ export default function CustomerRequestsScreen({
       )}
 
       <ScrollView
+        accessibilityLabel={t('requests.list.filtersLabel')}
         contentContainerStyle={styles.filterContent}
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -345,7 +329,8 @@ export default function CustomerRequestsScreen({
           return (
             <Pressable
               accessibilityRole="button"
-              key={filter.label}
+              accessibilityState={{ selected }}
+              key={filter.id}
               onPress={() => setStatusFilter(filter.value)}
               style={[styles.filterChip, selected && styles.filterChipSelected]}>
               <Text
@@ -353,7 +338,7 @@ export default function CustomerRequestsScreen({
                   styles.filterChipText,
                   selected && styles.filterChipTextSelected,
                 ]}>
-                {filter.label}
+                {filter.value ? requestStatusLabel(filter.value) : t('requests.list.all')}
               </Text>
             </Pressable>
           );
@@ -363,18 +348,18 @@ export default function CustomerRequestsScreen({
       {screenStatus === 'loading' ? (
         <View style={styles.centerState}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Loading your requests…</Text>
+          <Text style={styles.stateTitle}>{t('requests.customerList.loading')}</Text>
         </View>
       ) : screenStatus === 'error' ? (
         <View style={styles.centerState}>
           <MaterialIcons color={colors.error} name="error-outline" size={43} />
-          <Text style={styles.stateTitle}>We couldn&apos;t load your requests</Text>
-          <Text style={styles.stateCopy}>{errorMessage}</Text>
+          <Text style={styles.stateTitle}>{t('requests.customerList.loadError')}</Text>
+          <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void loadFirstPage()}
             style={styles.retryButton}>
-            <Text style={styles.retryButtonText}>Try again</Text>
+            <Text style={styles.retryButtonText}>{t('requests.shared.tryAgain')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -387,13 +372,13 @@ export default function CustomerRequestsScreen({
               <View style={styles.emptyIcon}>
                 <MaterialIcons color={colors.primary} name="description" size={34} />
               </View>
-              <Text style={styles.stateTitle}>No service requests yet</Text>
-              <Text style={styles.stateCopy}>Find a service to submit your first request.</Text>
+              <Text style={styles.stateTitle}>{t('requests.list.emptyTitle')}</Text>
+              <Text style={styles.stateCopy}>{t('requests.list.emptyBody')}</Text>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => router.push('/search')}
                 style={styles.emptyButton}>
-                <Text style={styles.emptyButtonText}>Find services</Text>
+                <Text style={styles.emptyButtonText}>{t('requests.list.findServices')}</Text>
               </Pressable>
             </View>
           }
@@ -416,8 +401,8 @@ export default function CustomerRequestsScreen({
             <RequestCard
               categoryName={
                 item.categoryId
-                  ? categories.get(item.categoryId) ?? 'Service request'
-                  : 'Service request'
+                  ? categories.get(item.categoryId) ?? t('requests.shared.serviceRequest')
+                  : t('requests.shared.serviceRequest')
               }
               location={locations.get(item.locationId)}
               request={item}
