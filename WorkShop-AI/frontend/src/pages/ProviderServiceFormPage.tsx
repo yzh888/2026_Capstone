@@ -1,9 +1,38 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { providerApi } from "../api/provider";
 import type { Category, ServiceStatus } from "../types/api";
-import { messageForError } from "../utils/errors";
+import { categoryLabel } from "../utils/category";
+import { userMessageText, type UserMessage } from "../utils/errors";
+import { focusFirstInvalid, invalidFieldProps, type FieldErrors } from "../utils/formValidation";
+import { FieldError } from "../components/FieldError";
+
+type ServiceField = "categoryId" | "title" | "description" | "price";
+const SERVICE_FIELD_IDS: Record<ServiceField, string> = {
+  categoryId: "service-category",
+  title: "service-title",
+  description: "service-description",
+  price: "service-price",
+};
+
+function isValidPrice(value: string) {
+  const amount = Number(value);
+  if (value.trim() === "" || !Number.isFinite(amount) || amount < 0) return false;
+  return Math.abs(Math.round(amount * 100) - amount * 100) < 1e-6;
+}
+
+function validateService(form: Record<ServiceField, string>): FieldErrors<ServiceField> {
+  const errors: FieldErrors<ServiceField> = {};
+  if (!form.categoryId) errors.categoryId = { key: "errors.field.categoryId" };
+  if (form.title.trim().length < 2) errors.title = { key: "errors.field.title" };
+  if (!form.description.trim()) errors.description = { key: "errors.field.description" };
+  if (!isValidPrice(form.price)) errors.price = { key: "errors.field.priceMinor" };
+  return errors;
+}
+
 export function ProviderServiceFormPage() {
+  const { t } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -16,12 +45,17 @@ export function ProviderServiceFormPage() {
     status: "active" as ServiceStatus,
   });
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState<UserMessage | null>(null),
+    [fieldErrors, setFieldErrors] = useState<FieldErrors<ServiceField>>({});
+  const change = (field: ServiceField, value: string) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setFieldErrors((current) => ({ ...current, [field]: undefined }));
+  };
   useEffect(() => {
     providerApi
       .listCategories()
       .then((r) => setCategories(r.categories))
-      .catch((e) => setError(messageForError(e)));
+      .catch((e) => setError({ error: e }));
     if (id)
       providerApi
         .getService(id)
@@ -35,12 +69,18 @@ export function ProviderServiceFormPage() {
             status: s.status,
           }),
         )
-        .catch((e) => setError(messageForError(e)));
+        .catch((e) => setError({ error: e }));
   }, [id]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setError(null);
+    const errors = validateService(form);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) {
+      focusFirstInvalid(SERVICE_FIELD_IDS, errors);
+      return;
+    }
     setBusy(true);
-    setError("");
     try {
       const skills = form.skills
         .split(",")
@@ -59,7 +99,7 @@ export function ProviderServiceFormPage() {
       else await providerApi.createService(payload);
       navigate("/provider/services");
     } catch (x) {
-      setError(messageForError(x));
+      setError({ error: x });
     } finally {
       setBusy(false);
     }
@@ -68,94 +108,98 @@ export function ProviderServiceFormPage() {
     <main className="business-page">
       <div className="narrow-shell">
         <Link className="back-link" to="/provider/services">
-          ← Back to services
+          {t("providerWorkspace.serviceForm.back")}
         </Link>
         <section className="business-card form-card">
-          <p className="business-kicker">Service listing</p>
-          <h1>{id ? "Edit service" : "Add a service"}</h1>
-          <p>Give customers a clear description and starting price.</p>
-          <form className="business-form" onSubmit={submit}>
+          <p className="business-kicker">{t("providerWorkspace.serviceForm.kicker")}</p>
+          <h1>{id ? t("providerWorkspace.serviceForm.editTitle") : t("providerWorkspace.serviceForm.addTitle")}</h1>
+          <p>{t("providerWorkspace.serviceForm.intro")}</p>
+          <form className="business-form" onSubmit={submit} noValidate>
             <label>
-              Category
+              {t("providerWorkspace.serviceForm.category")}
               <select
+                {...invalidFieldProps(SERVICE_FIELD_IDS.categoryId, fieldErrors.categoryId)}
                 value={form.categoryId}
-                onChange={(e) =>
-                  setForm({ ...form, categoryId: e.target.value })
-                }
+                onChange={(e) => change("categoryId", e.target.value)}
                 required
               >
-                <option value="">Select a category</option>
+                <option value="">{t("providerWorkspace.serviceForm.selectCategory")}</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {categoryLabel(c.name, c.slug)}
                   </option>
                 ))}
               </select>
             </label>
+            <FieldError inputId={SERVICE_FIELD_IDS.categoryId} error={fieldErrors.categoryId} />
             <label>
-              Service name
+              {t("providerWorkspace.serviceForm.serviceName")}
               <input
+                {...invalidFieldProps(SERVICE_FIELD_IDS.title, fieldErrors.title)}
                 minLength={2}
                 maxLength={160}
                 value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="e.g. Emergency electrician"
+                onChange={(e) => change("title", e.target.value)}
+                placeholder={t("providerWorkspace.serviceForm.serviceNamePlaceholder")}
                 required
               />
             </label>
+            <FieldError inputId={SERVICE_FIELD_IDS.title} error={fieldErrors.title} />
             <label>
-              Description
+              {t("providerWorkspace.serviceForm.description")}
               <textarea
+                {...invalidFieldProps(SERVICE_FIELD_IDS.description, fieldErrors.description)}
                 rows={5}
                 maxLength={5000}
                 value={form.description}
-                onChange={(e) =>
-                  setForm({ ...form, description: e.target.value })
-                }
+                onChange={(e) => change("description", e.target.value)}
                 required
               />
             </label>
+            <FieldError inputId={SERVICE_FIELD_IDS.description} error={fieldErrors.description} />
             <label>
-              Price (TRY)
+              {t("providerWorkspace.serviceForm.price")}
               <input
+                {...invalidFieldProps(SERVICE_FIELD_IDS.price, fieldErrors.price)}
                 type="number"
                 min="0"
                 step="0.01"
                 value={form.price}
-                onChange={(e) => setForm({ ...form, price: e.target.value })}
-                placeholder="e.g. 1500"
+                onChange={(e) => change("price", e.target.value)}
+                placeholder={t("providerWorkspace.serviceForm.pricePlaceholder")}
                 required
               />
-              <span className="hint">Prices are stored and displayed in Turkish lira (₺).</span>
+              <span className="hint">{t("providerWorkspace.serviceForm.priceHint")}</span>
             </label>
+            <FieldError inputId={SERVICE_FIELD_IDS.price} error={fieldErrors.price} />
             <label>
-              Skills <span className="hint">Separate with commas</span>
+              {t("providerWorkspace.serviceForm.skills")} <span className="hint">{t("providerWorkspace.serviceForm.skillsHint")}</span>
               <input
                 value={form.skills}
                 onChange={(e) => setForm({ ...form, skills: e.target.value })}
-                placeholder="Repairs, Installation"
+                placeholder={t("providerWorkspace.serviceForm.skillsPlaceholder")}
               />
             </label>
             <label>
-              Listing status
+              {t("providerWorkspace.serviceForm.listingStatus")}
               <select
                 value={form.status}
                 onChange={(e) =>
                   setForm({ ...form, status: e.target.value as ServiceStatus })
                 }
               >
-                <option value="active">Active</option>
-                <option value="draft">Draft</option>
-                <option value="inactive">Inactive</option>
+                <option value="active">{t("providerWorkspace.serviceStatus.active")}</option>
+                <option value="draft">{t("providerWorkspace.serviceStatus.draft")}</option>
+                <option value="inactive">{t("providerWorkspace.serviceStatus.inactive")}</option>
               </select>
             </label>
-            {error && <p className="error">{error}</p>}
+            {error && <p className="error">{userMessageText(error)}</p>}
             <div className="form-actions">
               <Link className="secondary-action" to="/provider/services">
-                Cancel
+                {t("providerWorkspace.serviceForm.cancel")}
               </Link>
               <button className="primary" disabled={busy}>
-                {busy ? "Saving…" : "Save service"}
+                {busy ? t("providerWorkspace.common.saving") : t("providerWorkspace.serviceForm.save")}
               </button>
             </div>
           </form>

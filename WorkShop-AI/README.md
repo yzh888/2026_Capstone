@@ -99,7 +99,7 @@ docker compose ps
 docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
-The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report 22 applied migrations with zero pending for the current repository checkout.
+The PostgreSQL service should report `healthy`, `pg_isready` should report that it is accepting connections, and `npm run db:status` should report every migration in the checkout as applied with zero pending.
 
 **`db:migrate` and `db:seed` are both required.** Migrations create the tables; the seed inserts the baseline roles. Running only `db:migrate` leaves the `roles` table empty, and every registration then fails with a 500 and `Required role is not seeded: customer`. This is easy to hit after resetting the database with `docker compose down -v`, which deletes the volume along with the seeded rows.
 
@@ -309,6 +309,18 @@ The original Week 11 requirement asks administrators to manage Customers. The te
 
 The list excludes email, credentials, tokens, addresses, private conversations, payment details, and booking counts. Detail adds email and `updatedAt`. Suspension affects the whole account, including a Provider role, without deleting historical Booking or Review records. See [docs/week3-api.md](docs/week3-api.md) and [backend/docs/openapi.yaml](backend/docs/openapi.yaml) for the request, response, and error contracts.
 
+### Feedback Ticket System V1
+
+Active Customers and Providers can submit a `complaint`, `suggestion`, or `other` feedback ticket with a subject and description, then read only their own tickets and any public Admin response. An active Admin can page through all tickets, filter by status or type, and update the status and public `adminResponse`.
+
+Tickets start as `pending`, may move to `in_progress` or directly to `resolved`, and may move from `in_progress` to `resolved`. `resolved` cannot reopen. Users cannot edit or delete submitted tickets. Feedback handling does not automatically change bookings or other business records. The request, response, and error contracts are in [docs/week3-api.md](docs/week3-api.md) and [backend/docs/openapi.yaml](backend/docs/openapi.yaml).
+
+### Admin Platform Analytics V1
+
+Active Admins can read database-backed platform counts at `GET /api/v1/admin/analytics/overview` and daily new Booking counts at `GET /api/v1/admin/analytics/bookings`. Both accept `?days=7`, `30`, or `90` (default `30`). Booking counts use the most recent UTC calendar days, including today, with an inclusive start and exclusive end; dates without new Bookings return `count: 0`. Customer and Provider totals, pending verification submissions, and unresolved feedback are current totals independent of `days`.
+
+The overview counts distinct users with the Customer role, Provider profiles, verified Providers, Bookings created in the period, pending `provider_verification_submissions`, and `feedback` in `pending` or `in_progress`. Responses contain aggregates only; payment and refund reporting are separate work. See [docs/week3-api.md](docs/week3-api.md) and [backend/docs/openapi.yaml](backend/docs/openapi.yaml) for exact response fields and error behavior.
+
 ## Provider avatars and credentials
 
 Avatar and credential creation requests use `multipart/form-data`; the binary field must be named `file`. The default upload limit is 5 MiB and can be changed with `UPLOAD_MAX_BYTES`. `UPLOAD_ROOT` selects the storage directory and `PUBLIC_BASE_URL` is used when composing public media URLs.
@@ -362,6 +374,10 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Provider credentials | `GET/POST /providers/:providerId/credentials`, `GET .../:credentialId/file`, `PATCH/DELETE .../:credentialId` | Filtered public listing; provider-owner/admin management and private download. |
 | Categories | `GET /categories`, `GET /categories/:id` | Public. |
 | Services | `POST/GET /services`, `GET/PATCH/DELETE /services/:id` | Active reads are public; unpublished reads and writes are provider-owner/admin scoped; delete deactivates. |
+| Admin categories | `GET/POST /admin/categories`, `GET/PATCH /admin/categories/:categoryId` | Active Admin creates, searches, renames, reparents and deactivates shared Categories. Inactive ancestors make descendants unavailable publicly without deleting history. |
+| Admin content | `GET /admin/services`, `GET /admin/services/:serviceId`, `PATCH /admin/services/:serviceId/remove` | Active Admin inspects all Provider Services and soft-removes a Service with a required reason; the Provider can read the reason but cannot reactivate the listing. |
+| Admin campaigns | `GET/POST /admin/campaigns`, `PATCH /admin/campaigns/:campaignId` | Active Admin lists all Campaigns, creates drafts, edits targets and time windows, and publishes or unpublishes them. |
+| Public campaigns | `GET /campaigns`, `GET /campaigns/:campaignId`, `GET /campaigns/:campaignId/services` | Public listing and detail show only currently displayable Campaigns; Service cards support pagination and an exact `categoryId` filter. |
 | Locations | `GET /location-suggestions`, `POST/GET /locations`, `POST /locations/resolve`, `GET/PATCH /locations/:id` | Geoapify suggestions are public; resolving a signed selection into a private location requires the customer role; manual public-location creation requires provider/admin; public list/detail endpoints exclude private customer addresses; updates require admin. |
 | Service areas | `POST/GET /providers/:providerId/service-areas`, `PATCH/DELETE /provider-service-areas/:id` | Public list; provider-owner/admin writes. |
 | Availability | `POST/GET /providers/:providerId/availability`, `PATCH/DELETE /availability/:id` | Public list; provider-owner/admin writes. |
@@ -373,11 +389,18 @@ The complete request fields, status rules, ownership behavior, examples, respons
 | Reviews | `POST /bookings/:bookingId/reviews`, `GET /providers/:providerId/reviews` | Booking customer writes; public reads. |
 | Payments | `POST /bookings/:bookingId/payments`, `GET /payments` | Booking participants/admin; mock lifecycle only. |
 | Notifications | `GET /notifications`, `PATCH /notifications/:id/read` | Authenticated owner only. |
+| Feedback | `POST /feedback`, `GET /feedback/me` | Active Customer/Provider submission and own-ticket list. |
+| Admin feedback | `GET /admin/feedback`, `PATCH /admin/feedback/:feedbackId` | Active Admin list with pagination and filters; status and public-response updates. |
+| Admin analytics | `GET /admin/analytics/overview`, `GET /admin/analytics/bookings` | Active Admin only; current operational totals and UTC daily Booking counts. |
 
 For a new Service Request address, the client calls `GET /location-suggestions?q=...`, sends the selected candidate's opaque `selectionToken` to `POST /locations/resolve`, and then submits the returned `location.id` through the existing Service Request `locationId` field. Existing clients that already have a valid public `locationId` remain compatible. Service Request and Booking responses retain `locationId` and also
 include resolved `location` data.
 
 All routes above are under `/api/v1`. Growing list endpoints use `?page=1&limit=20` pagination and controlled module-specific filters.
+
+The Admin Category, Content and Campaign Management request fields, response shapes, errors and public-visibility rules are detailed in [docs/week3-api.md](docs/week3-api.md). The same contracts are described in the local [OpenAPI specification](backend/docs/openapi.yaml).
+
+Campaign Management V1 promotes either one or more Categories (including descendants) or one or more selected Services. A Campaign starts unpublished. Public Campaigns must be within their time window and contain at least one currently eligible Service; ineligible Services are omitted, and an empty Campaign is hidden. Eligibility follows the existing public Service rules, including Category ancestry, administrator removal, Provider operating status, account and role status, and verification. Campaigns do not change prices or payment calculations. The Campaign tables are added by migration `027_campaigns.sql`; run `npm run db:migrate` from `backend/` against the configured PostgreSQL database before using these endpoints.
 
 Example provider service creation:
 
@@ -445,6 +468,17 @@ These two suites contain 17 tests covering avatar and credential success, author
 
 Latest complete backend verification for this change: 9 test suites passed, 98 tests passed, and 0 tests failed.
 
+## Web interface language (Turkish / English)
+
+The web frontend shows English by default. The language selector on the login and registration pages, and in the header after login, switches between English and Turkish; the choice is saved in the browser (`localStorage` key `workshop-ai.language`) and restored on refresh and later visits.
+
+- Configuration: `frontend/src/i18n.ts` (i18next + react-i18next).
+- Translations: `frontend/src/locales/tr.json` and `frontend/src/locales/en.json`. Both files must contain the same keys; `frontend/src/i18n.test.ts` checks this.
+- In a component: `const { t } = useTranslation();` then `t('login.title')`. Keys are type-checked against `en.json`, so a misspelled key fails `npm run build`.
+- Backend error codes (for example `INVALID_CREDENTIALS`) are translated by `frontend/src/utils/errors.ts` from the `errors` section of the translation files; a code without a translation falls back to the backend message.
+
+Currently localised: login, registration, provider registration, Google callback, header navigation and the loading screen. Other pages are still English only.
+
 ## Current structure
 
 ```text
@@ -484,5 +518,3 @@ docker-compose.yml
 ## Database design status
 
 The implemented schema, constraints, deletion rules, index strategy, migration order, and later pgvector extension path are documented in [docs/week3-database-plan.md](docs/week3-database-plan.md). The matching Mermaid diagram is in [docs/week3-erd.md](docs/week3-erd.md), and the concise table reference is [docs/week3-database-dictionary.md](docs/week3-database-dictionary.md). Final requirement-by-requirement evidence is recorded in [docs/WEEK3_COMPLETION_CHECKLIST.md](docs/WEEK3_COMPLETION_CHECKLIST.md).
-
-The repository currently contains 22 ordered migration files through `022_customer_account_auth_version.sql`. Use `npm run db:status` against the target PostgreSQL instance to confirm that all 22 are applied with zero pending before running the updated backend.

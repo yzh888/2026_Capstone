@@ -24,6 +24,9 @@ export interface AiTaskState {
 }
 export type CaveatCode = 'reference_price_only' | 'quote_required' | 'availability_not_reserved' | 'availability_unknown' | 'approximate_location' | 'distance_to_area_centre' | 'capability_provider_reported' | 'no_reviews' | 'incomplete_candidate_set' | 'facts_changed';
 export interface Caveat { code: CaveatCode; message: string }
+export type RationaleRelation = 'supports_need' | 'possible_fit' | 'tradeoff' | 'insufficient_evidence';
+/** `facts` and `need_description` are optional template parameters; older stored responses carry only `text`. */
+export interface AiRationale { need_id: string; relation: RationaleRelation; evidence_ids: string[]; text: string; facts?: { path: string; value: string }[]; need_description?: string }
 export interface AiRecommendation {
   provider_id: string; service_id: string; rank: number; business_name: string; experience_years: number;
   verification_status: 'unverified' | 'pending' | 'verified';
@@ -31,7 +34,7 @@ export interface AiRecommendation {
   service: { title: string; category: { id: string; name: string; slug: string }; reference_price: { minor: string; currency: string; semantics: 'reference' } };
   coverage: { city: string; district: string | null; country_code: string; distance_km: number; radius_km: number; coverage: true; distance_basis: 'service_area_centre'; location_precision: 'user_point' | 'area_centre' };
   availability: { starts_at: string; ends_at: string; timezone: string; published_overlap_minutes: number; free_overlap_minutes: number; status: 'published_overlap' | 'no_overlap' | 'unknown'; reservation_guaranteed: false } | null;
-  rationales: { need_id: string; relation: 'supports_need' | 'possible_fit' | 'tradeoff' | 'insufficient_evidence'; evidence_ids: string[]; text: string }[];
+  rationales: AiRationale[];
   caveats: Caveat[]; evidence_ids: string[]; observed_at: string; expires_at: string;
 }
 export interface TaskResponse {

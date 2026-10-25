@@ -15,6 +15,11 @@ const emptyBodySchema = orEmpty(z.object({}).strict());
 const testConfirmBodySchema = orEmpty(
   z.object({ card: z.enum(['visa', 'mastercard', 'declined']).default('visa') }).strict(),
 );
+const refundBodySchema = orEmpty(
+  z.object({
+    reason: z.enum(['requested_by_customer', 'duplicate', 'fraudulent']).default('requested_by_customer'),
+  }).strict(),
+);
 
 // Mounted at /api/v1/bookings
 const bookingStripeRouter = express.Router();
@@ -39,6 +44,12 @@ stripePaymentRouter.post(
   authenticate,
   validateRequest({ params: idParams('paymentId') }),
   asyncHandler(stripePaymentController.syncStripePayment),
+);
+stripePaymentRouter.post(
+  '/:paymentId/stripe/refund',
+  authenticate,
+  validateRequest({ params: idParams('paymentId'), body: refundBodySchema }),
+  asyncHandler(stripePaymentController.refundStripePayment),
 );
 
 // Must be registered in app.js BEFORE express.json(): Stripe signs the raw
