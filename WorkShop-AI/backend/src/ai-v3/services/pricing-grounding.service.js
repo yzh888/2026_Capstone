@@ -5,7 +5,7 @@ const {createPricingRepository}=require('../../pricing/pricing.repository');
 const {receiptSchema,boundedCall}=require('../../pricing/source-contract');
 const {instantSchema}=require('../../pricing/schemas');
 const {digest,canonicalStringify}=require('../../pricing/primitives');
-const {createPricingEvidenceR2Service}=require('./pricing-evidence.service');
+const {createPricingEvidenceR2Service,createPricingEvidenceV3Service}=require('./pricing-evidence.service');
 const {ownerSchema,authoritySchema,analyticalDigest,PricingEvidenceError,boundedParse}=require('../schemas/pricing-evidence.schema');
 const {pricingDecisionSchema,verifiedPricingSchema}=require('../schemas/pricing-decision.schema');
 const {requireRetrievalState}=require('./eligibility.service');
@@ -16,7 +16,7 @@ const fail=code=>{throw new PricingEvidenceError(code||'PRICING_GROUNDING_FAILED
 const issued=new WeakMap();
 function freeze(value){if(value&&typeof value==='object'){Object.values(value).forEach(freeze);Object.freeze(value);}return value;}
 function receiptOf(e){
-  const {manifest_version,population_provenance_state,receipt_digest,...fields}=e.manifest;
+  const {manifest_version,population_provenance_state,receipt_digest,configuration,configuration_digest,declaration_digest,...fields}=e.manifest;
   return receiptSchema.parse({receipt_version:'pricing-acquisition-receipt-v1',source_snapshot_digest:e.source_snapshot_digest,...fields});
 }
 function sourceCommitment(receipt){const {source_acquired_at,...rest}=receipt;return digest(rest);}
@@ -36,7 +36,7 @@ function createPricingGroundingService(options={}){
   const enabled=mode==='offline_mock';
   if(enabled&&[clock,authorityProvider?.resolve,eventRepository?.get,eventRepository?.findInsightEvent,
     sourceCapture?.load,turnRepository?.scope,catalog?.activeCategories].some(v=>typeof v!=='function'))throw new TypeError('Trusted offline grounding dependencies required.');
-  const evidence=enabled?createPricingEvidenceR2Service(options):null;
+  const evidence=enabled?(options.sourceAdapter?createPricingEvidenceV3Service:createPricingEvidenceR2Service)(options):null;
   return Object.freeze({async validate(input,scopeInput,client,runtime){
     if(!enabled)fail('PRICING_EVIDENCE_DISABLED');
     try{
@@ -74,13 +74,15 @@ function createPricingGroundingService(options={}){
       const repository=synthetic?syntheticRepository:createPricingRepository({clock});
       // Synthetic dependencies are explicit offline fixture readers, never a
       // relabelled production query or live repository path.
-      const service=createPricingService({environment:a.context.environment,clock,
+      const service=options.sourceAdapter?null:createPricingService({environment:a.context.environment,clock,
         contextProvider:{resolve:async()=>a.context},policyRegistry:{lookup:async()=>a.policy},repository,
         ...(synthetic&&syntheticMetadataProvider?{syntheticMetadataProvider}:{})});
-      const fresh=await run(()=>service.analyze({binding_ref:a.context.context_hash},client,{deadline_at,signal}));
+      const captured=options.sourceAdapter?await run(()=>options.sourceAdapter.analyze(a.context,scope,client,{deadline_at,signal,lockSources:true})):null;
+      const fresh=captured?captured.capture.outcome:await run(()=>service.analyze({binding_ref:a.context.context_hash},client,{deadline_at,signal}));
       if(fresh.kind!=='analysis')fail(fresh.result.code);
       if(sourceCommitment(original)!==sourceCommitment(fresh.private_manifest)
         ||analyticalDigest(fresh.result)!==e.analytical_digest)fail();
+      if(captured&&digest(captured.capture.declarations)!==e.manifest.declaration_digest)fail();
       const latest=await current(),now=instantSchema.parse(clock());
       if(!sameTaskState(a.state,latest.state)||!same({...a,state:null},{...latest,state:null})
         ||now>=e.expires_at||now>=fresh.result.expires_at)fail();

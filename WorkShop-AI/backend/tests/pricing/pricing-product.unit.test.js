@@ -91,11 +91,21 @@ test('development composition is disabled by default and cannot accept a product
  expect(createPricingDevelopment()).toBeNull();const f=setup();
  expect(()=>createPricingDevelopment({enabled:true,transaction:()=>{},database:'pricing_product_12345678',marker:'pricing-synthetic:12345678',configuration:f.config})).toThrow('Synthetic policy required');
 });
-test('quotation question preserves existing location authority without authorizing a destination',()=>{
- const {language}=require('../../src/ai-v3/services/location-authority.service');
+test('quotation question preserves existing location authority without authorizing a destination',async()=>{
+ const {language,prepareLocationAuthority,hasActiveLocationAuthority}=require('../../src/ai-v3/services/location-authority.service');
  expect(language('Is the quotation I received reasonable compared with comparable local listings?').uncertain).toBe(false);
  expect(language('How much does a plumber cost in my area?').uncertain).toBe(false);
- expect(language('How much does a plumber cost in my area in a different city?').uncertain).toBe(true);
+ const {initialTaskState}=require('../../src/ai-v3/orchestration/conversation-state');
+ const conversationId=uuid(90),locationId=uuid(77),state=initialTaskState();
+ const ref=require('../../src/ai-v3/services/location.service').createLocationService({secret:Buffer.alloc(32,9)}).issueLocation(locationId,{conversation_id:conversationId});
+ state.location_ref=ref;state.metadata.revision=1;state.metadata.field_status.location_ref='user_confirmed';
+ state.metadata.location={ref,source:'database_location',precision:'area_centre',source_id:locationId,latitude:41,longitude:29,country_code:'TR',city:'Synthetic City',district:null};
+ state.metadata.location_authority={status:'active',revision:1,source_message_id:uuid(91),source_sequence_no:1,quotes:['I need plumbing in Synthetic City.'],kind:'service_text',target_location_id:locationId,active_ref:ref,clarification_message_id:null};
+ expect(hasActiveLocationAuthority(state)).toBe(true);
+ const result=await prepareLocationAuthority(state,{id:uuid(92),sequence_no:3,body:'How much does a plumber cost in my area in a different city?',structured_content:{context:null}},
+  {conversationId,client:{query:async()=>({rows:[]})},catalog:{matchingPlaceLabel:async()=>[],publicPlaceMentionExists:async()=>false}});
+ expect(result.revoke).toBe(true);expect(hasActiveLocationAuthority(result.state)).toBe(false);
+ expect(result.state.metadata.location_authority).toMatchObject({status:'pending',kind:'conflict',revision:2,target_location_id:null});
  expect(language('Is the quotation I received reasonable compared with comparable local listings in another city?').uncertain).toBe(true);
  expect(language('Is the quotation I received reasonable compared with comparable local listings? Use another location.').uncertain).toBe(true);
 });

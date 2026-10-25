@@ -1,8 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { canUseAiRecommendation } from './locationAuthority';
+import { canUseAiRecommendation, canUsePricingContext, canSelectPricingPackage } from './locationAuthority';
+import { syntheticExtendedPricingResponse } from '../test/pricingFunctionalFixture';
 import { conversation, grounded, page } from '../test/aiV3Fixtures';
 import { parseAiConversation, parsePublicResponse } from '../api/aiV3Protocol';
 import type { AiConversation, GroundedResponse } from '../types/aiV3';
+
+describe('registered package choice is separate from price freshness',()=>{
+  function sample(){
+    const r=structuredClone(syntheticExtendedPricingResponse),c=page(r);
+    r.task_revision=c.state_revision;
+    r.pricing.expires_at=new Date(Date.now()-1000).toISOString();
+    r.scope_choice={status:'required',question:'Which package?',options:[{id:'registered.package',label:'Registered package'}]};
+    c.task_state.category_ids=(r.pricing.context as {categories:{id:string}[]}).categories.map(v=>v.id);
+    return {r,c};
+  }
+  it('permits a new package request after the observation expires, without authorizing expired prices',()=>{
+    const {r,c}=sample();expect(canSelectPricingPackage(c,r)).toBe(true);expect(canUsePricingContext(c,r)).toBe(false);
+  });
+  it.each(['pending','category','epoch','revision','reference'] as const)('blocks a changed or unconfirmed %s context',kind=>{
+    const {r,c}=sample();
+    if(kind==='pending')c.task_state.metadata.location_authority!.status='pending';
+    if(kind==='category')c.task_state.category_ids=[];
+    if(kind==='epoch')c.task_state.metadata.location_authority!.revision++;
+    if(kind==='revision')c.state_revision++;
+    if(kind==='reference')c.task_state.location_ref='another-ref';
+    expect(canSelectPricingPackage(c,r)).toBe(false);
+  });
+});
 describe('public location authority and recommendation admission', () => {
   const response = (): GroundedResponse => {
     const value = grounded(); if (value.status !== 'recommendations' && value.status !== 'no_match') throw Error('Fixture');

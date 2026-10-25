@@ -11,9 +11,10 @@ import { locationSuggestionsApi } from '../api/locationSuggestions';
 import { serviceRequestsApi } from '../api/serviceRequests';
 import { conversation, conversationId, grounded, page, recommendation, turn, turnId } from '../test/aiV3Fixtures';
 import type { ConversationPage, TurnResult } from '../types/aiV3';
+import { syntheticExtendedPricingResponse } from '../test/pricingFunctionalFixture';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
-vi.mock('../api/aiV3', () => ({ aiV3Api: { create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn() } }));
+vi.mock('../api/aiV3', () => ({ aiV3Api: { create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn(), pricingCapabilities: vi.fn(), verifyPricingAcceptance: vi.fn() } }));
 vi.mock('../api/categories', () => ({ categoriesApi: { list: async () => ({ categories: [{ id: 'category-cleaning', name: 'Cleaning', slug: 'cleaning' }] }) } }));
 vi.mock('../api/locations', () => ({ locationsApi: { list: async () => ({ locations: [{ id: 'place-db', countryCode: 'TR', city: 'Istanbul', district: 'Kadikoy', address: null, latitude: 41, longitude: 29 }] }) } }));
 vi.mock('../api/locationSuggestions', () => ({ locationSuggestionsApi: { list: vi.fn() } }));
@@ -43,12 +44,44 @@ async function first(text = 'The sink leaks') {
 }
 beforeEach(() => {
   vi.resetAllMocks(); vi.mocked(useAuth).mockReturnValue(auth());
+  vi.mocked(aiV3Api.pricingCapabilities).mockResolvedValue(null);
   vi.mocked(aiV3Api.create).mockResolvedValue(conversation);
   vi.mocked(aiV3Api.submit).mockResolvedValue(turn()); vi.mocked(aiV3Api.get).mockResolvedValue(page());
   vi.mocked(locationSuggestionsApi.list).mockResolvedValue({ suggestions: [{ placeId: 'external-place-123', label: 'Kadikoy, Istanbul', mainText: 'Kadikoy', secondaryText: 'Istanbul', latitude: 41, longitude: 29, resultType: 'suburb' }] });
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:synthetic-photo'), revokeObjectURL: vi.fn() }));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); document.querySelector('meta[name="workshop-ai-pricing-acceptance"]')?.remove(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+function acceptanceRuntime(){const meta=document.createElement('meta');meta.name='workshop-ai-pricing-acceptance';meta.content='pricing-product-v2';document.head.append(meta);}
+it('keeps original Search disabled until current acceptance identity is verified without a tab marker',async()=>{
+ acceptanceRuntime();const ready=deferred<{customer_id:string;response_version:'pricing-product-v2'}>();
+ vi.mocked(aiV3Api.verifyPricingAcceptance).mockReturnValue(ready.promise);
+ mount();await user().type(screen.getByLabelText('What can we help with?'),'Price?');
+ expect(screen.getByRole('button',{name:'Search'})).toBeDisabled();
+ fireEvent.submit(screen.getByRole('button',{name:'Search'}).closest('form')!);
+ expect(aiV3Api.create).not.toHaveBeenCalled();expect(aiV3Api.submit).not.toHaveBeenCalled();
+ await act(async()=>ready.resolve({customer_id:'customer-a',response_version:'pricing-product-v2'}));
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Search'})).toBeEnabled());
+});
+it('shows a small actionable acceptance error and blocks submission for another account',async()=>{
+ acceptanceRuntime();vi.mocked(aiV3Api.verifyPricingAcceptance).mockRejectedValue(new Error('Wrong account'));
+ mount();expect(await screen.findByRole('link',{name:'Open test session'})).toHaveAttribute('href','/acceptance');
+ expect(screen.getByRole('button',{name:'Search'})).toBeDisabled();
+ fireEvent.submit(screen.getByRole('button',{name:'Search'}).closest('form')!);
+ expect(aiV3Api.create).not.toHaveBeenCalled();expect(aiV3Api.submit).not.toHaveBeenCalled();
+});
+it('verifies again for resumed conversations, remounts and window focus',async()=>{
+ acceptanceRuntime();vi.mocked(aiV3Api.verifyPricingAcceptance).mockResolvedValue({customer_id:'customer-a',response_version:'pricing-product-v2'});
+ mount('/customer/search?aiConversationId='+conversationId);
+ await waitFor(()=>expect(aiV3Api.verifyPricingAcceptance).toHaveBeenCalledTimes(1));
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Send reply'})).toBeEnabled());
+ vi.mocked(aiV3Api.verifyPricingAcceptance).mockRejectedValue(new Error('No longer enrolled'));
+ fireEvent(window,new Event('focus'));
+ expect(await screen.findByRole('link',{name:'Open test session'})).toBeVisible();
+ expect(screen.getByRole('button',{name:'Send reply'})).toBeDisabled();
+ cleanup();mount();await waitFor(()=>expect(aiV3Api.verifyPricingAcceptance).toHaveBeenCalledTimes(3));
+ expect(aiV3Api.submit).not.toHaveBeenCalled();
+});
 
 function objectivePage() {
   const p = structuredClone(page());
@@ -59,6 +92,39 @@ function objectivePage() {
   p.task_state.metadata.field_status.needs = 'inferred';
   return p;
 }
+
+it('uses the original Search composer for authorized Pricing and package confirmation', async () => {
+  vi.mocked(aiV3Api.pricingCapabilities).mockResolvedValue({ enabled: true, response_version: 'pricing-product-v2', environment: 'synthetic_development_only' });
+  const pricing = structuredClone(syntheticExtendedPricingResponse);
+  pricing.task_revision = 7;
+  pricing.pricing.expires_at = new Date(Date.now() + 300000).toISOString();
+  pricing.scope_choice = { status: 'required', question: 'Which defined package?', options: [{ id: 'synthetic.standard-job', label: 'Synthetic standard job' }] };
+  vi.mocked(aiV3Api.submit).mockResolvedValue(turn(pricing));
+  const saved=page(pricing);
+  saved.task_state.category_ids=(pricing.pricing.context as {categories:{id:string}[]}).categories.map(c=>c.id);
+  vi.mocked(aiV3Api.get).mockResolvedValue(saved);
+  mount();
+  await screen.findByText(/Synthetic Pricing available in this V3 conversation/);
+  expect(aiV3Api.submit).not.toHaveBeenCalled();
+  const u = user();
+  fireEvent.change(screen.getByLabelText('What can we help with?'), { target: { value: 'How much does a plumber usually charge in Synthetic City?' } });
+  await u.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(aiV3Api.submit).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(aiV3Api.submit).mock.calls[0][1]).toMatchObject({ text: 'How much does a plumber usually charge in Synthetic City?', pricing_response_version: 'pricing-product-v2' });
+  expect(vi.mocked(aiV3Api.submit).mock.calls[0][1]).not.toHaveProperty('pricing_selection');
+  await u.click(await screen.findByRole('button', { name: 'Synthetic standard job' }));
+  await waitFor(() => expect(aiV3Api.submit).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(aiV3Api.submit).mock.calls[1][1]).toMatchObject({ pricing_response_version: 'pricing-product-v2', pricing_selection: { package_id: 'synthetic.standard-job' } });
+  expect(screen.getByTestId('url')).toHaveTextContent('/customer/search?aiConversationId=');
+});
+
+it('does not opt an unauthorized Search session into Pricing', async () => {
+  mount(); await first();
+  await waitFor(() => expect(aiV3Api.submit).toHaveBeenCalledTimes(1));
+  const payload = vi.mocked(aiV3Api.submit).mock.calls[0][1];
+  expect(payload).not.toHaveProperty('pricing_response_version');
+  expect(payload).not.toHaveProperty('pricing_selection');
+});
 it('requires explicit bound objective confirmation in the existing single composer before emitting the optional context', async () => {
   vi.mocked(aiV3Api.get).mockResolvedValue(objectivePage());
   const tree = mount(`/customer/search?aiConversationId=${conversationId}`), u = user();

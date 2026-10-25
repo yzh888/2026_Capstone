@@ -31,6 +31,60 @@ test('legacy request sees exactly original tools, prompt, output schema and requ
   expect(h.db.turn.request_hash).toBe(requestHash(h.body));expect(h.db.turn.execution_metadata.pricing_contract).toBeUndefined();
   const before=h.model.createResponse.mock.calls.length;await h.submit();expect(h.model.createResponse).toHaveBeenCalledTimes(before);
 });
+test('Pricing guidance commits supported resolved destination through existing tools without repeating the city',async()=>{
+ const h=await fixture();h.successfulModel();await h.submit();
+ const instructions=h.model.createResponse.mock.calls[0][0].instructions;
+ expect(instructions).toContain('task.location_selection to the observed location_id');
+ expect(instructions).toContain('task.category_ids to the supported category IDs');
+ expect(instructions).toContain('check accepted=true');
+ expect(instructions).toContain('Do not ask the user to repeat that same city');
+ expect(instructions).toContain('Resolver output alone grants no authority');
+});
+
+test('a price question without enrolled admission stays on six tools; wording cannot grant Pricing',async()=>{
+  const h=await fixture({enabled:false});h.body.text='How much does a plumber usually charge in Synthetic City?';
+  h.model.createResponse.mockResolvedValue(response({status:'unavailable',clarification:null},false));
+  await h.submit();
+  const request=h.model.createResponse.mock.calls[0][0];
+  expect(request.tools.map(t=>t.name)).toEqual(nativeTools().map(t=>t.name));
+  expect(request.instructions).not.toContain('PRICING CONTRACT');
+  expect(h.db.turn.execution_metadata.pricing_contract).toBeUndefined();
+  expect(h.shared.toolCalls).toBe(0);
+});
+
+test.each([[undefined,true,false],['pricing-product-v2',false,false],['pricing-product-v2',true,true]])(
+  'v2 session admission requires both contract %s and enrollment %s',async(version,enrolled,expected)=>{
+    const h=await fixture();h.settings.enabled=enrolled;
+    const integration=createPricingIntegration({...h.deps,productFinalizer:{responseVersion:'pricing-product-v2',prepare:async()=>{},validate:async()=>{}}});
+    const ticket=await integration.admitRequest(h.scope,h.client(),{...(version?{pricing_response_version:version}:{})});
+    expect(Boolean(ticket)).toBe(expected);
+  });
+
+// Scripted transport exercises registered Backend dispatch/finalization only;
+// these assertions do not assert real-model intent recognition.
+test.each([false,true])('approved Pricing dispatch produces a v2 package clarification or grounded reference (selected=%s)',async selected=>{
+  const h=await fixture({production:false}),comparison=clone(h.h.input.context.comparison);
+  const config={configuration_version:'pricing-source-configuration-v3',catalogue_version:'synthetic-unit-catalogue',
+    policy:clone(h.h.input.policy.value),packages:[{id:'synthetic.standard-job',category_id:comparison.category_id,
+      details:{schema_version:'provider-price-declaration-v1',currency:comparison.currency,basis:comparison.basis,scope:comparison.scope}}],
+    allowed_provenance:['provider_declared','independently_verified']};
+  if(!selected){h.h.input.context.comparison=null;const {seal,noBatch}=require('./helpers');seal(noBatch(h.h.input));}
+  h.body.text='How much does a plumber normally cost in my area?';
+  if(selected)h.body.pricing_selection={package_id:'synthetic.standard-job'};
+  h.successfulModel();const out=await h.submit();
+  expect(h.shared.toolCalls).toBe(1);expect(h.shared.rows[0].tool_name).toBe('get_market_price_insights');
+  expect(out.response.status).toBe('pricing_analysis');
+  const result=require('../../src/pricing/analysis').analyzeComparablePrices(h.h.input);
+  const finalizer=require('../../src/ai-v3/services/pricing-extended-response').createExtendedFinalizer({
+    loadSelection:async()=>selected?h.body.pricing_selection:undefined,
+    loadAuthority:async()=>({context:h.h.input.context,deadline_at:out.response.pricing.expires_at}),
+    registry:{resolve:async()=>config},sourceAdapter:{},clock:h.clock,
+  });
+  const dto=await finalizer.prepare(out.response,h.scope,h.client(),result);
+  expect(dto.scope_choice.status).toBe(selected?'confirmed':'required');
+  if(selected){expect(dto.pricing.statistics).not.toBeNull();expect(dto.message).toContain('median');}
+  else{expect(dto.pricing.statistics).toBeNull();expect(dto.scope_choice.options.map(p=>p.id)).toEqual(['synthetic.standard-job']);}
+});
 test('capable session uses existing conversation owner for full durable negative path',async()=>{
   const h=await fixture();h.successfulModel();const before=clone(h.owned.state),out=await h.submit();
   expect(out.response.status).toBe('pricing_analysis');expect(out.response.pricing.statistics).toBeNull();

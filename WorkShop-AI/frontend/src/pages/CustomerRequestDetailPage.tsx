@@ -12,6 +12,7 @@ import type { Category, Location, ProviderProfile, Quote, ServiceRequest } from 
 import { formatMinorCurrency } from '../utils/currency';
 import { messageForError } from '../utils/errors';
 import { formatLocationLabel } from '../utils/location';
+import { usePricingCapability } from '../hooks/usePricingCapability';
 
 interface RouteState { successMessage?: string }
 interface Decision { action: 'accept' | 'reject'; quote: Quote }
@@ -37,6 +38,7 @@ function isPastExpiry(quote: Quote) {
 export function CustomerRequestDetailPage() {
   const { id = '' } = useParams();
   const { user } = useAuth();
+  const pricingCapability=usePricingCapability();
   const location = useLocation();
   const navigate = useNavigate();
   const decisionLock = useRef(false);
@@ -234,6 +236,11 @@ export function CustomerRequestDetailPage() {
               <strong className="customer-quote-price">{formatMinorCurrency(quote.amountMinor, quote.currency)}</strong>
               <dl><div><dt>Proposed start</dt><dd>{quote.proposedStartAt ? displayDateTime(quote.proposedStartAt) : 'No alternative proposed'}</dd></div><div><dt>Proposed end</dt><dd>{quote.proposedEndAt ? displayDateTime(quote.proposedEndAt) : 'No alternative proposed'}</dd></div><div><dt>Valid until</dt><dd>{displayDateTime(quote.expiresAt)}{expired && quote.status === 'pending' ? <span className="quote-expiry-warning">Past expiry</span> : null}</dd></div><div><dt>Description</dt><dd>{quote.message || 'No description provided.'}</dd></div></dl>
               <div className="customer-quote-actions"><Link className="secondary-action" to={`/providers/${quote.providerId}`}>View Provider</Link>{quote.status === 'accepted' ? <QuoteBookingLink quoteId={quote.id} request={request} /> : null}<button className="secondary-action" type="button" disabled={contactingProviderId === quote.providerId} onClick={() => void contactProvider(quote)}>{contactingProviderId === quote.providerId ? 'Opening…' : 'Message'}</button>{canDecide ? <><button className="quote-reject-button" type="button" onClick={() => { setDecision({ action: 'reject', quote }); setDecisionError(''); }}>Reject</button><button className="primary-action" type="button" onClick={() => { setDecision({ action: 'accept', quote }); setDecisionError(''); }}>Accept</button></> : null}</div>
+              {pricingCapability?.enabled&&canDecide&&<Link to="/customer/search" state={{
+                assistantDraft:'Is the quote I received higher than comparable local listings?',
+                pricingSelection:{quote_id:quote.id},
+                pricingContext:{category_id:request.categoryId,location:{location_id:request.locationId,precision:'area_centre'}},
+              }}>Compare with provider-listed prices</Link>}
               {contactError?.providerId === quote.providerId ? <p className="error" role="alert">{contactError.message} <button className="link-button" type="button" onClick={() => void contactProvider(quote)}>Try messaging again</button></p> : null}
               {quote.status === 'accepted' ? <div className="accepted-quote-next"><strong>Quote accepted</strong></div> : null}
             </article>;

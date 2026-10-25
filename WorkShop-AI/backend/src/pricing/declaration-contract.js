@@ -9,5 +9,5 @@ const declarationInputSchema=obj({details:declarationSchema,expected_amount_mino
   expected_revision:z.string().min(1).max(40)});
 const reviewInputSchema=obj({declaration_id:z.string().uuid(),expected_revision:z.string().min(1).max(40),
   status:z.enum(['verified','rejected']),reference:z.string().trim().min(1).max(500)});
-const selectionSchema=z.union([obj({service_id:z.string().uuid()}),obj({quote_id:z.string().uuid()})]);
+const selectionSchema=z.union([obj({service_id:z.string().uuid()}),obj({quote_id:z.string().uuid()}),obj({package_id:z.string().min(1).max(80)})]);
 module.exports={declarationSchema,declarationInputSchema,reviewInputSchema,selectionSchema};

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import '../search.css';
 import '../assistant.css';
 import { useAuth } from '../auth/AuthContext';
@@ -10,7 +10,9 @@ import { toServicePresentation } from '../components/assistant/AiV3Recommendatio
 import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import { aiSearchContext, emptySearchSchedule, type SearchSchedule } from '../utils/aiSearchContext';
 import { providerTimezoneOptions } from '../utils/timezone';
-import type { AiRecommendation } from '../types/aiV3';
+import type { AiContext, AiRecommendation, PricingSelection } from '../types/aiV3';
+import { usePricingCapability } from '../hooks/usePricingCapability';
+import { usePricingAcceptanceReadiness } from '../hooks/usePricingAcceptanceReadiness';
 import { categoriesApi } from '../api/categories';
 import { LocationAutocomplete } from '../components/search/LocationAutocomplete';
 import type { Category, SearchLocation } from '../types/api';
@@ -46,6 +48,9 @@ function LocationIcon() {
 
 function SearchWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const initial = useLocation().state as { assistantDraft?: string; pricingSelection?: PricingSelection; pricingContext?: AiContext } | null;
+  const pricingCapability = usePricingCapability();
+  const pricingReadiness = usePricingAcceptanceReadiness();
   const navigate = useNavigate();
   const rawId = searchParams.get('aiConversationId') ?? undefined;
   const invalidId = rawId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawId);
@@ -86,7 +91,7 @@ function SearchWorkspace() {
   const { locations, status: locationsStatus } = useLocations();
   const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') ?? '');
   const previousId = useRef(rawId);
-  useEffect(() => { if (!rawId) c.setDraft((searchParams.get('q') ?? '').slice(0, 2000)); }, []);
+  useEffect(() => { if (!rawId) c.setDraft((initial?.assistantDraft ?? searchParams.get('q') ?? '').slice(0, 2000)); }, []);
   useEffect(() => {
     if (previousId.current === rawId) return;
     const canonicalHandoff = !previousId.current && rawId === createdId.current;
@@ -118,12 +123,16 @@ function SearchWorkspace() {
     setInputReceipts({});
     setInputVersions({ location: 0, schedule: 0, admittedLocation: 0, admittedSchedule: 0 }); setError('');
   };
-  const send = (text: string, replacement?: ObjectiveConfirmation) => {
-    if (invalidId || !c.canSend) return;
+  const send = (text: string, replacement?: ObjectiveConfirmation, pricingSelection?: PricingSelection) => {
+    if (invalidId || !c.canSend || !pricingReadiness.ready) return;
     if (!text.trim()) { setError('Enter a service or describe what you need.'); return; }
     if (text.trim().length > 2000) { setError('Use 2,000 characters or fewer.'); return; }
     try {
-      const form = aiSearchContext(locationDirty ? selectedLocation : null, scheduleDirty ? schedule : null);
+      // A quotation handoff is an explicit draft for the first submission only.
+      // Subsequent selections/context are inherited and revalidated by Backend.
+      const quoteHandoff = pricingCapability?.enabled && !rawId && !c.messages.length ? initial : null;
+      const suppliedForm = aiSearchContext(locationDirty ? selectedLocation : null, scheduleDirty ? schedule : null);
+      const form = quoteHandoff?.pricingContext ? { ...quoteHandoff.pricingContext, ...suppliedForm } : suppliedForm;
       if (replacement && (!confirmationCurrent || replacement !== objectiveConfirmation)) {
         setObjectiveConfirmation(null); setError('Review the current objective and replacement again.'); return;
       }
@@ -147,7 +156,8 @@ function SearchWorkspace() {
           ...(submitted.location !== null ? { location: { version: submitted.location, turnId } } : {}),
           ...(submitted.schedule !== null ? { schedule: { version: submitted.schedule, turnId } } : {}),
         }));
-      });
+      }, pricingCapability?.enabled ? { version: pricingCapability.response_version,
+        selection: pricingSelection ?? quoteHandoff?.pricingSelection } : undefined);
     } catch (caught) { setError((caught as Error).message); }
   };
   const updateSchedule = (field: keyof SearchSchedule, value: string) => {
@@ -254,9 +264,15 @@ function SearchWorkspace() {
               aria-describedby={error ? 'search-error' : 'search-hint'}
               aria-invalid={Boolean(error)}
             />
-            <button type="submit" disabled={invalidId || !c.canSend}>{hasConversation ? 'Send reply' : 'Search'}</button>
+            <button type="submit" disabled={invalidId || !c.canSend || !pricingReadiness.ready}>{hasConversation ? 'Send reply' : 'Search'}</button>
           </div>
           <p className="search-natural-hint" id="search-hint">{hasConversation ? 'Reply here to continue the same AI V3 conversation.' : 'Describe your service need to start an AI V3 conversation here.'} {c.draft.length} / 2,000</p>
+          {pricingReadiness.required && !pricingReadiness.ready && <p role={pricingReadiness.error?'alert':'status'}>
+            {pricingReadiness.error?<>{pricingReadiness.error} <a href="/acceptance">Open test session</a></>:'Verifying Pricing test session…'}
+          </p>}
+          {pricingCapability?.enabled && <p role="status">{pricingCapability.environment === 'synthetic_development_only'
+            ? 'Synthetic Pricing available in this V3 conversation. No real-market acceptance.'
+            : 'Provider-listed price comparison is available in this conversation.'}</p>}
           {error ? <p className="search-error" id="search-error" role="alert">{error}</p> : null}
           {objective && <section aria-label="Service objective">
             <p>Current objective: {objective.description}</p>
@@ -332,7 +348,8 @@ function SearchWorkspace() {
           <button type="button" className="secondary-action" onClick={browse}>Browse services manually</button>
         </div>
         <p className="search-natural-hint">Manual browsing opens the existing marketplace Search Results, separate from AI V3.</p>
-        {hasConversation && !invalidId && <AiConversationHistory controller={c} onDetails={openDetails} onAnswer={send} browseAction={<></>} />}
+        {hasConversation && !invalidId && <AiConversationHistory controller={{...c,canSend:c.canSend&&pricingReadiness.ready,canRetry:c.canRetry&&pricingReadiness.ready}} onDetails={openDetails} onAnswer={send} browseAction={<></>}
+          onPackage={pricingCapability?.enabled ? id => send('Compare this service price with comparable local listings.', undefined, { package_id: id }) : undefined} />}
 
       </section>
 

@@ -5,11 +5,13 @@ const {outcomeSchema,acquisitionSchema}=require('../../pricing/source-contract')
 const {digest,canonicalStringify}=require('../../pricing/primitives');
 const {ownerSchema,envelopeSchema,storedEventSchema,TOOL_NAME,TOOL_VERSION}=require('./pricing-evidence.schema');
 const {envelopeR2Schema,storedEventR2Schema}=require('./pricing-evidence-r2.schema');
+const {envelopeV3Schema,storedEventV3Schema}=require('./pricing-evidence-v3.schema');
+const {captureV3Schema}=require('../../pricing/declared-source-v3');
 const obj=shape=>z.object(shape).strict();
-const successEnvelopeSchema=z.union([envelopeSchema,envelopeR2Schema]);
-const pricingEventDtoSchema=z.union([storedEventSchema,storedEventR2Schema]);
-const sourceCaptureSchema=obj({capture_version:z.literal('pricing-source-capture-v1'),analysis_input:analysisInputSchema,
-  outcome:outcomeSchema,acquisition:acquisitionSchema.nullable()});
+const successEnvelopeSchema=z.union([envelopeSchema,envelopeR2Schema,envelopeV3Schema]);
+const pricingEventDtoSchema=z.union([storedEventSchema,storedEventR2Schema,storedEventV3Schema]);
+const sourceCaptureSchema=z.union([obj({capture_version:z.literal('pricing-source-capture-v1'),analysis_input:analysisInputSchema,
+  outcome:outcomeSchema,acquisition:acquisitionSchema.nullable()}),captureV3Schema]);
 const storageErrorSchema=obj({code:z.enum(['PRICING_SOURCE_UNAVAILABLE','PRICING_SOURCE_INVALID','PRICING_RESOURCE_LIMIT',
   'PRICING_TIMEOUT','PRICING_INTERRUPTED']),retryable:z.literal(false)});
 const storageRecordSchema=obj({storage_version:z.literal('pricing-event-source-record-v1'),owner_scope:ownerSchema,

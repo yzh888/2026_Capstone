@@ -10,8 +10,9 @@ function createRouter(service) {
   const router = express.Router();
   const controller = createController(service);
   router.use(authenticate, requireRole('customer'));
-  router.get('/pricing-capabilities', (_request,response)=>response.json({enabled:service.pricingDevelopmentEnabled===true,
-    response_version:'pricing-product-v1',environment:'synthetic_development_only'}));
+  router.get('/pricing-capabilities', asyncHandler(async(request,response)=>response.json(service.pricingCapabilities
+    ?await service.pricingCapabilities(request.auth.userId)
+    :{enabled:service.pricingDevelopmentEnabled===true,response_version:'pricing-product-v1',environment:'synthetic_development_only'})));
   router.post('/conversations', asyncHandler(controller.create));
   router.get('/conversations/:id', asyncHandler(controller.get));
   router.delete('/conversations/:id', asyncHandler(async (request, response) => {

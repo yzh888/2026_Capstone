@@ -315,10 +315,13 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
       }
     } catch (error) {
       const code = error instanceof AppError ? error.code : 'AI_V3_UNAVAILABLE';
+      const diagnostic = require('../schemas/sdk-failure.schema').sdkFailureSchema.safeParse(error?.sdkFailure);
+      if (diagnostic.success) metadata.sdk_failure = diagnostic.data;
       metadata.stop_code = /^[A-Z][A-Z0-9_]{0,79}$/.test(code) ? code : 'AI_V3_UNAVAILABLE';
       metadata.duration_ms=Date.now()-started;
       await onMetadata(metadata).catch(()=>{});
-      emit('turn_failed',{...trace,code:metadata.stop_code,duration_ms:metadata.duration_ms});
+      emit('turn_failed',{...trace,code:metadata.stop_code,duration_ms:metadata.duration_ms,
+        ...(diagnostic.success ? { sdk_failure: diagnostic.data } : {})});
       throw new AppError(code === 'AI_V3_TIMEOUT' ? 504 : 503,metadata.stop_code,'AI turn could not complete safely.');
     } finally { input.length=0; } // Opaque continuation is not retained across turns.
   };

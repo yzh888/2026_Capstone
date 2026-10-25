@@ -3,20 +3,14 @@ import { Link } from 'react-router-dom';
 import type { AiConversationController } from '../../hooks/useAiConversation';
 import type { AiRecommendation, PublicResponse, TaskField } from '../../types/aiV3';
 import { AiV3RecommendationList } from './AiV3RecommendationCard';
-import { canUseAiRecommendation, useRecommendationExpiry } from '../../utils/locationAuthority';
+import { canUseAiRecommendation, canUsePricingContext, canSelectPricingPackage, useRecommendationExpiry } from '../../utils/locationAuthority';
+import { PricingAnalysisView } from './PricingAnalysisView';
 
 const fieldNames: Partial<Record<TaskField, string>> = { category_ids: 'Service type', problem_description: 'Job details', location_ref: 'Location', starts_at: 'Start time', ends_at: 'End time', budget_min_minor: 'Minimum budget', budget_max_minor: 'Maximum budget', currency: 'Currency', timezone: 'Timezone', needs: 'Requirements', urgency: 'Urgency', verified_only: 'Verification preference', require_schedule_overlap: 'Schedule preference' };
-function AssistantResponse({ response, active, disabled, authorityActive, answer, onDetails }: { response: PublicResponse; active: boolean; disabled: boolean; authorityActive: boolean; answer: (text: string) => void; onDetails: (r: AiRecommendation) => void }) {
+function AssistantResponse({ response, active, disabled, authorityActive, packageChoiceActive, answer, onDetails, onPackage }: { response: PublicResponse; active: boolean; disabled: boolean; authorityActive: boolean; packageChoiceActive:boolean; answer: (text: string) => void; onDetails: (r: AiRecommendation) => void; onPackage?:(id:string)=>void }) {
   return <>
     <p>{response.message}</p>
-    {response.status==='pricing_analysis'&&<section aria-label="Provider-listed price reference">
-      <strong>{response.pricing.limitations.some(l=>l.code==='SYNTHETIC_DEMONSTRATION_ONLY')?'Synthetic demonstration — not real market evidence':'Provider-listed reference — not a paid-job market average'}</strong>
-      <p>{response.pricing.outcome==='ok'?'Provider-balanced listing reference.':'No comparable numerical reference is available.'}</p>
-      {response.quotation?.status==='compared'&&<p>{response.quotation.message}</p>}
-      {response.quotation?.status==='cannot_compare'&&<p>This quotation cannot be compared: {response.quotation.reason?.replaceAll('_',' ').toLowerCase()}.</p>}
-      <ul>{response.pricing.limitations.map(l=><li key={l.code}>{l.message}</li>)}</ul>
-      <small>Computed {response.pricing.computed_at}. Historical results are not current quotations.</small>
-    </section>}
+    {response.status==='pricing_analysis'&&<PricingAnalysisView response={response} active={active&&!disabled&&packageChoiceActive} onPackage={onPackage}/>}
     {response.status === 'clarification' && response.clarification && <section className="assistant-clarification" aria-label="Clarification question">
       <h3>{response.clarification.question}</h3>
       <p>Details to confirm: {response.clarification.missing_fields.map(f => fieldNames[f] ?? f.replaceAll('_', ' ')).join(', ')}</p>
@@ -27,9 +21,9 @@ function AssistantResponse({ response, active, disabled, authorityActive, answer
     {response.status === 'no_match' && <p>You can continue this conversation to adjust your requirements or location.</p>}
   </>;
 }
-export function AiConversationHistory({ controller: c, onDetails, onAnswer, browseAction }: {
+export function AiConversationHistory({ controller: c, onDetails, onAnswer, browseAction, onPackage }: {
   controller: AiConversationController; onDetails: (r: AiRecommendation) => void;
-  onAnswer: (text: string) => void; browseAction?: ReactNode;
+  onAnswer: (text: string) => void; browseAction?: ReactNode; onPackage?:(id:string)=>void;
 }) {
   const history = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
@@ -45,9 +39,9 @@ export function AiConversationHistory({ controller: c, onDetails, onAnswer, brow
       {c.messages.map(m => <article className={`assistant-bubble assistant-bubble--${m.role}`} key={m.id} aria-label={m.role === 'user' ? 'Your message' : 'Assistant response'}>
         <strong>{m.role === 'user' ? 'You' : 'AI Assistant'}</strong>
         {m.response && m.id !== latest?.id && <small className="assistant-history-label">Earlier response</small>}
-        {m.role === 'user' ? <><p>{m.text}</p>{m.status === 'failed' || m.status === 'interrupted' ? <small>This turn did not complete.</small> : null}</> : m.response ? <AssistantResponse response={m.response} active={m.id === latest?.id && latest.role === 'assistant'} authorityActive={canUseAiRecommendation(c.conversation, m.response)} disabled={!c.canSend} answer={onAnswer} onDetails={onDetails} /> : null}
+        {m.role === 'user' ? <><p>{m.text}</p>{m.status === 'failed' || m.status === 'interrupted' ? <small>This turn did not complete.</small> : null}</> : m.response ? <AssistantResponse response={m.response} active={m.id === latest?.id && latest.role === 'assistant'} authorityActive={canUseAiRecommendation(c.conversation, m.response)||canUsePricingContext(c.conversation, m.response)} packageChoiceActive={canSelectPricingPackage(c.conversation,m.response)} disabled={!c.canSend} answer={onAnswer} onDetails={onDetails} onPackage={onPackage} /> : null}
       </article>)}
-      {c.turn?.response && !replayPresent && !['sending', 'loading'].includes(c.phase) && <article className="assistant-bubble assistant-bubble--assistant"><strong>AI Assistant</strong><AssistantResponse response={c.turn.response} active authorityActive={canUseAiRecommendation(c.conversation, c.turn.response)} disabled={!c.canSend} answer={onAnswer} onDetails={onDetails} /></article>}
+      {c.turn?.response && !replayPresent && !['sending', 'loading'].includes(c.phase) && <article className="assistant-bubble assistant-bubble--assistant"><strong>AI Assistant</strong><AssistantResponse response={c.turn.response} active authorityActive={canUseAiRecommendation(c.conversation, c.turn.response)||canUsePricingContext(c.conversation, c.turn.response)} packageChoiceActive={canSelectPricingPackage(c.conversation,c.turn.response)} disabled={!c.canSend} answer={onAnswer} onDetails={onDetails} onPackage={onPackage}/></article>}
       {['loading', 'sending', 'processing'].includes(c.phase) && <p role="status">{c.phase === 'loading' ? 'Loading saved conversation…' : c.phase === 'sending' ? 'Sending your request…' : 'Your AI turn is processing…'}</p>}
     </div>
     {c.notice && <div className="assistant-notice" role="alert"><p>{c.notice}</p></div>}

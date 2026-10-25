@@ -20,12 +20,19 @@ async function readSource(kind,id,userId,client,{provider=false,reviewer=false,l
     AND u.account_status='active' AND p.operational_status='active'
     AND p.verification_status NOT IN ('rejected','suspended') AND ${quote?'(c.is_active OR r.category_id IS NULL)':'c.is_active'}
     AND EXISTS(SELECT 1 FROM user_roles ur JOIN roles role ON role.id=ur.role_id WHERE ur.user_id=p.user_id AND role.code='provider')
-    ${lock?'FOR UPDATE OF x,p':''}`;
+    ${lock?'FOR UPDATE OF x,p'+(quote?' FOR SHARE OF r':''):''}`;
   // Quotes use amount_minor; requests join must precede the category join.
   const sql=quote?text.replace('x.price_minor','x.amount_minor').replace('JOIN users u',
     'JOIN service_requests r ON r.id=x.service_request_id JOIN users u'):text;
   const result=await client.query(sql,[id,userId]);
-  if(result.rows.length!==1)fail();return result.rows[0];
+  if(result.rows.length!==1)fail();
+  const row=result.rows[0];
+  if(lock&&quote&&row.service_id){
+    const service=await client.query("SELECT id FROM services WHERE id=$1 AND provider_id=$2 AND category_id=$3 AND status='active' FOR SHARE",
+      [row.service_id,row.provider_id,row.category_id]);
+    if(service.rows.length!==1)row.service_eligible=false;
+  }
+  return row;
 }
 function currentDeclaration(row){
   const parsed=declarationSchema.safeParse(row.details);

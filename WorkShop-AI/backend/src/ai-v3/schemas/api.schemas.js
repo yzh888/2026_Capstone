@@ -54,7 +54,7 @@ const inputContextSchema = z.object({
 });
 const submitMessageSchema = z.object({
   pricing_selection: require('../../pricing/declaration-contract').selectionSchema.optional(),
-  pricing_response_version: z.literal('pricing-product-v1').optional(),
+  pricing_response_version: z.enum(['pricing-product-v1','pricing-product-v2']).optional(),
   client_request_id: uuid,
   expected_revision: z.number().int().nonnegative(),
   text: z.string().trim().min(1).max(2000),

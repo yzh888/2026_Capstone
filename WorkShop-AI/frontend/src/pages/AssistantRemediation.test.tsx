@@ -6,8 +6,97 @@ import { AiV3ProtocolError } from '../api/aiV3Protocol';
 import { clearApiCache, configureTokenStore } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { useAiConversation } from '../hooks/useAiConversation';
-import { clarification, conversationId, grounded, page, recommendation, turn, turnId } from '../test/aiV3Fixtures';
+import { clarification, conversation, conversationId, grounded, page, recommendation, turn, turnId } from '../test/aiV3Fixtures';
 import { AssistantPage } from './AssistantPage';
+import { SearchPage } from './SearchPage';
+import App from '../App';
+
+it.each([undefined,conversationId])('registers the real protected customer Assistant route (%s)',async id=>{
+ vi.mocked(useAuth).mockReturnValue({user:{id:'customer',roles:['customer']},isAuthenticated:true,isLoading:false} as ReturnType<typeof useAuth>);
+ render(<MemoryRouter initialEntries={['/customer/assistant'+(id?'/'+id:'')]}><App/></MemoryRouter>);
+ expect(await screen.findByRole('heading',{name:/^AI Assistant$/})).toBeInTheDocument();
+ expect(screen.getByRole('textbox',{name:'Your service request or reply'})).toBeInTheDocument();
+});
+
+it('sends an explicitly selected owned quotation through the real HTTP serializer after server capability approval',async()=>{
+ const quoteId='00000000-0000-4000-8000-000000001b5a',categoryId='00000000-0000-4000-8000-000000000001',locationId='00000000-0000-4000-8000-000000001f44';
+ let postCount=0;
+ fetchMock.mockImplementation(async(url,init)=>{
+  const path=String(url);
+  if(path.includes('/pricing-capabilities'))return new Response(JSON.stringify({enabled:true,response_version:'pricing-product-v2',environment:'synthetic_development_only'}),{status:200});
+  if(path.includes('/locations'))return new Response(JSON.stringify({locations:[],pagination:{page:1,limit:50,total:0,totalPages:0}}),{status:200});
+  if(init?.method==='POST'&&path.endsWith('/messages')){if(++postCount===1)throw new TypeError('Synthetic uncertain delivery');return json(turn());}
+  return json(page());
+ });
+ render(<MemoryRouter initialEntries={[{pathname:`/customer/assistant/${conversationId}`,state:{
+  pricingSelection:{quote_id:quoteId},pricingContext:{category_id:categoryId,location:{location_id:locationId,precision:'area_centre'}},
+ }}]}><Routes><Route path="/customer/assistant/:conversationId?" element={<AssistantPage/>}/></Routes></MemoryRouter>);
+ await screen.findByRole('region',{name:'Synthetic Pricing development'});
+ await waitFor(()=>expect(screen.getByRole('textbox',{name:'Your service request or reply'})).toBeEnabled());
+ fireEvent.change(screen.getByRole('textbox',{name:'Your service request or reply'}),{target:{value:'Is the quote I received higher than comparable local listings?'}});
+ expect(screen.getByRole('button',{name:'Send to AI'})).toBeEnabled();
+ fireEvent.click(screen.getByRole('button',{name:'Send to AI'}));
+ await waitFor(()=>expect(fetchMock.mock.calls.some(([u,i])=>String(u).endsWith('/messages')&&i?.method==='POST')).toBe(true));
+ const post=fetchMock.mock.calls.find(([u,i])=>String(u).endsWith('/messages')&&i?.method==='POST')!;
+ const payload=JSON.parse(post[1]!.body as string);
+ expect(payload.pricing_selection).toEqual({quote_id:quoteId});expect(payload.pricing_response_version).toBe('pricing-product-v2');
+ expect(payload.context).toMatchObject({category_id:categoryId,location:{location_id:locationId,precision:'area_centre'}});
+ expect(payload).not.toHaveProperty('amount_minor');
+ fireEvent.click(await screen.findByRole('button',{name:'Retry same request'}));
+ await waitFor(()=>expect(postCount).toBe(2));
+ const posts=fetchMock.mock.calls.filter(([u,i])=>String(u).endsWith('/messages')&&i?.method==='POST');
+ expect(JSON.parse(posts[1][1]!.body as string)).toEqual(payload);
+});
+
+it('hands an owned quotation to the original Search composer using the real HTTP serializer',async()=>{
+ const quoteId='00000000-0000-4000-8000-000000001b5a',categoryId='00000000-0000-4000-8000-000000000001',locationId='00000000-0000-4000-8000-000000001f44';
+ fetchMock.mockImplementation(async(url,init)=>{
+  const path=String(url);
+  if(path.includes('/pricing-capabilities'))return new Response(JSON.stringify({enabled:true,response_version:'pricing-product-v2',environment:'synthetic_development_only'}),{status:200});
+  if(path.includes('/categories'))return new Response(JSON.stringify({categories:[]}),{status:200});
+  if(path.includes('/locations'))return new Response(JSON.stringify({locations:[],pagination:{page:1,limit:50,total:0,totalPages:0}}),{status:200});
+  if(init?.method==='POST')return json(path.endsWith('/messages')?turn():conversation);
+  return json(page());
+ });
+ render(<MemoryRouter initialEntries={[{pathname:'/customer/search',state:{
+  assistantDraft:'Is the quote I received higher than comparable local listings?',
+  pricingSelection:{quote_id:quoteId},pricingContext:{category_id:categoryId,location:{location_id:locationId,precision:'area_centre'}},
+ }}]}><Routes><Route path="/customer/search" element={<SearchPage/>}/></Routes></MemoryRouter>);
+ await screen.findByText(/Synthetic Pricing available in this V3 conversation/);
+ expect(fetchMock.mock.calls.filter(([,i])=>i?.method==='POST')).toHaveLength(0);
+ fireEvent.click(screen.getByRole('button',{name:/^Search$/}));
+ await waitFor(()=>expect(fetchMock.mock.calls.some(([u,i])=>String(u).endsWith('/messages')&&i?.method==='POST')).toBe(true));
+ const post=fetchMock.mock.calls.find(([u,i])=>String(u).endsWith('/messages')&&i?.method==='POST')!;
+ const payload=JSON.parse(post[1]!.body as string);
+ expect(payload.pricing_selection).toEqual({quote_id:quoteId});expect(payload.pricing_response_version).toBe('pricing-product-v2');
+ expect(payload.context).toMatchObject({category_id:categoryId,location:{location_id:locationId,precision:'area_centre'}});
+ expect(payload).not.toHaveProperty('amount_minor');
+ expect(screen.queryByRole('heading',{name:/^AI Assistant$/})).not.toBeInTheDocument();
+});
+
+it.each([true,false])('Search preserves the broad price question and negotiates Pricing only for an enrolled account (%s)',async enrolled=>{
+ fetchMock.mockImplementation(async(url,init)=>{
+  const path=String(url);
+  if(path.includes('/pricing-capabilities'))return new Response(JSON.stringify({enabled:enrolled,response_version:'pricing-product-v2',environment:'synthetic_development_only'}),{status:200});
+  if(path.includes('/categories'))return new Response(JSON.stringify({categories:[]}),{status:200});
+  if(path.includes('/locations'))return new Response(JSON.stringify({locations:[],pagination:{page:1,limit:50,total:0,totalPages:0}}),{status:200});
+  if(init?.method==='POST')return json(path.endsWith('/messages')?turn():conversation);
+  return json(page());
+ });
+ render(<MemoryRouter initialEntries={['/customer/search']}><Routes><Route path="/customer/search" element={<SearchPage/>}/></Routes></MemoryRouter>);
+ if(enrolled)await screen.findByText(/Synthetic Pricing available in this V3 conversation/);
+ else await waitFor(()=>expect(fetchMock.mock.calls.some(([url])=>String(url).includes('/pricing-capabilities'))).toBe(true));
+ const text='How much does a plumber usually charge in Synthetic City?';
+ fireEvent.change(screen.getByLabelText('What can we help with?'),{target:{value:text}});
+ fireEvent.click(screen.getByRole('button',{name:/^Search$/}));
+ await waitFor(()=>expect(fetchMock.mock.calls.some(([url,init])=>String(url).endsWith('/messages')&&init?.method==='POST')).toBe(true));
+ const post=fetchMock.mock.calls.find(([url,init])=>String(url).endsWith('/messages')&&init?.method==='POST')!;
+ const payload=JSON.parse(post[1]!.body as string);
+ expect(payload.text).toBe(text);
+ expect(payload.pricing_response_version).toBe(enrolled?'pricing-product-v2':undefined);
+ expect(payload).not.toHaveProperty('pricing_selection');
+});
+
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 const fetchMock = vi.fn<typeof fetch>();
