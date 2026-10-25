@@ -1280,6 +1280,15 @@ components:
                     conversation_id: { type: string, format: uuid }
                     turn_id: { type: string, format: uuid }
 
+    AiV3LocationAuthority:
+      type: object
+      additionalProperties: false
+      required: [status, revision]
+      description: Public authority status and epoch, independent of task revision. Internal proof is never exposed. Absent on legacy DTOs; absence grants no action authority.
+      properties:
+        status: { type: string, enum: [unconfirmed, pending, active] }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+
     AiV3TaskState:
       type: object
       description: >
@@ -1288,7 +1297,14 @@ components:
         budget_max_minor, currency, starts_at, ends_at, timezone, urgency,
         needs, require_schedule_overlap, verified_only, source_refs and
         metadata (schema_version ai-v3-task-v1, revision, locale,
-        field_status, location, pending_clarification).
+        field_status, location, pending_clarification, optional location_authority).
+        location_authority exposes only status and revision (authority epoch), never internal proof.
+      properties:
+        metadata:
+          type: object
+          properties:
+            location_authority: { $ref: '#/components/schemas/AiV3LocationAuthority' }
+          additionalProperties: true
       additionalProperties: true
 
     AiV3Conversation:
@@ -1309,6 +1325,15 @@ components:
         task values. Budgets must be ordered; an interval needs both endpoints
         with offsets and end after start.
       properties:
+        objective_change:
+          type: object
+          additionalProperties: false
+          required: [action, need_id, description]
+          description: Explicit current customer confirmation to replace the existing service objective. Exact description must occur in this message text; ownership, current revision, provenance and hard-constraint rules remain enforced. This never authorizes a location or cancellation. Requires coordinated updated Backend support before clients emit it.
+          properties:
+            action: { type: string, enum: [replace] }
+            need_id: { type: string, minLength: 1, maxLength: 80 }
+            description: { type: string, minLength: 1, maxLength: 500 }
         category_id: { type: string, format: uuid, nullable: true }
         location:
           type: object
@@ -1365,6 +1390,7 @@ components:
           properties:
             prompt_version: { type: string, nullable: true }
             schema_version: { type: string, enum: [ai-v3-phase3-decision-v1] }
+            location_authority: { $ref: '#/components/schemas/AiV3LocationAuthority' }
 
     AiV3Caveat:
       type: object
@@ -1406,6 +1432,16 @@ components:
           type: object
           properties:
             title: { type: string }
+            description:
+              type: string
+              minLength: 1
+              maxLength: 6000
+              pattern: '\S'
+              description: >
+                Optional verbatim provider-reported listing description from the
+                matching server-validated service details. Nonblank; runtime limit
+                is 6000 UTF-16 code units. Historical saved cards may omit it.
+                Never generated from model rationale; not a verified capability.
             category:
               type: object
               properties:
@@ -1489,6 +1525,12 @@ components:
           properties:
             prompt_version: { type: string, nullable: true }
             schema_version: { type: string, enum: [ai-v3-phase4-decision-v1] }
+            location_authority:
+              allOf:
+                - $ref: '#/components/schemas/AiV3LocationAuthority'
+                - type: object
+                  properties:
+                    status: { type: string, enum: [active] }
 
     AiV3AssistantResponse:
       oneOf:

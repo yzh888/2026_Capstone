@@ -38,7 +38,7 @@ describe('AI V3 output language', () => {
     expect(systemInstructions).toContain('server_context.output_language');
     expect(systemInstructions).toMatch(/option values.*stay exactly as defined in English/);
     expect(systemInstructions).toMatch(/Never translate or paraphrase user wording/);
-    expect(AI_V3_PROMPT_VERSION).toBe('ai-v3-phase4-prompt-v5');
+    expect(AI_V3_PROMPT_VERSION).toBe('ai-v3-phase4-prompt-v6-objective-v1');
   });
 });
 

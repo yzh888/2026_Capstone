@@ -1,0 +1,394 @@
+{
+  "fixture_version": "synthetic-v1a",
+  "warning": "Synthetic demonstration only. No real-market, Istanbul pricing, paid-transaction or organizational-approval evidence.",
+  "input": {
+    "schema_version": "pricing-analysis-input-v1a",
+    "context": {
+      "context_version": "pricing-context-v1a",
+      "context_hash": "b1f112a583233cd117230970d851db9a7c51b198d4b8540ba8dd7952706f2d74",
+      "categories": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "label": "Synthetic category",
+          "source_version": "7dc606425444d959edba2caab515a92e4f8b1bed13d9441a56eb95679a5686e4"
+        }
+      ],
+      "geography": {
+        "location_ref": "synthetic-location-not-a-live-token",
+        "authority_revision": 1,
+        "point": {
+          "latitude": "41",
+          "longitude": "29"
+        },
+        "source_version": "0a2f6d976525a598c09a42231dab0a563f7ec9acd970102817c099185c400c25",
+        "summary": {
+          "country_code": "TR",
+          "city": "Synthetic city",
+          "district": "Synthetic district",
+          "input_precision": "area_centre",
+          "match_basis": "published_provider_service_area",
+          "population_claim": "eligible_serviceable_listing_subset"
+        }
+      },
+      "comparison": {
+        "category_id": "00000000-0000-4000-8000-000000000001",
+        "currency": {
+          "code": "TRY",
+          "fraction_digits": 2,
+          "registry_version": "fixture-currencies-v1"
+        },
+        "basis": {
+          "price_kind": "fixed",
+          "unit": "job",
+          "quantity": "1"
+        },
+        "scope": {
+          "scope_key": "synthetic.standard-job",
+          "scope_version": "fixture-scope-v1",
+          "label": "Synthetic standard job",
+          "inclusions": {
+            "labor": "included",
+            "materials": "excluded",
+            "tax": "included",
+            "travel": "included"
+          },
+          "terms_key": "synthetic.standard-terms",
+          "terms_version": "fixture-terms-v1"
+        },
+        "binding_kind": "synthetic_fixture",
+        "binding_ref": "62807ae35963b885f320a5621dd60de8deae5b70fdeab7adf5dfd339957d3756"
+      },
+      "verified_only": false,
+      "environment": "synthetic_test",
+      "source_population": "synthetic_fixture",
+      "requested_statistic": "provider_balanced_listing_reference"
+    },
+    "policy": {
+      "state": "approved",
+      "value": {
+        "policy_id": "synthetic-fixture",
+        "policy_version": "fixture-policy-v1",
+        "policy_digest": "409d4295c2e9acf8c0bf8faf66c3374ec7b99202bea31c45a82040f4c5c9f675",
+        "environment": "synthetic_test",
+        "approval": {
+          "kind": "test_only",
+          "reference": "Synthetic fixture policy, not organizational approval",
+          "approved_at": "2026-10-01T00:00:00.000Z"
+        },
+        "valid_from": "2026-10-01T00:00:00.000Z",
+        "valid_until": "2026-11-01T00:00:00.000Z",
+        "source_population": "synthetic_fixture",
+        "currencies": [
+          {
+            "code": "AUD",
+            "fraction_digits": 2,
+            "registry_version": "fixture-currencies-v1"
+          },
+          {
+            "code": "JPY",
+            "fraction_digits": 0,
+            "registry_version": "fixture-currencies-v1"
+          },
+          {
+            "code": "KWD",
+            "fraction_digits": 3,
+            "registry_version": "fixture-currencies-v1"
+          },
+          {
+            "code": "TRY",
+            "fraction_digits": 2,
+            "registry_version": "fixture-currencies-v1"
+          }
+        ],
+        "min_sample_count": 3,
+        "min_provider_count": 3,
+        "max_price_age_seconds": 86400,
+        "evidence_ttl_seconds": 300,
+        "zero_price_rule": "allow_confirmed_zero",
+        "release_counts": "exact_public_listing_counts",
+        "provider_weighting": "median_per_provider",
+        "scope_match": "exact_versioned_scope",
+        "geography_match": "published_coverage_haversine_v1",
+        "median_method": "exact-middle-v1",
+        "quantile_method": "linear-rank-nminus1-v1",
+        "rounding_method": "minor-half-even-v1",
+        "private_aggregation": "disabled"
+      }
+    },
+    "batch": {
+      "batch_version": "pricing-cohort-v1a",
+      "state": "complete",
+      "acquired_at": "2026-10-20T00:00:00.000Z",
+      "population": "synthetic_fixture",
+      "query_identity": "f39bea7d5f6dcc6df0aa85d8f8a26799b8168432b6d27ea0c3513b170d772834",
+      "candidates": [
+        {
+          "kind": "normalized",
+          "observation": {
+            "observation_version": "pricing-observation-v1a",
+            "service_id": "00000000-0000-4000-8000-000000000064",
+            "provider_id": "00000000-0000-4000-8000-0000000000c8",
+            "category_id": "00000000-0000-4000-8000-000000000001",
+            "amount_minor": "100",
+            "currency": {
+              "code": "TRY",
+              "fraction_digits": 2,
+              "registry_version": "fixture-currencies-v1"
+            },
+            "basis": {
+              "price_kind": "fixed",
+              "unit": "job",
+              "quantity": "1"
+            },
+            "scope": {
+              "scope_key": "synthetic.standard-job",
+              "scope_version": "fixture-scope-v1",
+              "label": "Synthetic standard job",
+              "inclusions": {
+                "labor": "included",
+                "materials": "excluded",
+                "tax": "included",
+                "travel": "included"
+              },
+              "terms_key": "synthetic.standard-terms",
+              "terms_version": "fixture-terms-v1"
+            },
+            "eligibility": {
+              "service_active": true,
+              "category_active": true,
+              "account_active": true,
+              "has_provider_role": true,
+              "provider_operational": true,
+              "verification_status": "verified"
+            },
+            "coverage": {
+              "matching_area_ids": [
+                "00000000-0000-4000-8000-00000000012c"
+              ],
+              "covering_area_found": true,
+              "coordinates_verified": true,
+              "source_versions_digest": "a783065ae46b1db645ddc0e1d990f1e117d2bde719d16f29cac6de353c64e113"
+            },
+            "provenance": {
+              "basis": "provider_listing",
+              "population": "synthetic_fixture",
+              "source_record_version": "a57fae9319ff551fc58dabd2572ffb830437a8855f08d0776a250245f9c87f60",
+              "metadata_binding": "30b1115233c0a96051363d427c625664ac4ecf17d6e8baa5dc170faf5df75f92",
+              "source_updated_at": "2026-10-19T12:00:00.000Z",
+              "retrieved_at": "2026-10-20T00:00:00.000Z",
+              "price_verified_at": "2026-10-19T12:00:00.000Z",
+              "verified_value_digest": "2704540c8a0bfa840118d974e860859e87dafc893e2fe69332923fb4f69d916f"
+            }
+          }
+        },
+        {
+          "kind": "normalized",
+          "observation": {
+            "observation_version": "pricing-observation-v1a",
+            "service_id": "00000000-0000-4000-8000-000000000065",
+            "provider_id": "00000000-0000-4000-8000-0000000000c9",
+            "category_id": "00000000-0000-4000-8000-000000000001",
+            "amount_minor": "200",
+            "currency": {
+              "code": "TRY",
+              "fraction_digits": 2,
+              "registry_version": "fixture-currencies-v1"
+            },
+            "basis": {
+              "price_kind": "fixed",
+              "unit": "job",
+              "quantity": "1"
+            },
+            "scope": {
+              "scope_key": "synthetic.standard-job",
+              "scope_version": "fixture-scope-v1",
+              "label": "Synthetic standard job",
+              "inclusions": {
+                "labor": "included",
+                "materials": "excluded",
+                "tax": "included",
+                "travel": "included"
+              },
+              "terms_key": "synthetic.standard-terms",
+              "terms_version": "fixture-terms-v1"
+            },
+            "eligibility": {
+              "service_active": true,
+              "category_active": true,
+              "account_active": true,
+              "has_provider_role": true,
+              "provider_operational": true,
+              "verification_status": "verified"
+            },
+            "coverage": {
+              "matching_area_ids": [
+                "00000000-0000-4000-8000-00000000012d"
+              ],
+              "covering_area_found": true,
+              "coordinates_verified": true,
+              "source_versions_digest": "b4ecdb6da81d01f7b547d0791ea8617e8fb8d0aedb045dae56eba74a42b859b8"
+            },
+            "provenance": {
+              "basis": "provider_listing",
+              "population": "synthetic_fixture",
+              "source_record_version": "7448f9097019e71f54c3f03b1495dd6e724e7dda65d00720ccff052af2edf2b3",
+              "metadata_binding": "bce31b39f11c392f9188ffcf5ddac88da88de39d3f65406dfefe14579d706f5e",
+              "source_updated_at": "2026-10-19T12:00:00.000Z",
+              "retrieved_at": "2026-10-20T00:00:00.000Z",
+              "price_verified_at": "2026-10-19T12:00:00.000Z",
+              "verified_value_digest": "21ef9f10cca320c884416e997500b72e9a5785333a69286533f442170c025710"
+            }
+          }
+        },
+        {
+          "kind": "normalized",
+          "observation": {
+            "observation_version": "pricing-observation-v1a",
+            "service_id": "00000000-0000-4000-8000-000000000066",
+            "provider_id": "00000000-0000-4000-8000-0000000000ca",
+            "category_id": "00000000-0000-4000-8000-000000000001",
+            "amount_minor": "300",
+            "currency": {
+              "code": "TRY",
+              "fraction_digits": 2,
+              "registry_version": "fixture-currencies-v1"
+            },
+            "basis": {
+              "price_kind": "fixed",
+              "unit": "job",
+              "quantity": "1"
+            },
+            "scope": {
+              "scope_key": "synthetic.standard-job",
+              "scope_version": "fixture-scope-v1",
+              "label": "Synthetic standard job",
+              "inclusions": {
+                "labor": "included",
+                "materials": "excluded",
+                "tax": "included",
+                "travel": "included"
+              },
+              "terms_key": "synthetic.standard-terms",
+              "terms_version": "fixture-terms-v1"
+            },
+            "eligibility": {
+              "service_active": true,
+              "category_active": true,
+              "account_active": true,
+              "has_provider_role": true,
+              "provider_operational": true,
+              "verification_status": "verified"
+            },
+            "coverage": {
+              "matching_area_ids": [
+                "00000000-0000-4000-8000-00000000012e"
+              ],
+              "covering_area_found": true,
+              "coordinates_verified": true,
+              "source_versions_digest": "5f6f5d32458a3bebf75361e33161c47f0a41a2e3edc351cae99f5d730618d065"
+            },
+            "provenance": {
+              "basis": "provider_listing",
+              "population": "synthetic_fixture",
+              "source_record_version": "7ed656402d754b77db717d9746edf87f78158ed7a95f5f6f8b8f1403b060ae84",
+              "metadata_binding": "095dbfddcb08febfd5ab8c9ff063839b3afe9dbe4a1874981fff49c84689cbed",
+              "source_updated_at": "2026-10-19T12:00:00.000Z",
+              "retrieved_at": "2026-10-20T00:00:00.000Z",
+              "price_verified_at": "2026-10-19T12:00:00.000Z",
+              "verified_value_digest": "4827f1543214ef1a6d96141f1d24c2813e9986be8043374089a07910a18d5945"
+            }
+          }
+        }
+      ],
+      "has_more": false,
+      "known_geography_exclusions": 0,
+      "snapshot_digest": "3327d1e219fd4819a1e356c42856f468677fb7116e7f661b567eaeea5fb5ff07"
+    },
+    "as_of": "2026-10-20T00:00:00.000Z"
+  },
+  "expected": {
+    "sample_count": 3,
+    "independent_provider_count": 3,
+    "median": "200",
+    "q1": "150",
+    "q3": "250"
+  },
+  "vectors": [
+    {
+      "name": "four-provider-balanced",
+      "providers": [
+        [
+          "100",
+          "102"
+        ],
+        [
+          "201"
+        ],
+        [
+          "300",
+          "302"
+        ],
+        [
+          "401"
+        ]
+      ],
+      "expected": {
+        "sample_count": 6,
+        "independent_provider_count": 4,
+        "median": "251",
+        "q1": "176",
+        "q3": "326"
+      }
+    },
+    {
+      "name": "even-rational-kernel",
+      "values": [
+        "101",
+        "102"
+      ],
+      "expected": {
+        "median": {
+          "numerator": "203",
+          "denominator": "2"
+        },
+        "rounded_median": "102",
+        "q1": {
+          "numerator": "405",
+          "denominator": "4"
+        },
+        "q3": {
+          "numerator": "407",
+          "denominator": "4"
+        }
+      }
+    },
+    {
+      "name": "half-even-down-kernel",
+      "values": [
+        "100",
+        "101"
+      ],
+      "expected": {
+        "median": {
+          "numerator": "201",
+          "denominator": "2"
+        },
+        "rounded_median": "100"
+      }
+    },
+    {
+      "name": "bigint-maximum-kernel",
+      "values": [
+        "9223372036854775806",
+        "9223372036854775807"
+      ],
+      "expected": {
+        "median": {
+          "numerator": "18446744073709551613",
+          "denominator": "2"
+        },
+        "rounded_median": "9223372036854775806"
+      }
+    }
+  ]
+}

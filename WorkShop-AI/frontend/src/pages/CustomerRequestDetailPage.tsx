@@ -15,6 +15,7 @@ import { formatMinorCurrency } from '../utils/currency';
 import { TranslatableError, userMessageText, type UserMessage } from '../utils/errors';
 import { formatLocationLabel } from '../utils/location';
 import { categoryLabel } from '../utils/category';
+import { usePricingCapability } from '../hooks/usePricingCapability';
 
 interface RouteState { successMessage?: UserMessage | string }
 interface Decision { action: 'accept' | 'reject'; quote: Quote }
@@ -45,6 +46,7 @@ export function CustomerRequestDetailPage() {
   const { id = '' } = useParams();
   const { user } = useAuth();
   const { t } = useTranslation();
+  const pricingCapability=usePricingCapability();
   const location = useLocation();
   const navigate = useNavigate();
   const decisionLock = useRef(false);
@@ -53,7 +55,8 @@ export function CustomerRequestDetailPage() {
   decisionScope.current = { id, userId: user?.id };
   const mounted = useRef(true);
   const contactController = useRef<AbortController | null>(null);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; contactController.current?.abort(); }; }, []);
+  const informationController = useRef<AbortController | null>(null);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; contactController.current?.abort(); informationController.current?.abort(); }; }, []);
   const routeSuccess = (location.state as RouteState | null)?.successMessage;
   const [request, setRequest] = useState<ServiceRequest | null>(null);
   const [quotes, setQuotes] = useState<Quote[]>([]);
@@ -73,6 +76,8 @@ export function CustomerRequestDetailPage() {
   const [referenceError, setReferenceError] = useState<UserMessage | null>(null);
   const [contactingProviderId, setContactingProviderId] = useState<string | null>(null);
   const [contactError, setContactError] = useState<{ providerId: string; message: UserMessage } | null>(null);
+  const [informationReplyBusy, setInformationReplyBusy] = useState(false);
+  const [informationReplyError, setInformationReplyError] = useState<UserMessage | null>(null);
 
   const load = useCallback(async (showLoading = true) => {
     if (showLoading) setStatus('loading');
@@ -211,15 +216,38 @@ export function CustomerRequestDetailPage() {
     }
   };
 
+  const openInformationConversation = async () => {
+    if (!request?.providerId || !user || informationReplyBusy) return;
+    const controller = new AbortController();
+    informationController.current = controller;
+    setInformationReplyBusy(true);
+    setInformationReplyError(null);
+    try {
+      const conversations = await supportApi.listAll(controller.signal, true);
+      if (controller.signal.aborted) return;
+      const conversation = conversations.find((item) => item.customerId === user.id
+        && item.providerId === request.providerId
+        && item.serviceRequestId === request.id
+        && item.bookingId == null);
+      if (!conversation) throw new TranslatableError('requests.customerDetail.conversationUnavailable');
+      navigate(`/customer/messages/${conversation.id}`);
+    } catch (caught) {
+      if (!controller.signal.aborted && mounted.current) setInformationReplyError({ error: caught });
+    } finally {
+      if (mounted.current && informationController.current === controller) setInformationReplyBusy(false);
+    }
+  };
+
   return <main className="request-page"><div className="request-shell request-shell--detail customer-request-detail">
     <Link className="back-link" to="/customer/requests">{t('requests.customerDetail.back')}</Link>
     {success ? <div className="success" role="status">{successText(success)}</div> : null}
     {status === 'loading' ? <section className="request-state" aria-live="polite">{t('requests.customerDetail.loading')}</section> : null}
     {status === 'error' ? <section className="request-state request-state--error" role="alert"><h1>{t('requests.shared.requestUnavailable')}</h1><p>{error && userMessageText(error)}</p><Link className="secondary-action" to="/customer/requests">{t('requests.shared.returnToRequests')}</Link></section> : null}
     {status === 'ready' && request ? <>
-      <header className="request-detail-header"><div><p className="business-kicker">{categoryName ?? t('requests.shared.serviceRequest')}</p><h1>{request.rawQuery}</h1><p>{t('requests.customerDetail.submitted', { date: new Date(request.createdAt).toLocaleString(formatLocale()) })}</p></div><div className="customer-request-header-actions"><span className={`status-chip ${request.status}`}>{t(`requests.requestStatus.${request.status}`)}</span>{canClose ? <button className="close-request-button" type="button" onClick={closeRequest} disabled={closeBusy}>{closeBusy ? t('requests.customerDetail.closing') : t('requests.customerDetail.closeRequest')}</button> : null}</div></header>
+      <header className="request-detail-header"><div><p className="business-kicker">{categoryName ?? t('requests.shared.serviceRequest')}</p><h1>{request.rawQuery}</h1><p>{t('requests.customerDetail.submitted', { date: new Date(request.createdAt).toLocaleString(formatLocale()) })}</p></div><div className="customer-request-header-actions"><div className="provider-request-statuses"><span className={`status-chip ${request.status}`}>{t(`requests.requestStatus.${request.status}`)}</span>{request.providerResponseStatus && request.providerResponseStatus !== 'pending' ? <span className={`status-chip ${request.providerResponseStatus === 'needs_information' ? 'needs-information' : request.providerResponseStatus}`}>{t(`requests.providerResponseStatus.${request.providerResponseStatus}`)}</span> : null}</div>{canClose ? <button className="close-request-button" type="button" onClick={closeRequest} disabled={closeBusy}>{closeBusy ? t('requests.customerDetail.closing') : t('requests.customerDetail.closeRequest')}</button> : null}</div></header>
       {error ? <p className="error" role="alert">{userMessageText(error)}</p> : null}
       {request.providerResponseStatus === 'declined' ? <section className="request-detail-card request-detail-main" aria-label={t('requests.customerDetail.providerResponse')}><h2>{t('requests.customerDetail.declinedTitle')}</h2><p>{request.providerResponseNote || t('requests.customerDetail.declinedDefault')}</p><p>{t('requests.customerDetail.readOnly')}</p><Link className="primary-action" to="/customer/search">{t('requests.customerDetail.createNewRequest')}</Link></section> : null}
+      {request.providerResponseStatus === 'needs_information' ? <section className="request-detail-card request-detail-main" aria-label={t('requests.customerDetail.providerResponse')}><h2>{t('requests.customerDetail.informationRequestedTitle')}</h2><p>{t('requests.customerDetail.informationRequestedBody')}</p>{informationReplyError ? <p className="error" role="alert">{userMessageText(informationReplyError)}</p> : null}<button className="primary-action" type="button" disabled={informationReplyBusy} onClick={() => void openInformationConversation()}>{informationReplyBusy ? t('requests.customerDetail.opening') : informationReplyError ? t('requests.shared.tryAgain') : t('requests.customerDetail.replyInMessages')}</button></section> : null}
       <section className="request-detail-card request-detail-main"><h2>{t('requests.shared.requestDetails')}</h2><dl className="request-detail-facts"><div><dt>{t('requests.shared.serviceCategory')}</dt><dd>{categoryName ?? t('requests.shared.notSpecified')}</dd></div><div><dt>{t('requests.shared.location')}</dt><dd>{locationName ?? t('requests.shared.locationUnavailable')}</dd></div><div><dt>{t('requests.customerDetail.requestedStart')}</dt><dd>{displayDateTime(request.preferredStartAt)}</dd></div><div><dt>{t('requests.customerDetail.requestedEnd')}</dt><dd>{displayDateTime(request.preferredEndAt)}</dd></div><div><dt>{t('requests.shared.budget')}</dt><dd>{displayBudget(request)}</dd></div><div><dt>{t('requests.shared.urgency')}</dt><dd className="capitalize">{t(`requests.urgency.${request.urgency}`)}</dd></div></dl><div className="request-description"><h3>{t('requests.customerDetail.additionalDetails')}</h3><p>{request.description || t('requests.customerDetail.noAdditionalDetails')}</p></div></section>
 
       {canRequestReference ? <section className="request-detail-card reference-request-panel" aria-labelledby="request-reference-heading">
@@ -243,6 +271,11 @@ export function CustomerRequestDetailPage() {
               <strong className="customer-quote-price">{formatMinorCurrency(quote.amountMinor, quote.currency)}</strong>
               <dl><div><dt>{t('requests.shared.proposedStart')}</dt><dd>{quote.proposedStartAt ? displayDateTime(quote.proposedStartAt) : t('requests.customerDetail.noAlternative')}</dd></div><div><dt>{t('requests.shared.proposedEnd')}</dt><dd>{quote.proposedEndAt ? displayDateTime(quote.proposedEndAt) : t('requests.customerDetail.noAlternative')}</dd></div><div><dt>{t('requests.customerDetail.validUntil')}</dt><dd>{displayDateTime(quote.expiresAt)}{expired && quote.status === 'pending' ? <span className="quote-expiry-warning">{t('requests.customerDetail.pastExpiry')}</span> : null}</dd></div><div><dt>{t('requests.shared.description')}</dt><dd>{quote.message || t('requests.shared.noDescription')}</dd></div></dl>
               <div className="customer-quote-actions"><Link className="secondary-action" to={`/providers/${quote.providerId}`}>{t('requests.customerDetail.viewProvider')}</Link>{quote.status === 'accepted' ? <QuoteBookingLink quoteId={quote.id} request={request} /> : null}<button className="secondary-action" type="button" disabled={contactingProviderId === quote.providerId} onClick={() => void contactProvider(quote)}>{contactingProviderId === quote.providerId ? t('requests.customerDetail.opening') : t('requests.customerDetail.message')}</button>{canDecide ? <><button className="quote-reject-button" type="button" onClick={() => { setDecision({ action: 'reject', quote }); setDecisionError(null); }}>{t('requests.customerDetail.reject')}</button><button className="primary-action" type="button" onClick={() => { setDecision({ action: 'accept', quote }); setDecisionError(null); }}>{t('requests.customerDetail.accept')}</button></> : null}</div>
+              {pricingCapability?.enabled&&canDecide&&<Link to="/customer/search" state={{
+                assistantDraft:'Is the quote I received higher than comparable local listings?',
+                pricingSelection:{quote_id:quote.id},
+                pricingContext:{category_id:request.categoryId,location:{location_id:request.locationId,precision:'area_centre'}},
+              }}>Compare with provider-listed prices</Link>}
               {contactError?.providerId === quote.providerId ? <p className="error" role="alert">{userMessageText(contactError.message)} <button className="link-button" type="button" onClick={() => void contactProvider(quote)}>{t('requests.customerDetail.tryMessagingAgain')}</button></p> : null}
               {quote.status === 'accepted' ? <div className="accepted-quote-next"><strong>{t('requests.customerDetail.quoteAccepted')}</strong></div> : null}
             </article>;

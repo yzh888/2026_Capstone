@@ -7,7 +7,7 @@ import type { Conversation } from '../../types/api';
 import { userMessageText, type UserMessage } from '../../utils/errors';
 import { useTranslation } from 'react-i18next';
 
-export function RequestConversations({ requestId, asProvider = false }: { requestId: string; asProvider?: boolean }) {
+export function RequestConversations({ requestId, asProvider = false, createdConversation }: { requestId: string; asProvider?: boolean; createdConversation?: Conversation | null }) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [items, setItems] = useState<Conversation[]>([]);
@@ -23,12 +23,16 @@ export function RequestConversations({ requestId, asProvider = false }: { reques
         if (controller.signal.aborted) return;
         const all = await supportApi.listAll(controller.signal, revision > 0);
         if (controller.signal.aborted) return;
-        setItems(all.filter((c) => c.serviceRequestId === requestId && (asProvider ? c.providerId === provider?.id : c.customerId === user?.id)));
+        const matching = all.filter((c) => c.serviceRequestId === requestId && (asProvider ? c.providerId === provider?.id : c.customerId === user?.id));
+        const returnedConversationMatches = createdConversation?.serviceRequestId === requestId
+          && (asProvider ? createdConversation.providerId === provider?.id : createdConversation.customerId === user?.id);
+        if (returnedConversationMatches && createdConversation && !matching.some((item) => item.id === createdConversation.id)) matching.unshift(createdConversation);
+        setItems(matching);
       } catch (caught) { if (!controller.signal.aborted) setError({ error: caught }); }
       finally { if (!controller.signal.aborted) setLoading(false); }
     })();
     return () => controller.abort();
-  }, [requestId, asProvider, user?.id, revision]);
+  }, [requestId, asProvider, user?.id, revision, createdConversation]);
   return <section className="request-conversation" aria-label={t('messages.requestConversations.ariaLabel')}>
     <h3>{t('messages.requestConversations.title')}</h3>
     {loading ? <p role="status">{t('messages.requestConversations.checking')}</p> : error ? <div role="alert"><p>{userMessageText(error)}</p><button onClick={() => setRevision((n) => n + 1)}>{t('messages.requestConversations.retry')}</button></div> : items.length ?

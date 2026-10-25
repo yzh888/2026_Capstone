@@ -4,7 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/src/api/client';
@@ -60,6 +60,7 @@ export default function ProviderProfileScreen() {
   const { user, logout } = useAuth();
   const [data, setData] = useState<ProviderWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<FieldName | null>(null);
   const [draft, setDraft] = useState({ businessName: '', profileDescription: '', experienceYears: '' });
@@ -79,6 +80,8 @@ export default function ProviderProfileScreen() {
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setError('');
     providerApi.workspace().then((workspace) => {
       if (!active) return;
       setData(workspace);
@@ -86,7 +89,7 @@ export default function ProviderProfileScreen() {
       setLocationId(workspace.locations[0]?.id || '');
     }).catch((nextError) => active && setError(errorText(nextError))).finally(() => active && setLoading(false));
     return () => { active = false; };
-  }, []);
+  }, [loadAttempt]);
 
   const locations = useMemo(() => new Map(data?.locations.map((item) => [item.id, item]) ?? []), [data]);
   const activeServices = data?.services.filter((service) => service.status === 'active').length ?? 0;
@@ -182,10 +185,10 @@ export default function ProviderProfileScreen() {
     try { const { serviceArea } = await providerApi.updateArea(id, nextRadius); setData((current) => current ? { ...current, serviceAreas: current.serviceAreas.map((area) => area.id === id ? serviceArea : area) } : current); setEditingAreaId(null); } catch (nextError) { setError(errorText(nextError)); } finally { setAreaBusy(false); }
   };
   const removeArea = (id: string) => Alert.alert('Remove service area?', 'This only removes the selected area.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => { if (areaBusy) return; setAreaBusy(true); void providerApi.deleteArea(id).then(() => setData((current) => current ? { ...current, serviceAreas: current.serviceAreas.filter((area) => area.id !== id) } : current)).catch((nextError) => setError(errorText(nextError))).finally(() => setAreaBusy(false)); } }]);
-  const signOut = async () => { if (loggingOut) return; setLoggingOut(true); try { await logout(); } finally { setLoggingOut(false); } };
+  const signOut = async () => { if (loggingOut) return; setLoggingOut(true); try { await logout(); } catch { setError('Could not sign out. Please check your connection and try again.'); } finally { setLoggingOut(false); } };
 
-  if (loading) return <SafeAreaView edges={['top']} style={styles.safe}><State text="Loading your provider profile…" /></SafeAreaView>;
-  if (!data) return <SafeAreaView edges={['top']} style={styles.safe}><State text={error || 'Profile unavailable.'} /></SafeAreaView>;
+  if (loading) return <SafeAreaView edges={['top']} style={styles.safe}><View accessibilityLabel="Loading your provider profile" accessibilityState={{ busy: true }} style={styles.state}><ActivityIndicator color={colors.primary} size="large" /><Text style={styles.copy}>Loading your provider profile…</Text></View></SafeAreaView>;
+  if (!data) return <SafeAreaView edges={['top']} style={styles.safe}><State text={error || 'Profile unavailable.'} /><PrimaryButton label="Retry" onPress={() => setLoadAttempt(value => value + 1)} /><Pressable accessibilityRole="button" onPress={() => router.push('/help')} style={{ padding: spacing.md }}><Text style={styles.edit}>Help Center & FAQ</Text></Pressable></SafeAreaView>;
   const completion = profileCompleteness(data);
 
   return <SafeAreaView edges={['top']} style={styles.safe}><ScrollView contentContainerStyle={[styles.content, { paddingBottom: tabBarHeight + spacing.xl }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -198,6 +201,7 @@ export default function ProviderProfileScreen() {
     <View style={styles.card}><Text style={styles.heading}>Service areas</Text><Text style={styles.copy}>{data.serviceAreas.length ? `${data.serviceAreas.length} area${data.serviceAreas.length === 1 ? '' : 's'} added` : 'No service areas added yet.'}</Text>{data.serviceAreas.map((area) => <View key={area.id} style={styles.area}><View style={styles.areaHeader}><Text style={styles.listText}>{formatLocationLabel(area.location || locations.get(area.locationId))}</Text>{editingAreaId !== area.id ? <View style={styles.actions}><Pressable disabled={areaBusy} onPress={() => { setAreaDrafts((current) => ({ ...current, [area.id]: String(area.radiusKm) })); setEditingAreaId(area.id); }}><Text style={styles.edit}>Edit radius</Text></Pressable><Pressable disabled={areaBusy} onPress={() => removeArea(area.id)}><Text style={styles.remove}>Remove</Text></Pressable></View> : null}</View>{editingAreaId === area.id ? <View style={styles.radiusEditor}><TextInput keyboardType="decimal-pad" onChangeText={(value) => setAreaDrafts((current) => ({ ...current, [area.id]: value }))} style={[styles.input, styles.radiusInput]} value={areaDrafts[area.id]} /><Text style={styles.radiusUnit}>km</Text><Pressable disabled={areaBusy} onPress={() => setEditingAreaId(null)}><Text style={styles.cancel}>Cancel</Text></Pressable><Pressable disabled={areaBusy} onPress={() => void saveArea(area.id)} style={styles.save}><Text style={styles.saveText}>{areaBusy ? 'Saving…' : 'Save'}</Text></Pressable></View> : <Text style={styles.copy}>{area.radiusKm} km radius</Text>}</View>)}{!manualOpen ? <><Text style={styles.label}>Choose an existing location</Text><ScrollView horizontal contentContainerStyle={styles.chips} showsHorizontalScrollIndicator={false}>{data.locations.map((location) => <Pressable key={location.id} onPress={() => setLocationId(location.id)} style={[styles.chip, locationId === location.id && styles.chipSelected]}><Text style={locationId === location.id ? styles.chipSelectedText : styles.chipText}>{formatLocationLabel(location)}</Text></Pressable>)}</ScrollView><InputField label="Radius (km)" keyboardType="decimal-pad" onChangeText={setRadius} value={radius} /><Pressable onPress={() => setManualOpen(true)}><Text style={styles.edit}>Manually add a location</Text></Pressable></> : <View style={styles.manual}><Text style={styles.label}>Manual location</Text><InputField label="City *" onChangeText={(city) => setManual((current) => ({ ...current, city }))} value={manual.city} /><InputField label="Suburb / District" onChangeText={(district) => setManual((current) => ({ ...current, district }))} value={manual.district} /><InputField label="Address" multiline onChangeText={(address) => setManual((current) => ({ ...current, address }))} value={manual.address} /><InputField label="Radius (km) *" keyboardType="decimal-pad" onChangeText={(radiusKm) => setManual((current) => ({ ...current, radiusKm }))} value={manual.radiusKm} /><Pressable disabled={areaBusy} onPress={() => { setManualOpen(false); setManual(emptyManual()); setCreatedLocationId(null); }}><Text style={styles.cancel}>Cancel manual location</Text></Pressable></View>}<Pressable disabled={areaBusy} onPress={() => void addArea()} style={[styles.addArea, areaBusy && styles.dim]}><Text style={styles.addAreaText}>{areaBusy ? 'Adding…' : 'Add service area'}</Text></Pressable></View>
     <View style={styles.card}><Text style={styles.heading}>Photos & certificates</Text><Text style={styles.copy}>{data.portfolio.length} portfolio item{data.portfolio.length === 1 ? '' : 's'} · {data.credentials.length} certificate{data.credentials.length === 1 ? '' : 's'}</Text><UploadRow label={data.portfolio.length ? 'Add another portfolio photo' : 'Add portfolio photo'} pending={pending.portfolio} busy={uploading === 'portfolio'} onChoose={() => void chooseFile('portfolio')} onCancel={() => setPending((current) => ({ ...current, portfolio: undefined }))} onUpload={() => void upload('portfolio')} /><UploadRow label={data.credentials.length ? 'Add another certificate' : 'Add certificate'} pending={pending.credential} busy={uploading === 'credential'} onChoose={() => void chooseFile('credential')} onCancel={() => setPending((current) => ({ ...current, credential: undefined }))} onUpload={() => void upload('credential')} /></View>
     <View style={styles.card}><SummaryRow copy={hasAvailability ? 'Availability has been set' : 'No availability has been set'} label={hasAvailability ? 'Manage' : 'Set availability'} onPress={() => router.navigate('/(provider)/availability')} title="Availability" /></View>
+    <Pressable accessibilityRole="button" onPress={() => router.push('/help')} style={{ paddingVertical: spacing.md }}><Text style={styles.edit}>Help Center & FAQ</Text></Pressable>
     <View style={styles.logoutSection}><PrimaryButton disabled={loggingOut} label={loggingOut ? 'Logging out…' : 'Log out'} loading={loggingOut} onPress={() => void signOut()} /></View>
   </ScrollView></SafeAreaView>;
 }

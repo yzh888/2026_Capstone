@@ -3,6 +3,9 @@
   "or": "or",
   "continueWithGoogle": "Continue with Google",
   "loadingAccount": "Loading your account…",
+  "accessibility": {
+    "skipToContent": "Skip to content"
+  },
   "nav": {
     "dashboard": "Dashboard",
     "search": "Search",
@@ -23,7 +26,9 @@
     "myJobs": "My Jobs",
     "requests": "Requests",
     "bookings": "Bookings",
-    "myAccount": "My Account"
+    "myAccount": "My Account",
+    "help": "Help",
+    "helpCenter": "Help Center"
   },
   "authLayout": {
     "kicker": "Local services, made simpler",
@@ -96,6 +101,9 @@
     "home-appliance-repair": "Home Appliance Repair"
   },
   "landing": {
+    "skipToContent": "Skip to content",
+    "mainNavigation": "Main navigation",
+    "footerNavigation": "Footer navigation",
     "findServices": "Find services",
     "howItWorks": "How it works",
     "becomeProvider": "Become a provider",
@@ -153,7 +161,9 @@
     },
     "footer": {
       "tagline": "Trusted local services, made simpler.",
-      "forProviders": "For providers"
+      "forProviders": "For providers",
+      "faq": "FAQ",
+      "contactSupport": "Contact Support"
     }
   },
   "dashboard": {

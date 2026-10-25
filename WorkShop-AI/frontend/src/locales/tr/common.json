@@ -3,6 +3,9 @@
   "or": "veya",
   "continueWithGoogle": "Google ile devam et",
   "loadingAccount": "Hesabınız yükleniyor…",
+  "accessibility": {
+    "skipToContent": "İçeriğe geç"
+  },
   "nav": {
     "dashboard": "Panel",
     "search": "Arama",
@@ -23,7 +26,9 @@
     "myJobs": "İşlerim",
     "requests": "Talepler",
     "bookings": "Rezervasyonlar",
-    "myAccount": "Hesabım"
+    "myAccount": "Hesabım",
+    "help": "Yardım",
+    "helpCenter": "Yardım Merkezi"
   },
   "authLayout": {
     "kicker": "Yerel hizmetler, artık daha kolay",
@@ -96,6 +101,9 @@
     "home-appliance-repair": "Ev Aletleri Tamiri"
   },
   "landing": {
+    "skipToContent": "İçeriğe geç",
+    "mainNavigation": "Ana gezinme",
+    "footerNavigation": "Alt bilgi gezinmesi",
     "findServices": "Hizmet bul",
     "howItWorks": "Nasıl çalışır",
     "becomeProvider": "Hizmet veren ol",
@@ -153,7 +161,9 @@
     },
     "footer": {
       "tagline": "Güvenilir yerel hizmetler, daha basit.",
-      "forProviders": "Hizmet verenler için"
+      "forProviders": "Hizmet verenler için",
+      "faq": "SSS",
+      "contactSupport": "Destekle İletişime Geç"
     }
   },
   "dashboard": {

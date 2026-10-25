@@ -34,16 +34,22 @@ interface CustomerRequestsScreenProps {
 
 const PAGE_SIZE = 10;
 const DEVICE_TIMEZONE = deviceTimezone();
-const STATUS_FILTERS: { label: string; value?: ServiceRequestStatus }[] = [
+type VisibleRequestStatus = 'open' | 'quoted' | 'closed';
+const VISIBLE_REQUEST_STATUSES = new Set<ServiceRequestStatus>([
+  'open',
+  'quoted',
+  'closed',
+]);
+const STATUS_FILTERS: { label: string; value?: VisibleRequestStatus }[] = [
   { label: 'All' },
-  { label: 'Draft', value: 'draft' },
   { label: 'Open', value: 'open' },
-  { label: 'Matched', value: 'matched' },
   { label: 'Quoted', value: 'quoted' },
-  { label: 'Booked', value: 'booked' },
-  { label: 'Cancelled', value: 'cancelled' },
   { label: 'Closed', value: 'closed' },
 ];
+
+function visibleRequests(requests: ServiceRequest[]) {
+  return requests.filter((request) => VISIBLE_REQUEST_STATUSES.has(request.status));
+}
 
 function formatBudget(request: ServiceRequest) {
   const format = (amountMinor: number) => {
@@ -134,8 +140,25 @@ export function RequestCard({
             {request.rawQuery}
           </Text>
         </View>
-        <View style={[styles.statusBadge, statusTone(request.status)]}>
-          <Text style={styles.statusText}>{request.status}</Text>
+        <View style={styles.statusColumn}>
+          <View style={[styles.statusBadge, statusTone(request.status)]}>
+            <Text style={styles.statusText}>{request.status}</Text>
+          </View>
+          {request.providerResponseStatus !== 'pending' ? (
+            <View
+              style={[
+                styles.statusBadge,
+                request.providerResponseStatus === 'declined'
+                  ? styles.statusClosed
+                  : styles.statusQuoted,
+              ]}>
+              <Text style={styles.statusText}>
+                {request.providerResponseStatus === 'declined'
+                  ? 'Declined'
+                  : 'Information requested'}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -195,7 +218,7 @@ export default function CustomerRequestsScreen({
   const [pagination, setPagination] = useState<Pagination | null>(null);
   const [categories, setCategories] = useState(new Map<string, string>());
   const [locations, setLocations] = useState(new Map<string, Location>());
-  const [statusFilter, setStatusFilter] = useState<ServiceRequestStatus | undefined>();
+  const [statusFilter, setStatusFilter] = useState<VisibleRequestStatus | undefined>();
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
@@ -213,13 +236,13 @@ export default function CustomerRequestsScreen({
             page: 1,
             limit: PAGE_SIZE,
             status: statusFilter,
-            excludeStatus: statusFilter ? undefined : 'booked',
+            excludeStatus: 'booked',
             signal,
           }),
           searchApi.categories(signal),
           marketplaceApi.locations(signal),
         ]);
-        setRequests(requestResponse.serviceRequests);
+        setRequests(visibleRequests(requestResponse.serviceRequests));
         setPagination(requestResponse.pagination);
         setCategories(
           new Map(categoryResponse.categories.map((category) => [category.id, category.name])),
@@ -271,11 +294,11 @@ export default function CustomerRequestsScreen({
         page: pagination.page + 1,
         limit: PAGE_SIZE,
         status: statusFilter,
-        excludeStatus: statusFilter ? undefined : 'booked',
+        excludeStatus: 'booked',
       });
       setRequests((current) => [
         ...current,
-        ...response.serviceRequests.filter(
+        ...visibleRequests(response.serviceRequests).filter(
           (nextRequest) => !current.some((item) => item.id === nextRequest.id),
         ),
       ]);
