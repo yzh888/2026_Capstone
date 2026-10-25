@@ -5,7 +5,8 @@ async function createStripePayment(request, response) {
     request.validated.params.bookingId,
     request.auth.userId,
   );
-  response.status(201).json(result);
+  // 200 when the booking's existing, still unpaid PaymentIntent is returned.
+  response.status(result.reused ? 200 : 201).json(result);
 }
 
 async function testConfirmStripePayment(request, response) {
