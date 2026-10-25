@@ -2,6 +2,7 @@ import { preferenceErrors, preferredInterval, serviceTitleError } from './quoteP
 import type { CreateServiceRequestPayload } from '../types/api';
 import type { ServicePresentation } from '../types/servicePresentation';
 import type { BookingRequestDraft } from '../components/booking/BookingRequestForm';
+import { TranslatableError } from './errors';
 
 export function currencyFractionDigits(currency: string) {
   try {
@@ -32,10 +33,10 @@ export function buildServiceRequestPayload(
   draft: BookingRequestDraft,
 ): CreateServiceRequestPayload {
   const titleError = serviceTitleError(service.title);
-  if (titleError) throw new Error(titleError);
-  if (service.serviceId !== draft.serviceId || service.providerId !== draft.providerId) throw new Error('The selected service changed. Reopen the quote request.');
+  if (titleError) throw new TranslatableError(titleError);
+  if (service.serviceId !== draft.serviceId || service.providerId !== draft.providerId) throw new TranslatableError('serviceDetail.validation.serviceChanged');
   const errors = preferenceErrors(draft.preferredDate, draft.preferredWindow);
-  if (Object.keys(errors).length) throw new Error(Object.values(errors)[0]);
+  if (Object.keys(errors).length) throw new TranslatableError(Object.values(errors)[0]);
   const interval = preferredInterval(draft.preferredDate, draft.preferredWindow)!;
   return {
     rawQuery: service.title.trim(), description: null,

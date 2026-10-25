@@ -21,7 +21,14 @@ const popularCategories = [
 // after AI takein need delet
 const categories = popularCategories;
 
-const quickPrompts = ['plumberTomorrow', 'washingMachine', 'electricianIstanbul', 'cleaningWeekend'] as const;
+// The search parser only understands English, so a prompt shows a translated label
+// but fills the box with its English query.
+const quickPrompts = [
+  { labelKey: 'search.home.prompts.plumberTomorrow', query: 'Affordable plumber tomorrow morning' },
+  { labelKey: 'search.home.prompts.washingMachine', query: 'Washing machine repair' },
+  { labelKey: 'search.home.prompts.electricianIstanbul', query: 'Verified electrician in Istanbul' },
+  { labelKey: 'search.home.prompts.cleaningWeekend', query: 'Home cleaning this weekend' },
+] as const;
 
 function SearchIcon() {
   return <svg className="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" /></svg>;
@@ -216,7 +223,7 @@ export function SearchPage() {
           <p>{t('search.home.promptsIntro')}</p>
         </div>
         <div className="search-prompt-list">
-          {quickPrompts.map((promptKey) => { const prompt = t(`search.home.prompts.${promptKey}`); return <button type="button" key={promptKey} onClick={() => choosePrompt(prompt)}>{prompt}<span aria-hidden="true">↗</span></button>; })}
+          {quickPrompts.map((prompt) => <button type="button" key={prompt.labelKey} onClick={() => choosePrompt(prompt.query)}>{t(prompt.labelKey)}<span aria-hidden="true">↗</span></button>)}
         </div>
       </section>
     </div>

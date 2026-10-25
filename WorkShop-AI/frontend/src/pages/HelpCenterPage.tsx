@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { AuthLogo } from '../components/AuthLayout';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { formatLocale } from '../i18n';
 import { PageMetadata } from '../components/PageMetadata';
 import { faqs, guides, helpCategories } from '../content/help';
 import { supportContact } from '../lib/supportContact';
@@ -8,7 +12,18 @@ import { trackMarketing } from '../lib/analytics';
 import { serializeSchema } from '../lib/seo';
 import '../help.css';
 
+// The English text stays in content/help.ts (shared with Mobile); each language
+// reads its wording from the help locale files by id.
+function localizedFaqs(t: TFunction) {
+  return faqs.map((item) => ({
+    ...item,
+    question: t(`help.faqs.${item.id}.question`, { defaultValue: item.question }),
+    answer: t(`help.faqs.${item.id}.answer`, { defaultValue: item.answer }),
+  }));
+}
+
 export function HelpCenterPage({ faqOnly = false }: { faqOnly?: boolean }) {
+  const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const { hash } = useLocation();
   useEffect(() => {
@@ -24,12 +39,14 @@ export function HelpCenterPage({ faqOnly = false }: { faqOnly?: boolean }) {
     ? params.get('category')!
     : 'all';
   const [query, setQuery] = useState('');
-  const visible = faqs.filter(
+  // Turkish needs its own case rules: "İ" lowers to "i" and "I" to "ı".
+  const locale = formatLocale();
+  const visible = localizedFaqs(t).filter(
     (item) =>
       (category === 'all' || item.category === category) &&
       `${item.question} ${item.answer}`
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+        .toLocaleLowerCase(locale)
+        .includes(query.trim().toLocaleLowerCase(locale)),
   );
   const contact = supportContact(
     import.meta.env.VITE_SUPPORT_EMAIL,
@@ -51,41 +68,39 @@ export function HelpCenterPage({ faqOnly = false }: { faqOnly?: boolean }) {
         </script>
       )}
       <PageMetadata
-        title={`${faqOnly ? 'Frequently asked questions' : 'Help Center'} | WorkShop AI`}
-        description="Find answers about your account, service requests, quotes and bookings, with guides for customers and service providers."
+        title={`${faqOnly ? t('help.metaFaqTitle') : t('help.metaTitle')} | WorkShop AI`}
+        description={t('help.metaDescription')}
       />
       <a className="skip-link" href="#help-main">
-        Skip to content
+        {t('accessibility.skipToContent')}
       </a>
       <header className="help-header">
-        <Link to="/" aria-label="WorkShop AI home">
+        <Link to="/" aria-label={t('help.homeLabel')}>
           <AuthLogo />
         </Link>
-        <nav aria-label="Help navigation">
-          <Link to="/help">Help Center</Link>
-          <Link to="/faq">FAQ</Link>
-          <a href="#contact-support">Contact Support</a>
+        <nav aria-label={t('help.navigation')}>
+          <Link to="/help">{t('help.navHelp')}</Link>
+          <Link to="/faq">{t('help.navFaq')}</Link>
+          <a href="#contact-support">{t('help.navContact')}</a>
+          <LanguageSwitcher />
         </nav>
       </header>
       <main id="help-main" tabIndex={-1} className="help-main">
         <div className="help-intro">
-          <p className="landing-eyebrow">A little guidance goes a long way</p>
-          <h1>{faqOnly ? 'Frequently asked questions' : 'How can we help?'}</h1>
-          <p>
-            Clear answers and practical steps for customers and local
-            professionals.
-          </p>
+          <p className="landing-eyebrow">{t('help.eyebrow')}</p>
+          <h1>{faqOnly ? t('help.faqTitle') : t('help.title')}</h1>
+          <p>{t('help.intro')}</p>
         </div>
         {!faqOnly && (
           <section aria-labelledby="guides-heading">
-            <h2 id="guides-heading">Start with a guide</h2>
+            <h2 id="guides-heading">{t('help.guidesHeading')}</h2>
             <div className="help-guides">
               {guides.map((guide) => (
                 <article key={guide.id} id={guide.id}>
-                  <h3>{guide.title}</h3>
+                  <h3>{t(`help.guides.${guide.id}.title`, { defaultValue: guide.title })}</h3>
                   <ol>
-                    {guide.steps.map((step) => (
-                      <li key={step}>{step}</li>
+                    {guide.steps.map((step, index) => (
+                      <li key={step}>{t(`help.guides.${guide.id}.steps.${index + 1}`, { defaultValue: step })}</li>
                     ))}
                   </ol>
                 </article>
@@ -94,22 +109,22 @@ export function HelpCenterPage({ faqOnly = false }: { faqOnly?: boolean }) {
           </section>
         )}
         <section aria-labelledby="faq-heading">
-          <h2 id="faq-heading">Browse common questions</h2>
+          <h2 id="faq-heading">{t('help.faqHeading')}</h2>
           <label className="help-search">
-            Search questions
+            {t('help.searchLabel')}
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Try quotes, bookings or account"
+              placeholder={t('help.searchPlaceholder')}
             />
           </label>
           <div
             className="help-categories"
             role="group"
-            aria-label="Question categories"
+            aria-label={t('help.categoriesLabel')}
           >
-            {[{ id: 'all', label: 'All questions' }, ...helpCategories].map(
+            {[{ id: 'all', label: t('help.allQuestions') }, ...helpCategories.map((item) => ({ id: item.id, label: t(`help.categories.${item.id}`, { defaultValue: item.label }) }))].map(
               (item) => (
                 <button
                   key={item.id}
@@ -126,8 +141,7 @@ export function HelpCenterPage({ faqOnly = false }: { faqOnly?: boolean }) {
             )}
           </div>
           <p className="help-count" role="status">
-            {visible.length} {visible.length === 1 ? 'question' : 'questions'}{' '}
-            found
+            {t('help.resultCount', { count: visible.length })}
           </p>
           {visible.length ? (
             <div className="help-questions">
@@ -140,8 +154,8 @@ export function HelpCenterPage({ faqOnly = false }: { faqOnly?: boolean }) {
             </div>
           ) : (
             <div className="help-empty">
-              <h3>No matching questions</h3>
-              <p>Try a different phrase or browse all questions.</p>
+              <h3>{t('help.emptyTitle')}</h3>
+              <p>{t('help.emptyBody')}</p>
               <button
                 type="button"
                 onClick={() => {
@@ -149,7 +163,7 @@ export function HelpCenterPage({ faqOnly = false }: { faqOnly?: boolean }) {
                   setParams({});
                 }}
               >
-                Clear search and filters
+                {t('help.clearFilters')}
               </button>
             </div>
           )}
@@ -161,29 +175,24 @@ export function HelpCenterPage({ faqOnly = false }: { faqOnly?: boolean }) {
           aria-labelledby="contact-heading"
         >
           <div>
-            <h2 id="contact-heading">Need more help?</h2>
-            <p>
-              Include the page name, what you were trying to do and any error
-              message. Do not include passwords, card details or identity
-              documents.
-            </p>
+            <h2 id="contact-heading">{t('help.contactHeading')}</h2>
+            <p>{t('help.contactBody')}</p>
           </div>
           {contact ? (
             <a
               onClick={() => trackMarketing('support_contact', 'help')}
               href={contact}
             >
-              Contact Support →
+              {t('help.contactAction')}
             </a>
           ) : (
             <p className="help-contact-status">
-              Direct support is not available yet. You can use the guides and
-              troubleshooting answers above.
+              {t('help.notConfigured')}
             </p>
           )}
         </section>
         <Link className="help-back" to="/">
-          Back to WorkShop AI
+          {t('help.back')}
         </Link>
       </main>
     </div>

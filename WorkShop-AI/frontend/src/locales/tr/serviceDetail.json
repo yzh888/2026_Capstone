@@ -56,7 +56,9 @@
     "retryAfter": " Yeniden denemeden önce Retry-After süresinin dolmasını bekleyin.",
     "unconfirmed": "{{error}} Oluşturma sonucu doğrulanamadı. Güvenli biçimde kurtarmak için bu değişmemiş gönderimi yeniden deneyin.",
     "submitted": "Hizmet talebi başarıyla gönderildi.",
-    "attachmentsFailed": "Talebiniz gönderildi ancak bir veya daha fazla ek yüklenemedi. {{error}} Yalnızca yüklenemeyen dosyaları yüklemek için yeniden deneyin."
+    "attachmentsFailed": "Talebiniz gönderildi ancak bir veya daha fazla ek yüklenemedi. {{error}} Yalnızca yüklenemeyen dosyaları yüklemek için yeniden deneyin.",
+    "cooldownActive": "Yeniden denemeden önce lütfen Retry-After süresinin dolmasını bekleyin.",
+    "noSavedSubmission": "Kayıtlı bir gönderim bulunamadı."
   },
   "form": {
     "backToDetails": "Hizmet ayrıntılarına dön",

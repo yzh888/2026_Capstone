@@ -47,6 +47,10 @@ Migration order:
 25. `025_push_notifications.sql`
 26. `026_service_admin_removal.sql`
 27. `027_campaigns.sql`
+28. `028_pricing_declarations.sql`
+29. `029_pricing_observations_and_authority.sql`
+30. `030_service_request_decline_reason.sql`
+31. `031_pricing_foreign_key_indexes.sql`
 
 Migration `023` adds `providers.operational_status` with an `active` default, an `active`/`suspended` check, and an index for management queries. It marks Providers whose existing `verification_status` is `suspended` as operationally suspended, while leaving their verification status unchanged. The earlier verification result is not inferred.
 
@@ -57,5 +61,22 @@ Migration numbers must be unique and increasing; unused numbers are allowed. The
 Migration `026` adds nullable `services.admin_removed_at` and `services.admin_removal_reason`. Both fields must be null or both present; a reason must be non-blank and at most 1000 characters; a removed Service must be `inactive`. The Service and its historical references remain.
 
 Migration `027` adds `campaigns`, `campaign_categories`, and `campaign_services` for Campaign Management. A Campaign targets one or more Categories or one or more Services, never both. Typed composite foreign keys prevent mixing target modes, and deferred constraint triggers require at least one target of the selected type at transaction commit, so an application can replace all targets in one transaction. Category and Service references use `ON DELETE RESTRICT`; target rows cascade only if their Campaign is deleted at the database level. The migration also adds administrator/public lookup indexes and the shared `updated_at` trigger. Publication defaults to false; public display eligibility is evaluated by application queries using the current database time and existing public Service rules, rather than stored lifecycle states.
+
+Migration `030` adds nullable `service_requests.provider_response_reason`. It holds the preset code a provider chose when declining (`unavailable_time`, `service_area`, `service_scope`, `agreement` or `other`) and may only be set while the response is `declined`. Existing rows and note-only declines keep a null reason, so their notes are shown as stored.
+
+Migrations `028` and `029` belong to the Pricing team (source commit `612d0e7` on `delivery/shuxuan-v3-pricing-main-20261025`) and are kept byte-identical. `028` adds `pricing_declarations`. `029` adds the append-only observation events and their triggers, the coverage markers, and the dormant registry tables; it enables no Pricing feature.
+
+Migration `031` belongs to the Pricing team (`d622460` on `integrate/pricing-into-develop`, kept byte-identical). It adds twelve leading indexes for the Pricing foreign keys that had none:
+
+- `pricing_declarations`: `category_id`, `confirmed_by`, `reviewed_by` (partial, non-null)
+- `pricing_declaration_events`: `quote_id` (partial), `provider_id`, `category_id` (partial)
+- `pricing_registry_versions.created_by`
+- `pricing_registry_approvals.approved_by`
+- `pricing_registry_deployment`: `version_id`, `changed_by`
+- `pricing_pilot_admissions`: `version_id`, `admitted_by`
+
+It is additive only and safe on databases that already ran `028`–`030`. Number `032` is reserved by another teammate.
+
+Static check (`npm run db:validate`, `tests/database-static.test.js`): the checker reads unnamed table `CHECK`/`PRIMARY KEY` constraints, inline `REFERENCES`, `ALTER TABLE ... ADD CONSTRAINT` foreign keys, `CREATE FUNCTION`, and indexes written as `ON table(columns)`. With 001–031 it parses 51 tables, 107 foreign keys, 118 explicit indexes, 17 functions and 44 triggers, matching the PostgreSQL catalog of a schema built from the same files. Every foreign key has a leading index.
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.
