@@ -12,14 +12,16 @@
     "db:status": "node database/scripts/status.js",
     "db:validate": "node database/scripts/validate.js",
     "test": "jest --runInBand",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "test:pricing:offline": "jest --config tests/pricing/pricing-offline.config.cjs --runInBand"
   },
   "engines": {
     "node": ">=22"
   },
   "jest": {
     "testEnvironment": "node",
-    "clearMocks": true
+    "clearMocks": true,
+    "setupFilesAfterEnv": ["<rootDir>/tests/pricing/pricing-default-guard.setup.cjs"]
   },
   "dependencies": {
     "argon2": "^0.45.1",

@@ -15,6 +15,7 @@ import { formatMinorCurrency } from '../utils/currency';
 import { TranslatableError, userMessageText, type UserMessage } from '../utils/errors';
 import { formatLocationLabel } from '../utils/location';
 import { categoryLabel } from '../utils/category';
+import { usePricingCapability } from '../hooks/usePricingCapability';
 
 interface RouteState { successMessage?: UserMessage | string }
 interface Decision { action: 'accept' | 'reject'; quote: Quote }
@@ -45,6 +46,7 @@ export function CustomerRequestDetailPage() {
   const { id = '' } = useParams();
   const { user } = useAuth();
   const { t } = useTranslation();
+  const pricingCapability=usePricingCapability();
   const location = useLocation();
   const navigate = useNavigate();
   const decisionLock = useRef(false);
@@ -269,6 +271,11 @@ export function CustomerRequestDetailPage() {
               <strong className="customer-quote-price">{formatMinorCurrency(quote.amountMinor, quote.currency)}</strong>
               <dl><div><dt>{t('requests.shared.proposedStart')}</dt><dd>{quote.proposedStartAt ? displayDateTime(quote.proposedStartAt) : t('requests.customerDetail.noAlternative')}</dd></div><div><dt>{t('requests.shared.proposedEnd')}</dt><dd>{quote.proposedEndAt ? displayDateTime(quote.proposedEndAt) : t('requests.customerDetail.noAlternative')}</dd></div><div><dt>{t('requests.customerDetail.validUntil')}</dt><dd>{displayDateTime(quote.expiresAt)}{expired && quote.status === 'pending' ? <span className="quote-expiry-warning">{t('requests.customerDetail.pastExpiry')}</span> : null}</dd></div><div><dt>{t('requests.shared.description')}</dt><dd>{quote.message || t('requests.shared.noDescription')}</dd></div></dl>
               <div className="customer-quote-actions"><Link className="secondary-action" to={`/providers/${quote.providerId}`}>{t('requests.customerDetail.viewProvider')}</Link>{quote.status === 'accepted' ? <QuoteBookingLink quoteId={quote.id} request={request} /> : null}<button className="secondary-action" type="button" disabled={contactingProviderId === quote.providerId} onClick={() => void contactProvider(quote)}>{contactingProviderId === quote.providerId ? t('requests.customerDetail.opening') : t('requests.customerDetail.message')}</button>{canDecide ? <><button className="quote-reject-button" type="button" onClick={() => { setDecision({ action: 'reject', quote }); setDecisionError(null); }}>{t('requests.customerDetail.reject')}</button><button className="primary-action" type="button" onClick={() => { setDecision({ action: 'accept', quote }); setDecisionError(null); }}>{t('requests.customerDetail.accept')}</button></> : null}</div>
+              {pricingCapability?.enabled&&canDecide&&<Link to="/customer/search" state={{
+                assistantDraft:'Is the quote I received higher than comparable local listings?',
+                pricingSelection:{quote_id:quote.id},
+                pricingContext:{category_id:request.categoryId,location:{location_id:request.locationId,precision:'area_centre'}},
+              }}>Compare with provider-listed prices</Link>}
               {contactError?.providerId === quote.providerId ? <p className="error" role="alert">{userMessageText(contactError.message)} <button className="link-button" type="button" onClick={() => void contactProvider(quote)}>{t('requests.customerDetail.tryMessagingAgain')}</button></p> : null}
               {quote.status === 'accepted' ? <div className="accepted-quote-next"><strong>{t('requests.customerDetail.quoteAccepted')}</strong></div> : null}
             </article>;

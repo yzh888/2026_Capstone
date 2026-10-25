@@ -16,16 +16,7 @@ const approvedSnapshotJoin = `LEFT JOIN LATERAL (
 ) approved ON TRUE`;
 
 const hardRules = `s.status='active' AND c.is_active
-  AND NOT EXISTS (
-    WITH RECURSIVE ancestors AS (
-      SELECT parent.id,parent.parent_id,parent.is_active
-      FROM categories parent WHERE parent.id=c.parent_id
-      UNION
-      SELECT parent.id,parent.parent_id,parent.is_active
-      FROM categories parent JOIN ancestors child ON child.parent_id=parent.id
-    )
-    SELECT 1 FROM ancestors WHERE is_active=FALSE
-  )
+  AND ${require('../../utils/active-category-sql').activeCategoryPathSql('c')}
   AND u.account_status='active'
   AND p.operational_status='active'
   AND p.verification_status NOT IN ('rejected','suspended')

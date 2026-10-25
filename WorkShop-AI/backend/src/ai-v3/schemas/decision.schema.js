@@ -19,6 +19,7 @@ const questionFields = Object.freeze({
   'How urgent is the work?': ['urgency'],
   'Are there any specific requirements for the work?': ['needs'],
   'What specific requirements do you have?': ['needs'],
+  'Should I keep the current service objective and add details, or would you like to confirm a replacement in Search?': ['needs', 'problem_description'],
   'Do you want only verified providers?': ['verified_only'],
   'Is published schedule overlap a requirement?': ['require_schedule_overlap'],
   'Would you like to adjust your service requirements or location?': ['category_ids', 'location_ref', 'needs'],

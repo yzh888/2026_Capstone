@@ -1,18 +1,7 @@
 function normalizeSql(column) {
   return `BTRIM(regexp_replace(lower(translate(${column},'İIıŞşĞğÜüÖöÇçÂâÎîÛû','iiiSsGgUuOoCcAaIiUu')),'[^a-z0-9]+',' ','g'))`;
 }
-const activeCategoryPathSql = `NOT EXISTS (
-  WITH RECURSIVE ancestors AS (
-    SELECT parent.id, parent.parent_id, parent.is_active
-    FROM categories parent
-    WHERE parent.id = c.parent_id
-    UNION
-    SELECT parent.id, parent.parent_id, parent.is_active
-    FROM categories parent
-    JOIN ancestors child ON child.parent_id = parent.id
-  )
-  SELECT 1 FROM ancestors WHERE is_active = FALSE
-)`;
+const activeCategoryPathSql = require('../../utils/active-category-sql').activeCategoryPathSql('c');
 function createCatalogRepository() {
   return {
     async categories(after, limit, client) {
@@ -35,6 +24,14 @@ function createCatalogRepository() {
       // Search all catalogue rows, not model-provided geographic filters.
       return (await client.query(`SELECT id,country_code,city,district FROM locations
         WHERE visibility='public' AND (${normalizeSql('city')}=$1 OR ${normalizeSql('district')}=$1) ORDER BY id LIMIT 11`, [label])).rows;
+    },
+    async publicPlaceMentionExists(body, client) {
+      const normalized = ` ${require('../services/location.service').normalizePlaceLabel(body)} `;
+      return (await client.query(`SELECT EXISTS (SELECT 1 FROM locations
+        WHERE visibility='public' AND (
+          (length(${normalizeSql('city')})>0 AND strpos($1,' ' || ${normalizeSql('city')} || ' ')>0)
+          OR (length(${normalizeSql('district')})>0 AND strpos($1,' ' || ${normalizeSql('district')} || ' ')>0)
+        )) AS mentioned`, [normalized])).rows[0].mentioned;
     },
   };
 }

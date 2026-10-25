@@ -1,5 +1,117 @@
 # AI V3 API, persistence and Phase 3 reasoning
 
+## Reconciled service-location authority
+
+The server retains proof in task JSONB; it projects only optional
+`metadata.location_authority: { status: 'unconfirmed' | 'pending' | 'active', revision: number }`
+on public task state and assistant responses. `revision` here is an **authority epoch**,
+separate from `state_revision`/`task_revision`. Grounded responses with this metadata
+must report active authority. Older saved DTOs without it remain readable; absence
+does not enable provider actions. Proof IDs, exact source clauses and active reference
+are not added to this public block or model context. Existing conversation-bound
+signed references and public/own-private catalogue checks remain enforced.
+
+First unconfirmed authorization is staged with the admitted user message without
+an independent conversation revision. A positive bounded service request and
+explicit current-place context, an explicit structured selection, or a securely
+linked answer to the preceding service-location question can establish authority
+through the trusted update handler. A bare geographic mention or resolver result
+cannot. Normal initialization and a subsequent requirement-only update remain
+0 → 1 → 2. Positive purpose uses bounded English service/trade verbs/nouns, not
+model interpretation or hardcoded acceptance sentences.
+The current prompt is `ai-v3-phase4-prompt-v6-objective-v1`; it retains V5
+cross-turn provenance, bounded semantic repair and historical referent instructions.
+
+## Service-objective continuity and explicit replacement
+
+An established `basic_service` objective and its owned source remain stable for
+normal replies. Additive symptoms are separate needs with their own current-turn
+provenance. A destructive full-task proposal is rejected atomically; the existing
+single semantic repair tells the model to preserve the objective and add the
+observation separately. Changing `problem_description` cannot implicitly rewrite
+the established objective. Other preferences retain their existing correction and
+hard-constraint rules.
+
+The optional user request context accepts:
+
+```json
+{"objective_change":{"action":"replace","need_id":"basic_service","description":"I need someone who can repair a kitchen tap."}}
+```
+
+`description` is trimmed, nonempty, at most 500 characters and must occur exactly
+in the current user's submitted text. The target must be the existing preference
+objective. Owned admission checks the current expected revision; the full context
+participates in immutable request hashing/replay. The trusted update still checks
+eligible message provenance and hard constraints. No LLM tool parameter, historical
+operation or generic affirmative answer can create this permission.
+
+Search keeps one composer. The customer types the new objective, reviews the old
+and new text, and explicitly selects **Confirm replacement and send**. Confirmation
+is bound to conversation, saved revision, target and current draft, and is cleared
+by edits, navigation, account changes or sending. A transport retry retains the
+original receipt; a non-admitted 409 requires recovery and fresh confirmation.
+No operation is automatically sent with later replies.
+
+This operation does not authorize a service location or provider action. Existing
+Location Authority remains independent, including fail-closed handling of wording
+it cannot classify; use a complete service request and confirm the location if
+asked. Standalone cancellation has no destructive operation in this contract:
+preserve the objective and ask the targeted objective clarification. Full
+cancellation remains a separate lifecycle extension.
+
+No task/public recommendation schema or database migration changes. Old saved
+history and requests without this field remain readable. Deploy the updated strict
+Backend **before** allowing clients to emit `objective_change`; older strict
+Backends reject it. Updated readers must also accept the new targeted objective
+question before it is emitted. Coordinate open-client/cache/rollback compatibility;
+P1-02 remains open. The running local browser copy is not updated by host edits.
+
+An actual new destination, withdrawal, contradiction or recognized uncertain
+location instruction revokes an active/legacy authorization in the admission
+transaction. Only the authority restriction/confirmation status is committed
+early; ordinary needs, budget and schedule remain working changes. Revocation
+increments committed task revision and authority epoch once. Failure or startup
+interruption preserves that restriction. A new explicit confirmation stages proof;
+trusted activation increments the authority epoch and the normal working task
+revision. For example: task 1/epoch 1 active → admitted task 2/epoch 2 pending →
+successful explicit reconfirmation task 3/epoch 3 active. Final CAS uses the actual
+committed admission base; immutable same-ID replay retains its original receipt
+and does not reconcile/resend again. Recover GET after admission/failure/409 to
+obtain current revision; do not infer it from the submitted expected_revision.
+
+Ordinary symptoms and requirements do not revoke unchanged authorization. A
+specific same-place continuation may match the already-authorized catalogue place.
+For an explicit coordinate selection, continuity may match the same owned prior
+declaration/selection label; the server does not infer point geography from labels.
+Incidental third-party residence is not a destination command. Bounded positive
+service destination clauses, negated destinations/cancellation, conflicting clauses,
+alternative/uncertain destinations and location-related unsupported instructions
+are treated separately. Ambiguous catalogue matches cannot authorize a new place.
+Unclassified clauses fail closed for existing authority. Recognized requirement
+clauses also undergo a read-only public-catalogue place-mention check; an unparsed
+destination cannot hide inside ordinary requirement grammar. This check never
+reads private addresses or grants authorization.
+A pending state cannot be cleared by an old source/reference, null/no-op proposal,
+LLM assertion or historical recommendation. A current form confirmation may use
+`Use this service location`/`Confirm this service location`; the phrase alone
+without the selection grants nothing. Unsupported language is not claimed to be
+general multilingual intent understanding; unresolved location instructions require
+clarification or a safe unavailable decision.
+
+The frontend keeps drafts separate, fetches actual saved state after admission,
+and does not automatically re-send acknowledged selections. Latest and historical
+card actions require matching active saved/response authority epochs, current task
+revision, confirmed location and unexpired grounding. Expiry closes a selected
+modal and disables the card; server marketplace eligibility checks and explicit
+customer quote/booking confirmation remain in place. No marketplace request is
+created by authority activation, replay, clarification or history reads.
+
+Rollout/rollback must retain strict optional description readers **and** this
+optional public authority block/internal authority enforcement. Older strict
+readers do not become compatible by publishing a new bundle. Reader-compatible,
+security-preserving rollback and actual cached/open-client transition remain
+separately required; local tests alone do not close P1-02.
+
 ## Cross-layer task authority (Phase 5 smoke remediation)
 
 The assistant composer now offers optional date, start/end and explicit IANA
@@ -38,7 +150,8 @@ Admission increments the working revision once only when values, confirmation
 status or current-turn provenance change. Explicit reaffirmation in a fresh
 message renews its schedule sources with one revision; reconciling the same
 message/snapshot again changes nothing. The original `expected_revision` remains
-the committed-state admission/finalization guard; idempotent replay bypasses
+the admission guard; finalization checks the committed admission base (including
+any independent location revocation), not a working schedule revision. Idempotent replay bypasses
 reconciliation. The normal successful finalization commits the working snapshot
 atomically. A runtime failure leaves the admitted snapshot only on the user turn,
 without committing it to the conversation. Omitted/null context or fields never
@@ -901,6 +1014,16 @@ Reference prices always require a quote; no currency conversion or booking
 guarantee is implied. No private address/contact/booking IDs, signed tokens,
 query hashes, source messages, reasoning or model/provider metadata is returned.
 
+The public recommendation `service.description` is optional, non-null, nonblank
+provider-reported listing text (1–6000 UTF-16 code units, preserved verbatim).
+It comes only from the matching grounded provider-detail service, never from
+model prose or rationale. Older saved cards may omit it; readers must retain
+their missing-description fallback without backfilling or issuing new requests.
+This additive public DTO field leaves the model decision schema/version unchanged.
+Strict clients must accept the optional field before the Backend starts emitting
+it. Coordinate Backend rollout and rollback: an older strict Backend reader can
+reject saved responses containing the new field. No migration is required.
+
 Caveats use a fixed allowlist: reference_price_only, quote_required,
 availability_not_reserved, availability_unknown, approximate_location,
 distance_to_area_centre, capability_provider_reported, no_reviews,
@@ -909,7 +1032,7 @@ server appended. Changed facts fail grounding; facts_changed never rescues them.
 No-match requires actual complete empty eligible retrieval and makes no global
 claim. Bounded retrieval is explicitly an eligible database subset.
 
-Current prompt version: ai-v3-phase4-prompt-v4. Grounded schema version:
+Current prompt version: ai-v3-phase4-prompt-v5-authority-v1. Grounded schema version:
 ai-v3-phase4-decision-v1. Existing task-only responses retain their schema version.
 Safe events add recommendation_decision_received, recommendation_grounding_started,
 recommendation_grounding_failed, recommendation_repair_requested,
