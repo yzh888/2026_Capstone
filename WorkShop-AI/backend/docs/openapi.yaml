@@ -5553,6 +5553,11 @@ paths:
         booking customer can call it. The returned clientSecret and
         publishableKey are what a frontend passes to Stripe Elements; without
         a frontend, use POST /payments/{paymentId}/stripe/test-confirm.
+        A booking has at most one payable PaymentIntent: calling this again
+        before the customer has paid returns the same payment and
+        clientSecret with 200 and reused true (concurrent calls are
+        serialised on the booking row). If the agreed price changed, the old
+        intent is cancelled at Stripe and a new one is created.
         Returns 503 STRIPE_NOT_CONFIGURED when STRIPE_SECRET_KEY is not set.
       security: [{ bearerAuth: [] }]
       parameters:
@@ -5563,6 +5568,8 @@ paths:
           application/json:
             schema: { type: object, additionalProperties: false }
       responses:
+        '200':
+          description: The booking's existing unpaid PaymentIntent is returned (reused true); same body as 201
         '201':
           description: Payment row and PaymentIntent created
           content:
@@ -5571,6 +5578,7 @@ paths:
                 type: object
                 properties:
                   payment: { $ref: '#/components/schemas/Payment' }
+                  reused: { type: boolean, example: false }
                   stripe:
                     type: object
                     properties:
@@ -5582,7 +5590,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Booking cancelled (BOOKING_CANCELLED), already paid (BOOKING_ALREADY_PAID) or without a price
+          description: >
+            Booking cancelled (BOOKING_CANCELLED), already paid (BOOKING_ALREADY_PAID),
+            a payment already processing (PAYMENT_IN_PROGRESS) or without a price
         '502':
           description: Stripe rejected the request (STRIPE_ERROR); the payment row is marked failed
         '503':

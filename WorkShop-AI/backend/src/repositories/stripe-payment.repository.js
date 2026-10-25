@@ -31,6 +31,29 @@ async function hasSucceededPayment(bookingId, client) {
   return result.rowCount > 0;
 }
 
+/**
+ * The newest Stripe payment of a booking that still has a live PaymentIntent
+ * (not succeeded, refunded or cancelled). createStripePayment reuses it instead
+ * of opening a second intent. Rows whose Stripe create call never returned an
+ * id are ignored: no client ever got a clientSecret for them.
+ */
+async function findOpenStripePayment(bookingId, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT *
+      FROM payments
+      WHERE booking_id = $1
+        AND processor = $2
+        AND status IN ('pending', 'failed', 'authorized')
+        AND external_payment_id IS NOT NULL
+      ORDER BY created_at DESC
+      LIMIT 1
+    `,
+    [bookingId, PROCESSOR],
+  );
+  return mapPayment(result.rows[0]);
+}
+
 async function createPendingPayment(booking, payerId, client) {
   const result = await queryable(client).query(
     `
@@ -142,6 +165,7 @@ module.exports = {
   attachExternalId,
   createPendingPayment,
   findStripePaymentByExternalId,
+  findOpenStripePayment,
   findStripePaymentById,
   hasSucceededPayment,
   markRefunded,
