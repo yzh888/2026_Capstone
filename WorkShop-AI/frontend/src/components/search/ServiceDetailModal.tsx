@@ -2,17 +2,19 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
-import { formatLocale } from '../../i18n';
 import { serviceRequestsApi } from '../../api/serviceRequests';
 import type { LocationsStatus } from '../../hooks/useLocations';
 import type { Location } from '../../types/api';
 import type { ServicePresentation } from '../../types/servicePresentation';
-import { formatServicePrice } from '../../utils/currency';
+import { formatMinorCurrencyExact } from '../../utils/currency';
 import { formatLocationLabel } from '../../utils/location';
-import { categoryLabel } from '../../utils/category';
-import { messageForError } from '../../utils/errors';
+import { messageForError, userMessageText, type UserMessage } from '../../utils/errors';
 import { buildServiceRequestPayload } from '../../utils/quoteRequest';
-import { BookingRequestForm, formatOneDecimal, type BookingRequestDraft } from '../booking/BookingRequestForm';
+import { ApiError } from '../../api/client';
+import { createQuoteSubmission } from '../../utils/quoteSubmission';
+import { formatPreference, preferenceErrors } from '../../utils/quotePreference';
+import { BookingRequestForm, formatOneDecimal, validateQuoteRequestDraft, type BookingRequestDraft } from '../booking/BookingRequestForm';
+import { categoryLabel } from '../../utils/category';
 
 const categoryStyles: Record<string, string> = {
   Cleaning: 'sage',
@@ -42,44 +44,52 @@ interface ServiceDetailModalProps {
 }
 
 type ServiceModalStep = 'detail' | 'booking' | 'review';
+// A failed submission keeps the original error so its text follows a language switch.
+type SubmitMessage = UserMessage | { failure: unknown; stage: 'failed' | 'unconfirmed' | 'attachments' };
 
-export function ServiceDetailModal({ service, locations, locationsStatus, onClose, initialStep = 'detail' }: ServiceDetailModalProps) {
+export function ServiceDetailModal(props: ServiceDetailModalProps) {
+  return <ServiceDetailModalContent key={`${props.service.serviceId}-${props.service.providerId}`} {...props} />;
+}
+
+function ServiceDetailModalContent({ service, locations, locationsStatus, onClose, initialStep = 'detail' }: ServiceDetailModalProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const openerRef = useRef(document.activeElement as HTMLElement | null);
   const modalRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousStepRef = useRef<ServiceModalStep>('detail');
   const [step, setStep] = useState<ServiceModalStep>(initialStep);
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
-  const [submitError, setSubmitError] = useState<{ error: unknown; attachmentsFailed: boolean } | null>(null);
-  const [createdRequestId, setCreatedRequestId] = useState<string | null>(null);
-  const uploadedFiles = useRef(new Set<string>());
-
+  const [submitError, setSubmitError] = useState<SubmitMessage | null>(null);
+  const submission = useRef(createQuoteSubmission(serviceRequestsApi.create, serviceRequestsApi.uploadAttachment));
   const [draft, setDraft] = useState<BookingRequestDraft>({
-    serviceId: service.serviceId,
-    providerId: service.providerId,
-
-    rawQuery: service.title,
-    preferredDate: '',
-    preferredStartTime: '',
-    preferredEndTime: '',
-    locationId: '',
-    description: '',
-    urgency: 'normal',
-
-    budgetMin: '',
-    budgetMax: '',
-    attachments: [],
+    serviceId: service.serviceId, providerId: service.providerId,
+    preferredDate: '', preferredWindow: '', locationId: '', urgency: 'normal', attachments: [],
   });
+  const editDraft = (next: BookingRequestDraft) => {
+    if (!submission.current.edit()) return;
+    setDraft(next);
+    setSubmitError(null);
+  };
+  const editLocked = submission.current.locked || submitStatus === 'submitting';
   const titleId = `service-${step}-title-${service.serviceId}`;
   const descriptionId = `service-detail-description-${service.serviceId}`;
   const tone = categoryStyles[service.categoryName] ?? 'sage';
-  const formattedPrice = formatServicePrice(service.priceMinor, service.currency);
-  const priceLabel = service.referencePrice ? t('serviceDetail.summary.referencePrice', { price: formattedPrice }) : formattedPrice;
-  const categoryName = categoryLabel(service.categoryName);
+  const formattedPrice = formatMinorCurrencyExact(service.priceMinor, service.currency);
   const selectedBookingLocation = locations.find((location) => location.id === draft.locationId);
+  const categoryName = categoryLabel(service.categoryName);
+  const submitErrorText = (message: SubmitMessage | null) => {
+    if (!message) return '';
+    if (!('failure' in message)) return userMessageText(message);
+    const detail = messageForError(message.failure);
+    if (message.stage === 'attachments') return t('serviceDetail.review.attachmentsFailed', { error: detail });
+    if (message.stage === 'unconfirmed') return t('serviceDetail.review.unconfirmed', { error: detail });
+    const cooldown = message.failure instanceof ApiError && message.failure.status === 429 ? t('serviceDetail.review.retryAfter') : '';
+    return `${detail}${cooldown}`;
+  };
 
   useEffect(() => {
+    const opener = openerRef.current;
     const root = document.getElementById('root');
     const rootWasInert = root?.hasAttribute('inert') ?? false;
     const previousAriaHidden = root?.getAttribute('aria-hidden');
@@ -96,7 +106,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        if (!submission.current.busy) onClose();
         return;
       }
       if (event.key !== 'Tab' || !modalRef.current) return;
@@ -133,6 +143,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
       } else {
         root?.setAttribute('aria-hidden', previousAriaHidden);
       }
+      if (opener?.isConnected) opener.focus();
     };
   }, [onClose]);
 
@@ -151,35 +162,46 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
   };
 
   const closeFromOverlay = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) onClose();
+    if (event.target === event.currentTarget && !submission.current.busy) onClose();
   };
 
-  const submitRequest = async () => {
-    if (submitStatus === 'submitting') return;
+  useEffect(() => {
+    const revalidate = () => {
+      if (document.visibilityState === 'hidden' || submission.current.locked) return;
+      if (draft.preferredWindow && Object.keys(preferenceErrors(draft.preferredDate, draft.preferredWindow)).length) {
+        editDraft({ ...draft, preferredWindow: '' });
+        setSubmitError({ key: 'serviceDetail.validation.windowInvalid' });
+        setStep('booking');
+      }
+    };
+    window.addEventListener('focus', revalidate);
+    document.addEventListener('visibilitychange', revalidate);
+    return () => { window.removeEventListener('focus', revalidate); document.removeEventListener('visibilitychange', revalidate); };
+  }, [draft]);
 
+  const submitRequest = async () => {
+    if (submission.current.busy) return;
+    if (!submission.current.locked) {
+      const errors = validateQuoteRequestDraft(draft, locations, service);
+      if (Object.keys(errors).length) {
+        setSubmitError(Object.values(errors)[0] ?? { key: 'serviceDetail.validation.checkDetails' });
+        setStep('booking');
+        return;
+      }
+    }
     setSubmitStatus('submitting');
     setSubmitError(null);
     try {
-      const payload = buildServiceRequestPayload(service, draft);
-      const { serviceRequest } = createdRequestId
-        ? { serviceRequest: { id: createdRequestId } }
-        : await serviceRequestsApi.create(payload);
-      if (!createdRequestId) setCreatedRequestId(serviceRequest.id);
-      const files = draft.attachments ?? [];
-      for (let index = 0; index < files.length; index += 1) {
-        const file = files[index]; const key = `${file.name}-${file.size}-${file.lastModified}`;
-        if (uploadedFiles.current.has(key)) continue;
-        await serviceRequestsApi.uploadAttachment(serviceRequest.id, file);
-        uploadedFiles.current.add(key);
-      }
+      const request = await submission.current.submit(() => buildServiceRequestPayload(service, draft), draft.attachments ?? []);
+      if (!request) return;
       setSubmitStatus('success');
-      navigate(`/customer/requests/${serviceRequest.id}`, {
-        replace: true,
-        state: { successMessage: { key: 'serviceDetail.review.submitted' } },
-      });
+      navigate(`/customer/requests/${request.id}`, { replace: true, state: { successMessage: { key: 'serviceDetail.review.submitted' } } });
     } catch (error) {
       setSubmitStatus('error');
-      setSubmitError({ error, attachmentsFailed: Boolean(createdRequestId) });
+      setSubmitError({
+        failure: error,
+        stage: submission.current.createdId ? 'attachments' : submission.current.locked ? 'unconfirmed' : 'failed',
+      });
     }
   };
 
@@ -195,7 +217,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
         tabIndex={-1}
         onKeyDown={keepFocusInside}
       >
-        <button ref={closeRef} className="service-detail-close" type="button" aria-label={t('serviceDetail.detail.closeDialog')} onClick={onClose}>×</button>
+        <button ref={closeRef} className="service-detail-close" type="button" aria-label={t('serviceDetail.detail.closeDialog')} disabled={submitStatus === 'submitting'} onClick={() => { if (!submission.current.busy) onClose(); }}>×</button>
 
         {step === 'detail' ? <><div className="service-detail-scroll">
           <header className="service-detail-hero">
@@ -215,7 +237,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
                   ? <span className="service-detail-rating" aria-label={t('serviceDetail.detail.ratingAria', { rating: formatOneDecimal(service.ratingAverage), count: service.ratingCount })}><span aria-hidden="true">★</span> {t('serviceDetail.detail.ratingSummary', { rating: formatOneDecimal(service.ratingAverage), count: service.ratingCount })}</span>
                   : <span className="service-detail-rating service-detail-rating--empty">{service.ratingCount === 0 ? t('serviceDetail.summary.noRatings') : t('serviceDetail.summary.ratingUnavailable')}</span>}
                 {service.verificationStatus === 'verified' ? <span className="service-detail-verified"><span aria-hidden="true">✓</span> {t('serviceDetail.summary.verified')}</span> : null}
-                {service.distanceKm != null ? <span>{service.distanceBasis === 'service_area_centre' ? t('serviceDetail.detail.kmToCentre', { distance: formatOneDecimal(service.distanceKm) }) : t('serviceDetail.detail.kmAway', { distance: formatOneDecimal(service.distanceKm) })}</span> : null}
+                {service.distanceKm != null ? <span>{t(service.distanceBasis === 'service_area_centre' ? 'serviceDetail.detail.kmToCentre' : 'serviceDetail.detail.kmAway', { distance: formatOneDecimal(service.distanceKm) })}</span> : null}
               </div>
             </div>
           </header>
@@ -232,14 +254,14 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
             <dl className="service-detail-info-grid">
               <div><dt>{t('serviceDetail.detail.category')}</dt><dd>{categoryName}</dd></div>
               <div><dt>{t('serviceDetail.detail.provider')}</dt><dd>{service.businessName}</dd></div>
-              <div><dt>{t('serviceDetail.summary.listedPrice')}</dt><dd>{priceLabel}</dd></div>
-              {service.distanceKm != null ? <div><dt>{service.distanceBasis === 'service_area_centre' ? t('serviceDetail.detail.distanceToCentre') : t('serviceDetail.detail.distance')}</dt><dd>{service.distanceBasis === 'service_area_centre' ? t('serviceDetail.detail.kmToCentre', { distance: formatOneDecimal(service.distanceKm) }) : t('serviceDetail.detail.kmAway', { distance: formatOneDecimal(service.distanceKm) })}</dd></div> : null}
+              <div><dt>{t('serviceDetail.summary.listedPrice')}</dt><dd>{service.referencePrice ? t('serviceDetail.summary.referencePrice', { price: formattedPrice }) : formattedPrice}</dd></div>
+              {service.distanceKm != null ? <div><dt>{t(service.distanceBasis === 'service_area_centre' ? 'serviceDetail.detail.distanceToCentre' : 'serviceDetail.detail.distance')}</dt><dd>{t(service.distanceBasis === 'service_area_centre' ? 'serviceDetail.detail.kmToCentre' : 'serviceDetail.detail.kmAway', { distance: formatOneDecimal(service.distanceKm) })}</dd></div> : null}
             </dl>
           </section>
         </div>
 
           <footer className="service-detail-footer">
-            <div className="service-detail-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{priceLabel}</strong></div>
+            <div className="service-detail-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{service.referencePrice ? t('serviceDetail.summary.referencePrice', { price: formattedPrice }) : formattedPrice}</strong></div>
             <button className="service-detail-message-button" type="button" onClick={() => { onClose(); navigate(`/customer/messages/new?providerId=${encodeURIComponent(service.providerId)}`); }}>{t('serviceDetail.detail.message')}</button>
             <button className="service-detail-booking-button" type="button" onClick={() => setStep('booking')}>{t('serviceDetail.detail.requestQuote')}</button>
           </footer></> : null}
@@ -249,8 +271,9 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
           locations={locations}
           locationsStatus={locationsStatus}
           draft={draft}
+          submitError={submitErrorText(submitError)}
           headingId={titleId}
-          onDraftChange={setDraft}
+          onDraftChange={editDraft}
           onBack={() => setStep('detail')}
           onContinue={() => setStep('review')}
         /> : null}
@@ -258,7 +281,7 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
         {step === 'review' ? <div className="booking-review-step">
           <div className="booking-review-scroll">
             <header className="booking-request-header">
-              <button className="booking-request-back" type="button" onClick={() => setStep('booking')}><span aria-hidden="true">←</span> {t('serviceDetail.review.backToEdit')}</button>
+              <button className="booking-request-back" type="button" disabled={editLocked} onClick={() => setStep('booking')}><span aria-hidden="true">←</span> {t('serviceDetail.review.backToEdit')}</button>
               <p className="search-eyebrow">{t('serviceDetail.review.eyebrow')}</p>
               <h2 id={titleId} data-service-modal-step-heading tabIndex={-1}>{t('serviceDetail.review.title')}</h2>
               <p>{t('serviceDetail.review.intro')}</p>
@@ -266,51 +289,29 @@ export function ServiceDetailModal({ service, locations, locationsStatus, onClos
 
             <section className="booking-request-summary" aria-label={t('serviceDetail.summary.selectedService')}>
               <div><span>{categoryName}</span><h3>{service.title}</h3><p>{service.businessName}</p></div>
-              <div className="booking-request-listed-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{priceLabel}</strong></div>
+              <div className="booking-request-listed-price"><span>{t('serviceDetail.summary.listedPrice')}</span><strong>{service.referencePrice ? t('serviceDetail.summary.referencePrice', { price: formattedPrice }) : formattedPrice}</strong></div>
             </section>
 
             <section className="booking-review-card" aria-label={t('serviceDetail.review.detailsLabel')}>
               <dl>
-                <div>
-                  <dt>{t('serviceDetail.review.serviceNeeded')}</dt>
-                  <dd>{draft.rawQuery}</dd>
-                </div>
-                <div>
-                  <dt>{t('serviceDetail.review.preferredDate')}</dt>
-                  <dd>{new Date(`${draft.preferredDate}T00:00:00`).toLocaleDateString(formatLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</dd>
-                </div>
-                <div><dt>{t('serviceDetail.review.preferredTime')}</dt><dd>{draft.preferredStartTime}–{draft.preferredEndTime}</dd></div>
+                <div><dt>{t('serviceDetail.review.preferredWindow')}</dt><dd>{formatPreference(draft.preferredDate, draft.preferredWindow)}</dd></div>
                 <div>
                   <dt>{t('serviceDetail.review.serviceLocation')}</dt>
                   <dd>{selectedBookingLocation ? formatLocationLabel(selectedBookingLocation) : t('serviceDetail.review.locationUnavailable')}</dd>
                 </div>
 
-                <div>
-                  <dt>{t('serviceDetail.review.additionalDetails')}</dt>
-                  <dd>{draft.description.trim() || t('serviceDetail.review.noneProvided')}</dd>
-                </div>
-                <div>
-                  <dt>{t('serviceDetail.review.budget')}</dt>
-                  <dd>
-                    {draft.budgetMin || draft.budgetMax
-                      ? t('serviceDetail.review.budgetRange', {
-                        currency: service.currency,
-                        min: draft.budgetMin || '0',
-                        max: draft.budgetMax || t('serviceDetail.review.noMaximum'),
-                      })
-                      : t('serviceDetail.review.notSpecified')}
-                  </dd>
-                </div>
+                <div><dt>{t('serviceDetail.review.attachments')}</dt><dd>{draft.attachments?.length ? draft.attachments.map(file => file.name).join(', ') : t('serviceDetail.review.noneSelected')}</dd></div>
                 <div><dt>{t('serviceDetail.review.urgency')}</dt><dd className="capitalize">{t(`serviceDetail.urgency.${draft.urgency}`)}</dd></div>
               </dl>
             </section>
+            <p className="booking-review-disclosure">{t('serviceDetail.form.windowHint')}</p>
             <p className="booking-review-disclosure">{t('serviceDetail.review.disclosure')}</p>
-            {submitError ? <p className="booking-request-error booking-submit-error" role="alert">{submitError.attachmentsFailed ? t('serviceDetail.review.attachmentsFailed', { error: messageForError(submitError.error) }) : messageForError(submitError.error)}</p> : null}
+            {submitError ? <p className="booking-request-error booking-submit-error" role="alert">{submitErrorText(submitError)}</p> : null}
           </div>
           <footer className="booking-request-actions">
-            <button className="booking-request-secondary" type="button" onClick={() => setStep('booking')} disabled={submitStatus === 'submitting'}>{t('serviceDetail.review.backToEdit')}</button>
+            <button className="booking-request-secondary" type="button" onClick={() => setStep('booking')} disabled={editLocked}>{t('serviceDetail.review.backToEdit')}</button>
             <button className="booking-request-continue" type="button" onClick={submitRequest} disabled={submitStatus === 'submitting'}>
-              {submitStatus === 'submitting' ? t('serviceDetail.review.submitting') : t('serviceDetail.review.submit')}
+              {submitStatus === 'submitting' ? t('serviceDetail.review.submitting') : submitStatus === 'error' ? t('serviceDetail.review.retrySubmission') : t('serviceDetail.review.submit')}
             </button>
           </footer>
         </div> : null}

@@ -33,6 +33,8 @@
     "title": "Review your request",
     "intro": "Confirm the details below before submitting your service request.",
     "detailsLabel": "Quote request details",
+    "preferredWindow": "Preferred date and time window",
+    "choosePreference": "Choose a preferred date and time window.",
     "serviceNeeded": "Service needed",
     "preferredDate": "Preferred date",
     "preferredTime": "Preferred time",
@@ -45,11 +47,18 @@
     "noMaximum": "No maximum",
     "notSpecified": "Not specified",
     "urgency": "Urgency",
+    "attachments": "Attachments",
+    "noneSelected": "None selected",
     "disclosure": "This request will be sent to the provider shown above.",
     "submit": "Submit Request",
     "submitting": "Submitting…",
+    "retrySubmission": "Retry submission",
+    "retryAfter": " Wait for the Retry-After cooldown, then retry manually.",
+    "unconfirmed": "{{error}} The creation result is unconfirmed. Retry this unchanged submission to recover it safely.",
     "submitted": "Service request submitted successfully.",
-    "attachmentsFailed": "Your request was submitted, but one or more attachments could not be uploaded. {{error}} Retry to upload only the failed files."
+    "attachmentsFailed": "Your request was submitted, but one or more attachments could not be uploaded. {{error}} Retry to upload only the failed files.",
+    "cooldownActive": "Please wait for the Retry-After cooldown before retrying.",
+    "noSavedSubmission": "No saved submission is available."
   },
   "form": {
     "backToDetails": "Back to service details",
@@ -62,6 +71,11 @@
     "whenHeading": "When would you prefer the service?",
     "whenHelp": "Your provider will confirm the final schedule later.",
     "preferredDate": "Preferred date",
+    "preferredWindow": "Preferred time window",
+    "windowHint": "Choose a preferred 3-hour window. Your provider will confirm the final schedule.",
+    "chooseDateFirst": "Choose a preferred date first. Choose a preferred 3-hour window. Your provider will confirm the final schedule.",
+    "sydneyTime": "All times are in Australia/Sydney.",
+    "unavailable": "(unavailable)",
     "startTime": "Start time",
     "endTime": "End time",
     "locationHeading": "Choose where the service is needed.",
@@ -104,6 +118,13 @@
     "rawQueryTooLong": "Service request must be 4,000 characters or fewer.",
     "dateRequired": "Choose a preferred date.",
     "datePast": "Preferred date cannot be in the past.",
+    "dateInvalid": "Choose a valid preferred date.",
+    "windowRequired": "Choose a preferred time window.",
+    "windowInvalid": "This preferred window has already started or is invalid. Choose another window.",
+    "windowStarted": "This window has already started. Choose another window.",
+    "serviceChanged": "The selected service changed. Reopen the quote request.",
+    "serviceNameMissing": "This service has no name. Choose another service.",
+    "serviceNameTooLong": "This service name exceeds 4,000 characters. Choose another service.",
     "startRequired": "Choose a preferred start time.",
     "endRequired": "Choose a preferred end time.",
     "startInvalid": "Enter a valid preferred start time.",
@@ -118,5 +139,6 @@
     "attachmentsTooMany": "You can attach up to 10 files.",
     "dateTimeRange": "Enter a valid preferred date and time range.",
     "budget": "Enter a valid budget."
+    ,"checkDetails": "Check the request details."
   }
 }

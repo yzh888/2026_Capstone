@@ -41,11 +41,20 @@ const providerResponseStatuses = [
   'declined',
 ];
 
+const declineReasons = [
+  'unavailable_time',
+  'service_area',
+  'service_scope',
+  'agreement',
+  'other',
+];
+
 const updateProviderResponseBodySchema =
   z.discriminatedUnion('status', [
     z
       .object({
         status: z.literal('declined'),
+        reason: z.enum(declineReasons).optional(),
         note: z
           .string()
           .trim()

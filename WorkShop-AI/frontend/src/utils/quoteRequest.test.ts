@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { SearchResult } from '../types/api';
 import type { BookingRequestDraft } from '../components/booking/BookingRequestForm';
+import i18n from '../i18n';
+import { messageForError } from './errors';
 import { buildServiceRequestPayload } from './quoteRequest';
 
 const service: SearchResult = {
@@ -23,15 +25,10 @@ const service: SearchResult = {
 const draft: BookingRequestDraft = {
   serviceId: service.serviceId,
   providerId: service.providerId,
-  rawQuery: service.title,
   preferredDate: '2030-09-29',
-  preferredStartTime: '13:40',
-  preferredEndTime: '15:30',
+  preferredWindow: '12:00',
   locationId: '44444444-4444-4444-8444-444444444444',
-  description: '',
   urgency: 'normal',
-  budgetMin: '',
-  budgetMax: '',
 };
 
 describe('buildServiceRequestPayload', () => {
@@ -44,5 +41,21 @@ describe('buildServiceRequestPayload', () => {
       categoryId: service.categoryId,
       locationId: draft.locationId,
     });
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('reports a payload problem in the language shown when the error is displayed', async () => {
+    let caught: unknown;
+    try {
+      buildServiceRequestPayload(service, { ...draft, preferredWindow: '' });
+    } catch (error) {
+      caught = error;
+    }
+    expect(messageForError(caught)).toBe('Choose a preferred time window.');
+    await i18n.changeLanguage('tr');
+    expect(messageForError(caught)).toBe('Tercih ettiğiniz zaman aralığını seçin.');
   });
 });

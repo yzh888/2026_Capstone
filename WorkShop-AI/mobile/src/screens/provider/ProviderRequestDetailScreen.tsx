@@ -8,6 +8,7 @@ import {
   RefreshControl,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
+import { supportApi } from '@/src/api/support';
 import { ProviderExistingQuoteCard } from '@/src/components/provider/ProviderExistingQuoteCard';
 import { ProviderQuoteForm } from '@/src/components/provider/ProviderQuoteForm';
 import {
@@ -22,7 +24,8 @@ import {
   RequestScheduleLocationSection,
   RequestSummaryCard,
 } from '@/src/components/requests/RequestDetailsSections';
-import { customerRequestDetailStyles as styles } from '@/src/styles';
+import { useSupport } from '@/src/context/SupportContext';
+import { customerRequestDetailStyles as styles, supportStyles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
 import type { Category } from '@/src/types/search';
 import type { Location, Quote, ServiceRequest } from '@/src/types/serviceRequests';
@@ -40,6 +43,7 @@ function goBackToRequests() {
 
 export default function ProviderRequestDetailScreen() {
   const tabBarHeight = useBottomTabBarHeight();
+  const { conversations, refreshConversations } = useSupport();
   const params = useLocalSearchParams<{ requestId?: string | string[] }>();
   const requestId = firstValue(params.requestId);
   const [request, setRequest] = useState<ServiceRequest | null>(null);
@@ -51,6 +55,14 @@ export default function ProviderRequestDetailScreen() {
   const [successMessage, setSuccessMessage] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [responseAction, setResponseAction] = useState<'information' | 'decline' | null>(null);
+  const [informationMessage, setInformationMessage] = useState('');
+  const [declineNote, setDeclineNote] = useState('');
+  const [responseBusy, setResponseBusy] = useState(false);
+  const [responseError, setResponseError] = useState('');
+  const [createdConversationId, setCreatedConversationId] = useState<string | null>(null);
+  const [conversationBusy, setConversationBusy] = useState(false);
+  const [conversationError, setConversationError] = useState('');
 
   const load = useCallback(
     async (signal?: AbortSignal, showLoading = true) => {
@@ -122,6 +134,67 @@ export default function ProviderRequestDetailScreen() {
     },
     [load],
   );
+
+  const linkedConversation = useMemo(
+    () => conversations.find((item) => item.serviceRequestId === request?.id),
+    [conversations, request?.id],
+  );
+
+  const requestInformation = async () => {
+    const message = informationMessage.trim();
+    if (!request || !message || responseBusy) return;
+    setResponseBusy(true);
+    setResponseError('');
+    try {
+      const result = await serviceRequestsApi.requestInformation(request.id, message);
+      setRequest(result.serviceRequest);
+      setCreatedConversationId(result.conversation.id);
+      setInformationMessage('');
+      setResponseAction(null);
+      void refreshConversations().catch(() => { /* The returned conversation is already usable locally. */ });
+    } catch (error) {
+      setResponseError(error instanceof ApiError ? error.message : 'Unable to request more information.');
+    } finally {
+      setResponseBusy(false);
+    }
+  };
+
+  const declineRequest = async () => {
+    if (!request || responseBusy) return;
+    setResponseBusy(true);
+    setResponseError('');
+    try {
+      const note = declineNote.trim();
+      const result = await serviceRequestsApi.updateProviderResponse(request.id, {
+        status: 'declined',
+        ...(note ? { note } : {}),
+      });
+      setRequest(result.serviceRequest);
+      setDeclineNote('');
+      setResponseAction(null);
+    } catch (error) {
+      setResponseError(error instanceof ApiError ? error.message : 'Unable to decline this request.');
+    } finally {
+      setResponseBusy(false);
+    }
+  };
+
+  const openLinkedConversation = async () => {
+    if (!request || conversationBusy) return;
+    setConversationBusy(true);
+    setConversationError('');
+    try {
+      const knownId = createdConversationId ?? linkedConversation?.id;
+      const conversationId = knownId ?? (await supportApi.allConversations())
+        .find((item) => item.serviceRequestId === request.id)?.id;
+      if (!conversationId) throw new Error('No linked conversation is available yet.');
+      router.push({ pathname: '/(provider)/messages', params: { conversationId } });
+    } catch (error) {
+      setConversationError(error instanceof Error ? error.message : 'Unable to open this conversation.');
+    } finally {
+      setConversationBusy(false);
+    }
+  };
 
   const reference = useMemo(
     () => (request ? `#${request.id.slice(0, 8).toUpperCase()}` : ''),
@@ -206,14 +279,36 @@ export default function ProviderRequestDetailScreen() {
         <RequestOverviewSection categoryName={category?.name} request={request} />
         <RequestScheduleLocationSection location={location} request={request} />
 
+        {request.providerResponseStatus !== 'pending' || (request.status === 'open' && !quote) ? <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Provider response</Text>
+          <View style={styles.card}>
+            {request.providerResponseStatus === 'needs_information' ? (
+              <><Text style={styles.cardTitle}>Information requested</Text><Text style={styles.cardCopy}>Your question was sent in Messages. You can still quote when you have enough detail.</Text></>
+            ) : request.providerResponseStatus === 'declined' ? (
+              <><Text style={styles.cardTitle}>Request declined</Text><Text style={styles.cardCopy}>{request.providerResponseNote || 'You declined this request.'}</Text></>
+            ) : (
+              <Text style={styles.cardCopy}>Respond here if you need more detail or cannot take this request.</Text>
+            )}
+            {request.status === 'open' && request.providerResponseStatus !== 'declined' && !quote ? (
+              <>
+                {responseAction === null ? <View style={styles.quoteActions}>{request.providerResponseStatus !== 'needs_information' ? <Pressable accessibilityRole="button" onPress={() => { setResponseAction('information'); setResponseError(''); }} style={styles.viewProviderButton}><Text style={styles.viewProviderButtonText}>Request information</Text></Pressable> : null}<Pressable accessibilityRole="button" onPress={() => { setResponseAction('decline'); setResponseError(''); }} style={styles.rejectQuoteButton}><Text style={styles.rejectQuoteButtonText}>Decline request</Text></Pressable></View> : null}
+                {responseAction === 'information' ? <><TextInput maxLength={5000} multiline onChangeText={setInformationMessage} placeholder="What information do you need?" placeholderTextColor={colors.muted} style={supportStyles.responseInput} value={informationMessage} />{responseError ? <Text style={styles.bookingErrorText}>{responseError}</Text> : null}<View style={supportStyles.actionRow}><Pressable accessibilityRole="button" disabled={responseBusy} onPress={() => { setResponseAction(null); setResponseError(''); }} style={supportStyles.secondaryAction}><Text style={supportStyles.secondaryActionText}>Cancel</Text></Pressable><Pressable accessibilityRole="button" disabled={responseBusy || !informationMessage.trim()} onPress={() => void requestInformation()} style={supportStyles.primaryAction}>{responseBusy ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={supportStyles.primaryActionText}>Send request</Text>}</Pressable></View></> : null}
+                {responseAction === 'decline' ? <><Text style={styles.sectionHint}>Declining closes this request and cannot be withdrawn.</Text><TextInput maxLength={1000} multiline onChangeText={setDeclineNote} placeholder="Reason (optional)" placeholderTextColor={colors.muted} style={supportStyles.responseInput} value={declineNote} />{responseError ? <Text style={styles.bookingErrorText}>{responseError}</Text> : null}<View style={supportStyles.actionRow}><Pressable accessibilityRole="button" disabled={responseBusy} onPress={() => { setResponseAction(null); setResponseError(''); }} style={supportStyles.secondaryAction}><Text style={supportStyles.secondaryActionText}>Cancel</Text></Pressable><Pressable accessibilityRole="button" disabled={responseBusy} onPress={() => void declineRequest()} style={styles.rejectQuoteButton}>{responseBusy ? <ActivityIndicator color={colors.error} size="small" /> : <Text style={styles.rejectQuoteButtonText}>Decline request</Text>}</Pressable></View></> : null}
+              </>
+            ) : null}
+          </View>
+        </View> : null}
+
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Conversation</Text>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/(provider)/messages', params: { providerId: request.providerId ?? '', serviceRequestId: request.id } })}
+            disabled={conversationBusy}
+            onPress={() => void openLinkedConversation()}
             style={styles.viewProviderButton}>
-            <Text style={styles.viewProviderButtonText}>Open linked conversation</Text>
+            <Text style={styles.viewProviderButtonText}>{conversationBusy ? 'Opening…' : conversationError ? 'Try again' : 'Open linked conversation'}</Text>
           </Pressable>
+          {conversationError ? <Text style={styles.bookingErrorText}>{conversationError}</Text> : null}
         </View>
 
         {quote ? (

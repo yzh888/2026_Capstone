@@ -6,8 +6,8 @@ import { useAuth } from '../auth/AuthContext';
 import { categoriesApi } from '../api/categories';
 import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
-import { CustomerRequestsPage } from './CustomerRequestsPage';
 import i18n from '../i18n';
+import { CustomerRequestsPage } from './CustomerRequestsPage';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/categories', () => ({ categoriesApi: { list: vi.fn() } }));
@@ -27,7 +27,7 @@ afterEach(async () => {
   await i18n.changeLanguage('en');
 });
 
-it('filters by status while leaving booked requests to the Bookings tab', async () => {
+it('excludes booked requests from Requests and preserves that exclusion when filtering by status', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter initialEntries={['/customer/requests']}><CustomerRequestsPage /></MemoryRouter>);
 
