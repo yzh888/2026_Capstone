@@ -53,7 +53,7 @@ import {
   userMessageText,
   type UserMessage,
 } from '@/src/utils/errors';
-import { quoteStatusLabel } from '@/src/utils/requestLabels';
+import { declineNoteText, quoteStatusLabel } from '@/src/utils/requestLabels';
 import { deviceTimezone } from '@/src/utils/timezone';
 
 const DEVICE_TIMEZONE = deviceTimezone();
@@ -707,7 +707,7 @@ export default function RequestDetailRoute() {
 
         <RequestSummaryCard categoryName={category?.name} request={request} />
 
-        {request.providerResponseStatus === 'declined' ? <View style={styles.section}><Text style={styles.sectionTitle}>{t('requests.customerDetail.declinedTitle')}</Text><View style={styles.card}><Text style={styles.cardCopy}>{request.providerResponseNote || t('requests.customerDetail.declinedDefault')}</Text><Text style={styles.sectionHint}>{t('requests.customerDetail.readOnly')}</Text><Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={styles.retryButton}><Text style={styles.retryButtonText}>{t('requests.customerDetail.createNewRequest')}</Text></Pressable></View></View> : null}
+        {request.providerResponseStatus === 'declined' ? <View style={styles.section}><Text style={styles.sectionTitle}>{t('requests.customerDetail.declinedTitle')}</Text><View style={styles.card}><Text style={styles.cardCopy}>{declineNoteText(request) || t('requests.customerDetail.declinedDefault')}</Text><Text style={styles.sectionHint}>{t('requests.customerDetail.readOnly')}</Text><Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={styles.retryButton}><Text style={styles.retryButtonText}>{t('requests.customerDetail.createNewRequest')}</Text></Pressable></View></View> : null}
 
         {request.providerResponseStatus === 'needs_information' ? <View style={styles.section}><Text style={styles.sectionTitle}>{t('requests.customerDetail.informationRequestedTitle')}</Text><View style={styles.card}><Text style={styles.cardCopy}>{t('requests.customerDetail.informationRequestedBody')}</Text>{informationReplyError ? <Text style={styles.bookingErrorText}>{userMessageText(informationReplyError)}</Text> : null}<Pressable accessibilityRole="button" disabled={informationReplyBusy} onPress={() => void openInformationConversation()} style={styles.createBookingButton}>{informationReplyBusy ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.createBookingButtonText}>{informationReplyError ? t('requests.shared.tryAgain') : t('requests.customerDetail.replyInMessages')}</Text>}</Pressable></View></View> : null}
 

@@ -41,3 +41,17 @@ export function formatBudget(request: {
   }
   return i18n.t('requests.shared.budgetUpTo', { amount: formatMoney(maximum!, request.currency) });
 }
+
+const DECLINE_REASON_KEYS: Record<string, string> = {
+  unavailable_time: 'unavailableTime',
+  service_area: 'serviceArea',
+  service_scope: 'serviceScope',
+  agreement: 'agreement',
+};
+
+// Only an explicit preset code is translated. Other, missing or unknown codes keep
+// the stored note exactly, so text a provider typed is never replaced.
+export function declineNoteText(request: { providerResponseReason?: string | null; providerResponseNote: string | null }) {
+  const key = request.providerResponseReason ? DECLINE_REASON_KEYS[request.providerResponseReason] : undefined;
+  return key ? i18n.t(`requests.providerDetail.declineReasons.${key}`) : request.providerResponseNote;
+}

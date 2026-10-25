@@ -30,7 +30,6 @@ export function fieldText(field: TaskField) {
   return i18n.t(`assistant.fields.${field}`, { defaultValue: field.replaceAll('_', ' ') });
 }
 
-/** Known caveat codes are shown in the current language; anything else keeps the server text. */
 export function caveatText(caveat: Caveat) {
   return known(`assistant.caveats.${caveat.code}`, caveat.message);
 }
@@ -85,7 +84,6 @@ export function rationaleText(reason: AiRationale, card: AiRecommendation) {
   return `${facts.join('; ')}. ${i18n.t(`assistant.rationale.relation.${reason.relation}`, { need: reason.need_description })}`;
 }
 
-/** Seeded categories have translations keyed by slug; any other category keeps its stored name. */
 export function categoryText(name: string, slug?: string | null) {
   const key = slug || name.trim().toLowerCase().replace(/\s+/g, '-');
   return i18n.t(`categories.${key}`, { defaultValue: name });

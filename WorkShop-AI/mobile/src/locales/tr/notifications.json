@@ -45,6 +45,7 @@
     "reference_request_accepted": "Önceki bir müşteri referans talebinizi kabul etti.",
     "reference_request_declined": "Önceki bir müşteri referans talebinizi reddetti.",
     "reference_response_received": "Önceki bir müşteri referans talebinizi yanıtladı.",
+    "service_request_received": "Bir müşteri size yeni bir hizmet talebi gönderdi.",
     "booking_created_from_quote": "Bir müşteri kabul edilen teklifinizden bir rezervasyon oluşturdu.",
     "booking_confirmed_with_id": "{{bookingId}} numaralı rezervasyon onaylandı.",
     "booking_in_progress_with_id": "{{bookingId}} numaralı rezervasyon şu anda devam ediyor.",

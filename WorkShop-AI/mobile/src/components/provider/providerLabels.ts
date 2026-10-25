@@ -3,12 +3,8 @@ import i18n, { formatLocale } from '@/src/i18n';
 import type { PaymentStatus } from '@/src/types/payments';
 import type { UserMessage } from '@/src/utils/errors';
 
-// Small label helpers for the provider screens. They return translated text (or a
-// UserMessage to translate later), while the stored API values stay unchanged.
-
 export type ProviderPaymentStatus = PaymentStatus | 'unpaid' | 'unavailable';
 
-/** Weekday name for 0 (Sunday) to 6 (Saturday) in the current app language. */
 export function weekdayName(dayOfWeek: number, style: 'long' | 'short' = 'long') {
   // 4 January 2026 is a Sunday, so adding dayOfWeek gives the matching weekday.
   return new Intl.DateTimeFormat(formatLocale(), { weekday: style }).format(
@@ -22,7 +18,6 @@ export function categoryLabel(name: string, slug?: string | null) {
   return i18n.t(`categories.${key}`, { defaultValue: name });
 }
 
-/** Keeps an API error (shown in the current language later) or a fallback key for other errors. */
 export function failureMessage(error: unknown, fallbackKey: string): UserMessage {
   return error instanceof ApiError ? { error } : { key: fallbackKey };
 }

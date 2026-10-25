@@ -36,6 +36,7 @@ import {
   userMessageText,
   type UserMessage,
 } from '@/src/utils/errors';
+import { declineNoteText } from '@/src/utils/requestLabels';
 
 function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
@@ -291,7 +292,7 @@ export default function ProviderRequestDetailScreen() {
             {request.providerResponseStatus === 'needs_information' ? (
               <><Text style={styles.cardTitle}>{t('requests.providerDetail.informationSummaryTitle')}</Text><Text style={styles.cardCopy}>{t('requests.providerDetail.informationSummaryBody')}</Text></>
             ) : request.providerResponseStatus === 'declined' ? (
-              <><Text style={styles.cardTitle}>{t('requests.providerDetail.declinedSummaryTitle')}</Text><Text style={styles.cardCopy}>{request.providerResponseNote || t('requests.providerDetail.declinedSummaryDefault')}</Text></>
+              <><Text style={styles.cardTitle}>{t('requests.providerDetail.declinedSummaryTitle')}</Text><Text style={styles.cardCopy}>{declineNoteText(request) || t('requests.providerDetail.declinedSummaryDefault')}</Text></>
             ) : (
               <Text style={styles.cardCopy}>{t('providerWorkspace.requestDetail.responseIntro')}</Text>
             )}

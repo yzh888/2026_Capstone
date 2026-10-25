@@ -47,6 +47,7 @@ const FIXED_BODY_TYPES = new Set([
   'reference_request_accepted',
   'reference_request_declined',
   'reference_response_received',
+  'service_request_received',
 ]);
 
 function isObject(value: unknown): value is Params {
@@ -107,16 +108,10 @@ function genericKey(notification: Notification) {
   return notification.type;
 }
 
-/** Title in the current language; types this app does not know keep the stored title. */
 export function notificationTitle(notification: Notification): string {
   return i18n.t(`notifications.titles.${notification.type}`, { defaultValue: notification.title });
 }
 
-/**
- * Body text for a notification in the current language. Uses the stored
- * parameters when present, a generic text for the type when they are missing,
- * and the stored body for types this app does not know.
- */
 export function notificationBody(notification: Notification): string {
   const { type } = notification;
   if (FIXED_BODY_TYPES.has(type)) return i18n.t(`notifications.bodies.${type}`, { defaultValue: notification.body });
