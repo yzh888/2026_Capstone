@@ -62,11 +62,12 @@ export function rationaleText(i18n: I18n, reason: AiRationale, r: AiRecommendati
 }
 export function toServicePresentation(r: AiRecommendation): ServicePresentation {
   return { serviceId: r.service_id, providerId: r.provider_id, title: r.service.title, businessName: r.business_name,
+    ...(r.service.description === undefined ? {} : { description: r.service.description }),
     categoryId: r.service.category.id, categoryName: r.service.category.name, currency: r.service.reference_price.currency,
     priceMinor: r.service.reference_price.minor, referencePrice: true, ratingAverage: r.rating.average, ratingCount: r.rating.count,
     verificationStatus: r.verification_status, distanceKm: r.coverage.distance_km, distanceBasis: r.coverage.distance_basis };
 }
-export function AiV3RecommendationCard({ recommendation: r, onDetails }: { recommendation: AiRecommendation; onDetails: (r: AiRecommendation) => void }) {
+export function AiV3RecommendationCard({ recommendation: r, onDetails, detailsDisabled = false }: { recommendation: AiRecommendation; onDetails: (r: AiRecommendation) => void; detailsDisabled?: boolean }) {
   const { t, i18n } = useTranslation();
   const availability = r.availability && (r.availability.status === 'unknown' ? t('assistant.card.availabilityUnknown') : r.availability.status === 'no_overlap' ? t('assistant.card.availabilityNoOverlap') : t('assistant.card.availabilityOverlap', { minutes: r.availability.free_overlap_minutes }));
   return <article className="assistant-recommendation" aria-label={`${r.business_name}: ${r.service.title}`}>
@@ -83,10 +84,10 @@ export function AiV3RecommendationCard({ recommendation: r, onDetails }: { recom
     <ul className="assistant-rationales">{r.rationales.map((reason, i) => <li key={i}><strong>{t(`assistant.card.relation.${reason.relation}`)}</strong><p>{rationaleText(i18n, reason, r)}</p></li>)}</ul>
     {r.caveats.length > 0 && <ul aria-label={t('assistant.card.caveats')}>{r.caveats.map((c, i) => <li key={i}>{caveatText(i18n, c)}</li>)}</ul>}
     <EvidenceDetails recommendation={r} />
-    <button type="button" className="secondary-action" onClick={() => onDetails(r)}>{t('assistant.card.viewDetails')}</button>
+    <button type="button" className="secondary-action" disabled={detailsDisabled} onClick={() => onDetails(r)}>{t('assistant.card.viewDetails')}</button>
   </article>;
 }
 /** Array position is server authority; do not sort or drop any returned cards. */
-export function AiV3RecommendationList({ recommendations, onDetails }: { recommendations: AiRecommendation[]; onDetails: (r: AiRecommendation) => void }) {
-  return <div className="assistant-recommendations">{recommendations.map((r, index) => <AiV3RecommendationCard key={`${r.service_id}:${index}`} recommendation={r} onDetails={onDetails} />)}</div>;
+export function AiV3RecommendationList({ recommendations, onDetails, detailsDisabled = false }: { recommendations: AiRecommendation[]; onDetails: (r: AiRecommendation) => void; detailsDisabled?: boolean }) {
+  return <div className="assistant-recommendations">{recommendations.map((r, index) => <AiV3RecommendationCard key={`${r.service_id}:${index}`} recommendation={r} onDetails={onDetails} detailsDisabled={detailsDisabled} />)}</div>;
 }

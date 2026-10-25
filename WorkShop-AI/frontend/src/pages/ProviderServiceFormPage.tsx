@@ -31,6 +31,7 @@ function validateService(form: Record<ServiceField, string>): FieldErrors<Servic
   return errors;
 }
 
+import { PricingDeclarationEditor } from "../components/quotes/PricingDeclarationEditor";
 export function ProviderServiceFormPage() {
   const { t } = useTranslation();
   const { id } = useParams();
@@ -204,6 +205,7 @@ export function ProviderServiceFormPage() {
             </div>
           </form>
         </section>
+        {id && <PricingDeclarationEditor kind="service" id={id} />}
       </div>
     </main>
   );

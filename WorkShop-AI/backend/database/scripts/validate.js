@@ -6,6 +6,7 @@ const {
   migrationDirectory,
   readSqlFile,
   seedDirectory,
+  validateMigrationOrder,
 } = require('./common');
 
 const repositoryRoot = path.resolve(__dirname, '../../..');
@@ -885,13 +886,8 @@ function validateDatabaseArtifacts() {
   const migrationFiles = getOrderedSqlFiles(migrationDirectory).map(readSqlFile);
   assert(migrationFiles.length >= 7, `Expected seven migrations, found ${migrationFiles.length}`);
 
-  // Numbers must be unique and increasing. Gaps are allowed because numbers
-  // can be reserved for migrations that live on other branches.
-  let previousNumber = 0;
+  validateMigrationOrder(migrationFiles);
   migrationFiles.forEach((file) => {
-    const number = Number(file.filename.slice(0, 3));
-    assert(number > previousNumber, `Migration number is duplicated or out of order at ${file.filename}`);
-    previousNumber = number;
     validateBalancedSql(file.sql, file.filename);
   });
 

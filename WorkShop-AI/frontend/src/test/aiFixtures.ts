@@ -6,4 +6,4 @@ export const conversation: AiConversation = { id, state_revision: 0, created_at:
 } };
 export const origin: AiMessage = { id: turn, turn_id: turn, sequence_no: '1', role: 'user', text: 'Need cleaning', response: null, status: 'completed', error_code: null, created_at: conversation.created_at, finished_at: conversation.created_at };
 export const result: TurnResult = { conversation_id: id, turn_id: turn, status: 'completed', error_code: null, response: null };
-export const page = (messages: AiMessage[] = [origin], next: string | null = null): ConversationPage => ({ ...conversation, state_revision: 1, messages, next_cursor: next });
+export const page = (messages: AiMessage[] = [origin], next: string | null = null): ConversationPage => ({ ...conversation, state_revision: 1, task_state: { ...conversation.task_state, metadata: { ...conversation.task_state.metadata, revision: 1 } }, messages, next_cursor: next });

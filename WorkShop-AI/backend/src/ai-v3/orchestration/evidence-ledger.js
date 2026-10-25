@@ -12,11 +12,14 @@ async function loadEvidenceLedger(scope, repository, client, now = Date.now()) {
   const turn = await repository.scope(scope, client);
   const state = taskStateSchema.parse(turn.task_snapshot);
   if (state.metadata.revision !== scope.task_revision) throw new AppError(409, 'STALE_TASK_REVISION', 'Working revision has changed.');
-  const rows = await repository.list(scope.conversation_id, scope.turn_id, client);
+  const rows = await repository.listLegacyEvidence(scope, client);
   const facts = new Map(), candidates = new Map(), results = [], lifetimeCandidates = new Set(), searchScopes = new Map();
   for (const row of rows) {
     if (row.status !== 'completed') continue;
     if (row.conversation_id !== scope.conversation_id || row.turn_id !== scope.turn_id) throw new Error('Foreign event.');
+    // Pricing has its own strict aggregate ledger. It never grants facts,
+    // candidate membership or recommendation citations in this legacy ledger.
+    if (row.tool_name === 'get_market_price_insights') continue;
     let args, result;
     try {
       if (Buffer.byteLength(JSON.stringify(row.result), 'utf8') > 65536) throw new Error('Oversized event.');

@@ -6,16 +6,17 @@ import { recentConversations } from '../storage/aiRecent';
 import { ConversationAssistant } from '../components/assistant/ConversationAssistant';
 import { toServicePresentation } from '../components/assistant/AiV3RecommendationCard';
 import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
-import type { AiRecommendation } from '../types/aiV3';
+import type { AiRecommendation, AiContext, PricingSelection } from '../types/aiV3';
+import { usePricingCapability } from '../hooks/usePricingCapability';
 import type { SearchLocation } from '../types/api';
 import { useTranslation } from 'react-i18next';
 import { useLocations } from '../hooks/useLocations';
 import '../search.css';
 import '../assistant.css';
 
-function AssistantServiceDetail({ recommendation, onClose }: { recommendation: AiRecommendation; onClose: () => void }) {
-  const { locations, status } = useLocations();
-  return <ServiceDetailModal service={toServicePresentation(recommendation)} locations={locations} locationsStatus={status} onClose={onClose} />;
+function AssistantDetails({recommendation,onClose}:{recommendation:AiRecommendation;onClose:()=>void}) {
+  const {locations,status}=useLocations();
+  return <ServiceDetailModal service={toServicePresentation(recommendation)} locations={locations} locationsStatus={status} onClose={onClose}/>;
 }
 
 function AssistantWorkspace({ owner }: { owner: string }) {
@@ -23,9 +24,10 @@ function AssistantWorkspace({ owner }: { owner: string }) {
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const { state } = useLocation();
-  const initial = state as { assistantDraft?: string; assistantLocation?: SearchLocation | null } | null;
+  const initial = state as { assistantDraft?: string; assistantLocation?: SearchLocation | null;pricingSelection?:PricingSelection;pricingContext?:AiContext } | null;
+  const pricingCapability=usePricingCapability();
   const c = useAiConversation(conversationId, id => {
-    if (!conversationId) navigate(`/customer/assistant/${encodeURIComponent(id)}`, { replace: true });
+    if (!conversationId) navigate(`/customer/assistant/${encodeURIComponent(id)}`, { replace: true,...(initial?.pricingSelection?{state:initial}:{}) });
   });
   const [selected, setSelected] = useState<{ conversationId: string; recommendation: AiRecommendation } | null>(null);
   const recents = recentConversations(owner);
@@ -36,8 +38,8 @@ function AssistantWorkspace({ owner }: { owner: string }) {
     {c.conversation && <button type="button" disabled={['sending', 'processing', 'loading', 'uncertain'].includes(c.phase)} onClick={async () => { if (await c.remove()) navigate('/customer/assistant', { replace: true }); }}>{t('assistant.page.deleteConversation')}</button>}
   </header>
     {recents.length > 0 && <details className="assistant-recents"><summary>{t('assistant.recents.title')}</summary><p>{t('assistant.recents.notice')}</p><ul>{recents.map(id => <li key={id}><Link to={`/customer/assistant/${id}`}>{t('assistant.recents.conversation', { id: id.slice(0, 8) })}</Link></li>)}</ul></details>}
-    <ConversationAssistant key={c.conversation?.id ?? 'new'} controller={c} onDetails={r => { if (c.conversation) setSelected({ conversationId: c.conversation.id, recommendation: r }); }} initialLocation={initial?.assistantLocation ?? null} />
-    {selected && selected.conversationId === c.conversation?.id && <AssistantServiceDetail recommendation={selected.recommendation} onClose={() => setSelected(null)} />}
+    <ConversationAssistant key={c.conversation?.id ?? 'new'} controller={c} onDetails={r => { if (c.conversation) setSelected({ conversationId: c.conversation.id, recommendation: r }); }} initialLocation={initial?.assistantLocation ?? null} pricingCapability={pricingCapability} initialPricingSelection={initial?.pricingSelection} initialPricingContext={initial?.pricingContext}/>
+    {selected && selected.conversationId === c.conversation?.id && <AssistantDetails recommendation={selected.recommendation} onClose={() => setSelected(null)} />}
   </main>;
 }
 export function AssistantPage() {
