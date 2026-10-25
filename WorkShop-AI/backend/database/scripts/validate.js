@@ -99,6 +99,7 @@ const requiredColumns = {
     'provider_response_status',
     'provider_response_note',
     'provider_response_updated_at',
+    'provider_response_reason',
   ],
   customer_reference_requests: [
     'id',
@@ -400,6 +401,57 @@ function parseColumnType(definition, tableName, columnName) {
   return normalizeType(match[0]);
 }
 
+function splitColumns(value) {
+  return value.split(',').map((item) => item.trim().replace(/^"|"$/g, '').toLowerCase());
+}
+
+function addForeignKey(table, tableName, constraintName, columns, referencedTable, referencedColumns, definition, order) {
+  const onDeleteMatch = definition.match(/\bON\s+DELETE\s+(CASCADE|RESTRICT|SET\s+NULL)\b/i);
+  assert(onDeleteMatch, `${constraintName}: explicit ON DELETE action is required`);
+  table.foreignKeys.push({
+    columns,
+    onDelete: normalizeWhitespace(onDeleteMatch[1]),
+    order,
+    referencedTable: referencedTable.toLowerCase(),
+    referencedColumns,
+    constraintName,
+  });
+}
+
+// Handles a table constraint written as "CONSTRAINT name ..." or without a name.
+function addTableConstraint(table, tableName, constraintName, definition, order) {
+  const normalizedDefinition = normalizeWhitespace(definition);
+  assert(!table.constraints.has(constraintName), `${tableName}: duplicate constraint ${constraintName}`);
+  assert(
+    !table.constraintDefinitions.has(normalizedDefinition),
+    `${tableName}: duplicate constraint definition ${normalizedDefinition}`,
+  );
+  table.constraints.set(constraintName, definition);
+  table.constraintDefinitions.add(normalizedDefinition);
+
+  const primaryKeyMatch = definition.match(/^PRIMARY\s+KEY\s*\(([^)]+)\)/i);
+  const uniqueMatch = definition.match(/^UNIQUE\s*\(([^)]+)\)/i);
+  const foreignKeyMatch = definition.match(
+    /^FOREIGN\s+KEY\s*\(([^)]+)\)\s+REFERENCES\s+([a-z_][a-z0-9_]*)\s*\(([^)]+)\)/i,
+  );
+
+  if (primaryKeyMatch) {
+    assert(table.primaryKey.length === 0, `${tableName}: more than one primary key`);
+    table.primaryKey = splitColumns(primaryKeyMatch[1]);
+  }
+  if (uniqueMatch) table.uniques.push(splitColumns(uniqueMatch[1]));
+  if (foreignKeyMatch) {
+    addForeignKey(table, tableName, constraintName, splitColumns(foreignKeyMatch[1]), foreignKeyMatch[2], splitColumns(foreignKeyMatch[3]), definition, order);
+  }
+}
+
+// A column definition may carry its own "REFERENCES table(column)".
+function addInlineReference(table, tableName, columnName, definition, order) {
+  const referenceMatch = definition.match(/\bREFERENCES\s+([a-z_][a-z0-9_]*)\s*\(([^)]+)\)/i);
+  if (!referenceMatch) return;
+  addForeignKey(table, tableName, `${tableName}.${columnName} (inline)`, [columnName], referenceMatch[1], splitColumns(referenceMatch[2]), definition, order);
+}
+
 function extractTables(sqlSources) {
   const tables = new Map();
   const tableRegex = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s*\(/gi;
@@ -425,41 +477,18 @@ function extractTables(sqlSources) {
         uniques: [],
       };
 
+      let unnamedConstraints = 0;
       for (const entry of entries) {
         const constraintMatch = entry.match(/^CONSTRAINT\s+([a-z_][a-z0-9_]*)\s+([\s\S]+)$/i);
 
         if (constraintMatch) {
-          const constraintName = constraintMatch[1].toLowerCase();
-          const definition = constraintMatch[2].trim();
-          const normalizedDefinition = normalizeWhitespace(definition);
-          assert(!table.constraints.has(constraintName), `${tableName}: duplicate constraint ${constraintName}`);
-          assert(
-            !table.constraintDefinitions.has(normalizedDefinition),
-            `${tableName}: duplicate constraint definition ${normalizedDefinition}`,
-          );
-          table.constraints.set(constraintName, definition);
-          table.constraintDefinitions.add(normalizedDefinition);
+          addTableConstraint(table, tableName, constraintMatch[1].toLowerCase(), constraintMatch[2].trim(), source.order);
+          continue;
+        }
 
-          const primaryKeyMatch = definition.match(/^PRIMARY\s+KEY\s*\(([^)]+)\)/i);
-          const uniqueMatch = definition.match(/^UNIQUE\s*\(([^)]+)\)/i);
-          const foreignKeyMatch = definition.match(
-            /^FOREIGN\s+KEY\s*\(([^)]+)\)\s+REFERENCES\s+([a-z_][a-z0-9_]*)\s*\(([^)]+)\)/i,
-          );
-
-          if (primaryKeyMatch) table.primaryKey = primaryKeyMatch[1].split(',').map((item) => item.trim());
-          if (uniqueMatch) table.uniques.push(uniqueMatch[1].split(',').map((item) => item.trim()));
-          if (foreignKeyMatch) {
-            const onDeleteMatch = definition.match(/\bON\s+DELETE\s+(CASCADE|RESTRICT|SET\s+NULL)\b/i);
-            assert(onDeleteMatch, `${constraintName}: explicit ON DELETE action is required`);
-            table.foreignKeys.push({
-              columns: foreignKeyMatch[1].split(',').map((item) => item.trim()),
-              onDelete: normalizeWhitespace(onDeleteMatch[1]),
-              referencedTable: foreignKeyMatch[2].toLowerCase(),
-              referencedColumns: foreignKeyMatch[3].split(',').map((item) => item.trim()),
-              constraintName,
-            });
-          }
-
+        if (/^(?:CHECK|PRIMARY\s+KEY|UNIQUE|FOREIGN\s+KEY)\s*\(/i.test(entry)) {
+          unnamedConstraints += 1;
+          addTableConstraint(table, tableName, `${tableName} unnamed constraint ${unnamedConstraints}`, entry, source.order);
           continue;
         }
 
@@ -474,6 +503,7 @@ function extractTables(sqlSources) {
         });
         if (/\bPRIMARY\s+KEY\b/i.test(definition)) table.primaryKey.push(columnName);
         if (/\bUNIQUE\b/i.test(definition)) table.uniques.push([columnName]);
+        addInlineReference(table, tableName, columnName, definition, source.order);
       }
 
       assert(table.primaryKey.length > 0, `${tableName}: no primary key found`);
@@ -503,6 +533,15 @@ function extractTables(sqlSources) {
       const entries = splitTopLevel(alterMatch[2]);
 
       for (const entry of entries) {
+        const addConstraintMatch = entry.match(
+          /^ADD\s+CONSTRAINT\s+([a-z_][a-z0-9_]*)\s+([\s\S]+)$/i,
+        );
+
+        if (addConstraintMatch) {
+          addTableConstraint(table, tableName, addConstraintMatch[1].toLowerCase(), addConstraintMatch[2].trim(), source.order);
+          continue;
+        }
+
         const addColumnMatch = entry.match(
           /^ADD\s+COLUMN\s+([a-z_][a-z0-9_]*)\s+([\s\S]+)$/i,
         );
@@ -530,6 +569,7 @@ function extractTables(sqlSources) {
             columnName,
           ),
         });
+        addInlineReference(table, tableName, columnName, definition, source.order);
       }
     }
   }
@@ -540,7 +580,7 @@ function extractTables(sqlSources) {
 function extractIndexes(sqlSources, tables) {
   const indexes = new Map();
   const definitions = new Set();
-  const indexRegex = /CREATE\s+(UNIQUE\s+)?INDEX\s+([a-z_][a-z0-9_]*)\s+ON\s+([a-z_][a-z0-9_]*)\s+(?:USING\s+([a-z_][a-z0-9_]*)\s+)?\(([^;]+?)\)\s*(WHERE\s+[\s\S]+?)?;/gi;
+  const indexRegex = /CREATE\s+(UNIQUE\s+)?INDEX\s+([a-z_][a-z0-9_]*)\s+ON\s+([a-z_][a-z0-9_]*)\s*(?:USING\s+([a-z_][a-z0-9_]*)\s*)?\(([^;]+?)\)\s*(WHERE\s+[\s\S]+?)?;/gi;
 
   for (const source of sqlSources) {
     indexRegex.lastIndex = 0;
@@ -574,7 +614,7 @@ function extractIndexes(sqlSources, tables) {
 function validateRoutinesAndTriggers(sqlSources, tables) {
   const combinedSql = sqlSources.map((source) => source.sql).join('\n');
   const functions = new Set();
-  const functionRegex = /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+([a-z_][a-z0-9_]*)\s*\(/gi;
+  const functionRegex = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([a-z_][a-z0-9_]*)\s*\(/gi;
   let match;
 
   while ((match = functionRegex.exec(combinedSql))) {
@@ -634,7 +674,7 @@ function validateForeignKeys(tables, indexes) {
       const target = tables.get(foreignKey.referencedTable);
       assert(target, `${foreignKey.constraintName}: missing referenced table ${foreignKey.referencedTable}`);
       assert(
-        target.order <= table.order || foreignKey.referencedTable === tableName,
+        target.order <= foreignKey.order || foreignKey.referencedTable === tableName,
         `${foreignKey.constraintName}: referenced table is created after ${tableName}`,
       );
       assert(
@@ -721,6 +761,38 @@ function validateErd(tables) {
   }
 }
 
+const allowedJsonbColumns = new Set([
+  'notifications.metadata',
+  'user_interactions.metadata',
+  'recommendation_logs.context',
+  'review_analyses.input_payload',
+  'ai_conversations.task_state',
+  'ai_messages.structured_content',
+  'ai_messages.task_snapshot',
+  'ai_messages.execution_metadata',
+  'ai_tool_events.arguments',
+  'ai_tool_events.result',
+  // Pricing (028/029): confirmed declaration terms, event snapshots and
+  // versioned registry configuration, each constrained to a JSON object.
+  'pricing_declarations.details',
+  'pricing_declaration_events.snapshot',
+  'pricing_registry_versions.configuration',
+  'pricing_registry_versions.analytics_policy',
+]);
+
+function validateJsonbColumns(tables) {
+  for (const [tableName, table] of tables) {
+    for (const [columnName, column] of table.columns) {
+      if (column.type === 'JSONB') {
+        assert(
+          allowedJsonbColumns.has(`${tableName}.${columnName}`),
+          `Unapproved JSONB column ${tableName}.${columnName}`,
+        );
+      }
+    }
+  }
+}
+
 function validateRequiredSchema(tables, combinedSql) {
   for (const tableName of requiredBusinessTables) {
     assert(tables.has(tableName), `Missing required business table ${tableName}`);
@@ -795,28 +867,7 @@ function validateRequiredSchema(tables, combinedSql) {
     }
   }
 
-  const allowedJsonbColumns = new Set([
-    'notifications.metadata',
-    'user_interactions.metadata',
-    'recommendation_logs.context',
-    'review_analyses.input_payload',
-    'ai_conversations.task_state',
-    'ai_messages.structured_content',
-    'ai_messages.task_snapshot',
-    'ai_messages.execution_metadata',
-    'ai_tool_events.arguments',
-    'ai_tool_events.result',
-  ]);
-  for (const [tableName, table] of tables) {
-    for (const [columnName, column] of table.columns) {
-      if (column.type === 'JSONB') {
-        assert(
-          allowedJsonbColumns.has(`${tableName}.${columnName}`),
-          `Unapproved JSONB column ${tableName}.${columnName}`,
-        );
-      }
-    }
-  }
+  validateJsonbColumns(tables);
 
   assert(!/\b(?:FLOAT|REAL|DOUBLE\s+PRECISION)\b/i.test(combinedSql), 'Floating-point SQL type found');
   assert(!/\bVECTOR\s*\(/i.test(combinedSql), 'Vector column found in Week 3 SQL');
@@ -937,4 +988,11 @@ if (require.main === module) {
   }
 }
 
-module.exports = { validateDatabaseArtifacts };
+module.exports = {
+  extractIndexes,
+  extractTables,
+  validateDatabaseArtifacts,
+  validateForeignKeys,
+  validateJsonbColumns,
+  validateRoutinesAndTriggers,
+};

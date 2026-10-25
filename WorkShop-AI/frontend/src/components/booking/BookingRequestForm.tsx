@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatLocale } from '../../i18n';
 import type { Location } from '../../types/api';
 import type { ServicePresentation } from '../../types/servicePresentation';
 import type { LocationsStatus } from '../../hooks/useLocations';
 import { formatMinorCurrencyExact } from '../../utils/currency';
 import { formatLocationLabel } from '../../utils/location';
+import { categoryLabel } from '../../utils/category';
 import { businessDate, TIME_WINDOWS, validDate, windowAvailable } from '../../utils/quotePreference';
 import type { ServiceRequestUrgency } from '../../types/api';
 import { userMessageText, type UserMessage } from '../../utils/errors';
@@ -36,6 +38,10 @@ interface BookingRequestFormProps {
   onBack: () => void;
   onContinue: () => void;
   submitError?: string;
+}
+
+export function formatOneDecimal(value: number) {
+  return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(value);
 }
 
 export function validateQuoteRequestDraft(draft: BookingRequestDraft, locations: Location[], service: ServicePresentation): BookingRequestErrors {
@@ -115,11 +121,11 @@ export function BookingRequestForm({
 
       <section className="booking-request-summary" aria-label={t('serviceDetail.summary.selectedService')}>
         <div>
-          <span>{service.categoryName}</span>
+          <span>{categoryLabel(service.categoryName)}</span>
           <h3>{service.title}</h3>
           <p>{service.businessName}</p>
           <div className="booking-request-summary-meta">
-            {service.ratingCount > 0 && service.ratingAverage != null ? <span><span aria-hidden="true">★</span> {service.ratingAverage.toFixed(1)} ({service.ratingCount})</span> : <span>{service.ratingCount === 0 ? t('serviceDetail.summary.noRatings') : t('serviceDetail.summary.ratingUnavailable')}</span>}
+            {service.ratingCount > 0 && service.ratingAverage != null ? <span><span aria-hidden="true">★</span> {formatOneDecimal(service.ratingAverage)} ({service.ratingCount})</span> : <span>{service.ratingCount === 0 ? t('serviceDetail.summary.noRatings') : t('serviceDetail.summary.ratingUnavailable')}</span>}
             {service.verificationStatus === 'verified' ? <span><span aria-hidden="true">✓</span> {t('serviceDetail.summary.verified')}</span> : null}
           </div>
         </div>
@@ -204,7 +210,7 @@ export function BookingRequestForm({
       <section className="booking-request-section" aria-label={t('serviceDetail.form.attachmentsHeading')}>
         <div className="booking-request-section-heading"><span>03</span><div><h3>{t('serviceDetail.form.attachmentsHeading')}</h3><p>{t('serviceDetail.form.attachmentsHelp')}</p></div></div>
         <input aria-label={t('serviceDetail.form.chooseFiles')} type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple onChange={(event) => { addFiles(event.target.files); event.currentTarget.value = ''; }} />
-        {files.length ? <ul>{files.map((file, index) => <li key={`${file.name}-${file.lastModified}`}>{file.type.startsWith('image/') ? <img alt={t('serviceDetail.form.selectedImageAlt')} src={URL.createObjectURL(file)} style={{ width: 64, height: 48, objectFit: 'cover' }} /> : <span>{t('serviceDetail.form.video')}</span>} {file.name} · {(file.size / 1024 / 1024).toFixed(1)} MiB <button type="button" onClick={() => onDraftChange({ ...draft, attachments: files.filter((_, itemIndex) => itemIndex !== index) })}>{t('serviceDetail.form.remove')}</button></li>)}</ul> : null}
+        {files.length ? <ul>{files.map((file, index) => <li key={`${file.name}-${file.lastModified}`}>{file.type.startsWith('image/') ? <img alt={t('serviceDetail.form.selectedImageAlt')} src={URL.createObjectURL(file)} style={{ width: 64, height: 48, objectFit: 'cover' }} /> : <span>{t('serviceDetail.form.video')}</span>} {file.name} · {t('serviceDetail.form.fileSize', { size: formatOneDecimal(file.size / 1024 / 1024) })}<button type="button" onClick={() => onDraftChange({ ...draft, attachments: files.filter((_, itemIndex) => itemIndex !== index) })}>{t('serviceDetail.form.remove')}</button></li>)}</ul> : null}
       </section>
 
       <section className="booking-request-section" aria-labelledby="booking-urgency-heading">

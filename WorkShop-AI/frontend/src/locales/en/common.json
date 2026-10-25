@@ -3,6 +3,7 @@
   "or": "or",
   "continueWithGoogle": "Continue with Google",
   "loadingAccount": "Loading your account…",
+  "loadingAssistant": "Loading your assistant…",
   "accessibility": {
     "skipToContent": "Skip to content"
   },
@@ -252,6 +253,7 @@
       "booking_reminder": "Upcoming booking reminder",
       "review_reminder": "How was your service?",
       "payment_succeeded": "Payment successful",
+      "payment_refunded": "Payment refunded",
       "reference_request_received": "Customer reference requested",
       "reference_request_accepted": "Reference request accepted",
       "reference_request_declined": "Reference request declined",
@@ -280,6 +282,7 @@
       "reference_request_accepted": "A previous customer accepted your reference request.",
       "reference_request_declined": "A previous customer declined your reference request.",
       "reference_response_received": "A previous customer responded to your reference request.",
+      "service_request_received": "A customer sent you a new service request.",
       "booking_created_from_quote": "A customer created a booking from your accepted quote.",
       "booking_confirmed_with_id": "Booking {{bookingId}} is now confirmed.",
       "booking_in_progress_with_id": "Booking {{bookingId}} is now in progress.",

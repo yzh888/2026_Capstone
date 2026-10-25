@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { categoriesApi } from '../api/categories';
 import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
+import i18n from '../i18n';
 import { CustomerRequestsPage } from './CustomerRequestsPage';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
@@ -21,7 +22,10 @@ beforeEach(() => {
   vi.mocked(serviceRequestsApi.list).mockResolvedValue({ serviceRequests: [], pagination: { page: 1, limit: 10, total: 0, totalPages: 0 } });
 });
 
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await i18n.changeLanguage('en');
+});
 
 it('excludes booked requests from Requests and preserves that exclusion when filtering by status', async () => {
   const user = userEvent.setup();
@@ -32,4 +36,35 @@ it('excludes booked requests from Requests and preserves that exclusion when fil
   await waitFor(() => expect(serviceRequestsApi.list).toHaveBeenLastCalledWith(1, 10, 'quoted', 'booked'));
   expect(screen.getByRole('option', { name: 'Quoted' })).toBeInTheDocument();
   expect(await screen.findByRole('heading', { name: 'No requests match this status' })).toBeInTheDocument();
+});
+
+it('shows request statuses and the empty state in Turkish', async () => {
+  await i18n.changeLanguage('tr');
+  render(<MemoryRouter initialEntries={['/customer/requests']}><CustomerRequestsPage /></MemoryRouter>);
+
+  expect(await screen.findByRole('heading', { name: 'Henüz teklif talebi yok' })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'Teklif verildi' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Durum')).toBeInTheDocument();
+});
+
+it('shows request category names in the newly selected language', async () => {
+  vi.mocked(categoriesApi.list).mockResolvedValue({
+    categories: [{ id: 'category-1', parentId: null, name: 'Cleaning', slug: 'cleaning', isActive: true }],
+    pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
+  });
+  vi.mocked(serviceRequestsApi.list).mockResolvedValue({
+    serviceRequests: [{
+      id: 'request-1', categoryId: 'category-1', locationId: 'location-1', rawQuery: 'Deep clean my flat', description: null,
+      budgetMinMinor: null, budgetMaxMinor: null, currency: 'TRY', preferredStartAt: null, preferredEndAt: null,
+      urgency: 'normal', status: 'open', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+    }],
+    pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+  });
+  render(<MemoryRouter initialEntries={['/customer/requests']}><CustomerRequestsPage /></MemoryRouter>);
+
+  expect(await screen.findByText('Cleaning')).toBeInTheDocument();
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByText('Temizlik')).toBeInTheDocument();
+  expect(screen.queryByText('Cleaning')).not.toBeInTheDocument();
+  expect(categoriesApi.list).toHaveBeenCalledTimes(1);
 });
