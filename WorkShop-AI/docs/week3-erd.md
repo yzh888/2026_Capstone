@@ -681,6 +681,7 @@ erDiagram
     USERS o|--o{ PRICING_REGISTRY_DEPLOYMENT : changes_deployment
     USERS ||--o| PRICING_PILOT_ADMISSIONS : admitted_user
     PRICING_REGISTRY_VERSIONS ||--o{ PRICING_PILOT_ADMISSIONS : admits_under
+    USERS ||--o{ PRICING_PILOT_ADMISSIONS : admits
     PROVIDERS ||--o{ AVAILABILITY : schedules
 
     USERS ||--o{ SERVICE_REQUESTS : creates
@@ -783,3 +784,44 @@ erDiagram
 - `SCHEMA_MIGRATIONS` is a technical table used only by the migration runner and has no business relationships.
 
 The SQL migrations define checks, unique pairs, partial indexes, and deletion actions that Mermaid cannot express directly.
+
+## Week 10 Pricing extension
+
+```mermaid
+erDiagram
+  SERVICES o|--o| PRICING_DECLARATIONS : "listing declaration"
+  QUOTES o|--o| PRICING_DECLARATIONS : "quote declaration"
+  CATEGORIES ||--o{ PRICING_DECLARATIONS : "binds category"
+  USERS ||--o{ PRICING_DECLARATIONS : "confirms or separately reviews"
+```
+
+Migration `028` requires exactly one of service_id/quote_id, not both. A declaration cannot establish current price authority after its bound amount/currency/category/revision changes. Review identity/reference stays private. This later extension is separate from the historical Week 3 table counts.
+
+Migration `029` adds prospective immutable observation events:
+
+```mermaid
+erDiagram
+  SERVICES o|--o{ PRICING_DECLARATION_EVENTS : "listing versions"
+  QUOTES o|--o{ PRICING_DECLARATION_EVENTS : "private quote versions"
+  PROVIDERS ||--o{ PRICING_DECLARATION_EVENTS : "owns source"
+  CATEGORIES o|--o{ PRICING_DECLARATION_EVENTS : "nullable category"
+  SERVICE_REQUESTS ||--o| PRICING_DEMAND_EVENTS : "first open submission"
+  CATEGORIES o|--o{ PRICING_DEMAND_EVENTS : "original submitted category"
+```
+
+`PRICING_OBSERVATION_COVERAGE` records two capture/retention start markers without business FKs. Source deletions cascade; category redaction and cascade deletion conservatively invalidate earlier analytical coverage. These events contain no invented past prices or backfilled demand.
+
+Migration `029` adds dormant approval authority and version lifecycle relationships:
+
+```mermaid
+erDiagram
+  USERS ||--o{ PRICING_APPROVAL_AUTHORITIES : "explicit purpose permission"
+  USERS ||--o{ PRICING_REGISTRY_VERSIONS : "drafts"
+  PRICING_REGISTRY_VERSIONS ||--o{ PRICING_REGISTRY_APPROVALS : "policy dataset pilot"
+  USERS ||--o{ PRICING_REGISTRY_APPROVALS : "separately approves"
+  PRICING_REGISTRY_VERSIONS o|--o| PRICING_REGISTRY_DEPLOYMENT : "disabled by default"
+  USERS ||--o| PRICING_PILOT_ADMISSIONS : "customer enrollment"
+  PRICING_REGISTRY_VERSIONS ||--o{ PRICING_PILOT_ADMISSIONS : "exact version"
+```
+
+`PRICING_REGISTRY_INSTALLATION` is an empty singleton-origin binding without business FKs. No authority, installation, version, approval or enrollment is seeded. Only the disabled deployment singleton exists. New demand events additionally record ingestion time; old availability remains unknown.

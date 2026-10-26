@@ -1,10 +1,12 @@
 const { AppError } = require('../../utils/app-error');
+const { hasActiveLocationAuthority, activeSourceIsOwned } = require('./location-authority.service');
 async function requireRetrievalState(state, args, ctx) {
   const status = state.metadata.field_status;
   if (!['inferred', 'user_confirmed'].includes(status.category_ids) || !state.category_ids.length
-    || status.location_ref !== 'user_confirmed' || !state.metadata.location) {
+    || status.location_ref !== 'user_confirmed' || !state.metadata.location || !hasActiveLocationAuthority(state)) {
     throw new AppError(422, 'TASK_INFORMATION_REQUIRED', 'Known category and confirmed location are required.');
   }
+  if (!await activeSourceIsOwned(state, ctx)) throw new AppError(422, 'TASK_INFORMATION_REQUIRED', 'Owned service-location authorization is required.');
   if (args.category_ids && (args.category_ids.length !== state.category_ids.length
     || [...args.category_ids].sort().join() !== [...state.category_ids].sort().join())) {
     throw new AppError(409, 'TASK_CONTEXT_MISMATCH', 'Categories must match the working task.');

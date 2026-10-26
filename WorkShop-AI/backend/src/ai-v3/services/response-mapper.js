@@ -46,10 +46,11 @@ function applicableCaveats(item,grounded){
   return codes;
 }
 function mapResponse(decision,grounded,state,promptVersion){
+  const authority = state.metadata.location_authority ? {location_authority:require('../schemas/location-authority.schema').publicLocationAuthority(state)} : {};
   if(!['recommendations','no_match'].includes(decision.status))return publicResponseSchema.parse({status:decision.status,clarification:decision.clarification,
     message:decision.status==='clarification'?'Please answer the task question to continue.':decision.status==='out_of_scope'?'I can help with local service requests in Türkiye.':'AI assistance is unavailable. You can use manual search.',
     next_action:decision.status==='clarification'?'answer_clarification':'manual_search',task_revision:state.metadata.revision,
-    metadata:{prompt_version:promptVersion,schema_version:'ai-v3-phase3-decision-v1'}});
+    metadata:{prompt_version:promptVersion,schema_version:'ai-v3-phase3-decision-v1',...authority}});
   if(!grounded||grounded.taskRevision!==state.metadata.revision)throw Error('Grounded current result required.');
   const recommendations=grounded.selected.map((item,index)=>{
     const {provider,service,candidate,availability}=item,allowed=applicableCaveats(item,grounded);
@@ -58,7 +59,7 @@ function mapResponse(decision,grounded,state,promptVersion){
     return {provider_id:provider.provider_id,service_id:service.service_id,rank:index+1,business_name:provider.business_name,
       experience_years:provider.experience_years,verification_status:provider.verification_status,
       rating:{average:provider.rating_count===0?null:provider.rating_average,count:provider.rating_count,label:provider.rating_count===0?'No ratings yet':'Aggregate listing rating'},
-      service:{title:service.title,category:{id:service.category_id,name:service.category_name,slug:service.category_slug},
+      service:{title:service.title,description:service.description,category:{id:service.category_id,name:service.category_name,slug:service.category_slug},
         reference_price:{minor:service.price_minor,currency:service.currency,semantics:'reference'}},coverage,
       availability:availability?Object.fromEntries(['starts_at','ends_at','timezone','published_overlap_minutes','free_overlap_minutes','status','reservation_guaranteed'].map(k=>[k,availability[k]])):null,
       rationales:item.rationales.map(r=>({need_id:r.need.id,relation:r.relation,evidence_ids:r.facts.map(f=>f.id),
@@ -72,6 +73,6 @@ function mapResponse(decision,grounded,state,promptVersion){
     next_action:decision.status==='recommendations'?'contact_provider':'manual_search',task_revision:state.metadata.revision,
     coverage:{basis:'eligible_database_subset',search_complete:grounded.searchComplete},
     caveats:grounded.searchComplete?[]:[{code:'incomplete_candidate_set',message:caveatMessages.incomplete_candidate_set}],
-    metadata:{prompt_version:promptVersion,schema_version:PHASE4_DECISION_VERSION}});
+    metadata:{prompt_version:promptVersion,schema_version:PHASE4_DECISION_VERSION,...authority}});
 }
 module.exports={mapResponse,caveatMessages,applicableCaveats,renderFact,factParam};

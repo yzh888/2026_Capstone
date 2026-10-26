@@ -5,6 +5,7 @@ const {
   getOrderedSqlFiles,
   migrationDirectory,
   readSqlFile,
+  validateMigrationOrder,
 } = require('./common');
 
 const migrationLockSql = "SELECT pg_advisory_lock(hashtext('workshop_ai_migrations'))";
@@ -33,6 +34,7 @@ async function migrate() {
   const client = new Client(getDatabaseConfig());
   const targetSchema = getDatabaseSchema();
   const migrations = getOrderedSqlFiles(migrationDirectory).map(readSqlFile);
+  validateMigrationOrder(migrations);
 
   if (migrations.length === 0) {
     throw new Error('No migration files were found.');

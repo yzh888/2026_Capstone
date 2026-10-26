@@ -9,16 +9,36 @@ const { requestHash } = require('./conversation-state');
 const { assertAiV3RuntimeConfig } = require('../config/env');
 const { PROVIDER_CAPABILITIES } = require('../config/models');
 const { recommendationDecisionSchema, PHASE4_DECISION_VERSION } = require('../schemas/recommendation-decision.schema');
+const { isPricingIntegration } = require('../services/pricing-runtime-integration');
+const { pricingDecisionSchema } = require('../schemas/pricing-decision.schema');
 
-function createReasoningLoop({ client, dispatcher, getContext, validateDecision, config, emit = () => {} }) {
+function suppliedPreferenceDetails(task,state,text){
+  if(!Array.isArray(task?.needs)||typeof text!=='string'||/^yes[.!]?$/i.test(text.trim()))return false;
+  // This only prevents a redundant generic question. It never authorizes an
+  // edit: the binder, trusted validator and normal atomic persistence still do.
+  if(state.needs.some(old=>!task.needs.some(n=>n.id===old.id)))return false;
+  const changed=task.needs.filter(n=>!state.needs.some(old=>old.id===n.id&&old.description===n.description&&old.importance===n.importance));
+  return changed.length>0&&changed.every(n=>n.importance==='preference'&&typeof n.description==='string'&&n.description.trim().length>0&&text.includes(n.description));
+}
+
+function createReasoningLoop({ client, dispatcher, getContext, validateDecision, config, emit = () => {}, pricingIntegration }) {
   config = assertAiV3RuntimeConfig(config);
   const capability = PROVIDER_CAPABILITIES[config.provider];
-  const tools = nativeTools(), outputSchema = responsesSchema(recommendationDecisionSchema);
-  return async function runTurn({ scope, deadline, signal, onMetadata = async () => {} }) {
+  const legacyTools = nativeTools(), legacyOutputSchema = responsesSchema(recommendationDecisionSchema);
+  const pricing = isPricingIntegration(pricingIntegration) ? pricingIntegration : null;
+  return async function runTurn({ scope, deadline, signal, onMetadata = async () => {}, pricingRequest = null }) {
+    const pricingEnabled = Boolean(pricing && pricingRequest);
+    const pricingRuntime = {deadline_at:deadline.toISOString(),signal};
+    const tools = pricingEnabled ? [...legacyTools,pricing.nativeTool()] : legacyTools;
+    const outputSchema = pricingEnabled ? pricing.outputSchema() : legacyOutputSchema;
+    const instructions = pricingEnabled ? pricing.instructionsFor(systemInstructions) : systemInstructions;
+    const promptVersion = pricingEnabled ? 'ai-v3-pricing-prompt-v1a' : AI_V3_PROMPT_VERSION;
+    const decisionVersion = pricingEnabled ? 'ai-v3-pricing-decision-v1a' : PHASE4_DECISION_VERSION;
     const started = Date.now(), input = [], seenIds = new Set(), repeated = new Map();
     let rounds = 0, calls = 0, repairs = 0, factualReplans = 0, unchangedUpdates = 0, multiCallCorrections = 0;
     let mode = 'tool';
     let semanticRepairPending = false, semanticRepairUsed = false, clarificationRepairUsed = false;
+    let suppliedNeedsRejected = false;
     const resolvedLocationIds = new Set();
     let repairableLocation = false;
     const metadata = { model: null, prompt_version: null, decision_schema_version: null,
@@ -26,7 +46,12 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
     const trace = { conversation_id: scope.conversation_id, turn_id: scope.turn_id };
     const stop = code => { throw new AppError(code === 'AI_V3_TIMEOUT' ? 504 : 503, code, 'AI turn could not complete safely.'); };
     const check = () => { if (signal.aborted || Date.now() >= deadline.getTime()) stop('AI_V3_TIMEOUT'); };
-    const context = async () => { check(); const value = await getContext(scope); check(); return value; };
+    const context = async () => {
+      check();const value = await getContext(scope);
+      if(pricingEnabled)value.modelContext={...value.modelContext,pricing:await pricing.context(pricingRequest,
+        {...scope,task_revision:value.state.metadata.revision},pricingRuntime)};
+      check();return value;
+    };
     let current;
     emit('turn_started', trace);
     try {
@@ -35,8 +60,8 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
       while (true) {
         check();
         if (Buffer.byteLength(JSON.stringify(input)) > 786432) stop('CONTEXT_LIMIT');
-        Object.assign(metadata, { model: config.model, prompt_version: AI_V3_PROMPT_VERSION,
-          decision_schema_version: PHASE4_DECISION_VERSION, tool_rounds: rounds, attempted_tool_calls: calls });
+        Object.assign(metadata, { model: config.model, prompt_version: promptVersion,
+          decision_schema_version: decisionVersion, tool_rounds: rounds, attempted_tool_calls: calls });
         const abort = new AbortController();
         const stopRequest = () => abort.abort();
         signal.addEventListener('abort', stopRequest, { once: true });
@@ -46,7 +71,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           Promise.resolve().then(() => {
             check();
             const request = client.createResponse({ input: structuredClone(input), ...(mode === 'tool' ? { tools } : {}), outputSchema,
-              instructions: systemInstructions, signal: abort.signal, remainingMs, mode });
+              instructions, signal: abort.signal, remainingMs, mode });
             // Record versions only after a model invocation was actually attempted.
             return Promise.all([request, onMetadata(metadata)]).then(([value]) => value);
           }),
@@ -77,8 +102,8 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           const count = response.usage?.[field];
           if (Number.isSafeInteger(count) && count >= 0) metadata[field] = (metadata[field] || 0) + count;
         }
-        emit('response_completed', { ...trace, model: config.model, prompt_version: AI_V3_PROMPT_VERSION,
-          decision_schema_version: PHASE4_DECISION_VERSION, round: rounds,
+        emit('response_completed', { ...trace, model: config.model, prompt_version: promptVersion,
+          decision_schema_version: decisionVersion, round: rounds,
           ...(metadata.input_tokens !== null ? { input_tokens: metadata.input_tokens, output_tokens: metadata.output_tokens || 0 } : {}) });
         if (mode === 'terminal' && executable.length) stop(repairs ? 'INVALID_MODEL_DECISION' : 'UNSUPPORTED_MODEL_ITEM');
         if (executable.length > 1) {
@@ -98,9 +123,11 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           seenIds.add(item.call_id); calls++; rounds++;
           Object.assign(metadata, { tool_rounds: rounds, attempted_tool_calls: calls });
           let args, observation, result, preBindingRecovery = false;
-          const known = Object.hasOwn(registry,item.name);
+          const pricingCall = pricingEnabled && item.name === 'get_market_price_insights';
+          const known = Object.hasOwn(registry,item.name) || pricingCall;
           if (known) emit('tool_started', { ...trace, tool_name: item.name, round: rounds, call: calls });
           const revisionBefore = current.state.metadata.revision;
+          const stateBefore = current.state;
           const semanticRepairAttempt = item.name === 'update_task_state' && semanticRepairPending;
           if (semanticRepairAttempt) { semanticRepairPending = false; semanticRepairUsed = true; }
           try {
@@ -108,11 +135,17 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
             if (typeof item.arguments !== 'string' || Buffer.byteLength(item.arguments) > 65536) throw new AppError(400,'INVALID_TOOL_ARGUMENTS','Invalid tool arguments.');
             try { args = JSON.parse(item.arguments); } catch { throw new AppError(400,'INVALID_TOOL_ARGUMENTS','Invalid tool arguments.'); }
             // Arguments stay unchanged. Server scope always uses the real current revision.
-            result = validateToolResult(await dispatcher.dispatch(item.name,args,
-              { ...scope, task_revision: revisionBefore, call_id: item.call_id }));
-            check();
-            observation = projectModelObservation(result,args);
-            if (known) emit(result.status === 'error' ? 'tool_failed' : 'tool_completed',
+            if(pricingCall){
+              observation=await pricing.dispatch(args,{...scope,task_revision:revisionBefore,call_id:item.call_id},
+                pricingRequest,pricingRuntime);
+              check();
+            }else{
+              result = validateToolResult(await dispatcher.dispatch(item.name,args,
+                { ...scope, task_revision: revisionBefore, call_id: item.call_id }));
+              check();
+              observation = projectModelObservation(result,args);
+            }
+            if (known && !pricingCall) emit(result.status === 'error' ? 'tool_failed' : 'tool_completed',
               { ...trace,tool_name:item.name,round:rounds,call:calls,evidence_count:result.evidence.length,
                 ...(result.error ? {code:result.error.code} : {}) });
           } catch (error) {
@@ -137,6 +170,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           }
           if (item.name === 'update_task_state') {
             const rejected = result?.status !== 'error' && result?.data?.accepted === false;
+            if(rejected&&result.data.invalid_fields.includes('needs')&&suppliedPreferenceDetails(args?.task,stateBefore,current.turn?.body))suppliedNeedsRejected=true;
             if (result?.status === 'error') emit('semantic_proposal_failed', { ...trace, tool_name: item.name, code: result.error.code,
               stage: 'after_dispatch', invalid_fields: [], semantic_repair_attempt: semanticRepairAttempt ? 1 : 0 });
             if (rejected) emit('semantic_proposal_failed', { ...trace, tool_name: item.name, code: 'SEMANTIC_PROPOSAL_REJECTED',
@@ -153,7 +187,8 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
                 missing_fields: preBindingRecovery ? current.modelContext.missing_fields || [] : observation.data.missing_fields,
                 instruction: preBindingRecovery
                   ? 'The selector failed before dispatch. Preserve the already-authoritative confirmed location with location_selection=null; do not re-select it or invent a candidate/reference. Correct other fields only from eligible sources. One total semantic correction is allowed; binder validation is unchanged.'
-                  : 'The atomic proposal was rejected. If correction is possible, correct only unsupported proposals using existing eligible sources; null/empty preserves known values. Retain valid selections already observed in this turn. Do not invent facts or repeat an already-answerable clarification. You may instead clarify genuinely unresolved information.' }) });
+                  : 'The atomic proposal was rejected. If correction is possible, correct only unsupported proposals using existing eligible sources; null/empty preserves known values. Retain valid selections already observed in this turn. Do not invent facts or repeat an already-answerable clarification. You may instead clarify genuinely unresolved information.'
+                    +(result.data.invalid_fields.includes('needs')?' An established basic_service objective may change only to the exact replacement in a matching current user-owned objective_change confirmation. Otherwise preserve that objective, its ID and owned source; do not overwrite it directly or through problem_description. Add a new supported observation as a separate need with its own exact current-turn wording. A needs provenance rejection is not a missing customer requirement. Preserve other unchanged needs and IDs; each changed preference must retain eligible provenance. Do not paraphrase, drop custom needs, promote hard authority, or ask generically for details already supplied.':'') }) });
             } else if (rejected || preBindingRecovery || (semanticRepairAttempt && result?.data?.accepted !== true)) {
               // The single correction was consumed, including an invalid tool request.
               // Terminal mode removes all tools and rejects any further function call.
@@ -181,11 +216,15 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
         }
         let decision, grounded, rawDecision;
         try {
-          const raw=rawDecision=JSON.parse(texts.join(''));
+          const parsed=JSON.parse(texts.join(''));
+          const raw=rawDecision=pricingEnabled ? pricing.parseTerminal(parsed) : parsed;
           // Historical Phase 3 mocked/recorded decisions remain accepted only for
           // their original statuses, with no new selection/citation authority.
-          decision=raw.recommendations===undefined?decisionSchema.parse(raw):recommendationDecisionSchema.parse(raw);
-          if(!['recommendations','no_match'].includes(decision.status))decision=decisionSchema.parse({status:decision.status,clarification:decision.clarification});
+          if(pricingEnabled&&raw.status==='pricing_analysis')decision=pricingDecisionSchema.parse(raw);
+          else{
+            decision=raw.recommendations===undefined?decisionSchema.parse(raw):recommendationDecisionSchema.parse(raw);
+            if(!['recommendations','no_match'].includes(decision.status))decision=decisionSchema.parse({status:decision.status,clarification:decision.clarification});
+          }
         } catch {
           if (capability.requiresSplitToolAndTerminalMode) stop('INVALID_MODEL_DECISION');
           if (repairs++ >= 1) stop('INVALID_MODEL_DECISION');
@@ -199,6 +238,15 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
         // that correction fails safely rather than claiming the location is missing.
         if (semanticRepairPending && repairableLocation && decision.status === 'clarification'
           && decision.clarification.missing_fields.includes('location_ref')) stop('SEMANTIC_TASK_REPAIR_REQUIRED');
+        if(suppliedNeedsRejected&&decision.status==='clarification'
+          &&['Are there any specific requirements for the work?','What specific requirements do you have?'].includes(decision.clarification.question)){
+          if(clarificationRepairUsed||semanticRepairUsed||!semanticRepairPending||mode!=='tool')stop('SEMANTIC_TASK_REPAIR_REQUIRED');
+          clarificationRepairUsed=true;
+          input.push({role:'user',content:JSON.stringify({type:'needs_clarification_repair',attempts_remaining:1,invalid_fields:['needs'],
+            instruction:'The current user already supplied exact preference details in the rejected proposal. This is a representation/provenance failure, not absence of requirements. Use the existing single semantic correction opportunity with eligible exact wording and preserved custom needs, or choose a truthful different material clarification/unavailable. No new tool-repair budget is granted; do not repeat a generic requirements question or force a recommendation.'})});
+          emit('clarification_repair_requested',trace);
+          continue;
+        }
         const pending = current.state.metadata.pending_clarification;
         if (decision.status === 'clarification' && pending?.missing_fields.includes('needs')
           && /^yes[.!]?$/i.test(current.turn?.body.trim() || '')
@@ -209,6 +257,10 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
             instruction: 'The user acknowledged requirements but supplied no details. Ask for the actual requirement details using the task question library, without repeating the unchanged yes/no question or inventing requirements.' }) });
           emit('clarification_repair_requested', trace);
           mode = 'terminal'; continue;
+        }
+        if(decision.status==='pricing_analysis'){
+          grounded=await pricing.select(decision,pricingRequest,
+            {...scope,task_revision:current.state.metadata.revision},pricingRuntime);check();
         }
         if(['recommendations','no_match'].includes(decision.status)){
           emit('recommendation_decision_received',{...trace,selected_count:decision.recommendations.length});
@@ -263,10 +315,13 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
       }
     } catch (error) {
       const code = error instanceof AppError ? error.code : 'AI_V3_UNAVAILABLE';
+      const diagnostic = require('../schemas/sdk-failure.schema').sdkFailureSchema.safeParse(error?.sdkFailure);
+      if (diagnostic.success) metadata.sdk_failure = diagnostic.data;
       metadata.stop_code = /^[A-Z][A-Z0-9_]{0,79}$/.test(code) ? code : 'AI_V3_UNAVAILABLE';
       metadata.duration_ms=Date.now()-started;
       await onMetadata(metadata).catch(()=>{});
-      emit('turn_failed',{...trace,code:metadata.stop_code,duration_ms:metadata.duration_ms});
+      emit('turn_failed',{...trace,code:metadata.stop_code,duration_ms:metadata.duration_ms,
+        ...(diagnostic.success ? { sdk_failure: diagnostic.data } : {})});
       throw new AppError(code === 'AI_V3_TIMEOUT' ? 504 : 503,metadata.stop_code,'AI turn could not complete safely.');
     } finally { input.length=0; } // Opaque continuation is not retained across turns.
   };

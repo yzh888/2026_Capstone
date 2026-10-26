@@ -18,7 +18,10 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 // Both platforms keep notices as translatable message objects and render them with their own i18n.
 const webNotice = (notice: unknown) => userMessageText(notice as UserMessage);
 const mobileNotice = (notice: unknown) => mobileUserMessageText(notice as MobileUserMessage);
-for (const [platform, create, api, ErrorType, noticeText] of [['Web', createConversationStore, aiV3Api, ApiError, webNotice], ['Mobile', createMobile, mobileApi, MobileError, mobileNotice]] as const) {
+for (const [platform, create, platformApi, ErrorType, noticeText] of [['Web', createConversationStore, aiV3Api, ApiError, webNotice], ['Mobile', createMobile, mobileApi, MobileError, mobileNotice]] as const) {
+  // These shared lifecycle fixtures contain only ordinary V3 responses. Web's
+  // optional Pricing union does not change the Mobile mock's runtime assertions.
+  const api=platformApi as typeof aiV3Api;
   describe(`${platform} AI lifecycle`, () => {
     const options = () => ({ uuid: () => crypto.randomUUID(), locale: () => 'en-AU', onCreated: vi.fn(), onRemember: vi.fn(), onForget: vi.fn() });
     beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.create).mockResolvedValue(conversation); vi.mocked(api.submit).mockResolvedValue(result); vi.mocked(api.get).mockResolvedValue(page()); });

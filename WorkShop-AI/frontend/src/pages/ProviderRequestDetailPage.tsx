@@ -9,6 +9,7 @@ import { locationsApi } from '../api/locations';
 import { serviceRequestsApi } from '../api/serviceRequests';
 import { supportApi } from '../api/support';
 import { ProviderQuoteForm } from '../components/quotes/ProviderQuoteForm';
+import { PricingDeclarationEditor } from '../components/quotes/PricingDeclarationEditor';
 import type { LayoutOutletContext } from '../components/Layout';
 import type { Category, Conversation, Location, Quote, ServiceRequest } from '../types/api';
 import { formatMinorCurrency } from '../utils/currency';
@@ -173,6 +174,7 @@ export function ProviderRequestDetailPage() {
         <aside className="provider-quote-column">
           {quote ? <section className="request-detail-card provider-own-quote"><div className="card-heading"><div><p className="business-kicker">{t('requests.providerDetail.yourQuote')}</p><h2>{t('requests.providerDetail.quoteDetails')}</h2></div><span className={`status-chip ${quote.status}`}>{t(`requests.quoteStatus.${quote.status}`)}</span></div><strong className="provider-quote-price">{formatMinorCurrency(quote.amountMinor, quote.currency)}</strong><dl><div><dt>{t('requests.shared.description')}</dt><dd>{quote.message || t('requests.shared.noDescription')}</dd></div><div><dt>{t('requests.providerDetail.expires')}</dt><dd>{dateTimeLabel(quote.expiresAt)}</dd></div><div><dt>{t('requests.shared.proposedStart')}</dt><dd>{dateTimeLabel(quote.proposedStartAt)}</dd></div><div><dt>{t('requests.shared.proposedEnd')}</dt><dd>{dateTimeLabel(quote.proposedEndAt)}</dd></div></dl>{quote.status === 'pending' ? <button className="withdraw-quote-button" type="button" onClick={withdraw} disabled={withdrawBusy}>{withdrawBusy ? t('requests.providerDetail.withdrawing') : t('requests.providerDetail.withdrawQuote')}</button> : null}{error ? <p className="error" role="alert">{userMessageText(error)}</p> : null}</section> : ['open', 'matched', 'quoted'].includes(request.status) ? <section className="request-detail-card"><ProviderQuoteForm request={request} onSubmitted={quoteSubmitted} /></section> : <section className="request-detail-card"><p className="business-kicker">{t('requests.providerDetail.quotesClosed')}</p><h2>{t('requests.providerDetail.quotesClosedBody')}</h2></section>}
         </aside>
+        {quote?.status==='pending'&&<PricingDeclarationEditor kind="quote" id={quote.id}/>}
       </div>
     </> : null}
   </div></main>;
