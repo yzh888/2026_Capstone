@@ -564,6 +564,33 @@ export interface Booking {
 
 export type PaymentStatus = 'pending' | 'authorized' | 'succeeded' | 'failed' | 'refunded' | 'cancelled';
 
+export type AdminReportDays = 7 | 30 | 90;
+
+export interface AdminReportPeriod {
+  days: AdminReportDays;
+  startAt: string;
+  endAtExclusive: string;
+}
+
+export interface AdminFinancialSummary {
+  currency: string;
+  period: AdminReportPeriod;
+  succeededAmountMinor: string;
+  succeededCount: number;
+  statusCounts: Record<PaymentStatus, number>;
+}
+
+export interface AdminFinancialTrend {
+  currency: string;
+  period: AdminReportPeriod;
+  trend: Array<{ date: string; succeededAmountMinor: string }>;
+}
+
+export interface AdminBookingTrend {
+  period: AdminReportPeriod;
+  trend: Array<{ date: string; count: number }>;
+}
+
 export interface Payment {
   id: string;
   bookingId: string;

@@ -33,10 +33,31 @@ export function BookingsPage({ role }: { role: BookingRole }) {
   const current = Math.min(page, pages);
   const visible = filtered?.slice((current - 1) * 10, current * 10);
   const metadata = useBookingMetadata(visible, role);
+  const changeStatus = (nextStatus: BookingStatus | '') => {
+    setStatus(nextStatus);
+    setPage(1);
+  };
+
+  const statusFilter = (
+    <nav className="request-filter-tabs booking-filter-tabs" aria-label={t('bookings.list.statusFilter')}>
+      <button type="button" className={status === '' ? 'active' : ''} onClick={() => changeStatus('')}>
+        {t('bookings.list.allStatuses')}
+      </button>
+      {bookingStatuses.map((bookingStatus) => (
+        <button
+          type="button"
+          className={status === bookingStatus ? 'active' : ''}
+          key={bookingStatus}
+          onClick={() => changeStatus(bookingStatus)}
+        >
+          {bookingLabel(bookingStatus)}
+        </button>
+      ))}
+    </nav>
+  );
+
   const content = <>
-    <div className="booking-toolbar"><label>{t('bookings.list.statusFilter')}<select value={status} onChange={e => { setStatus(e.target.value as BookingStatus | ''); setPage(1); }}><option value="">{t('bookings.list.allStatuses')}</option>{bookingStatuses.map(s => <option value={s} key={s}>{bookingLabel(s)}</option>)}</select></label>
-    {/* <button className="secondary-action" disabled={loading} onClick={refresh}>{loading && items ? 'Refreshing…' : 'Refresh bookings'}</button> */}
-    </div>
+    {statusFilter}
     <BookingFailure message={error} retry={refresh} />
     {!items && loading && <p role="status">{t('bookings.list.loading')}</p>}
     {items && !error && filtered?.length === 0 && <section className="booking-card"><h2>{items.length ? t('bookings.list.noMatchTitle') : t('bookings.list.noBookingsTitle')}</h2><p>{items.length ? t('bookings.list.noMatchText') : t('bookings.list.noBookingsText')}</p></section>}

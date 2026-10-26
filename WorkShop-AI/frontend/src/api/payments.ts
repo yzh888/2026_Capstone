@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { CreateStripePaymentResponse, Pagination, Payment, SyncStripePaymentResponse } from '../types/api';
+import type { AdminFinancialSummary, AdminFinancialTrend, AdminReportDays, CreateStripePaymentResponse, Pagination, Payment, SyncStripePaymentResponse } from '../types/api';
 
 export const paymentsApi = {
   list: ({
@@ -39,5 +39,13 @@ export const paymentsApi = {
       payments.push(...result.payments);
       if (page >= result.pagination.totalPages) return payments;
     }
+  },
+  adminFinancialSummary: (currency: string, days: AdminReportDays, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ currency, days: String(days) });
+    return apiRequest<AdminFinancialSummary>(`/admin/financial/summary?${query}`, { signal });
+  },
+  adminFinancialTrend: (currency: string, days: AdminReportDays, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ currency, days: String(days) });
+    return apiRequest<AdminFinancialTrend>(`/admin/financial/trend?${query}`, { signal });
   },
 };

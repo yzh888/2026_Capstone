@@ -1,5 +1,5 @@
 import { apiRequest, cachedApiRead } from './client';
-import type { Booking, BookingStatus, Pagination, Quote, ServiceRequest, Location, ProviderProfile } from '../types/api';
+import type { AdminBookingTrend, AdminReportDays, Booking, BookingStatus, Pagination, Quote, ServiceRequest, Location, ProviderProfile } from '../types/api';
 
 export const bookingsApi = {
   get: (id: string, signal?: AbortSignal, force = false) => cachedApiRead<{ booking: Booking }>(`/bookings/${encodeURIComponent(id)}`, signal, force),
@@ -34,4 +34,8 @@ export const bookingsApi = {
       if (page >= result.pagination.totalPages) return items;
     }
   },
+  adminTrend: (days: AdminReportDays, signal?: AbortSignal) => apiRequest<AdminBookingTrend>(
+    `/admin/analytics/bookings?days=${days}`,
+    { signal },
+  ),
 };

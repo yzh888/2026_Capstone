@@ -4,11 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { providerApi } from '../api/provider';
 import { paymentsApi } from '../api/payments';
+import { apiRequest } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import type { Payment, UserRole } from '../types/api';
-import { formatMinorCurrency } from '../utils/currency';
-import { formatLocale } from '../i18n';
+import type { UserRole } from '../types/api';
 import { userMessageText, type UserMessage } from '../utils/errors';
+
+type AdminAnalyticsOverview = {
+  totalProviders: number;
+  verifiedProviders: number;
+  pendingVerifications: number;
+};
 
 function ArrowIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5" /></svg>;
@@ -130,9 +135,11 @@ function ProviderDashboard({ name, status }: { name: string; status: string }) {
 function AdminDashboard({ name }: { name: string }) {
   const { t } = useTranslation();
   const [stats, setStats] = useState({ providers: 0, services: 0, payments: 0 });
-  const [recentPayments, setRecentPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<UserMessage | null>(null);
+  const [analytics, setAnalytics] = useState<AdminAnalyticsOverview | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [analyticsError, setAnalyticsError] = useState<UserMessage | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -142,7 +149,6 @@ function AdminDashboard({ name }: { name: string }) {
       paymentsApi.list({ page: 1, limit: 5, signal: controller.signal }),
     ]).then(([providerResult, serviceResult, paymentResult]) => {
       setStats({ providers: providerResult.pagination.total, services: serviceResult.pagination.total, payments: paymentResult.pagination.total });
-      setRecentPayments(paymentResult.payments);
     }).catch((caught) => {
       if (!controller.signal.aborted) setError({ error: caught });
     }).finally(() => {
@@ -151,7 +157,26 @@ function AdminDashboard({ name }: { name: string }) {
     return () => controller.abort();
   }, []);
 
-  const paymentStatus = (status: string) => t(`admin.status.payment.${status}` as never, { defaultValue: status }) as string;
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiRequest<AdminAnalyticsOverview>('/admin/analytics/overview', { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) setAnalytics(result);
+      })
+      .catch((caught) => {
+        if (!controller.signal.aborted) setAnalyticsError({ error: caught });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAnalyticsLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  const totalProviders = analytics?.totalProviders ?? 0;
+  const verifiedProviders = analytics?.verifiedProviders ?? 0;
+  const verifiedPercentage = totalProviders > 0
+    ? Math.min(100, Math.max(0, Math.round((verifiedProviders / totalProviders) * 100)))
+    : 0;
 
   return <main className="admin-page"><div className="admin-shell">
     <section className="admin-dashboard-hero"><div><p className="admin-kicker">{t('admin.workspace')}</p><h1>{t('admin.dashboard.welcome', { name })}</h1><p>{t('admin.dashboard.intro')}</p></div><Link className="admin-secondary-action" to="/admin/account">{t('admin.dashboard.myAccount')}</Link></section>
@@ -161,9 +186,61 @@ function AdminDashboard({ name }: { name: string }) {
       <Link to="/admin/services?status=active"><span>{t('admin.dashboard.activeServices')}</span><strong>{loading ? '…' : stats.services}</strong><small>{t('admin.dashboard.activeServicesHint')}</small></Link>
       <Link to="/admin/payments"><span>{t('admin.dashboard.paymentRecords')}</span><strong>{loading ? '…' : stats.payments}</strong><small>{t('admin.dashboard.paymentRecordsHint')}</small></Link>
     </section>
-    <section className="admin-dashboard-grid"><article className="admin-panel"><header><div><p className="admin-kicker">{t('admin.dashboard.latestActivity')}</p><h2>{t('admin.dashboard.recentPayments')}</h2></div><Link to="/admin/payments">{t('admin.dashboard.viewAll')}</Link></header>
-      {loading ? <div className="admin-state" role="status">{t('admin.state.loading')}</div> : recentPayments.length ? <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{t('admin.dashboard.columns.payment')}</th><th>{t('admin.dashboard.columns.status')}</th><th>{t('admin.dashboard.columns.amount')}</th><th>{t('admin.dashboard.columns.created')}</th></tr></thead><tbody>{recentPayments.map((payment) => <tr key={payment.id}><td>{payment.id.length > 12 ? `${payment.id.slice(0, 8)}…` : payment.id}</td><td><span className={`status-chip ${payment.status === 'succeeded' ? 'completed' : payment.status === 'failed' ? 'rejected' : payment.status}`}>{paymentStatus(payment.status)}</span></td><td>{formatMinorCurrency(payment.amountMinor, payment.currency)}</td><td>{new Intl.DateTimeFormat(formatLocale(), { dateStyle: 'medium' }).format(new Date(payment.createdAt))}</td></tr>)}</tbody></table></div> : <div className="admin-state">{t('admin.dashboard.noPayments')}</div>}
-    </article><aside className="admin-panel admin-shortcuts"><p className="admin-kicker">{t('admin.dashboard.directAccess')}</p><h2>{t('admin.dashboard.browseRecords')}</h2><Link to="/admin/providers">{t('admin.dashboard.shortcuts.providers')} <ArrowIcon /></Link><Link to="/admin/services">{t('admin.dashboard.shortcuts.services')} <ArrowIcon /></Link><Link to="/admin/credentials">{t('admin.dashboard.shortcuts.credentials')} <ArrowIcon /></Link><Link to="/admin/payments">{t('admin.dashboard.shortcuts.payments')} <ArrowIcon /></Link></aside></section>
+    <section className="admin-dashboard-grid">
+      <article className="admin-panel admin-provider-overview">
+        <header>
+          <h2>{t('admin.dashboard.providerOverview')}</h2>
+          <span>{t('admin.dashboard.currentStatus')}</span>
+        </header>
+        {analyticsLoading ? (
+          <div className="admin-state" role="status">{t('admin.state.loading')}</div>
+        ) : analyticsError ? (
+          <div className="admin-state admin-state--error" role="alert">{userMessageText(analyticsError)}</div>
+        ) : (
+          <div className="admin-provider-overview-content">
+            <dl className="admin-provider-overview-metrics">
+              <div>
+                <dt>{t('admin.dashboard.totalProviders')}</dt>
+                <dd>{totalProviders}</dd>
+              </div>
+              <div>
+                <dt>{t('admin.dashboard.verifiedProviders')}</dt>
+                <dd>{verifiedProviders}</dd>
+              </div>
+            </dl>
+            <figure className="admin-provider-donut">
+              <svg
+                viewBox="0 0 120 120"
+                role="img"
+                aria-label={t('admin.dashboard.verifiedPercentage', { percentage: verifiedPercentage })}
+              >
+                <circle className="admin-provider-donut-track" cx="60" cy="60" r="46" pathLength="100" />
+                <circle
+                  className="admin-provider-donut-value"
+                  cx="60"
+                  cy="60"
+                  r="46"
+                  pathLength="100"
+                  strokeDasharray={`${verifiedPercentage} ${100 - verifiedPercentage}`}
+                />
+                <text x="60" y="60">{verifiedPercentage}%</text>
+              </svg>
+              <figcaption>{t('admin.dashboard.verifiedRatio')}</figcaption>
+            </figure>
+          </div>
+        )}
+      </article>
+      <aside className="admin-panel admin-shortcuts"><p className="admin-kicker">{t('admin.dashboard.directAccess')}</p><h2>{t('admin.dashboard.browseRecords')}</h2><Link to="/admin/providers">{t('admin.dashboard.shortcuts.providers')} <ArrowIcon /></Link><Link to="/admin/services">{t('admin.dashboard.shortcuts.services')} <ArrowIcon /></Link><Link to="/admin/credentials">{t('admin.dashboard.shortcuts.credentials')} <ArrowIcon /></Link><Link to="/admin/payments">{t('admin.dashboard.shortcuts.payments')} <ArrowIcon /></Link></aside>
+    </section>
+    <section className="admin-panel admin-pending-verifications">
+      <div>
+        <h2>{t('admin.dashboard.pendingVerifications')}</h2>
+        <p>{t('admin.dashboard.pendingVerificationsCopy')}</p>
+      </div>
+      <strong aria-live="polite">
+        {analyticsLoading ? '…' : analyticsError ? '—' : analytics?.pendingVerifications ?? 0}
+      </strong>
+    </section>
   </div></main>;
 }
 
