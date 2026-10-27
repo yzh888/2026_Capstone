@@ -62,7 +62,6 @@ export function LoginPage() {
       <FieldError inputId={LOGIN_FIELD_IDS.email} error={fieldErrors.email} />
       <label>{t('login.password')}<input {...invalidFieldProps(LOGIN_FIELD_IDS.password, fieldErrors.password)} type="password" autoComplete="current-password" placeholder={t('login.passwordPlaceholder')} value={password} onChange={(e) => { setPassword(e.target.value); setFieldErrors((current) => ({ ...current, password: undefined })); }} required /></label>
       <FieldError inputId={LOGIN_FIELD_IDS.password} error={fieldErrors.password} />
-      <p className="auth-session-note">{t('login.sessionNote')}</p>
       {error != null && <p className="error" role="alert">{messageForError(error)}</p>}
       <button className="primary" type="submit" disabled={busy}>{busy ? t('login.submitting') : t('login.submit')}</button>
     </form>

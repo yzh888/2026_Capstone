@@ -209,14 +209,16 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
             </nav>
 
             <div className="workspace-sidebar-footer">
-              <NavLink to="/help" onClick={() => setMenuOpen(false)}>{t("nav.helpCenter")}</NavLink>
+              <NavLink to="/help" onClick={() => setMenuOpen(false)}>
+                {t("nav.helpCenter")}
+              </NavLink>
+
               <NavLink
                 to={`${home}/account`}
                 onClick={() => setMenuOpen(false)}
               >
-                {activeRole === 'admin' ? t('nav.myAccount') : t('nav.account')}
+                {activeRole === "admin" ? t("nav.myAccount") : t("nav.account")}
               </NavLink>
-              <LanguageSwitcher />
 
               <button
                 className="link-button"
@@ -225,6 +227,10 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               >
                 {busy ? t("nav.signingOut") : t("nav.signOut")}
               </button>
+            </div>
+
+            <div className="workspace-sidebar-language">
+              <LanguageSwitcher />
             </div>
           </aside>
         </>
