@@ -75,8 +75,6 @@ Migration `031` belongs to the Pricing team (`d622460` on `integrate/pricing-int
 - `pricing_registry_deployment`: `version_id`, `changed_by`
 - `pricing_pilot_admissions`: `version_id`, `admitted_by`
 
-It is additive only and safe on databases that already ran `028`–`030`. Number `032` is reserved by another teammate.
-
 Static check (`npm run db:validate`, `tests/database-static.test.js`): the checker reads unnamed table `CHECK`/`PRIMARY KEY` constraints, inline `REFERENCES`, `ALTER TABLE ... ADD CONSTRAINT` foreign keys, `CREATE FUNCTION`, and indexes written as `ON table(columns)`. With 001–031 it parses 51 tables, 107 foreign keys, 118 explicit indexes, 17 functions and 44 triggers, matching the PostgreSQL catalog of a schema built from the same files. Every foreign key has a leading index.
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.
