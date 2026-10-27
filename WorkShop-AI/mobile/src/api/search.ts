@@ -28,10 +28,10 @@ export const searchApi = {
       query: { limit: 100 },
       signal,
     }),
-  locationSuggestions: (q: string, signal?: AbortSignal) =>
+  locationSuggestions: (q: string, signal?: AbortSignal, scope?: 'service_area') =>
     apiClient.get<LocationSuggestionsResponse>('/location-suggestions', {
       authenticated: false,
-      query: { q },
+      query: scope ? { q, scope } : { q },
       signal,
     }),
   search: (query: SearchQuery, signal?: AbortSignal) =>

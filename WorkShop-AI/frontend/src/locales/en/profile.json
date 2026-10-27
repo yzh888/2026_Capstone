@@ -73,7 +73,8 @@
     "validation": {
       "required": "This field is required.",
       "experienceRange": "Enter whole years between 0 and 100.",
-      "radiusRange": "Enter a travel radius greater than 0 and up to 10,000 km."
+      "radiusRange": "Enter a travel radius greater than 0 and up to 10,000 km.",
+      "areaRequired": "Choose an area from the suggestions."
     },
     "areaDuplicate": "This service area is already in the list.",
     "saved": "Professional profile and service areas saved.",
@@ -121,7 +122,9 @@
     "portfolioAlt": "Portfolio item",
     "noPortfolio": "No portfolio photos added.",
     "saving": "Saving…",
-    "saveChanges": "Save changes"
+    "saveChanges": "Save changes",
+    "serviceAreaLocation": "Service area",
+    "serviceAreaPlaceholder": "Search a suburb or city, e.g. Parramatta or Sydney"
   },
   "public": {
     "partialError_one": "{{count}} profile section is temporarily unavailable.",

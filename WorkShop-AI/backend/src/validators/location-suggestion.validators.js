@@ -10,6 +10,8 @@ const suggestionQuerySchema = z
         'Enter at least 3 characters.',
       )
       .max(200),
+    // service_area returns only administrative areas usable as a service area.
+    scope: z.enum(['service_area']).optional(),
   })
   .strict();
 

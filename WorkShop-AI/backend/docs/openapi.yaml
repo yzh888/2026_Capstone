@@ -3609,6 +3609,18 @@ paths:
             type: string
             minLength: 3
             maxLength: 200
+        - name: scope
+          in: query
+          required: false
+          description: >
+            service_area returns at most 5 suggestions whose resultType is
+            city, county, district or suburb. The server asks Geoapify for
+            city-level places only (type=city), because an unrestricted search
+            can return only streets and amenities. Omit it for ordinary address
+            search.
+          schema:
+            type: string
+            enum: [service_area]
       responses:
         '200':
           description: Location suggestions

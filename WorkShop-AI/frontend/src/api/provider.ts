@@ -159,16 +159,6 @@ export const providerApi = {
       {},
       false,
     ),
-  createLocation: (payload: {
-    countryCode: string;
-    city: string;
-    district?: string | null;
-    address?: string | null;
-  }) =>
-    apiRequest<{ location: Location }>("/locations", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
   listServiceAreas: (id: string) =>
     apiRequest<{ serviceAreas: ServiceArea[]; pagination: Pagination }>(
       `/providers/${id}/service-areas?limit=50`,
@@ -177,7 +167,7 @@ export const providerApi = {
     ),
   createServiceArea: (
     id: string,
-    payload: { locationId: string; radiusKm: number },
+    payload: { selectionToken: string; radiusKm: number },
   ) =>
     apiRequest<{ serviceArea: ServiceArea }>(`/providers/${id}/service-areas`, {
       method: "POST",
