@@ -6,9 +6,12 @@ const {
   getGeoapifyConfig,
 } = require('../src/config/env');
 
+const crypto = require('node:crypto');
+
 const {
   resolveGeoapifyPlace,
   resolveLocationSelectionToken,
+  resolveServiceAreaSelectionToken,
   suggestLocations,
 } = require(
   '../src/services/location-suggestion.service',
@@ -377,4 +380,160 @@ describe('location suggestion service', () => {
       });
     },
   );
+});
+
+describe('service area location selection', () => {
+  function buildCityResult(overrides = {}) {
+    return buildGeoapifyResult({
+      place_id: 'geoapify-kadikoy',
+      formatted: 'Kadikoy, Istanbul, Turkiye',
+      address_line1: 'Kadikoy',
+      address_line2: 'Istanbul, Turkiye',
+      country_code: 'tr',
+      country: 'Turkiye',
+      state: 'Istanbul',
+      city: 'Istanbul',
+      suburb: undefined,
+      district: 'Kadikoy',
+      housenumber: undefined,
+      lat: 40.9906,
+      lon: 29.0286,
+      result_type: 'district',
+      ...overrides,
+    });
+  }
+
+  async function tokenFor(result) {
+    mockAutocompleteResponse([result]);
+    const response = await suggestLocations({ q: 'Kadikoy' });
+    return response.suggestions[0].selectionToken;
+  }
+
+  function signPayload(payload) {
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const signature = crypto
+      .createHmac('sha256', TEST_SELECTION_SECRET)
+      .update(`v1.${encoded}`, 'utf8')
+      .digest('base64url');
+    return `v1.${encoded}.${signature}`;
+  }
+
+  test('accepts an administrative area and returns no address text', async () => {
+    const token = await tokenFor(buildCityResult());
+
+    expect(resolveServiceAreaSelectionToken(token)).toEqual({
+      countryCode: 'TR',
+      city: 'Istanbul',
+      district: 'Kadikoy',
+      latitude: 40.9906,
+      longitude: 29.0286,
+      geocodingProvider: 'geoapify',
+      externalPlaceId: 'geoapify-kadikoy',
+    });
+  });
+
+  test.each(['city', 'county', 'district', 'suburb'])(
+    'accepts result type %s',
+    async (resultType) => {
+      const token = await tokenFor(buildCityResult({ result_type: resultType }));
+      expect(resolveServiceAreaSelectionToken(token).externalPlaceId).toBe('geoapify-kadikoy');
+    },
+  );
+
+  test.each(['building', 'street', 'amenity', 'postcode', 'unknown', 'state', 'country'])(
+    'rejects result type %s as a service area',
+    async (resultType) => {
+      const token = await tokenFor(buildCityResult({ result_type: resultType }));
+      const error = captureThrownError(() => resolveServiceAreaSelectionToken(token));
+      expect(error).toMatchObject({
+        statusCode: 400,
+        code: 'SERVICE_AREA_LOCATION_NOT_ALLOWED',
+      });
+    },
+  );
+
+  test('a building token still resolves for the customer path unchanged', async () => {
+    const token = await tokenFor(buildGeoapifyResult());
+    expect(resolveLocationSelectionToken(token)).toMatchObject({
+      address: '1 Martin Place, Sydney CBD, Sydney NSW 2000, Australia',
+      latitude: -33.867751,
+    });
+  });
+
+  test('rejects a token whose signed result type was changed', async () => {
+    const token = await tokenFor(buildGeoapifyResult());
+    const [version, encoded, signature] = token.split('.');
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    payload.location.resultType = 'city';
+    const forged = [
+      version,
+      Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url'),
+      signature,
+    ].join('.');
+
+    const error = captureThrownError(() => resolveServiceAreaSelectionToken(forged));
+    expect(error).toMatchObject({ statusCode: 400, code: 'INVALID_LOCATION_SELECTION' });
+  });
+
+  test('rejects a validly signed legacy token that has no result type', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = signPayload({
+      purpose: 'service-location',
+      provider: 'geoapify',
+      issuedAt: now,
+      expiresAt: now + 900,
+      location: {
+        countryCode: 'TR',
+        city: 'Istanbul',
+        district: 'Kadikoy',
+        address: 'Kadikoy, Istanbul, Turkiye',
+        latitude: 40.9906,
+        longitude: 29.0286,
+        externalPlaceId: 'geoapify-kadikoy',
+      },
+    });
+
+    expect(resolveLocationSelectionToken(token).city).toBe('Istanbul');
+    const error = captureThrownError(() => resolveServiceAreaSelectionToken(token));
+    expect(error).toMatchObject({ statusCode: 400, code: 'SERVICE_AREA_LOCATION_NOT_ALLOWED' });
+  });
+
+  test('rejects a signed token whose coordinates are out of range', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const token = signPayload({
+      purpose: 'service-location',
+      provider: 'geoapify',
+      issuedAt: now,
+      expiresAt: now + 900,
+      location: {
+        countryCode: 'TR',
+        city: 'Istanbul',
+        district: null,
+        address: 'Istanbul, Turkiye',
+        latitude: 95,
+        longitude: 29.0286,
+        externalPlaceId: 'geoapify-istanbul',
+        resultType: 'city',
+      },
+    });
+
+    const error = captureThrownError(() => resolveServiceAreaSelectionToken(token));
+    expect(error).toMatchObject({ statusCode: 400, code: 'INVALID_LOCATION_SELECTION' });
+  });
+
+  test('rejects an expired service area token', async () => {
+    const start = 1_800_000_000;
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(start * 1000);
+    const token = await tokenFor(buildCityResult());
+    nowSpy.mockReturnValue((start + 901) * 1000);
+
+    const error = captureThrownError(() => resolveServiceAreaSelectionToken(token));
+    expect(error).toMatchObject({ statusCode: 400, code: 'LOCATION_SELECTION_EXPIRED' });
+  });
+
+  test('does not issue a token for an administrative result without coordinates', async () => {
+    mockAutocompleteResponse([buildCityResult({ lat: undefined, lon: undefined })]);
+    const response = await suggestLocations({ q: 'Kadikoy' });
+    expect(response.suggestions).toEqual([]);
+  });
 });

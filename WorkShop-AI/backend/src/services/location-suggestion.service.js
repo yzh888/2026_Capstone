@@ -10,6 +10,16 @@ const LOCATION_SELECTION_TOKEN_PURPOSE = 'service-location';
 const MAX_LOCATION_SELECTION_TOKEN_LENGTH = 8192;
 const MAX_LOCATION_SELECTION_TOKEN_LIFETIME_SECONDS = 3600;
 
+// Geoapify result types that describe an administrative area rather than a
+// building, street, amenity or postcode. Only these may become a public
+// provider service area, so a house-level selection can never be published.
+const SERVICE_AREA_RESULT_TYPES = new Set([
+  'city',
+  'county',
+  'district',
+  'suburb',
+]);
+
 function optionalText(value) {
   return typeof value === 'string'
     ? value.trim()
@@ -157,9 +167,18 @@ function signLocationSelectionPayload(
     .digest('base64url');
 }
 
+function normalizeResultType(value) {
+  const resultType = optionalText(value).toLowerCase();
+
+  return /^[a-z_]{1,32}$/.test(resultType)
+    ? resultType
+    : null;
+}
+
 function createLocationSelectionToken(
   location,
   config,
+  resultType = null,
 ) {
   const secret =
     config.selectionTokenSecret;
@@ -207,6 +226,10 @@ function createLocationSelectionToken(
         location.longitude,
       externalPlaceId:
         location.externalPlaceId,
+      // Signed so the server, not the client, decides whether a selection
+      // is coarse enough to be published as a provider service area.
+      resultType:
+        normalizeResultType(resultType),
     },
   };
 
@@ -261,7 +284,9 @@ function normalizeTokenLocation(location) {
   );
 }
 
-function resolveLocationSelectionToken(
+// The single verification path for every selectionToken use. Callers decide
+// what the verified selection may be used for.
+function verifyLocationSelectionToken(
   selectionToken,
 ) {
   const token =
@@ -384,7 +409,54 @@ function resolveLocationSelectionToken(
     );
   }
 
-  return location;
+  return {
+    location,
+    resultType:
+      normalizeResultType(
+        payload.location.resultType,
+      ),
+  };
+}
+
+function resolveLocationSelectionToken(
+  selectionToken,
+) {
+  return verifyLocationSelectionToken(
+    selectionToken,
+  ).location;
+}
+
+// Verifies a selection for use as a public provider service area. Only an
+// administrative area is accepted; precise addresses are rejected rather than
+// trimmed, because their coordinates would still point at the address. The
+// returned location deliberately carries no address text.
+function resolveServiceAreaSelectionToken(
+  selectionToken,
+) {
+  const {
+    location,
+    resultType,
+  } = verifyLocationSelectionToken(
+    selectionToken,
+  );
+
+  if (!SERVICE_AREA_RESULT_TYPES.has(resultType)) {
+    throw new AppError(
+      400,
+      'SERVICE_AREA_LOCATION_NOT_ALLOWED',
+      'Select a city or district as a service area, not a specific address.',
+    );
+  }
+
+  return {
+    countryCode: location.countryCode,
+    city: location.city,
+    district: location.district,
+    latitude: location.latitude,
+    longitude: location.longitude,
+    geocodingProvider: location.geocodingProvider,
+    externalPlaceId: location.externalPlaceId,
+  };
 }
 
 function normalizeGeoapifySuggestion(
@@ -441,6 +513,7 @@ function normalizeGeoapifySuggestion(
       createLocationSelectionToken(
         location,
         config,
+        result.result_type,
       ),
   };
 }
@@ -637,7 +710,9 @@ async function resolveGeoapifyPlace(placeId) {
 }
 
 module.exports = {
+  SERVICE_AREA_RESULT_TYPES,
   resolveGeoapifyPlace,
   resolveLocationSelectionToken,
+  resolveServiceAreaSelectionToken,
   suggestLocations,
 };
