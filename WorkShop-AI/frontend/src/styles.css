@@ -1644,6 +1644,10 @@ select {
   min-height: 44px;
   white-space: nowrap;
 }
+/* One area search field replaces the former city and district inputs. */
+.profile-editor .inline-form.service-area-form {
+  grid-template-columns: minmax(260px, 2.25fr) minmax(120px, 0.55fr) auto;
+}
 .service-area-list {
   list-style: none;
   margin: 18px 0 0;
@@ -1686,7 +1690,8 @@ select {
   object-fit: cover;
 }
 @media (max-width: 700px) {
-  .profile-editor .inline-form {
+  .profile-editor .inline-form,
+  .profile-editor .inline-form.service-area-form {
     grid-template-columns: 1fr;
   }
 }

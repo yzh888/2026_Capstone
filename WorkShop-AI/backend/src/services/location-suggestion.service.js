@@ -9,6 +9,13 @@ const LOCATION_SELECTION_TOKEN_VERSION = 'v1';
 const LOCATION_SELECTION_TOKEN_PURPOSE = 'service-location';
 const MAX_LOCATION_SELECTION_TOKEN_LENGTH = 8192;
 const MAX_LOCATION_SELECTION_TOKEN_LIFETIME_SECONDS = 3600;
+const SUGGESTION_LIMIT = 5;
+// Without a type, Geoapify can return only amenities for a query such as
+// "Camperdown, Sydney" and never the suburb itself. type=city asks Geoapify for
+// city-level places (towns, suburbs and districts); the result-type filter
+// below still guards what is returned.
+const SERVICE_AREA_GEOAPIFY_TYPE = 'city';
+const SERVICE_AREA_FETCH_LIMIT = 20;
 
 // Geoapify result types that describe an administrative area rather than a
 // building, street, amenity or postcode. Only these may become a public
@@ -88,12 +95,19 @@ function normalizeResolvedLocation(
     optionalText(properties.country_code)
       .toUpperCase();
 
+  // Inner-city suburbs (for example Camperdown NSW) often come back from
+  // Geoapify with only a suburb or district and no city/town/county. Fall back
+  // to that name so the place is not discarded; the district check below then
+  // drops the duplicate district value.
   const city = firstText(
     properties.city,
     properties.town,
     properties.village,
     properties.municipality,
     properties.county,
+    properties.suburb,
+    properties.district,
+    properties.city_district,
   );
 
   const districtCandidate = firstText(
@@ -592,13 +606,14 @@ async function fetchGeoapifyJson(
   }
 }
 
-async function suggestLocations({ q }) {
+async function suggestLocations({ q, scope }) {
   const config = getGeoapifyConfig();
+  const serviceAreaScope = scope === 'service_area';
 
   const params = new URLSearchParams({
     text: q,
     format: 'json',
-    limit: '5',
+    limit: String(serviceAreaScope ? SERVICE_AREA_FETCH_LIMIT : SUGGESTION_LIMIT),
     lang: 'en',
     apiKey: config.apiKey,
   });
@@ -608,6 +623,10 @@ async function suggestLocations({ q }) {
       'filter',
       `countrycode:${config.countryCodes}`,
     );
+  }
+
+  if (serviceAreaScope) {
+    params.set('type', SERVICE_AREA_GEOAPIFY_TYPE);
   }
 
   const body = await fetchGeoapifyJson(
@@ -632,6 +651,14 @@ async function suggestLocations({ q }) {
         ),
     )
     .filter(Boolean);
+
+  if (serviceAreaScope) {
+    return {
+      suggestions: suggestions
+        .filter((suggestion) => SERVICE_AREA_RESULT_TYPES.has(suggestion.resultType))
+        .slice(0, SUGGESTION_LIMIT),
+    };
+  }
 
   return {
     suggestions,

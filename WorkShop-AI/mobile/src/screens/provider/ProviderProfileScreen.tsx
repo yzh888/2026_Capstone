@@ -3,13 +3,14 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/src/components/Buttons';
 import { LanguageSelector } from '@/src/components/LanguageSelector';
+import { LocationAutocomplete } from '@/src/components/search/LocationAutocomplete';
 import { accountStatusText, failureMessage, verificationText } from '@/src/components/provider/providerLabels';
 import { useAuth } from '@/src/context/AuthContext';
 import { providerApi, type ProviderFile, type ProviderWorkspace } from '@/src/api/provider';
@@ -17,15 +18,14 @@ import i18n, { formatLocale } from '@/src/i18n';
 import { colors, radius, spacing } from '@/src/theme';
 import { userMessageText, type UserMessage } from '@/src/utils/errors';
 import { formatDate, formatNumber } from '@/src/utils/format';
+import type { LocationSuggestion } from '@/src/types/search';
 import { formatLocationLabel } from '@/src/utils/location';
 
 type FieldName = 'businessName' | 'profileDescription' | 'experienceYears';
 type UploadKind = 'avatar' | 'portfolio' | 'credential';
-type ManualLocation = { city: string; district: string; address: string; radiusKm: string };
-
-const emptyManual = (): ManualLocation => ({ city: '', district: '', address: '', radiusKm: '10' });
+// The backend accepts only these Geoapify result types as a public service area.
+const SERVICE_AREA_RESULT_TYPES = ['city', 'county', 'district', 'suburb'] as const;
 const errorText = (error: unknown) => failureMessage(error, 'providerWorkspace.profilePage.genericError');
-const normal = (value?: string | null) => value?.trim().toLocaleLowerCase() ?? '';
 const radiusValue = (value: string) => { const parsed = Number(value); return Number.isFinite(parsed) && parsed > 0 ? parsed : null; };
 const fileFrom = (asset: { uri: string; fileName?: string | null; mimeType?: string | null }, fallback: string): ProviderFile => ({ uri: asset.uri, name: asset.fileName || fallback, mimeType: asset.mimeType || 'image/jpeg' });
 
@@ -59,10 +59,7 @@ export default function ProviderProfileScreen() {
   const [savingField, setSavingField] = useState<FieldName | null>(null);
   const [pending, setPending] = useState<Partial<Record<UploadKind, ProviderFile>>>({});
   const [uploading, setUploading] = useState<UploadKind | null>(null);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [manual, setManual] = useState<ManualLocation>(emptyManual);
-  const [createdLocationId, setCreatedLocationId] = useState<string | null>(null);
-  const [locationId, setLocationId] = useState('');
+  const [areaLocation, setAreaLocation] = useState<LocationSuggestion | null>(null);
   const [radius, setRadius] = useState('10');
   const [areaBusy, setAreaBusy] = useState(false);
   const [editingAreaId, setEditingAreaId] = useState<string | null>(null);
@@ -78,12 +75,10 @@ export default function ProviderProfileScreen() {
       if (!active) return;
       setData(workspace);
       setDraft({ businessName: workspace.provider.businessName, profileDescription: workspace.provider.profileDescription || '', experienceYears: String(workspace.provider.experienceYears || '') });
-      setLocationId(workspace.locations[0]?.id || '');
     }).catch((nextError) => active && setError(errorText(nextError))).finally(() => active && setLoading(false));
     return () => { active = false; };
   }, [loadAttempt]);
 
-  const locations = useMemo(() => new Map(data?.locations.map((item) => [item.id, item]) ?? []), [data]);
   const activeServices = data?.services.filter((service) => service.status === 'active').length ?? 0;
   const hasAvailability = data?.availability.some((item) => item.isAvailable) ?? false;
 
@@ -146,28 +141,15 @@ export default function ProviderProfileScreen() {
 
   const addArea = async () => {
     if (!data || areaBusy) return;
-    const nextRadius = radiusValue(manualOpen ? manual.radiusKm : radius);
+    const nextRadius = radiusValue(radius);
     if (!nextRadius) { setError({ key: 'providerWorkspace.profilePage.radiusInvalid' }); return; }
-    let nextLocationId = locationId;
-    if (manualOpen) {
-      if (!manual.city.trim()) { setError({ key: 'providerWorkspace.profilePage.cityRequired' }); return; }
-      if (manual.city.trim().length > 120 || manual.district.trim().length > 120 || manual.address.trim().length > 1000) { setError({ key: 'providerWorkspace.profilePage.locationTooLong' }); return; }
-      const match = data.locations.find((location) => normal(location.city) === normal(manual.city) && normal(location.district) === normal(manual.district) && normal(location.address) === normal(manual.address));
-      nextLocationId = createdLocationId || match?.id || '';
-    }
-    if (!nextLocationId) { setError({ key: 'providerWorkspace.profilePage.locationRequired' }); return; }
-    if (data.serviceAreas.some((area) => area.locationId === nextLocationId && area.radiusKm === nextRadius)) { setError({ key: 'providerWorkspace.profilePage.areaExists' }); return; }
+    if (!areaLocation) { setError({ key: 'providerWorkspace.profilePage.locationRequired' }); return; }
     setAreaBusy(true); setError(null);
     try {
-      if (manualOpen && !createdLocationId && !data.locations.some((location) => location.id === nextLocationId)) {
-        const { location } = await providerApi.createLocation({ countryCode: 'AU', city: manual.city.trim(), district: manual.district.trim() || null, address: manual.address.trim() || null });
-        nextLocationId = location.id;
-        setCreatedLocationId(location.id);
-        setData((current) => current ? { ...current, locations: [...current.locations, location] } : current);
-      }
-      const { serviceArea } = await providerApi.createArea(data.provider.id, nextLocationId, nextRadius);
+      // A repeated area is rejected by the backend with SERVICE_AREA_EXISTS.
+      const { serviceArea } = await providerApi.createArea(data.provider.id, areaLocation.selectionToken, nextRadius);
       setData((current) => current ? { ...current, serviceAreas: [...current.serviceAreas, serviceArea] } : current);
-      setLocationId(nextLocationId); setRadius('10'); setManualOpen(false); setManual(emptyManual()); setCreatedLocationId(null);
+      setAreaLocation(null); setRadius('10');
     } catch (nextError) { setError(errorText(nextError)); } finally { setAreaBusy(false); }
   };
   const saveArea = async (id: string) => {
@@ -190,7 +172,7 @@ export default function ProviderProfileScreen() {
     <View style={styles.card}><View style={styles.avatarRow}>{pending.avatar?.uri || data.provider.profileImageUrl ? <Image source={{ uri: pending.avatar?.uri || data.provider.profileImageUrl! }} style={styles.avatar} /> : <View style={styles.avatar}><MaterialIcons color={colors.primary} name="storefront" size={32} /></View>}<View style={styles.grow}><Text style={styles.heading}>{t('profile.editor.profilePhoto')}</Text><Text style={styles.copy}>{pending.avatar ? t('providerWorkspace.profilePage.readyToUpload') : data.provider.profileImageUrl ? t('providerWorkspace.profilePage.photoAdded') : t('providerWorkspace.profilePage.noPhoto')}</Text><Pressable disabled={uploading === 'avatar'} onPress={() => void chooseFile('avatar')}><Text style={styles.edit}>{pending.avatar ? t('providerWorkspace.profilePage.changeSelectedPhoto') : t('providerWorkspace.profilePage.choosePhoto')}</Text></Pressable></View></View>{pending.avatar ? <ActionPair busy={uploading === 'avatar'} onCancel={() => setPending((current) => ({ ...current, avatar: undefined }))} onSave={() => void upload('avatar')} saveLabel={uploading === 'avatar' ? t('profile.customer.uploading') : t('providerWorkspace.profilePage.uploadPhoto')} /> : null}</View>
     <View style={styles.card}><Text style={styles.heading}>{t('providerWorkspace.profilePage.businessDetails')}</Text><FieldEditor editing={editing === 'businessName'} label={t('profile.editor.businessName')} onCancel={resetDraft} onChange={(businessName) => setDraft((current) => ({ ...current, businessName }))} onEdit={() => editField('businessName')} onSave={() => void saveField()} saving={savingField !== null} value={draft.businessName} /><FieldEditor editing={editing === 'profileDescription'} label={t('providerWorkspace.profilePage.aboutBusiness')} multiline onCancel={resetDraft} onChange={(profileDescription) => setDraft((current) => ({ ...current, profileDescription }))} onEdit={() => editField('profileDescription')} onSave={() => void saveField()} saving={savingField !== null} value={draft.profileDescription} /><FieldEditor editing={editing === 'experienceYears'} label={t('profile.editor.experience')} onCancel={resetDraft} onChange={(experienceYears) => setDraft((current) => ({ ...current, experienceYears }))} onEdit={() => editField('experienceYears')} onSave={() => void saveField()} saving={savingField !== null} value={draft.experienceYears} /></View>
     <View style={styles.card}><SummaryRow copy={t('providerWorkspace.profilePage.activeServices', { count: activeServices, formattedCount: formatNumber(activeServices) })} label={t('providerWorkspace.dashboard.manage')} onPress={() => router.navigate('/(provider)/services')} title={t('providerWorkspace.serviceEditor.title')} /></View>
-    <View style={styles.card}><Text style={styles.heading}>{t('profile.editor.serviceAreas')}</Text><Text style={styles.copy}>{data.serviceAreas.length ? t('providerWorkspace.profilePage.areasAdded', { count: data.serviceAreas.length, formattedCount: formatNumber(data.serviceAreas.length) }) : t('providerWorkspace.profilePage.noAreas')}</Text>{data.serviceAreas.map((area) => <View key={area.id} style={styles.area}><View style={styles.areaHeader}><Text style={styles.listText}>{formatLocationLabel(area.location || locations.get(area.locationId))}</Text>{editingAreaId !== area.id ? <View style={styles.actions}><Pressable disabled={areaBusy} onPress={() => { setAreaDrafts((current) => ({ ...current, [area.id]: String(area.radiusKm) })); setEditingAreaId(area.id); }}><Text style={styles.edit}>{t('providerWorkspace.profilePage.editRadius')}</Text></Pressable><Pressable disabled={areaBusy} onPress={() => removeArea(area.id)}><Text style={styles.remove}>{t('providerWorkspace.common.remove')}</Text></Pressable></View> : null}</View>{editingAreaId === area.id ? <View style={styles.radiusEditor}><TextInput keyboardType="decimal-pad" onChangeText={(value) => setAreaDrafts((current) => ({ ...current, [area.id]: value }))} style={[styles.input, styles.radiusInput]} value={areaDrafts[area.id]} /><Text style={styles.radiusUnit}>{t('profile.editor.km')}</Text><Pressable disabled={areaBusy} onPress={() => setEditingAreaId(null)}><Text style={styles.cancel}>{t('providerWorkspace.profilePage.cancel')}</Text></Pressable><Pressable disabled={areaBusy} onPress={() => void saveArea(area.id)} style={styles.save}><Text style={styles.saveText}>{areaBusy ? t('providerWorkspace.common.saving') : t('providerWorkspace.profilePage.save')}</Text></Pressable></View> : <Text style={styles.copy}>{t('profile.editor.radiusValue', { radius: formatNumber(area.radiusKm) })}</Text>}</View>)}{!manualOpen ? <><Text style={styles.label}>{t('providerWorkspace.profilePage.chooseLocation')}</Text><ScrollView horizontal contentContainerStyle={styles.chips} showsHorizontalScrollIndicator={false}>{data.locations.map((location) => <Pressable key={location.id} onPress={() => setLocationId(location.id)} style={[styles.chip, locationId === location.id && styles.chipSelected]}><Text style={locationId === location.id ? styles.chipSelectedText : styles.chipText}>{formatLocationLabel(location)}</Text></Pressable>)}</ScrollView><InputField label={t('providerWorkspace.profilePage.radiusKm')} keyboardType="decimal-pad" onChangeText={setRadius} value={radius} /><Pressable onPress={() => setManualOpen(true)}><Text style={styles.edit}>{t('providerWorkspace.profilePage.addManualLocation')}</Text></Pressable></> : <View style={styles.manual}><Text style={styles.label}>{t('providerWorkspace.profilePage.manualLocation')}</Text><InputField label={t('providerWorkspace.profilePage.requiredField', { field: t('profile.editor.city') })} onChangeText={(city) => setManual((current) => ({ ...current, city }))} value={manual.city} /><InputField label={t('providerWorkspace.profilePage.district')} onChangeText={(district) => setManual((current) => ({ ...current, district }))} value={manual.district} /><InputField label={t('providerWorkspace.profilePage.address')} multiline onChangeText={(address) => setManual((current) => ({ ...current, address }))} value={manual.address} /><InputField label={t('providerWorkspace.profilePage.requiredField', { field: t('providerWorkspace.profilePage.radiusKm') })} keyboardType="decimal-pad" onChangeText={(radiusKm) => setManual((current) => ({ ...current, radiusKm }))} value={manual.radiusKm} /><Pressable disabled={areaBusy} onPress={() => { setManualOpen(false); setManual(emptyManual()); setCreatedLocationId(null); }}><Text style={styles.cancel}>{t('providerWorkspace.profilePage.cancelManualLocation')}</Text></Pressable></View>}<Pressable disabled={areaBusy} onPress={() => void addArea()} style={[styles.addArea, areaBusy && styles.dim]}><Text style={styles.addAreaText}>{areaBusy ? t('providerWorkspace.profilePage.adding') : t('providerWorkspace.profilePage.addArea')}</Text></Pressable></View>
+    <View style={styles.card}><Text style={styles.heading}>{t('profile.editor.serviceAreas')}</Text><Text style={styles.copy}>{data.serviceAreas.length ? t('providerWorkspace.profilePage.areasAdded', { count: data.serviceAreas.length, formattedCount: formatNumber(data.serviceAreas.length) }) : t('providerWorkspace.profilePage.noAreas')}</Text>{data.serviceAreas.map((area) => <View key={area.id} style={styles.area}><View style={styles.areaHeader}><Text style={styles.listText}>{formatLocationLabel(area.location)}</Text>{editingAreaId !== area.id ? <View style={styles.actions}><Pressable disabled={areaBusy} onPress={() => { setAreaDrafts((current) => ({ ...current, [area.id]: String(area.radiusKm) })); setEditingAreaId(area.id); }}><Text style={styles.edit}>{t('providerWorkspace.profilePage.editRadius')}</Text></Pressable><Pressable disabled={areaBusy} onPress={() => removeArea(area.id)}><Text style={styles.remove}>{t('providerWorkspace.common.remove')}</Text></Pressable></View> : null}</View>{editingAreaId === area.id ? <View style={styles.radiusEditor}><TextInput keyboardType="decimal-pad" onChangeText={(value) => setAreaDrafts((current) => ({ ...current, [area.id]: value }))} style={[styles.input, styles.radiusInput]} value={areaDrafts[area.id]} /><Text style={styles.radiusUnit}>{t('profile.editor.km')}</Text><Pressable disabled={areaBusy} onPress={() => setEditingAreaId(null)}><Text style={styles.cancel}>{t('providerWorkspace.profilePage.cancel')}</Text></Pressable><Pressable disabled={areaBusy} onPress={() => void saveArea(area.id)} style={styles.save}><Text style={styles.saveText}>{areaBusy ? t('providerWorkspace.common.saving') : t('providerWorkspace.profilePage.save')}</Text></Pressable></View> : <Text style={styles.copy}>{t('profile.editor.radiusValue', { radius: formatNumber(area.radiusKm) })}</Text>}</View>)}<Text style={styles.label}>{t('providerWorkspace.profilePage.chooseLocation')}</Text><LocationAutocomplete allowedResultTypes={SERVICE_AREA_RESULT_TYPES} onChange={(location) => { if (!location) setAreaLocation(null); }} onSelectSuggestion={setAreaLocation} placeholder={t('providerWorkspace.profilePage.areaSearchPlaceholder')} value={areaLocation} /><InputField label={t('providerWorkspace.profilePage.radiusKm')} keyboardType="decimal-pad" onChangeText={setRadius} value={radius} /><Pressable disabled={areaBusy} onPress={() => void addArea()} style={[styles.addArea, areaBusy && styles.dim]}><Text style={styles.addAreaText}>{areaBusy ? t('providerWorkspace.profilePage.adding') : t('providerWorkspace.profilePage.addArea')}</Text></Pressable></View>
     <View style={styles.card}><Text style={styles.heading}>{t('providerWorkspace.profilePage.mediaTitle')}</Text><Text style={styles.copy}>{t('providerWorkspace.profilePage.portfolioCount', { count: data.portfolio.length, formattedCount: formatNumber(data.portfolio.length) })} · {t('providerWorkspace.profilePage.certificateCount', { count: data.credentials.length, formattedCount: formatNumber(data.credentials.length) })}</Text><UploadRow label={data.portfolio.length ? t('providerWorkspace.profilePage.addAnotherPortfolio') : t('providerWorkspace.profilePage.addPortfolio')} changeLabel={t('providerWorkspace.profilePage.changePortfolio')} pending={pending.portfolio} busy={uploading === 'portfolio'} onChoose={() => void chooseFile('portfolio')} onCancel={() => setPending((current) => ({ ...current, portfolio: undefined }))} onUpload={() => void upload('portfolio')} /><UploadRow label={data.credentials.length ? t('providerWorkspace.profilePage.addAnotherCertificate') : t('providerWorkspace.profilePage.addCertificate')} changeLabel={t('providerWorkspace.profilePage.changeCertificate')} pending={pending.credential} busy={uploading === 'credential'} onChoose={() => void chooseFile('credential')} onCancel={() => setPending((current) => ({ ...current, credential: undefined }))} onUpload={() => void upload('credential')} /></View>
     <View style={styles.card}><SummaryRow copy={hasAvailability ? t('providerWorkspace.profilePage.availabilitySet') : t('providerWorkspace.profilePage.availabilityNotSet')} label={hasAvailability ? t('providerWorkspace.dashboard.manage') : t('providerWorkspace.profilePage.setAvailability')} onPress={() => router.navigate('/(provider)/availability')} title={t('providerWorkspace.mobileDashboard.availability')} /></View>
     <View style={styles.card}><Text style={styles.heading}>{t('language.label')}</Text><LanguageSelector /></View>

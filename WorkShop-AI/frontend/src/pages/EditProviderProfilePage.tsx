@@ -4,16 +4,21 @@ import { useTranslation } from "react-i18next";
 import { providerApi } from "../api/provider";
 import { userApi } from "../api/user";
 import { useAuth } from "../auth/AuthContext";
-import type { Credential, PortfolioItem, ProviderProfile } from "../types/api";
+import { LocationAutocomplete } from "../components/search/LocationAutocomplete";
+import type { Credential, LocationSuggestion, PortfolioItem, ProviderProfile, ServiceArea } from "../types/api";
 import { userMessageText, type UserMessage } from "../utils/errors";
 type AreaDraft = {
   key: string;
   id?: string;
-  city: string;
-  district: string;
+  label: string;
   radius: number;
+  // Present only for an area that is not saved yet.
+  placeId?: string;
+  selectionToken?: string;
 };
-type FieldName = "businessName" | "displayName" | "experience" | "city" | "radius";
+type FieldName = "businessName" | "displayName" | "experience" | "location" | "radius";
+// The backend accepts only these Geoapify result types as a public service area.
+const SERVICE_AREA_RESULT_TYPES = ["city", "county", "district", "suburb"] as const;
 type FieldErrors = Partial<Record<FieldName, string>>;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -44,9 +49,14 @@ function profileFieldErrors(form: { businessName: string; displayName: string; e
   return errors;
 }
 
-function areaFieldErrors(area: { city: string; radius: string }): FieldErrors {
+function areaLabel(area: ServiceArea) {
+  const place = area.location;
+  return place ? [place.district, place.city].filter(Boolean).join(", ") : "";
+}
+
+function areaFieldErrors(area: { location: LocationSuggestion | null; radius: string }): FieldErrors {
   const errors: FieldErrors = {};
-  if (!area.city.trim()) errors.city = "profile.editor.validation.required";
+  if (!area.location) errors.location = "profile.editor.validation.areaRequired";
   const radius = Number(area.radius);
   if (!area.radius.trim() || !Number.isFinite(radius) || radius <= 0 || radius > 10000) errors.radius = "profile.editor.validation.radiusRange";
   return errors;
@@ -79,9 +89,8 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
   });
   const [credentials, setCredentials] = useState<Credential[]>([]),
     [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
-  const [areaForm, setAreaForm] = useState({
-    city: "Istanbul",
-    district: "",
+  const [areaForm, setAreaForm] = useState<{ location: LocationSuggestion | null; radius: string }>({
+    location: null,
     radius: "15",
   });
   const [areaDrafts, setAreaDrafts] = useState<AreaDraft[]>([]);
@@ -121,29 +130,18 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
           displayName: auth.user?.displayName || "",
           phone: auth.user?.phone || "",
         });
-        const [a, l, c, po] = await Promise.all([
+        const [a, c, po] = await Promise.all([
           providerApi.listServiceAreas(p.id),
-          providerApi.listLocations(),
           providerApi.listCredentials(p.id),
           providerApi.listPortfolio(p.id),
         ]);
         setAreaDrafts(
-          a.serviceAreas.flatMap((area) => {
-            const location = l.locations.find(
-              (item) => item.id === area.locationId,
-            );
-            return location
-              ? [
-                  {
-                    key: area.id,
-                    id: area.id,
-                    city: location.city,
-                    district: location.district || "",
-                    radius: area.radiusKm,
-                  },
-                ]
-              : [];
-          }),
+          a.serviceAreas.map((area) => ({
+            key: area.id,
+            id: area.id,
+            label: areaLabel(area) || t("search.location.serviceArea"),
+            radius: area.radiusKm,
+          })),
         );
         setDeletedAreaIds([]);
         setCredentials(c.credentials);
@@ -154,29 +152,30 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
     void load();
   }, []);
   const addArea = () => {
-    const city = areaForm.city.trim();
-    const district = areaForm.district.trim();
+    const location = areaForm.location;
     const errors = areaFieldErrors(areaForm);
     if (hasBadNumber("radius")) errors.radius = "profile.editor.validation.radiusRange";
-    if (Object.keys(errors).length) {
-      setFieldErrors((current) => ({ ...current, city: errors.city, radius: errors.radius }));
-      focusFirstError(["city", "radius"], errors);
+    if (!location || Object.keys(errors).length) {
+      setFieldErrors((current) => ({ ...current, location: errors.location, radius: errors.radius }));
+      focusFirstError(["location", "radius"], errors);
       return;
     }
-    const duplicate = areaDrafts.some(
-      (area) =>
-        area.city.toLowerCase() === city.toLowerCase() &&
-        area.district.toLowerCase() === district.toLowerCase(),
-    );
-    if (duplicate) {
+    // Saved areas are checked by the backend, which answers SERVICE_AREA_EXISTS.
+    if (areaDrafts.some((area) => area.placeId === location.placeId)) {
       setError({ key: "profile.editor.areaDuplicate" });
       return;
     }
     setAreaDrafts([
       ...areaDrafts,
-      { key: crypto.randomUUID(), city, district, radius: Number(areaForm.radius) },
+      {
+        key: crypto.randomUUID(),
+        label: location.label,
+        radius: Number(areaForm.radius),
+        placeId: location.placeId,
+        selectionToken: location.selectionToken,
+      },
     ]);
-    setAreaForm({ city: "Istanbul", district: "", radius: "15" });
+    setAreaForm({ location: null, radius: "15" });
     setError(null);
   };
   const removeArea = (area: AreaDraft) => {
@@ -187,16 +186,17 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
     await Promise.all(
       deletedAreaIds.map((id) => providerApi.deleteServiceArea(id)),
     );
-    for (const area of areaDrafts.filter((item) => !item.id)) {
-      const { location } = await providerApi.createLocation({
-        countryCode: "TR",
-        city: area.city,
-        district: area.district || null,
-      });
-      await providerApi.createServiceArea(currentProvider.id, {
-        locationId: location.id,
+    setDeletedAreaIds([]);
+    for (const area of areaDrafts) {
+      if (area.id || !area.selectionToken) continue;
+      const { serviceArea } = await providerApi.createServiceArea(currentProvider.id, {
+        selectionToken: area.selectionToken,
         radiusKm: area.radius,
       });
+      // Mark it saved at once, so a retry after a later failure does not add it twice.
+      setAreaDrafts((current) => current.map((item) => (
+        item.key === area.key ? { ...item, id: serviceArea.id, selectionToken: undefined } : item
+      )));
     }
   };
   const submit = async (e: FormEvent) => {
@@ -398,29 +398,24 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                 <p>{t("profile.editor.serviceAreasIntro")}</p>
               </div>
             </div>
-            <div className="inline-form">
+            <div className="inline-form service-area-form">
               <label>
-                {t("profile.editor.city")}
-                <input
-                  required
-                  value={areaForm.city}
-                  onChange={(e) => {
-                    setAreaForm({ ...areaForm, city: e.target.value });
-                    clearFieldError("city");
+                {t("profile.editor.serviceAreaLocation")}
+                <LocationAutocomplete
+                  id="provider-profile-location"
+                  ariaLabel={t("profile.editor.serviceAreaLocation")}
+                  placeholder={t("profile.editor.serviceAreaPlaceholder")}
+                  value={areaForm.location}
+                  allowedResultTypes={SERVICE_AREA_RESULT_TYPES}
+                  onChange={(location) => {
+                    if (!location) setAreaForm((current) => ({ ...current, location: null }));
                   }}
-                  {...fieldProps("city")}
+                  onSelectSuggestion={(suggestion) => {
+                    setAreaForm((current) => ({ ...current, location: suggestion }));
+                    clearFieldError("location");
+                  }}
                 />
-                {fieldError("city")}
-              </label>
-              <label>
-                {t("profile.editor.district")} <span className="hint">{t("profile.editor.optional")}</span>
-                <input
-                  placeholder={t("profile.editor.districtPlaceholder")}
-                  value={areaForm.district}
-                  onChange={(e) =>
-                    setAreaForm({ ...areaForm, district: e.target.value })
-                  }
-                />
+                {fieldError("location")}
               </label>
               <label>
                 {t("profile.editor.travelRadius")} <span className="hint">{t("profile.editor.km")}</span>
@@ -450,10 +445,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                 {areaDrafts.map((area) => (
                   <li key={area.key}>
                     <div>
-                      <strong>
-                        {area.city}
-                        {area.district ? ` · ${area.district}` : ""}
-                      </strong>
+                      <strong>{area.label}</strong>
                       <span>{t("profile.editor.radiusValue", { radius: area.radius })}</span>
                     </div>
                     <button

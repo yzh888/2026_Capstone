@@ -25,6 +25,8 @@ export interface LocationSuggestion extends SearchLocation {
   mainText: string;
   secondaryText: string;
   resultType: string | null;
+  // Opaque, short-lived proof of the selected place; sent back unchanged.
+  selectionToken: string;
 }
 
 export type SearchSort =

@@ -48,7 +48,7 @@ beforeEach(() => {
   vi.mocked(aiV3Api.pricingCapabilities).mockResolvedValue(null);
   vi.mocked(aiV3Api.create).mockResolvedValue(conversation);
   vi.mocked(aiV3Api.submit).mockResolvedValue(turn()); vi.mocked(aiV3Api.get).mockResolvedValue(page());
-  vi.mocked(locationSuggestionsApi.list).mockResolvedValue({ suggestions: [{ placeId: 'external-place-123', label: 'Kadikoy, Istanbul', mainText: 'Kadikoy', secondaryText: 'Istanbul', latitude: 41, longitude: 29, resultType: 'suburb' }] });
+  vi.mocked(locationSuggestionsApi.list).mockResolvedValue({ suggestions: [{ placeId: 'external-place-123', label: 'Kadikoy, Istanbul', mainText: 'Kadikoy', secondaryText: 'Istanbul', latitude: 41, longitude: 29, resultType: 'suburb', selectionToken: 'token-kadikoy' }] });
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:synthetic-photo'), revokeObjectURL: vi.fn() }));
 });
 afterEach(async () => { cleanup(); document.querySelector('meta[name="workshop-ai-pricing-acceptance"]')?.remove(); vi.unstubAllGlobals(); vi.useRealTimers(); await i18n.changeLanguage('en'); });
@@ -380,7 +380,7 @@ it('keeps old cards inactive after a completed superseding clarification at the 
 // Admission regressions: the visible form, sent receipt and admitted edits have
 // independent lifetimes. Never infer admission from these synthetic text values.
 async function selectDestination(u: ReturnType<typeof user>, newer = false) {
-  if (newer) vi.mocked(locationSuggestionsApi.list).mockResolvedValue({ suggestions: [{ placeId: 'other-place', label: 'Besiktas, Istanbul', mainText: 'Besiktas', secondaryText: 'Istanbul', latitude: 41.04, longitude: 29.01, resultType: 'suburb' }] });
+  if (newer) vi.mocked(locationSuggestionsApi.list).mockResolvedValue({ suggestions: [{ placeId: 'other-place', label: 'Besiktas, Istanbul', mainText: 'Besiktas', secondaryText: 'Istanbul', latitude: 41.04, longitude: 29.01, resultType: 'suburb', selectionToken: 'token-besiktas' }] });
   const input = screen.getByRole('combobox', { name: 'Search location' });
   await u.clear(input); await u.type(input, newer ? 'Besi' : 'Kad');
   const option = await within(input.closest('.location-autocomplete') as HTMLElement).findByRole('option', { name: newer ? /Besiktas/ : /Kadikoy/ });

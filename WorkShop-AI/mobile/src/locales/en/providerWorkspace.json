@@ -277,7 +277,7 @@
     "areasAdded_other": "{{formattedCount}} areas added",
     "noAreas": "No service areas added yet.",
     "editRadius": "Edit radius",
-    "chooseLocation": "Choose an existing location",
+    "chooseLocation": "Search for a suburb or city",
     "radiusKm": "Radius (km)",
     "addManualLocation": "Manually add a location",
     "manualLocation": "Manual location",
@@ -313,10 +313,11 @@
     "radiusInvalid": "Radius must be greater than 0.",
     "cityRequired": "City is required.",
     "locationTooLong": "Location details are too long.",
-    "locationRequired": "Choose or add a location first.",
+    "locationRequired": "Choose an area from the suggestions first.",
     "areaExists": "This service area already exists.",
     "removeAreaTitle": "Remove service area?",
     "removeAreaMessage": "This only removes the selected area.",
-    "signOutFailed": "Could not sign out. Please check your connection and try again."
+    "signOutFailed": "Could not sign out. Please check your connection and try again.",
+    "areaSearchPlaceholder": "e.g. Parramatta or Sydney"
   }
 }

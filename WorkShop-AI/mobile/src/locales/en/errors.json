@@ -291,5 +291,7 @@
     "registeredLocationId": "Choose a valid registered location.",
     "excludeStatus": "Choose a valid status.",
     "sort": "Choose a valid sort order."
-  }
+  },
+  "SERVICE_AREA_LOCATION_NOT_ALLOWED": "Choose a suburb, district or city as your service area, not a street address.",
+  "LOCATION_COORDINATES_REQUIRED": "This location cannot be used. Search again and choose an area from the suggestions."
 }

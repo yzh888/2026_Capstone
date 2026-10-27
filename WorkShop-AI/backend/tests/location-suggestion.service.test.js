@@ -537,3 +537,92 @@ describe('service area location selection', () => {
     expect(response.suggestions).toEqual([]);
   });
 });
+
+describe('service area suggestion scope', () => {
+  function result(index, resultType) {
+    return buildGeoapifyResult({
+      place_id: `geoapify-${resultType}-${index}`,
+      formatted: `Place ${index}, Sydney NSW, Australia`,
+      address_line1: `Place ${index}`,
+      result_type: resultType,
+    });
+  }
+
+  test('fetches a wider Geoapify set and returns only areas, at most five', async () => {
+    mockAutocompleteResponse([
+      result(1, 'amenity'), result(2, 'amenity'), result(3, 'street'), result(4, 'building'),
+      result(5, 'amenity'), result(6, 'suburb'), result(7, 'postcode'), result(8, 'city'),
+      result(9, 'district'), result(10, 'county'), result(11, 'suburb'), result(12, 'suburb'),
+    ]);
+
+    const response = await suggestLocations({ q: 'Camperdown, Sydney', scope: 'service_area' });
+
+    expect(global.fetch.mock.calls[0][0]).toContain('limit=20');
+    expect(global.fetch.mock.calls[0][0]).toContain('type=city');
+    expect(response.suggestions.map((suggestion) => suggestion.resultType))
+      .toEqual(['suburb', 'city', 'district', 'county', 'suburb']);
+    expect(response.suggestions.map((suggestion) => suggestion.placeId))
+      .toEqual(['geoapify-suburb-6', 'geoapify-city-8', 'geoapify-district-9', 'geoapify-county-10', 'geoapify-suburb-11']);
+  });
+
+  test('keeps a suburb that has no city, such as Camperdown NSW, next to the VIC town', async () => {
+    mockAutocompleteResponse([
+      {
+        place_id: 'geoapify-camperdown-vic',
+        formatted: 'Camperdown, VIC, Australia',
+        address_line1: 'Camperdown',
+        address_line2: 'Camperdown, VIC, Australia',
+        country_code: 'au',
+        city: 'Camperdown',
+        name: 'Camperdown',
+        lat: -38.2318682,
+        lon: 143.1465837,
+        result_type: 'city',
+      },
+      {
+        place_id: 'geoapify-camperdown-nsw',
+        formatted: 'Camperdown, NSW, Australia',
+        address_line1: 'Camperdown',
+        address_line2: 'NSW, Australia',
+        country_code: 'au',
+        suburb: 'Camperdown',
+        name: 'Camperdown',
+        lat: -33.8896116,
+        lon: 151.1800986,
+        result_type: 'suburb',
+      },
+    ]);
+
+    const response = await suggestLocations({ q: 'camperdown', scope: 'service_area' });
+
+    expect(response.suggestions.map((suggestion) => suggestion.label))
+      .toEqual(['Camperdown, VIC, Australia', 'Camperdown, NSW, Australia']);
+
+    const nsw = response.suggestions[1];
+    expect(nsw).toMatchObject({ resultType: 'suburb', secondaryText: 'NSW, Australia' });
+    expect(resolveServiceAreaSelectionToken(nsw.selectionToken)).toMatchObject({
+      city: 'Camperdown',
+      district: null,
+      latitude: -33.8896116,
+      longitude: 151.1800986,
+    });
+  });
+
+  test('keeps ordinary address search unchanged without a scope', async () => {
+    mockAutocompleteResponse([result(1, 'amenity'), result(2, 'building')]);
+
+    const response = await suggestLocations({ q: 'Camperdown, Sydney' });
+
+    expect(global.fetch.mock.calls[0][0]).toContain('limit=5');
+    expect(global.fetch.mock.calls[0][0]).not.toContain('type=');
+    expect(response.suggestions).toHaveLength(2);
+  });
+
+  test('accepts only the service_area scope value', () => {
+    const { suggestionQuerySchema } = require('../src/validators/location-suggestion.validators');
+
+    expect(suggestionQuerySchema.safeParse({ q: 'Camperdown', scope: 'service_area' }).success).toBe(true);
+    expect(suggestionQuerySchema.safeParse({ q: 'Camperdown' }).success).toBe(true);
+    expect(suggestionQuerySchema.safeParse({ q: 'Camperdown', scope: 'everything' }).success).toBe(false);
+  });
+});
