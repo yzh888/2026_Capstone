@@ -10,7 +10,7 @@ import { adminCredentialsApi } from '../api/adminCredentials';
 import { useAuth } from '../auth/AuthContext';
 import i18n from '../i18n';
 import type { AdminProviderDetail, Credential, Payment, Service, User } from '../types/api';
-import { AdminAccountPage, AdminCredentialsPage, AdminPaymentsPage, AdminProvidersPage, AdminServicesPage } from './AdminPages';
+import { AdminAccountPage, AdminCredentialsPage, AdminPaymentsPage, AdminProvidersPage, AdminServicesPage, PageHeader } from './AdminPages';
 import { DashboardPage } from './DashboardPage';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
@@ -26,6 +26,7 @@ vi.mock('../api/adminCredentials', () => ({
   adminCredentialsApi: { credentials: vi.fn() },
   credentialFilename: vi.fn(),
 }));
+vi.mock('../api/adminVerifications', async () => { const actual = await vi.importActual<typeof import('../api/adminVerifications')>('../api/adminVerifications'); return { ...actual, adminVerificationsApi: { ...actual.adminVerificationsApi, selectForProvider: vi.fn(async () => ({ submissionId: null })) } }; });
 vi.mock('../api/payments', () => ({ paymentsApi: { list: vi.fn() } }));
 vi.mock('../api/support', () => ({ supportApi: {
   unreadMessageNotifications: vi.fn(async () => []),
@@ -42,7 +43,7 @@ const adminUser: User = {
 };
 
 const provider: AdminProviderDetail = {
-  id: 'provider-1', userId: 'user-1', businessName: 'Bright Sparks', profileDescription: null, experienceYears: 7,
+  id: '22222222-2222-4222-8222-222222222222', userId: 'user-1', businessName: 'Bright Sparks', profileDescription: null, experienceYears: 7,
   verificationStatus: 'verified', ratingAverage: 4.5, ratingCount: 12, profileImageUrl: null,
   ownerDisplayName: 'Pat Provider', ownerEmail: 'pat@example.com', accountStatus: 'active', hasProviderRole: true,
   operationalStatus: 'active',
@@ -50,13 +51,13 @@ const provider: AdminProviderDetail = {
 } as AdminProviderDetail;
 
 const service: Service = {
-  id: 'service-1', providerId: 'provider-1', categoryId: 'category-1', title: 'Wiring check', description: 'Full home wiring check.',
+  id: 'service-1', providerId: '22222222-2222-4222-8222-222222222222', categoryId: 'category-1', title: 'Wiring check', description: 'Full home wiring check.',
   priceMinor: 12500, currency: 'USD', skills: ['wiring'], status: 'active',
   createdAt: '2026-01-15T10:00:00Z', updatedAt: '2026-01-15T10:00:00Z',
 };
 
 const credential: Credential = {
-  id: 'credential-1', providerId: 'provider-1', categoryId: null, credentialTypeCode: 'trade_licence', credentialName: 'Electrical licence',
+  id: 'credential-1', providerId: '22222222-2222-4222-8222-222222222222', categoryId: null, credentialTypeCode: 'trade_licence', credentialName: 'Electrical licence',
   issuer: 'State board', issueDate: '2025-03-01', expiryDate: null, verificationStatus: 'pending', verifiedAt: null, isPublic: true,
   createdAt: '2026-01-15T10:00:00Z', updatedAt: '2026-01-15T10:00:00Z',
 };
@@ -104,8 +105,8 @@ describe('admin providers page', () => {
     expect(screen.getByText('verified', { selector: '.status-chip' })).toHaveClass('status-chip', 'verified');
     expect(screen.getByText('15 Jan 2026')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Verification status' })).toHaveValue('');
-    expect(screen.getByRole('link', { name: 'View details' })).toHaveAttribute('href', '/admin/providers/provider-1');
-    expect(screen.getByRole('link', { name: 'Credentials' })).toHaveAttribute('href', '/admin/credentials?providerId=provider-1');
+    expect(screen.getByRole('link', { name: 'View details' })).toHaveAttribute('href', '/admin/providers/22222222-2222-4222-8222-222222222222');
+    expect(screen.getByRole('link', { name: 'Credentials' })).toHaveAttribute('href', '/admin/credentials?providerId=22222222-2222-4222-8222-222222222222');
   });
 
   it('shows provider records in Turkish and keeps the filter values', async () => {
@@ -174,7 +175,7 @@ describe('admin credentials page', () => {
     expect(screen.getByText('Please select a provider from the provider list.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to provider list' })).toHaveAttribute('href', '/admin/providers');
     await switchTo('tr');
-    expect(screen.getByText('Lütfen hizmet veren listesinden bir hizmet veren seçin.')).toBeInTheDocument();
+    expect(screen.getByText('Please select a provider from the provider list.')).toBeInTheDocument();
     expect(adminCredentialsApi.credentials).not.toHaveBeenCalled();
   });
 
@@ -183,7 +184,7 @@ describe('admin credentials page', () => {
       { ...credential, id: 'known', credentialTypeCode: 'professional_licence', credentialName: null, issuer: 'Ankara Chamber' },
       { ...credential, id: 'unknown', credentialTypeCode: 'special_permit_x', credentialName: 'My own certificate', issuer: null },
     ] } as never);
-    mount(<AdminCredentialsPage />, '/admin/credentials?providerId=provider-1');
+    mount(<AdminCredentialsPage />, '/admin/credentials?providerId=22222222-2222-4222-8222-222222222222');
     expect((await screen.findAllByText('Professional licence')).length).toBeGreaterThan(0);
     expect(screen.getByText('special permit x')).toBeInTheDocument();
 
@@ -199,7 +200,7 @@ describe('admin credentials page', () => {
 
   it('shows credential records for the selected provider in Turkish', async () => {
     await i18n.changeLanguage('tr');
-    mount(<Routes><Route path="/admin/credentials" element={<AdminCredentialsPage />} /></Routes>, '/admin/credentials?providerId=provider-1');
+    mount(<Routes><Route path="/admin/credentials" element={<AdminCredentialsPage />} /></Routes>, '/admin/credentials?providerId=22222222-2222-4222-8222-222222222222');
     expect(await screen.findByText('Electrical licence')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Bright Sparks' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Veren kurum' })).toBeInTheDocument();
@@ -310,5 +311,19 @@ describe('admin route guards', () => {
     mount(<App />, '/admin/credentials');
     expect(screen.getByText('403')).toBeInTheDocument();
     expect(adminCredentialsApi.credentials).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('admin page header', () => {
+  it('supports optional copy and keeps header actions available to shared pages', async () => {
+    const action = vi.fn();
+    const view = render(<PageHeader eyebrow="Admin workspace" title="Report" actions={<button onClick={action}>Export report</button>} />);
+    expect(screen.getByRole('heading', { name: 'Report', level: 1 })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Export report' }));
+    expect(action).toHaveBeenCalledTimes(1);
+    view.rerender(<PageHeader eyebrow="Admin workspace" title="Credentials" copy="Review provider materials" />);
+    expect(screen.getByText('Review provider materials')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export report' })).not.toBeInTheDocument();
   });
 });

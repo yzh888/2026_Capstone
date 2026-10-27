@@ -31,10 +31,10 @@ it('excludes booked requests from Requests and preserves that exclusion when fil
   const user = userEvent.setup();
   render(<MemoryRouter initialEntries={['/customer/requests']}><CustomerRequestsPage /></MemoryRouter>);
 
-  await waitFor(() => expect(serviceRequestsApi.list).toHaveBeenCalledWith(1, 10, undefined, 'booked'));
-  await user.selectOptions(screen.getByLabelText('Status'), 'quoted');
+  await waitFor(() => expect(serviceRequestsApi.list).toHaveBeenCalledWith(1, 10, 'open', 'booked'));
+  await user.click(screen.getByRole('button', { name: 'Quoted' }));
   await waitFor(() => expect(serviceRequestsApi.list).toHaveBeenLastCalledWith(1, 10, 'quoted', 'booked'));
-  expect(screen.getByRole('option', { name: 'Quoted' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Quoted' })).toBeInTheDocument();
   expect(await screen.findByRole('heading', { name: 'No requests match this status' })).toBeInTheDocument();
 });
 
@@ -42,9 +42,10 @@ it('shows request statuses and the empty state in Turkish', async () => {
   await i18n.changeLanguage('tr');
   render(<MemoryRouter initialEntries={['/customer/requests']}><CustomerRequestsPage /></MemoryRouter>);
 
-  expect(await screen.findByRole('heading', { name: 'Henüz teklif talebi yok' })).toBeInTheDocument();
-  expect(screen.getByRole('option', { name: 'Teklif verildi' })).toBeInTheDocument();
-  expect(screen.getByLabelText('Durum')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Bu durumla eşleşen talep yok' })).toBeInTheDocument();
+  expect(screen.getByRole('navigation', { name: 'Hizmet taleplerini filtrele' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Teklif verilen' })).toBeInTheDocument();
+  expect(screen.getByText('Taleplerinizi görmek için başka bir durum seçin.')).toBeInTheDocument();
 });
 
 it('shows request category names in the newly selected language', async () => {
