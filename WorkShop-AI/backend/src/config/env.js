@@ -58,6 +58,18 @@ const authEnvSchema = z.object({
   JWT_REFRESH_EXPIRES_IN: jwtDurationSchema.default('7d'),
 });
 
+const mfaEnvSchema = z.object({
+  // Exactly 32 random bytes in canonical Base64, for AES-256-GCM.
+  TOTP_ENCRYPTION_KEY: z.string()
+    .regex(/^[A-Za-z0-9+/]{43}=$/, 'Use Base64 encoding of exactly 32 random bytes.')
+    .refine(
+      (value) => Buffer.from(value, 'base64').toString('base64') === value,
+      'Use canonical Base64 encoding.',
+    ),
+  TOTP_ENCRYPTION_KEY_ID: z.string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Use 1-64 letters, digits, underscores or hyphens.'),
+});
+
 const googleEnvSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1, 'Google client ID is not configured.'),
   GOOGLE_CLIENT_SECRET: z.string().min(1, 'Google client secret is not configured.'),
@@ -322,11 +334,30 @@ function getAuthConfig() {
   };
 }
 
+function getMfaConfig() {
+  // Parse only when MFA needs the key, so unrelated routes and existing test
+  // suites do not require MFA configuration before the feature is deployed.
+  const parsedMfaEnv = parseOrThrow(mfaEnvSchema, process.env, 'MFA');
+
+  if (
+    parsedMfaEnv.TOTP_ENCRYPTION_KEY === process.env.JWT_ACCESS_SECRET
+    || parsedMfaEnv.TOTP_ENCRYPTION_KEY === process.env.JWT_REFRESH_SECRET
+  ) {
+    throw new Error('MFA configuration is invalid: the encryption key must differ from JWT secrets.');
+  }
+
+  return {
+    encryptionKey: Buffer.from(parsedMfaEnv.TOTP_ENCRYPTION_KEY, 'base64'),
+    keyId: parsedMfaEnv.TOTP_ENCRYPTION_KEY_ID,
+  };
+}
+
 module.exports = {
   getAuthConfig,
   getDatabaseConfig,
   getDatabaseSchema,
   getGeoapifyConfig,
+  getMfaConfig,
   isGeoapifyConfigured,
   getGoogleConfig,
   getPushConfig,

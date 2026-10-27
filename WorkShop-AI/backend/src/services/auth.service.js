@@ -2,8 +2,10 @@ const argon2 = require('argon2');
 const { exchangeCodeForProfile, verifyGoogleIdToken } = require('./google.service');
 const { withTransaction } = require('../config/database');
 const authRepository = require('../repositories/auth.repository');
+const mfaRepository = require('../repositories/mfa.repository');
 const userRepository = require('../repositories/user.repository');
 const { AppError } = require('../utils/app-error');
+const mfaService = require('./mfa.service');
 const {
   createTokenPair,
   hashRefreshToken,
@@ -27,6 +29,7 @@ async function persistTokenPair(
   authAccountId,
   {
     expectedAuthVersion,
+    mfaAt = null,
     unavailableError = new AppError(
       403,
       'ACCOUNT_NOT_AVAILABLE',
@@ -55,9 +58,19 @@ async function persistTokenPair(
     throw unavailableError;
   }
 
+  const totp = await mfaRepository.findTotpForUpdate(client, user.id);
+  const requiresMfa = Boolean(totp?.enabledAt || authState.roles.includes('admin'));
+  if (
+    (requiresMfa && (!totp?.enabledAt || mfaAt === null))
+    || (!requiresMfa && mfaAt !== null)
+  ) {
+    throw unavailableError;
+  }
+
   const tokens = createTokenPair(
     { id: authState.id, roles: authState.roles },
     authState.authVersion,
+    { mfaAt },
   );
   await authRepository.createRefreshToken(client, {
     ...tokens.record,
@@ -72,6 +85,22 @@ async function persistTokenPair(
       roles: authState.roles,
     },
   };
+}
+
+async function inspectMfaRequirement(client, userId, unavailableError) {
+  // A user-row lock serializes login decisions with enrollment, suspension,
+  // role changes and session revocation.
+  const lock = await client.query(
+    'SELECT id FROM users WHERE id = $1 FOR UPDATE',
+    [userId],
+  );
+  const state = lock.rowCount > 0
+    ? await userRepository.findAuthStateById(userId, client)
+    : null;
+  if (!state || state.accountStatus !== 'active') throw unavailableError;
+
+  const totp = await mfaRepository.findTotpForUpdate(client, userId);
+  return Boolean(totp?.enabledAt || state.roles.includes('admin'));
 }
 
 async function register({ email, name, password }) {
@@ -114,17 +143,21 @@ async function login({ email, password }) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.');
   }
 
-  const tokenPair = await withTransaction(async (client) => (
-    persistTokenPair(client, account.user, account.authAccountId, {
-      unavailableError: new AppError(
-        401,
-        'INVALID_CREDENTIALS',
-        'Email or password is incorrect.',
-      ),
-    })
-  ));
-
-  return { user: tokenPair.user, tokens: tokenPair.response };
+  return withTransaction(async (client) => {
+    const invalidCredentials = new AppError(
+      401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.',
+    );
+    const requiresMfa = await inspectMfaRequirement(
+      client, account.user.id, invalidCredentials,
+    );
+    if (requiresMfa) {
+      return mfaService.createLoginChallenge(client, account.user.id, 'password');
+    }
+    const tokenPair = await persistTokenPair(client, account.user, account.authAccountId, {
+      unavailableError: invalidCredentials,
+    });
+    return { user: tokenPair.user, tokens: tokenPair.response };
+  });
 }
 
 async function refresh(refreshToken) {
@@ -170,6 +203,7 @@ async function refresh(refreshToken) {
       storedToken.authAccountId,
       {
         expectedAuthVersion: payload.authVersion,
+        mfaAt: payload.mfaAt,
         unavailableError: new AppError(
           401,
           'INVALID_REFRESH_TOKEN',
@@ -190,10 +224,20 @@ async function loginWithGoogleProfile(profile) {
     if (existing.user.accountStatus !== 'active') {
       throw new AppError(403, 'ACCOUNT_NOT_AVAILABLE', 'This account is not available.');
     }
-    const tokens = await withTransaction(async (client) => (
-      persistTokenPair(client, existing.user, existing.authAccountId)
-    ));
-    return { user: tokens.user, tokens: tokens.response, isNewUser: false };
+    return withTransaction(async (client) => {
+      const unavailable = new AppError(
+        403, 'ACCOUNT_NOT_AVAILABLE', 'This account is not available.',
+      );
+      const requiresMfa = await inspectMfaRequirement(client, existing.user.id, unavailable);
+      if (requiresMfa) {
+        const challenge = await mfaService.createLoginChallenge(
+          client, existing.user.id, 'google', profile.providerUserId,
+        );
+        return { ...challenge, isNewUser: false };
+      }
+      const tokens = await persistTokenPair(client, existing.user, existing.authAccountId);
+      return { user: tokens.user, tokens: tokens.response, isNewUser: false };
+    });
   }
 
   return withTransaction(async (client) => {
@@ -215,13 +259,34 @@ async function loginWithGoogleProfile(profile) {
       user.roles = ['customer'];
     }
 
-    const authAccount = await authRepository.createOAuthAccount(client, {
-      userId: user.id,
-      provider: 'google',
-      providerUserId: profile.providerUserId,
-    });
+    const unavailable = new AppError(
+      403, 'ACCOUNT_NOT_AVAILABLE', 'This account is not available.',
+    );
+    const requiresMfa = await inspectMfaRequirement(client, user.id, unavailable);
+    if (requiresMfa) {
+      const challenge = await mfaService.createLoginChallenge(
+        client, user.id, 'google', profile.providerUserId,
+      );
+      return { ...challenge, isNewUser: false };
+    }
 
-    const tokens = await persistTokenPair(client, user, authAccount.id);
+    // A concurrent callback may have linked this Google subject while this
+    // request was waiting for the users row. Reuse that account if so.
+    const linked = await authRepository.findOAuthAccount(
+      'google', profile.providerUserId, client,
+    );
+    if (linked && linked.user.id !== user.id) {
+      throw new AppError(409, 'GOOGLE_ACCOUNT_CONFLICT', 'Google identity is already linked.');
+    }
+    const authAccountId = linked
+      ? linked.authAccountId
+      : (await authRepository.createOAuthAccount(client, {
+        userId: user.id,
+        provider: 'google',
+        providerUserId: profile.providerUserId,
+      })).id;
+
+    const tokens = await persistTokenPair(client, user, authAccountId);
     return { user: tokens.user, tokens: tokens.response, isNewUser };
   });
 }
@@ -234,6 +299,79 @@ async function loginWithGoogle(code) {
 async function loginWithGoogleIdToken(idToken) {
   const profile = await verifyGoogleIdToken(idToken);
   return loginWithGoogleProfile(profile);
+}
+
+async function completeMfaLogin(challengeToken, factor) {
+  return mfaService.completeLoginChallenge(
+    challengeToken,
+    factor,
+    async (client, { authState, challenge, mfaAt }) => {
+      const user = await userRepository.findUserById(authState.id, client);
+      if (!user || user.accountStatus !== 'active') {
+        throw new AppError(401, 'INVALID_MFA_CHALLENGE', 'MFA challenge is invalid or expired.');
+      }
+
+      let authAccountId;
+      if (challenge.firstFactorProvider === 'password') {
+        const account = await authRepository.findPasswordAccountByEmail(user.email, client);
+        if (!account || account.user.id !== user.id) {
+          throw new AppError(401, 'INVALID_MFA_CHALLENGE', 'MFA challenge is invalid or expired.');
+        }
+        authAccountId = account.authAccountId;
+      } else if (challenge.firstFactorProvider === 'google') {
+        const linked = await authRepository.findOAuthAccount(
+          'google', challenge.providerUserId, client,
+        );
+        if (linked && linked.user.id !== user.id) {
+          throw new AppError(401, 'INVALID_MFA_CHALLENGE', 'MFA challenge is invalid or expired.');
+        }
+        if (linked) {
+          authAccountId = linked.authAccountId;
+        } else {
+          // A Google identity found by verified email is linked only after
+          // its second factor succeeds, inside the same transaction.
+          try {
+            const account = await authRepository.createOAuthAccount(client, {
+              userId: user.id,
+              provider: 'google',
+              providerUserId: challenge.providerUserId,
+            });
+            authAccountId = account.id;
+          } catch (error) {
+            if (
+              isUniqueViolation(error, 'auth_accounts_user_provider_unique')
+              || isUniqueViolation(error, 'auth_accounts_external_identity_unique')
+            ) {
+              throw new AppError(401, 'INVALID_MFA_CHALLENGE', 'MFA challenge is invalid or expired.');
+            }
+            throw error;
+          }
+        }
+      } else {
+        throw new AppError(401, 'INVALID_MFA_CHALLENGE', 'MFA challenge is invalid or expired.');
+      }
+
+      const tokens = await persistTokenPair(client, user, authAccountId, {
+        expectedAuthVersion: challenge.authVersionAtIssue,
+        mfaAt,
+        unavailableError: new AppError(
+          401, 'INVALID_MFA_CHALLENGE', 'MFA challenge is invalid or expired.',
+        ),
+      });
+      const result = { user: tokens.user, tokens: tokens.response };
+      return challenge.firstFactorProvider === 'google'
+        ? { ...result, isNewUser: false }
+        : result;
+    },
+  );
+}
+
+async function verifyMfaTotp(challengeToken, code) {
+  return completeMfaLogin(challengeToken, { type: 'totp', code });
+}
+
+async function recoverMfaLogin(challengeToken, recoveryCode) {
+  return completeMfaLogin(challengeToken, { type: 'recovery', code: recoveryCode });
 }
 
 async function logout(refreshToken) {
@@ -251,6 +389,8 @@ module.exports = {
   loginWithGoogle,
   loginWithGoogleIdToken,
   logout,
+  recoverMfaLogin,
   refresh,
   register,
+  verifyMfaTotp,
 };

@@ -1,3 +1,4 @@
+const mfaRepository = require('../repositories/mfa.repository');
 const userRepository = require('../repositories/user.repository');
 const { verifyAccessToken } = require('../services/token.service');
 
@@ -41,7 +42,18 @@ async function authenticateSocket(socket, next) {
       throw new Error('Account is unavailable.');
     }
 
+    const mfaStatus = await mfaRepository.getTotpStatus(authState.id);
+    if (
+      (authState.roles.includes('admin') || mfaStatus.enabled)
+      && (!mfaStatus.enabled || payload.mfaAt === null)
+    ) {
+      throw new Error('Second-factor authentication is required.');
+    }
+
     const currentRoles = new Set(authState.roles);
+    if (payload.roles.includes('admin') && !currentRoles.has('admin')) {
+      throw new Error('Admin role has been revoked.');
+    }
 
     socket.data.auth = {
       userId: authState.id,

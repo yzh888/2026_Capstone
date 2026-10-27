@@ -26,14 +26,36 @@ function readAuthVersion(payload) {
   return requireAuthVersion(version);
 }
 
-function createTokenPair(user, authVersion = 0) {
+function requireMfaAt(mfaAt) {
+  if (
+    !Number.isSafeInteger(mfaAt)
+    || mfaAt < 0
+    || mfaAt > Math.floor(Date.now() / 1000)
+  ) {
+    throw new Error('Invalid MFA authentication time.');
+  }
+  return mfaAt;
+}
+
+function readMfaAt(payload) {
+  if (payload.mfaAt === undefined) return null;
+  const mfaAt = requireMfaAt(payload.mfaAt);
+  if (!Number.isSafeInteger(payload.iat) || mfaAt > payload.iat) {
+    throw new Error('Invalid MFA authentication time.');
+  }
+  return mfaAt;
+}
+
+function createTokenPair(user, authVersion = 0, { mfaAt = null } = {}) {
   requireAuthVersion(authVersion);
+  const verifiedMfaAt = mfaAt === null ? null : requireMfaAt(mfaAt);
+  const mfaClaims = verifiedMfaAt === null ? {} : { mfaAt: verifiedMfaAt };
 
   const config = getAuthConfig();
   const refreshTokenId = crypto.randomUUID();
   const roles = [...user.roles].sort();
   const accessToken = jwt.sign(
-    { roles, type: 'access', authVersion },
+    { roles, type: 'access', authVersion, ...mfaClaims },
     config.accessSecret,
     {
       algorithm: 'HS256',
@@ -44,7 +66,7 @@ function createTokenPair(user, authVersion = 0) {
     },
   );
   const refreshToken = jwt.sign(
-    { type: 'refresh', authVersion },
+    { type: 'refresh', authVersion, ...mfaClaims },
     config.refreshSecret,
     {
       algorithm: 'HS256',
@@ -93,6 +115,7 @@ function verifyAccessToken(token) {
   return {
     ...payload,
     authVersion: readAuthVersion(payload),
+    mfaAt: readMfaAt(payload),
   };
 }
 
@@ -115,6 +138,7 @@ function verifyRefreshToken(token) {
   return {
     ...payload,
     authVersion: readAuthVersion(payload),
+    mfaAt: readMfaAt(payload),
   };
 }
 
