@@ -133,5 +133,35 @@
     "listingStatus": "İlan durumu",
     "cancel": "İptal",
     "save": "Hizmeti kaydet"
+  },
+  "tour": {
+    "replay": "Kısa tura göz at",
+    "eyebrow": "Hizmet sağlayıcı çalışma alanınız",
+    "close": "Tanıtım turunu kapat",
+    "skip": "Turu atla",
+    "back": "Geri",
+    "next": "İleri",
+    "finish": "Bitir",
+    "position": "Adım {{current}} / 4",
+    "profile": {
+      "location": "Hesap / Profil",
+      "title": "İşletmenizi tanıtın",
+      "copy": "İşletme bilgileriniz, fotoğraflarınız ve belgeleriniz burada yer alır. Bu tur sırasında herhangi bir alanı doldurmanız gerekmez."
+    },
+    "services": {
+      "location": "Hesap / Hizmetler",
+      "title": "Sunduklarınızı gösterin",
+      "copy": "Hizmetlerinizi açıklama ve fiyat bilgisiyle burada oluşturabilirsiniz. Şimdilik yalnızca sayfayı tanıyın."
+    },
+    "hours": {
+      "location": "Hesap / Çalışma saatleri",
+      "title": "Çalışma saatlerinizi seçin",
+      "copy": "Düzenli çalışma günlerinizi ve saatlerinizi buradan ayarlayabilirsiniz. Şimdi herhangi bir şeyi kaydetmeniz gerekmez."
+    },
+    "overview": {
+      "location": "Panel / Genel bakış",
+      "title": "Çalışma alanınıza genel bakış",
+      "copy": "Tekrar paneldesiniz. İşletmenizin genel durumunu, talepleri ve rezervasyonları buradan takip edebilirsiniz."
+    }
   }
 }

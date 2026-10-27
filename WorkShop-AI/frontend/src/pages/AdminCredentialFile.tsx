@@ -2,18 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { adminCredentialsApi, credentialFilename, type AdminCredential } from '../api/adminCredentials';
 import { ApiError } from '../api/client';
 import { Modal } from '../components/Modal';
-import { messageForError } from '../utils/errors';
 
 function fileError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 404) return 'The credential file is missing or no longer available.';
     if (error.status === 403) return 'You do not have permission to access this file.';
     if (error.status === 401) return 'Your session has expired. Please sign in again.';
+    if (error.status === 429) return 'Too many requests. Wait for the cooldown before trying again.';
   }
-  return messageForError(error);
+  return 'Unable to load this file. Check your connection and try again.';
 }
 
-export function AdminCredentialFile({ providerId, credential }: { providerId: string; credential: AdminCredential }) {
+export function AdminCredentialFile({ providerId, credential }: { providerId: string; credential: Pick<AdminCredential, 'id' | 'credentialName' | 'credentialTypeCode' | 'originalFilename'> }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);

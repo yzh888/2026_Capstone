@@ -6,6 +6,7 @@ import { supportApi } from "../api/support";
 import type { UserRole } from "../types/api";
 import { messageForError } from "../utils/errors";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { ProviderTour } from './onboarding/ProviderTour';
 
 export interface LayoutOutletContext {
   setHasUnreadConversations: (hasUnread: boolean) => void;
@@ -238,6 +239,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
         )}
         <Outlet context={{ setHasUnreadConversations, setHasUnreadActivity, setHasUnreadProviderRequests, setHasUnreadProviderBookings } satisfies LayoutOutletContext} />
       </div>
+      {activeRole === 'provider' && <ProviderTour />}
     </div>
   );
 }

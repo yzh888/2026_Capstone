@@ -1,0 +1,27 @@
+.admin-verification p, .admin-verification dd, .admin-verification h2, .admin-verification h3, .admin-verification a, .admin-verification td { overflow-wrap: anywhere; white-space: pre-wrap; }
+.admin-verification > section { margin-top: 24px; }
+.admin-verification .verification-table { table-layout: fixed; min-width: 780px; }
+.admin-verification .verification-table th, .admin-verification .verification-table td { white-space: normal; vertical-align: top; }
+.verification-table a span, .verification-table small { display: block; margin-top: 6px; }
+.verification-source { padding-left: 12px; border-left: 3px solid #a65338; }
+.verification-replacement { padding: 12px 0; }
+.verification-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; }
+.verification-reject { border-color: #ae4b3e; color: #8f372d; }
+.verification-field { display: grid; gap: 8px; margin: 20px 0; font-weight: 600; }
+.verification-field textarea { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; padding: 12px; border: 1px solid #b8c0b9; border-radius: 10px; font: inherit; }
+.verification-field textarea:focus-visible { outline: 2px solid #315a49; outline-offset: 2px; }
+.verification-field [aria-invalid="true"] { border-color: #ae4b3e; }
+.verification-field span { font-size: .875rem; font-weight: 400; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .admin-verification .admin-facts { grid-template-columns: minmax(0, 1fr); }
+  .admin-verification .admin-record-card { min-width: 0; padding: 18px; }
+  .admin-verification .admin-toolbar { align-items: stretch; }
+}
+
+
+.verification-actions button { min-height: 44px; }
+
+/* Keep the confirmation footer next to the header when approval has no fields. */
+#verification-decision { margin-top: 0; }
+#verification-decision .verification-field { margin: 0; }
+.action-modal-body:has(> #verification-decision:empty) { display: none; }

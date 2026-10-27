@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAuth } from '../auth/AuthContext';
 import { userApi } from '../api/user';
@@ -14,6 +14,8 @@ vi.mock('../api/serviceRequests', () => ({ serviceRequestsApi: { list: vi.fn(), 
 vi.mock('../api/categories', () => ({ categoriesApi: { list: vi.fn(async () => ({ categories: [] })) } }));
 vi.mock('../api/locations', () => ({ locationsApi: { list: vi.fn(async () => ({ locations: [] })) } }));
 vi.mock('./EditProviderProfilePage', () => ({ EditProviderProfilePage: () => <p>Provider account editor</p> }));
+vi.mock('./ProviderServicesPage', () => ({ ProviderServicesPage: () => <p>Provider services section</p> }));
+vi.mock('./ProviderAvailabilityPage', () => ({ ProviderAvailabilityPage: () => <p>Provider working hours section</p> }));
 const user: User = { id: 'dual', roles: ['customer', 'provider'], displayName: 'Dual account', email: 'test@example.test', phone: null, accountStatus: 'active', createdAt: '2026-09-01T00:00:00Z', updatedAt: '' };
 beforeEach(() => {
   vi.resetAllMocks();
@@ -28,9 +30,23 @@ it('shows personal account details in the customer workspace for a dual-role use
   expect(screen.queryByText('Provider account editor')).not.toBeInTheDocument();
 });
 it('shows the provider editor only in the provider workspace', () => {
-  render(<ProfilePage workspace="provider" />);
+  render(<MemoryRouter><ProfilePage workspace="provider" /></MemoryRouter>);
   expect(screen.getByText('Provider account editor')).toBeInTheDocument();
   expect(userApi.getProfile).not.toHaveBeenCalled();
+});
+it('switches account sections when the tour navigates between hashes without remounting the page', () => {
+  function Navigation() {
+    const navigate = useNavigate();
+    return <><button onClick={() => navigate('/provider/account#services')}>Tour services</button><button onClick={() => navigate('/provider/account#availability')}>Tour hours</button></>;
+  }
+  render(<MemoryRouter initialEntries={['/provider/account#profile']}><Navigation /><ProfilePage workspace="provider" /></MemoryRouter>);
+  expect(screen.getByText('Provider account editor')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Tour services' }));
+  expect(screen.getByText('Provider services section')).toBeInTheDocument();
+  expect(screen.queryByText('Provider account editor')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Tour hours' }));
+  expect(screen.getByText('Provider working hours section')).toBeInTheDocument();
+  expect(screen.queryByText('Provider services section')).not.toBeInTheDocument();
 });
 it('does not call the ambiguous list API or present discovery results as the customers own requests', () => {
   render(<MemoryRouter><CustomerRequestsPage /></MemoryRouter>);

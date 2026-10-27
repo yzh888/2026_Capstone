@@ -38,6 +38,8 @@ import { RoleGuard, WorkspaceGuard } from "./routes/RoleGuard";
 import { MessagesPage } from "./pages/MessagesPage";
 import { AdminAccountPage, AdminCredentialsPage, AdminCustomerDetailPage, AdminCustomersPage, AdminPaymentsPage, AdminProviderDetailPage, AdminProvidersPage, AdminServiceDetailPage, AdminServicesPage } from "./pages/AdminPages";
 
+import { LegacyVerificationList, LegacyVerificationDetail } from "./pages/AdminVerificationPages";
+
 function BookingNotFound() {
   const { t } = useTranslation();
   return <main className="page"><h1>{t('app.bookingNotFound')}</h1></main>;
@@ -138,6 +140,8 @@ export default function App() {
             <Route path="/admin/providers/:providerId" element={<AdminProviderDetailPage />} />
             <Route path="/admin/services" element={<AdminServicesPage />} />
             <Route path="/admin/services/:serviceId" element={<AdminServiceDetailPage />} />
+            <Route path="/admin/provider-verifications" element={<LegacyVerificationList />} />
+            <Route path="/admin/provider-verifications/:submissionId" element={<LegacyVerificationDetail />} />
             <Route path="/admin/credentials" element={<AdminCredentialsPage />} />
             <Route path="/admin/payments" element={<AdminPaymentsPage />} />
             <Route path="/admin/account" element={<AdminAccountPage />} />

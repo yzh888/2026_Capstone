@@ -1,4 +1,5 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { ProviderVerification, verificationCopy } from '../components/verification/ProviderVerification';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { providerApi } from "../api/provider";
@@ -77,6 +78,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
     displayName: "",
     phone: "",
   });
+  const [verificationLocations, setVerificationLocations] = useState<import('../types/api').Location[]>([]);
   const [credentials, setCredentials] = useState<Credential[]>([]),
     [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
   const [areaForm, setAreaForm] = useState({
@@ -105,6 +107,11 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
       delete next[name];
       return next;
     });
+  const saveLock = useRef(false);
+  const editRevision = useRef(0);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileSaved, setProfileSaved] = useState(false);
+  const [profileError, setProfileError] = useState<UserMessage | null>(null);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState<UserMessage | null>(null),
     [error, setError] = useState<UserMessage | null>(null);
@@ -147,6 +154,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         );
         setDeletedAreaIds([]);
         setCredentials(c.credentials);
+        setVerificationLocations(l.locations);
         setPortfolio(po.items);
       })
       .catch((e) => setError({ error: e }));
@@ -154,6 +162,8 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
     void load();
   }, []);
   const addArea = () => {
+    editRevision.current++;
+    setProfileSaved(false);
     const city = areaForm.city.trim();
     const district = areaForm.district.trim();
     const errors = areaFieldErrors(areaForm);
@@ -180,27 +190,34 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
     setError(null);
   };
   const removeArea = (area: AreaDraft) => {
+    editRevision.current++;
+    setProfileSaved(false);
     setAreaDrafts(areaDrafts.filter((item) => item.key !== area.key));
     if (area.id) setDeletedAreaIds([...deletedAreaIds, area.id]);
   };
   const saveServiceAreas = async (currentProvider: ProviderProfile) => {
-    await Promise.all(
-      deletedAreaIds.map((id) => providerApi.deleteServiceArea(id)),
-    );
+    await Promise.all(deletedAreaIds.map(async (id) => {
+      await providerApi.deleteServiceArea(id);
+      setDeletedAreaIds(current => current.filter(item => item !== id));
+    }));
     for (const area of areaDrafts.filter((item) => !item.id)) {
       const { location } = await providerApi.createLocation({
         countryCode: "TR",
         city: area.city,
         district: area.district || null,
       });
-      await providerApi.createServiceArea(currentProvider.id, {
+      setVerificationLocations(current => current.some(item=>item.id===location.id)?current:[...current,location]);
+      const { serviceArea } = await providerApi.createServiceArea(currentProvider.id, {
         locationId: location.id,
         radiusKm: area.radius,
       });
+      setAreaDrafts(current => current.map(item => item.key === area.key ? { ...item, id: serviceArea.id } : item));
     }
   };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saveLock.current || busy) return;
+    setProfileSaved(false);
     const errors = profileFieldErrors(form);
     if (hasBadNumber("experience")) errors.experience = "profile.editor.validation.experienceRange";
     setFieldErrors((current) => ({
@@ -213,11 +230,13 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
       focusFirstError(["businessName", "displayName", "experience"], errors);
       return;
     }
+    saveLock.current = true;
+    const revision = editRevision.current;
+    setProfileSaving(true);
     setBusy(true);
-    setError(null);
-    setMessage(null);
+    setProfileError(null);
     try {
-      await Promise.all([
+      const [profileSave, userSave] = await Promise.allSettled([
         providerApi.updateCurrent({
           businessName: form.businessName,
           profileDescription: form.description.trim() || undefined,
@@ -228,13 +247,20 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
           phone: form.phone.trim() || null,
         }),
       ]);
-      await saveServiceAreas(provider!);
-      await auth.refresh();
-      setMessage({ key: "profile.editor.saved" });
-      load();
+      if (profileSave.status === "rejected") throw profileSave.reason;
+      if (userSave.status === "rejected") throw userSave.reason;
+      const profileResult = profileSave.value;
+      const userResult = userSave.value;
+      setProvider(profileResult.provider);
+      onProviderLoaded?.(profileResult.provider);
+      auth.updateUser(userResult.user);
+      await saveServiceAreas(profileResult.provider);
+      setProfileSaved(editRevision.current === revision);
     } catch (x) {
-      setError({ error: x });
+      setProfileError({ error: x });
     } finally {
+      saveLock.current = false;
+      setProfileSaving(false);
       setBusy(false);
     }
   };
@@ -290,7 +316,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
       </main>
     );
   return (
-    <section className={embedded ? 'provider-account-section' : 'business-page'}>
+    <section className={`provider-profile-editor ${embedded ? 'provider-account-section' : 'business-page'}`}>
       <div className="business-shell">
         {!accountMode && <section className="page-title-row">
           <div>
@@ -304,7 +330,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
         </section>}
         {error && <p className="error">{userMessageText(error)}</p>}
         {message && <p className="success">{userMessageText(message)}</p>}
-        <form className="profile-editor" onSubmit={submit} noValidate>
+        <form className="profile-editor" onSubmit={submit} onChangeCapture={() => { editRevision.current++; setProfileSaved(false); }} noValidate>
           <section className="business-card editor-main">
             <h2>{t("profile.editor.detailsHeading")}</h2>
             <div className="avatar-editor">
@@ -486,6 +512,7 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
                   />
                 </label>
               </div>
+              {credentials.length > 0 && <p>{verificationCopy('Documents uploaded. Submit an application to begin the review.')}</p>}
               {credentials.length ? (
                 <ul className="document-list">
                   {credentials.map((c) => (
@@ -538,12 +565,15 @@ export function EditProviderProfilePage({ accountMode = false, embedded = false,
               </div>
             </section>
           </div>
-          <div className="sticky-save">
+          <div className="sticky-save profile-save-feedback" aria-busy={profileSaving}>
+            {profileSaved && <p role="status" className="success">{t("profile.saveFeedback.profileSaved")}</p>}
+            {profileError && <p role="alert" className="error">{userMessageText(profileError)}</p>}
             <button className="primary" disabled={busy}>
-              {busy ? t("profile.editor.saving") : t("profile.editor.saveChanges")}
+              {profileSaving ? t("profile.editor.saving") : t("profile.editor.saveChanges")}
             </button>
           </div>
         </form>
+        <ProviderVerification profileDirty={form.businessName.trim()!==provider.businessName||form.description.trim()!==(provider.profileDescription||'')||Number(form.experience)!==provider.experienceYears} provider={provider} credentials={credentials} locations={verificationLocations} onStatus={status=>setProvider(current=>current?{...current,verificationStatus:status as ProviderProfile['verificationStatus']}:current)}/>
       </div>
     </section>
   );

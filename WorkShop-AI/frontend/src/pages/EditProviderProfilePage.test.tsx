@@ -1,8 +1,9 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { providerApi } from '../api/provider';
+import { providerVerificationApi } from '../api/providerVerification';
 import { userApi } from '../api/user';
 import { useAuth } from '../auth/AuthContext';
 import i18n from '../i18n';
@@ -10,6 +11,7 @@ import type { Credential, PortfolioItem, ProviderProfile } from '../types/api';
 import { EditProviderProfilePage } from './EditProviderProfilePage';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
+vi.mock('../api/providerVerification',()=>({providerVerificationApi:{business:vi.fn(),save:vi.fn(),list:vi.fn(),submit:vi.fn()}}));
 vi.mock('../api/user', () => ({ userApi: { updateProfile: vi.fn() } }));
 vi.mock('../api/provider', () => ({ providerApi: {
   getCurrent: vi.fn(),
@@ -18,7 +20,11 @@ vi.mock('../api/provider', () => ({ providerApi: {
   listCredentials: vi.fn(),
   listPortfolio: vi.fn(),
   uploadPortfolio: vi.fn(),
+  uploadCredential: vi.fn(),
   updateCurrent: vi.fn(),
+  createLocation: vi.fn(),
+  createServiceArea: vi.fn(),
+  deleteServiceArea: vi.fn(),
 } }));
 
 const provider = {
@@ -40,7 +46,9 @@ function portfolioItem(overrides: Partial<PortfolioItem>): PortfolioItem {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(useAuth).mockReturnValue({ user: { displayName: 'Ayşe', phone: null }, refresh: vi.fn() } as unknown as ReturnType<typeof useAuth>);
+  vi.mocked(providerVerificationApi.business).mockResolvedValue({businessDetails:null});
+  vi.mocked(providerVerificationApi.list).mockResolvedValue({submissions:[],pagination:{page:1,limit:1,total:0,totalPages:0}});
+  vi.mocked(useAuth).mockReturnValue({ user: { displayName: 'Ayşe', phone: null }, refresh: vi.fn(), updateUser: vi.fn() } as unknown as ReturnType<typeof useAuth>);
   vi.mocked(providerApi.getCurrent).mockResolvedValue({ provider });
   vi.mocked(providerApi.listServiceAreas).mockResolvedValue({ serviceAreas: [] } as never);
   vi.mocked(providerApi.listLocations).mockResolvedValue({ locations: [] } as never);
@@ -159,4 +167,70 @@ it('does not add a service area when the radius holds unfinished number text', a
   await userEvent.click(screen.getByRole('button', { name: /Add area/ }));
   expect(radius).toHaveFocus();
   expect(radius).toHaveAttribute('aria-invalid', 'true');
+});
+
+it('updates uploaded certificates and reminds the provider to submit without creating an application',async()=>{
+ vi.mocked(useAuth).mockReturnValue({user:{id:'owner',displayName:'Pat',phone:null}} as unknown as ReturnType<typeof useAuth>);
+ vi.mocked(providerApi.getCurrent).mockResolvedValue({provider:{...provider,userId:'owner'}});
+ const uploaded=credential({credentialName:'Dedicated licence',originalFilename:'test.pdf'});
+ vi.mocked(providerApi.uploadCredential).mockResolvedValue({credential:uploaded});
+ const view=renderEditor();await screen.findByRole('heading',{name:'Certificates'});
+ const input=view.container.querySelectorAll<HTMLInputElement>('input[type="file"]')[1];await userEvent.upload(input,new File(['test document'],'test.pdf',{type:'application/pdf'}));
+ expect(await screen.findByText('Dedicated licence')).toBeInTheDocument();expect(screen.getByText('Documents uploaded. Submit an application to begin the review.')).toBeInTheDocument();expect(providerVerificationApi.submit).not.toHaveBeenCalled();expect(providerVerificationApi.save).not.toHaveBeenCalled();
+});
+
+
+it('keeps profile feedback beside Save changes, uses response data and makes no refresh reads', async () => {
+  const user = userEvent.setup();
+  vi.mocked(providerApi.updateCurrent).mockResolvedValue({ provider });
+  vi.mocked(userApi.updateProfile).mockResolvedValue({ user: { displayName: 'Ayşe', phone: null } } as never);
+  renderEditor();
+  const button = await screen.findByRole('button', { name: 'Save changes' });
+  await user.click(button);
+  const status = await screen.findByText('Profile changes saved.');
+  expect(button.parentElement).toContainElement(status);
+  expect(providerApi.getCurrent).toHaveBeenCalledTimes(1);
+  expect(providerApi.listCredentials).toHaveBeenCalledTimes(1);
+  expect(useAuth().refresh).not.toHaveBeenCalled();
+  expect(useAuth().updateUser).toHaveBeenCalledTimes(1);
+  await user.type(screen.getByLabelText('Business name'), ' changed');
+  expect(screen.queryByText('Profile changes saved.')).not.toBeInTheDocument();
+});
+
+it('locks repeated profile submits synchronously and preserves edited input on failure', async () => {
+  let reject!: (error: Error) => void;
+  vi.mocked(providerApi.updateCurrent).mockReturnValue(new Promise((_, fail) => { reject = fail; }));
+  vi.mocked(userApi.updateProfile).mockResolvedValue({ user: {} } as never);
+  renderEditor();
+  const button = await screen.findByRole('button', { name: 'Save changes' });
+  const name = screen.getByLabelText('Business name');
+  fireEvent.change(name, { target: { value: 'Retained name' } });
+  act(() => { fireEvent.submit(button.closest('form')!); fireEvent.submit(button.closest('form')!); });
+  expect(providerApi.updateCurrent).toHaveBeenCalledTimes(1);
+  expect(userApi.updateProfile).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+  await act(async () => reject(new Error('Could not save profile')));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save profile');
+  expect(name).toHaveValue('Retained name');
+  expect(screen.queryByText('Profile changes saved.')).not.toBeInTheDocument();
+  expect(providerApi.getCurrent).toHaveBeenCalledTimes(1);
+});
+
+it('uses Turkish public-save feedback', async () => {
+  await i18n.changeLanguage('tr');
+  vi.mocked(providerApi.updateCurrent).mockResolvedValue({ provider });
+  vi.mocked(userApi.updateProfile).mockResolvedValue({ user: {} } as never);
+  renderEditor();
+  fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
+  expect(await screen.findByText('Profil değişiklikleri kaydedildi.')).toHaveAttribute('role', 'status');
+});
+
+it('keeps saved service-area identifiers locally so another save does not create the area twice',async()=>{
+ vi.mocked(providerApi.updateCurrent).mockResolvedValue({provider});vi.mocked(userApi.updateProfile).mockResolvedValue({user:{}} as never);
+ vi.mocked(providerApi.createLocation).mockResolvedValue({location:{id:'location-saved',city:'Istanbul'}} as never);
+ vi.mocked(providerApi.createServiceArea).mockResolvedValue({serviceArea:{id:'area-saved'}} as never);
+ renderEditor();await screen.findByRole('button',{name:'Save changes'});
+ fireEvent.click(screen.getByRole('button',{name:/Add area/}));fireEvent.click(screen.getByRole('button',{name:'Save changes'}));await screen.findByText('Profile changes saved.');
+ fireEvent.click(screen.getByRole('button',{name:'Save changes'}));await screen.findByText('Profile changes saved.');
+ expect(providerApi.createLocation).toHaveBeenCalledTimes(1);expect(providerApi.createServiceArea).toHaveBeenCalledTimes(1);expect(providerApi.getCurrent).toHaveBeenCalledTimes(1);
 });
