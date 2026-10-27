@@ -15,6 +15,7 @@ const metadataSchema = z.object({
   duration_ms: z.number().int().nonnegative().optional(), input_tokens: z.number().int().nonnegative().optional(),
   output_tokens: z.number().int().nonnegative().optional(), evidence_count: z.number().int().min(0).max(500).optional(),
   code: z.string().regex(/^[A-Z][A-Z0-9_]{0,79}$/).optional(),
+  sdk_failure: require('../schemas/sdk-failure.schema').sdkFailureSchema.optional(),
   candidate_count:z.number().int().min(0).max(60).optional(),selected_count:z.number().int().min(0).max(5).optional(),
   search_complete:z.boolean().optional(),
   stage: z.enum(['before_dispatch', 'after_dispatch']).optional(),

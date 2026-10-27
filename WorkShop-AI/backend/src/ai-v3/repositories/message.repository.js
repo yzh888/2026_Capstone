@@ -29,7 +29,7 @@ function createMessageRepository() {
       // Caller holds the conversation row lock for sequence allocation.
       const r = await client.query(
         "INSERT INTO ai_messages (conversation_id,sequence_no,role,body,structured_content,client_request_id,request_hash,processing_status,input_revision,task_snapshot,execution_metadata) SELECT $1,COALESCE(MAX(sequence_no),0)+1,'user',$2,$3,$4,$5,'processing',$6,$7,$8 FROM ai_messages WHERE conversation_id=$1 RETURNING *",
-        [conversationId, body.text, { context: body.context }, body.client_request_id, hash, body.expected_revision, state, metadata]);
+        [conversationId, body.text, { context: body.context, ...(body.pricing_selection?{pricing_selection:body.pricing_selection}:{}) }, body.client_request_id, hash, body.expected_revision, state, metadata]);
       return r.rows[0];
     },
     async userTurnCount(conversationId, client) {

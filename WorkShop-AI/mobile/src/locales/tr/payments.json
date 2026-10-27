@@ -1,0 +1,99 @@
+{
+  "page": {
+    "title": "Güvenli ödeme",
+    "preparing": "Güvenli ödeme hazırlanıyor…",
+    "summary": "Rezervasyon özeti",
+    "cardPayment": "Kartla ödeme",
+    "recovered": "Bu mevcut ödeme, güvenli kart oturumu sona erdikten sonra kurtarıldı. Durumu güvenle kontrol edilebilir, ancak Stripe istemci anahtarı saklanmadığı için kart formu geri yüklenemez."
+  },
+  "result": {
+    "complete": "Ödeme tamamlandı",
+    "notCompleted": "Ödeme tamamlanmadı",
+    "processing": "Ödeme işleniyor",
+    "checking": "Kontrol ediliyor…",
+    "refresh": "Ödeme durumunu yenile"
+  },
+  "form": {
+    "submit": "Güvenle öde",
+    "submitting": "Ödeme onaylanıyor…",
+    "cardNote": "Kart bilgileri doğrudan Stripe'a gönderilir ve hiçbir zaman WorkShop AI üzerinden geçmez.",
+    "unconfirmed": "Ödeme durumu doğrulanamadı. Tekrar denemeden önce durumu yenileyin."
+  },
+  "message": {
+    "succeeded": "Ödeme başarılı.",
+    "succeededCard": "Ödeme başarılı. {{brand}} •••• {{last4}} ile ödendi.",
+    "failed": "Ödeme başarısız oldu. Kart bilgilerini kontrol edip tekrar deneyin.",
+    "authorized": "Ödeme yetkilendirildi ve hâlâ tamamlanıyor.",
+    "cancelled": "Ödeme iptal edildi.",
+    "processing": "Ödeme hâlâ işleniyor. Başka bir işlem yapmadan önce durumu yenileyin."
+  },
+  "errors": {
+    "notStarted": "Önceki ödeme başarıyla oluşturulmadı. Yeni bir ödeme başlatın.",
+    "unreachable": "Sunucudaki ödeme hizmetine ulaşılamıyor.",
+    "stripeUnreachable": "Sunucu Stripe'a bağlanamadı.",
+    "notConfigured": "Stripe Sandbox yapılandırması sunucu tarafından yüklenmedi.",
+    "prepareFailed": "Stripe ödemesi hazırlanamadı.",
+    "notConfirmed": "Ödeme yalnızca onaylanmış rezervasyonlar için kullanılabilir.",
+    "wrongBooking": "Kayıtlı ödeme bu rezervasyona ait değil."
+  },
+  "stripeErrors": {
+    "card_declined": "Kartınız reddedildi.",
+    "insufficient_funds": "Kartınızda yeterli bakiye yok.",
+    "lost_card": "Kartınız reddedildi.",
+    "stolen_card": "Kartınız reddedildi.",
+    "expired_card": "Kartınızın süresi dolmuş.",
+    "incorrect_cvc": "Kartınızın güvenlik kodu hatalı.",
+    "incorrect_number": "Kart numaranız hatalı.",
+    "invalid_expiry_month": "Kartınızın son kullanma ayı geçersiz.",
+    "invalid_expiry_year": "Kartınızın son kullanma yılı geçersiz.",
+    "processing_error": "Kartınız işlenirken bir hata oluştu. Tekrar deneyin.",
+    "authentication_required": "Bankanız bu ödemeyi onaylamanızı istiyor. Tekrar deneyip doğrulamayı tamamlayın.",
+    "payment_intent_authentication_failure": "Kart doğrulaması tamamlanmadı. Tekrar deneyin."
+  },
+  "paymentSection": {
+    "checking": "Ödeme durumu kontrol ediliyor…",
+    "unavailable": "Ödeme bilgileri geçici olarak kullanılamıyor. Tekrar denemek için aşağı çekin.",
+    "currentStatus": "Mevcut durum",
+    "amount": "Ödeme tutarı",
+    "paidAt": "Ödeme zamanı",
+    "noRecords": "Bu rezervasyon için Stripe ödeme kaydı yok.",
+    "preparing": "Ödeme hazırlanıyor…",
+    "review": "Ödemeyi gözden geçir",
+    "check": "Ödeme durumunu kontrol et",
+    "history": "Ödeme geçmişi",
+    "paidOn": "Ödendi · {{date}}",
+    "createdOn": "Oluşturuldu · {{date}}"
+  },
+  "startErrors": {
+    "appNotConfigured": "Stripe bu uygulamada yapılandırılmamış. EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY değerini ayarlayıp geliştirme uygulamasını yeniden derleyin.",
+    "incompleteSession": "Ödeme hizmeti eksik bir ödeme oturumu döndürdü.",
+    "BOOKING_ALREADY_PAID": "Bu rezervasyonun ödemesi zaten yapıldı.",
+    "BOOKING_CANCELLED": "İptal edilmiş bir rezervasyon için ödeme yapılamaz.",
+    "BOOKING_PRICE_MISSING": "Bu rezervasyon için ödenebilecek bir tutar yok.",
+    "PAYMENT_NOT_FOUND": "Ödeme kaydı artık mevcut değil.",
+    "STRIPE_NOT_CONFIGURED": "Ödeme hizmeti yapılandırılmamış.",
+    "startFailed": "Ödeme başlatılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    "statusCheckNeeded": "Ödeme hazırlanamadı. Başka bir ödeme başlatılmadan önce durumunun kontrol edilmesi gerekiyor.",
+    "creationUncertain": "Ödeme oluşturma sonucu doğrulanamadı. Başka bir işlem yapmadan önce bu sayfayı yenileyin."
+  },
+  "resultScreen": {
+    "title": "Ödeme sonucu",
+    "checkingText": "Sonuç ödeme hizmetiyle doğrulanıyor.",
+    "succeededTitle": "Ödeme başarılı",
+    "refundedTitle": "Ödeme iade edildi",
+    "unavailableTitle": "Ödeme durumu kullanılamıyor",
+    "notFinal": "Ödeme sonucu henüz kesinleşmedi.",
+    "succeeded": "Sunucu, bu rezervasyonun ödemesinin başarıyla yapıldığını doğruladı.",
+    "failed": "Ödeme tamamlanmadı.",
+    "cancelled": "Ödeme iptal edildi ve tamamlanmadı.",
+    "refunded": "Sunucu, bu ödemenin iade edildiğini bildiriyor.",
+    "unavailable": "Ödeme sonucu şu anda doğrulanamıyor. Başka bir işlem yapmadan önce tekrar kontrol edin.",
+    "sheetCancelled": "Ödeme ekranı kapatıldı. Sunucu kesin bir ödeme sonucunu henüz doğrulamadı.",
+    "sheetInitError": "Ödeme ekranı hazırlanamadı. Sunucu kesin bir ödeme sonucunu henüz doğrulamadı.",
+    "sheetError": "Stripe ödeme ekranını tamamlayamadı. Sunucu bu ödemeyi hâlâ beklemede olarak gösteriyor.",
+    "information": "Ödeme bilgileri",
+    "sessionEnded": "Bu ödeme güvenle kontrol edilebilir, ancak güvenli kart oturumu artık mevcut değil ve geri yüklenemez.",
+    "notRetryable": "Bu ödeme artık yeniden denenemez. En güncel durumu yukarıda gösteriliyor.",
+    "cannotConfirm": "Ödeme sonucu şu anda doğrulanamıyor. Tekrar denemeden önce durumu kontrol edin."
+  }
+}

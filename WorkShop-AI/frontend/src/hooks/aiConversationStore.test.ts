@@ -6,16 +6,22 @@ import { userMessageText, type UserMessage } from '../utils/errors';
 import { createConversationStore as createMobile } from '../../../mobile/src/hooks/aiConversationStore';
 import { aiV3Api as mobileApi } from '../../../mobile/src/api/aiV3';
 import { ApiError as MobileError } from '../../../mobile/src/api/client';
+import { userMessageText as mobileUserMessageText, type UserMessage as MobileUserMessage } from '../../../mobile/src/utils/errors';
 import type { AiConversation, AiMessage, ConversationPage, TurnResult } from '../types/aiV3';
 vi.mock('../api/aiV3', () => ({ aiV3Api: { create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn() } }));
 vi.mock('../../../mobile/src/api/aiV3', () => ({ aiV3Api: { create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn() } }));
+// Mobile's i18n saves the language with expo-secure-store (React Native), which cannot load under Vitest.
+vi.mock('../../../mobile/src/i18n/languageStorage', () => ({ LANGUAGE_STORAGE_KEY: 'test', readSavedLanguage: vi.fn(async () => null), saveLanguage: vi.fn(async () => undefined) }));
 import { id, conversation, origin, result, page } from '../test/aiFixtures';
 const turn = origin.id;
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(yes => { resolve = yes; }); return { promise, resolve }; }
-// Web notices are translatable message objects; Mobile notices are still plain English text.
+// Both platforms keep notices as translatable message objects and render them with their own i18n.
 const webNotice = (notice: unknown) => userMessageText(notice as UserMessage);
-const mobileNotice = (notice: unknown) => notice as string;
-for (const [platform, create, api, ErrorType, noticeText] of [['Web', createConversationStore, aiV3Api, ApiError, webNotice], ['Mobile', createMobile, mobileApi, MobileError, mobileNotice]] as const) {
+const mobileNotice = (notice: unknown) => mobileUserMessageText(notice as MobileUserMessage);
+for (const [platform, create, platformApi, ErrorType, noticeText] of [['Web', createConversationStore, aiV3Api, ApiError, webNotice], ['Mobile', createMobile, mobileApi, MobileError, mobileNotice]] as const) {
+  // These shared lifecycle fixtures contain only ordinary V3 responses. Web's
+  // optional Pricing union does not change the Mobile mock's runtime assertions.
+  const api=platformApi as typeof aiV3Api;
   describe(`${platform} AI lifecycle`, () => {
     const options = () => ({ uuid: () => crypto.randomUUID(), locale: () => 'en-AU', onCreated: vi.fn(), onRemember: vi.fn(), onForget: vi.fn() });
     beforeEach(() => { vi.resetAllMocks(); vi.mocked(api.create).mockResolvedValue(conversation); vi.mocked(api.submit).mockResolvedValue(result); vi.mocked(api.get).mockResolvedValue(page()); });

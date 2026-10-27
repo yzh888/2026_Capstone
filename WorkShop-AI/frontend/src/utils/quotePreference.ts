@@ -34,13 +34,14 @@ export function windowAvailable(date: string, window: string, now = Date.now()) 
   const interval = preferredInterval(date, window);
   return Boolean(interval && Date.parse(interval.preferredStartAt) > now);
 }
+// Returns translation keys so the message is translated when it is shown.
 export function preferenceErrors(date: string, window: string, now = Date.now()) {
   const errors: { preferredDate?: string; preferredWindow?: string } = {};
-  if (!date) errors.preferredDate = 'Choose a preferred date.';
-  else if (!validDate(date)) errors.preferredDate = 'Choose a valid preferred date.';
-  else if (date < businessDate(new Date(now))) errors.preferredDate = 'Preferred date cannot be in the past.';
-  if (!window) errors.preferredWindow = 'Choose a preferred time window.';
-  else if (!windowAvailable(date, window, now)) errors.preferredWindow = 'This preferred window has already started or is invalid. Choose another window.';
+  if (!date) errors.preferredDate = 'serviceDetail.validation.dateRequired';
+  else if (!validDate(date)) errors.preferredDate = 'serviceDetail.validation.dateInvalid';
+  else if (date < businessDate(new Date(now))) errors.preferredDate = 'serviceDetail.validation.datePast';
+  if (!window) errors.preferredWindow = 'serviceDetail.validation.windowRequired';
+  else if (!windowAvailable(date, window, now)) errors.preferredWindow = 'serviceDetail.validation.windowInvalid';
   return errors;
 }
 export function formatPreference(date: string, window: string) {
@@ -50,7 +51,7 @@ export function formatPreference(date: string, window: string) {
   return `${day}, ${TIME_WINDOWS.find(item => item.value === window)!.label} (${QUOTE_TIMEZONE})`;
 }
 export function serviceTitleError(title: string) {
-  if (typeof title !== 'string') return 'This service has no name. Choose another service.';
+  if (typeof title !== 'string') return 'serviceDetail.validation.serviceNameMissing';
   const value = title.trim();
-  return !value ? 'This service has no name. Choose another service.' : value.length > 4000 ? 'This service name exceeds 4,000 characters. Choose another service.' : undefined;
+  return !value ? 'serviceDetail.validation.serviceNameMissing' : value.length > 4000 ? 'serviceDetail.validation.serviceNameTooLong' : undefined;
 }

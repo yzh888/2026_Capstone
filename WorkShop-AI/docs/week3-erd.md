@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `027`. Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `031` (numbers `028`–`029` are the Pricing team's tables; `031` adds only indexes). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -146,6 +146,97 @@ erDiagram
         uuid service_id PK,FK
     }
 
+    PRICING_DECLARATIONS {
+        uuid id PK
+        uuid service_id FK,UK
+        uuid quote_id FK,UK
+        uuid category_id FK
+        bigint amount_minor
+        char currency
+        text source_revision
+        jsonb details
+        uuid confirmed_by FK
+        timestamptz confirmed_at
+        text review_status
+        uuid reviewed_by FK
+        timestamptz reviewed_at
+        text review_reference
+    }
+
+    PRICING_OBSERVATION_COVERAGE {
+        text kind PK
+        timestamptz started_at
+    }
+
+    PRICING_DECLARATION_EVENTS {
+        bigint id PK
+        uuid service_id FK
+        uuid quote_id FK
+        uuid provider_id FK
+        uuid category_id FK
+        text event_kind
+        timestamptz recorded_at
+        jsonb snapshot
+    }
+
+    PRICING_DEMAND_EVENTS {
+        uuid request_id PK,FK
+        uuid category_id FK
+        char country_code
+        text city
+        text district
+        timestamptz submitted_at
+        timestamptz recorded_at
+    }
+
+    PRICING_REGISTRY_INSTALLATION {
+        boolean singleton PK
+        uuid instance_id UK
+        text origin
+    }
+
+    PRICING_APPROVAL_AUTHORITIES {
+        uuid user_id PK,FK
+        text purpose PK
+        timestamptz revoked_at
+    }
+
+    PRICING_REGISTRY_VERSIONS {
+        uuid id PK
+        jsonb configuration
+        jsonb analytics_policy
+        text content_digest
+        uuid created_by FK
+        timestamptz created_at
+        timestamptz revoked_at
+    }
+
+    PRICING_REGISTRY_APPROVALS {
+        uuid version_id PK,FK
+        text purpose PK
+        uuid approved_by FK
+        text reference
+        timestamptz approved_at
+        timestamptz revoked_at
+    }
+
+    PRICING_REGISTRY_DEPLOYMENT {
+        boolean singleton PK
+        boolean enabled
+        uuid version_id FK
+        uuid revision
+        uuid changed_by FK
+    }
+
+    PRICING_PILOT_ADMISSIONS {
+        uuid user_id PK,FK
+        uuid version_id FK
+        uuid grant_id
+        uuid admitted_by FK
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+
     AVAILABILITY {
         uuid id PK
         uuid provider_id FK
@@ -181,6 +272,7 @@ erDiagram
         varchar provider_response_status
         text provider_response_note
         timestamptz provider_response_updated_at
+        varchar provider_response_reason
         timestamptz created_at
         timestamptz updated_at
     }
@@ -571,11 +663,32 @@ erDiagram
     CATEGORIES ||--o{ CAMPAIGN_CATEGORIES : is_selected
     CAMPAIGNS ||--o{ CAMPAIGN_SERVICES : selects_services
     SERVICES ||--o{ CAMPAIGN_SERVICES : is_selected
+    SERVICES |o--o| PRICING_DECLARATIONS : declares_listing_price
+    QUOTES |o--o| PRICING_DECLARATIONS : declares_quote_price
+    CATEGORIES ||--o{ PRICING_DECLARATIONS : classifies_price
+    USERS ||--o{ PRICING_DECLARATIONS : confirms_or_reviews
+    SERVICES o|--o{ PRICING_DECLARATION_EVENTS : listing_price_history
+    QUOTES o|--o{ PRICING_DECLARATION_EVENTS : quote_price_history
+    PROVIDERS ||--o{ PRICING_DECLARATION_EVENTS : price_history
+    CATEGORIES o|--o{ PRICING_DECLARATION_EVENTS : price_event_category
+    SERVICE_REQUESTS ||--o| PRICING_DEMAND_EVENTS : first_submission
+    CATEGORIES o|--o{ PRICING_DEMAND_EVENTS : demand_category
+    USERS ||--o{ PRICING_APPROVAL_AUTHORITIES : holds_authority
+    USERS ||--o{ PRICING_REGISTRY_VERSIONS : creates_version
+    PRICING_REGISTRY_VERSIONS ||--o{ PRICING_REGISTRY_APPROVALS : approved_for
+    USERS ||--o{ PRICING_REGISTRY_APPROVALS : approves
+    PRICING_REGISTRY_VERSIONS o|--o| PRICING_REGISTRY_DEPLOYMENT : deployed_version
+    USERS o|--o{ PRICING_REGISTRY_DEPLOYMENT : changes_deployment
+    USERS ||--o| PRICING_PILOT_ADMISSIONS : admitted_user
+    PRICING_REGISTRY_VERSIONS ||--o{ PRICING_PILOT_ADMISSIONS : admits_under
+    USERS ||--o{ PRICING_PILOT_ADMISSIONS : admits
     PROVIDERS ||--o{ AVAILABILITY : schedules
 
     USERS ||--o{ SERVICE_REQUESTS : creates
     CATEGORIES o|--o{ SERVICE_REQUESTS : categorizes
     LOCATIONS ||--o{ SERVICE_REQUESTS : requested_at
+    PROVIDERS o|--o{ SERVICE_REQUESTS : addressed_to
+    SERVICES o|--o{ SERVICE_REQUESTS : requested_service
     SERVICE_REQUESTS ||--o{ SERVICE_REQUEST_ATTACHMENTS : carries
     USERS ||--o{ SERVICE_REQUEST_ATTACHMENTS : uploads
     SERVICE_REQUESTS ||--o{ QUOTES : receives
@@ -665,7 +778,50 @@ erDiagram
 - Campaign target junction rows cascade if a Campaign is physically deleted; referenced Categories, Services and the creator `USER` are restricted from deletion while referenced. V1 exposes no Campaign deletion endpoint.
 - A verification submission has at most one business snapshot. Its `submission_id` is both the primary key and a foreign key; existing submissions created before migration `021` may have no snapshot. Each snapshot records the business details and registered location captured for that application.
 - An `AI_CONVERSATION` belongs to one customer `USER` and cascades on user deletion. Each `AI_MESSAGES` assistant reply and each `AI_TOOL_EVENTS` row points to the user turn (`turn_id`) in the same conversation.
+- A `PRICING_DECLARATIONS` row records confirmed terms for exactly one Service listing or one Quote. `PRICING_DECLARATION_EVENTS` and `PRICING_DEMAND_EVENTS` are append-only observation history written by triggers; source deletion cascades and advances `PRICING_OBSERVATION_COVERAGE`. The registry tables (`PRICING_REGISTRY_*`, `PRICING_APPROVAL_AUTHORITIES`, `PRICING_PILOT_ADMISSIONS`) are dormant configuration; versions and approvals are immutable except one-way revocation.
+- A declined `SERVICE_REQUESTS` row may carry `provider_response_reason`, a preset decline code; it must be null for any other provider response.
 - Optional analytical/log targets use nullable foreign keys with `ON DELETE SET NULL` so logs can remain.
 - `SCHEMA_MIGRATIONS` is a technical table used only by the migration runner and has no business relationships.
 
 The SQL migrations define checks, unique pairs, partial indexes, and deletion actions that Mermaid cannot express directly.
+
+## Week 10 Pricing extension
+
+```mermaid
+erDiagram
+  SERVICES o|--o| PRICING_DECLARATIONS : "listing declaration"
+  QUOTES o|--o| PRICING_DECLARATIONS : "quote declaration"
+  CATEGORIES ||--o{ PRICING_DECLARATIONS : "binds category"
+  USERS ||--o{ PRICING_DECLARATIONS : "confirms or separately reviews"
+```
+
+Migration `028` requires exactly one of service_id/quote_id, not both. A declaration cannot establish current price authority after its bound amount/currency/category/revision changes. Review identity/reference stays private. This later extension is separate from the historical Week 3 table counts.
+
+Migration `029` adds prospective immutable observation events:
+
+```mermaid
+erDiagram
+  SERVICES o|--o{ PRICING_DECLARATION_EVENTS : "listing versions"
+  QUOTES o|--o{ PRICING_DECLARATION_EVENTS : "private quote versions"
+  PROVIDERS ||--o{ PRICING_DECLARATION_EVENTS : "owns source"
+  CATEGORIES o|--o{ PRICING_DECLARATION_EVENTS : "nullable category"
+  SERVICE_REQUESTS ||--o| PRICING_DEMAND_EVENTS : "first open submission"
+  CATEGORIES o|--o{ PRICING_DEMAND_EVENTS : "original submitted category"
+```
+
+`PRICING_OBSERVATION_COVERAGE` records two capture/retention start markers without business FKs. Source deletions cascade; category redaction and cascade deletion conservatively invalidate earlier analytical coverage. These events contain no invented past prices or backfilled demand.
+
+Migration `029` adds dormant approval authority and version lifecycle relationships:
+
+```mermaid
+erDiagram
+  USERS ||--o{ PRICING_APPROVAL_AUTHORITIES : "explicit purpose permission"
+  USERS ||--o{ PRICING_REGISTRY_VERSIONS : "drafts"
+  PRICING_REGISTRY_VERSIONS ||--o{ PRICING_REGISTRY_APPROVALS : "policy dataset pilot"
+  USERS ||--o{ PRICING_REGISTRY_APPROVALS : "separately approves"
+  PRICING_REGISTRY_VERSIONS o|--o| PRICING_REGISTRY_DEPLOYMENT : "disabled by default"
+  USERS ||--o| PRICING_PILOT_ADMISSIONS : "customer enrollment"
+  PRICING_REGISTRY_VERSIONS ||--o{ PRICING_PILOT_ADMISSIONS : "exact version"
+```
+
+`PRICING_REGISTRY_INSTALLATION` is an empty singleton-origin binding without business FKs. No authority, installation, version, approval or enrollment is seeded. Only the disabled deployment singleton exists. New demand events additionally record ingestion time; old availability remains unknown.

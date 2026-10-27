@@ -11,7 +11,7 @@ import { rememberConversation } from '../storage/aiRecent';
 import type { PublicResponse } from '../types/aiV3';
 const auth = vi.hoisted(() => ({ user: { id: 'account-a' } as { id: string } | null }));
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('../api/aiV3', () => ({ aiV3Api: { create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn() } }));
+vi.mock('../api/aiV3', () => ({ aiV3Api: { pricingCapabilities: vi.fn().mockResolvedValue(null), create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn() } }));
 const locations = vi.hoisted(() => ({ list: vi.fn() }));
 vi.mock('../api/locations', () => ({ locationsApi: locations }));
 vi.mock('../components/search/LocationAutocomplete', () => ({ LocationAutocomplete: () => <span>Optional service location</span> }));
@@ -21,7 +21,7 @@ function App({ route = '/customer/assistant' }: { route?: string }) {
   return <MemoryRouter initialEntries={[route]}><Routes><Route path="/customer/assistant/:conversationId?" element={<AssistantPage />} /></Routes></MemoryRouter>;
 }
 afterEach(() => cleanup());
-beforeEach(() => { vi.resetAllMocks(); localStorage.clear(); auth.user = { id: 'account-a' }; vi.mocked(aiV3Api.create).mockResolvedValue(conversation); vi.mocked(aiV3Api.submit).mockResolvedValue({ ...result, response }); vi.mocked(aiV3Api.get).mockResolvedValue(saved()); });
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(aiV3Api.pricingCapabilities).mockResolvedValue(null); localStorage.clear(); auth.user = { id: 'account-a' }; vi.mocked(aiV3Api.create).mockResolvedValue(conversation); vi.mocked(aiV3Api.submit).mockResolvedValue({ ...result, response }); vi.mocked(aiV3Api.get).mockResolvedValue(saved()); });
 describe('AI Assistant customer page', () => {
   it('opens empty without creating a conversation or fetching detail locations', () => {
     render(<App />); expect(screen.getByText('What can we help you with?')).toBeInTheDocument(); expect(aiV3Api.create).not.toHaveBeenCalled(); expect(locations.list).not.toHaveBeenCalled();

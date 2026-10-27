@@ -12,6 +12,7 @@ import { paymentsApi } from '../api/payments';
 import { useAuth } from '../auth/AuthContext';
 import type { AdminCustomerDetail, AdminCustomerListItem, AdminProviderDetail, AdminProviderListItem, AdminProviderOperationalStatus, AdminProviderVerificationStatus, Category, CustomerAccountStatus, MutableCustomerAccountStatus, Pagination, Payment, PaymentStatus, ProviderProfile, Service, ServiceStatus } from '../types/api';
 import { formatMinorCurrency } from '../utils/currency';
+import { categoryLabel } from '../utils/category';
 import { messageForError } from '../utils/errors';
 
 const EMPTY_PAGE: Pagination = { page: 1, limit: 20, total: 0, totalPages: 1 };
@@ -21,8 +22,27 @@ function pageFrom(value: string | null) {
   return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
+// Notices keep keys, raw errors and nested messages instead of text, so every
+// part of a notice is translated again after a language switch.
+type NoticeMessage = { key: string; values?: Record<string, string | number>; messages?: Record<string, NoticeMessage> } | { error: unknown };
+type Notice = NoticeMessage | NoticeMessage[];
+
+function messageText(message: NoticeMessage): string {
+  if ('error' in message) return messageForError(message.error);
+  const nested = Object.fromEntries(Object.entries(message.messages ?? {}).map(([name, part]) => [name, messageText(part)]));
+  return i18n.t(message.key as never, { ...message.values, ...nested }) as string;
+}
+
+function noticeText(notice: Notice) {
+  return (Array.isArray(notice) ? notice : [notice]).map(messageText).join(' ');
+}
+
 function readable(value: string) {
   return value.replace(/_/g, ' ');
+}
+
+function formatRating(value: number) {
+  return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
 }
 
 function formatDate(value: string | null) {
@@ -100,9 +120,9 @@ export function AdminCustomersPage() {
   const [customers, setCustomers] = useState<AdminCustomerListItem[]>([]);
   const [pagination, setPagination] = useState(EMPTY_PAGE);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<Notice | null>(null);
+  const [success, setSuccess] = useState<Notice | null>(null);
   const [busyCustomerIds, setBusyCustomerIds] = useState<Set<string>>(() => new Set());
   const [reloadVersion, setReloadVersion] = useState(0);
   const customerStatusLocks = useRef(new Set<string>());
@@ -111,7 +131,7 @@ export function AdminCustomersPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError('');
+    setLoading(true); setError(null);
     void adminCustomerApi.list({ page, limit: 10, status, q: q || undefined, signal: controller.signal })
       .then((response) => {
         const lastPage = Math.max(1, response.pagination.totalPages);
@@ -125,13 +145,13 @@ export function AdminCustomersPage() {
         }
         setCustomers(response.customers); setPagination(response.pagination);
       })
-      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+      .catch((caught) => { if (!controller.signal.aborted) setError(caught); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [page, q, reloadVersion, setSearch, status]);
 
   const applyFilters = (nextQuery: string, nextStatus?: CustomerAccountStatus) => {
-    setActionError(''); setSuccess('');
+    setActionError(null); setSuccess(null);
     const next = new URLSearchParams();
     const trimmed = nextQuery.trim();
     if (trimmed) next.set('q', trimmed);
@@ -143,7 +163,7 @@ export function AdminCustomersPage() {
     applyFilters(query, status);
   };
   const goToPage = (nextPage: number) => {
-    setActionError(''); setSuccess('');
+    setActionError(null); setSuccess(null);
     const next = new URLSearchParams(search);
     next.set('page', String(nextPage));
     setSearch(next);
@@ -157,18 +177,18 @@ export function AdminCustomersPage() {
 
     customerStatusLocks.current.add(customer.id);
     setBusyCustomerIds((current) => new Set(current).add(customer.id));
-    setActionError(''); setSuccess('');
+    setActionError(null); setSuccess(null);
     try {
       const response = await adminCustomerApi.updateStatus(customer.id, { accountStatus: targetStatus });
       setCustomers((current) => current.map((item) => item.id === customer.id ? response.customer : item));
-      setSuccess(t(targetStatus === 'suspended' ? 'admin.customers.suspendedSuccess' : 'admin.customers.reactivatedSuccess', { name: customer.displayName }));
+      setSuccess({ key: targetStatus === 'suspended' ? 'admin.customers.suspendedSuccess' : 'admin.customers.reactivatedSuccess', values: { name: customer.displayName } });
       setReloadVersion((current) => current + 1);
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'INVALID_STATUS_TRANSITION') {
-        setActionError(t('admin.customers.statusConflictList'));
+        setActionError({ key: 'admin.customers.statusConflictList' });
         setReloadVersion((current) => current + 1);
       } else {
-        setActionError(messageForError(caught));
+        setActionError({ error: caught });
       }
     } finally {
       customerStatusLocks.current.delete(customer.id);
@@ -187,8 +207,8 @@ export function AdminCustomersPage() {
       <label>{t('admin.customers.accountStatus')}<select value={status || ''} onChange={(event) => applyFilters(query, event.target.value ? event.target.value as CustomerAccountStatus : undefined)}><option value="">{t('admin.customers.allStatuses')}</option>{CUSTOMER_STATUSES.map((value) => <option key={value} value={value}>{t(`admin.status.account.${value}`)}</option>)}</select></label>
       <button className="admin-primary-action" type="submit">{t('admin.customers.search')}</button>
     </form>
-    {success && <p className="success" role="status">{success}</p>}
-    {actionError && <p className="error" role="alert">{actionError}</p>}
+    {success && <p className="success" role="status">{noticeText(success)}</p>}
+    {actionError && <p className="error" role="alert">{noticeText(actionError)}</p>}
     <PageState loading={loading} error={error} empty={!customers.length}>
       <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{t('admin.customers.columns.customer')}</th><th>{t('admin.customers.columns.account')}</th><th>{t('admin.customers.columns.roles')}</th><th>{t('admin.customers.columns.created')}</th><th>{t('admin.customers.columns.accountActions')}</th><th>{t('admin.customers.columns.action')}</th></tr></thead><tbody>{customers.map((customer) => {
         const targetStatus = nextCustomerAccountStatus(customer.accountStatus);
@@ -212,18 +232,18 @@ export function AdminCustomerDetailPage() {
   const [search] = useSearchParams();
   const [customer, setCustomer] = useState<AdminCustomerDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<Notice | null>(null);
+  const [success, setSuccess] = useState<Notice | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
   const statusUpdateLock = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError(''); setActionError(''); setSuccess(''); setCustomer(null);
+    setLoading(true); setError(null); setActionError(null); setSuccess(null); setCustomer(null);
     void adminCustomerApi.get(customerId, controller.signal)
       .then((response) => setCustomer(response.customer))
-      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+      .catch((caught) => { if (!controller.signal.aborted) setError(caught); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [customerId]);
@@ -236,25 +256,25 @@ export function AdminCustomerDetailPage() {
 
     statusUpdateLock.current = true;
     setStatusBusy(true);
-    setActionError('');
-    setSuccess('');
+    setActionError(null);
+    setSuccess(null);
     try {
       const response = await adminCustomerApi.updateStatus(customer.id, { accountStatus: targetStatus });
       setCustomer(response.customer);
-      setSuccess(t(targetStatus === 'suspended' ? 'admin.customerDetail.suspendedSuccess' : 'admin.customerDetail.reactivatedSuccess'));
+      setSuccess({ key: targetStatus === 'suspended' ? 'admin.customerDetail.suspendedSuccess' : 'admin.customerDetail.reactivatedSuccess' });
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'INVALID_STATUS_TRANSITION') {
-        let conflictMessage = t('admin.customerDetail.statusConflict');
+        const conflictMessage: NoticeMessage[] = [{ key: 'admin.customerDetail.statusConflict' }];
         try {
           const response = await adminCustomerApi.get(customer.id);
           setCustomer(response.customer);
-          conflictMessage += ` ${t('admin.customerDetail.latestLoaded')}`;
+          conflictMessage.push({ key: 'admin.customerDetail.latestLoaded' });
         } catch (refreshError) {
-          conflictMessage += ` ${t('admin.customerDetail.latestFailed', { error: messageForError(refreshError) })}`;
+          conflictMessage.push({ key: 'admin.customerDetail.latestFailed', messages: { error: { error: refreshError } } });
         }
         setActionError(conflictMessage);
       } else {
-        setActionError(messageForError(caught));
+        setActionError({ error: caught });
       }
     } finally {
       statusUpdateLock.current = false;
@@ -267,8 +287,8 @@ export function AdminCustomerDetailPage() {
   return <main className="admin-page"><div className="admin-shell">
     <Link className="back-link" to={`/admin/customers${listQuery ? `?${listQuery}` : ''}`}>← {t('admin.customerDetail.back')}</Link>
     <PageHeader eyebrow={t('admin.workspace')} title={t('admin.customerDetail.title')} copy={t('admin.customerDetail.copy')} />
-    {success && <p className="success" role="status">{success}</p>}
-    {actionError && <p className="error" role="alert">{actionError}</p>}
+    {success && <p className="success" role="status">{noticeText(success)}</p>}
+    {actionError && <p className="error" role="alert">{noticeText(actionError)}</p>}
     <PageState loading={loading} error={error} empty={!customer}>
       {customer && <div className="admin-provider-detail">
         <section className="admin-panel admin-provider-identity">
@@ -407,9 +427,9 @@ export function AdminProviderDetailPage() {
   const [search] = useSearchParams();
   const [provider, setProvider] = useState<AdminProviderDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<Notice | null>(null);
+  const [success, setSuccess] = useState<Notice | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
   const [publicProvider, setPublicProvider] = useState<ProviderProfile | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
@@ -418,10 +438,10 @@ export function AdminProviderDetailPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError(''); setActionError(''); setSuccess(''); setProvider(null);
+    setLoading(true); setError(null); setActionError(null); setSuccess(null); setProvider(null);
     void providerApi.getAdminProfile(providerId, controller.signal)
       .then((response) => setProvider(response.provider))
-      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+      .catch((caught) => { if (!controller.signal.aborted) setError(caught); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [providerId]);
@@ -453,25 +473,25 @@ export function AdminProviderDetailPage() {
 
     statusUpdateLock.current = true;
     setStatusBusy(true);
-    setActionError('');
-    setSuccess('');
+    setActionError(null);
+    setSuccess(null);
     try {
       const response = await providerApi.updateAdminOperationalStatus(provider.id, { operationalStatus: targetStatus });
       setProvider(response.provider);
-      setSuccess(t(targetStatus === 'suspended' ? 'admin.providerDetail.suspendedSuccess' : 'admin.providerDetail.resumedSuccess'));
+      setSuccess({ key: targetStatus === 'suspended' ? 'admin.providerDetail.suspendedSuccess' : 'admin.providerDetail.resumedSuccess' });
     } catch (caught) {
       if (caught instanceof ApiError && (caught.code === 'PROVIDER_STATE_CHANGED' || caught.status === 409)) {
-        let conflictMessage = t('admin.providerDetail.statusConflict');
+        const conflictMessage: NoticeMessage[] = [{ key: 'admin.providerDetail.statusConflict' }];
         try {
           const response = await providerApi.getAdminProfile(provider.id);
           setProvider(response.provider);
-          conflictMessage += ` ${t('admin.providerDetail.latestLoaded')}`;
+          conflictMessage.push({ key: 'admin.providerDetail.latestLoaded' });
         } catch (refreshError) {
-          conflictMessage += ` ${t('admin.providerDetail.latestFailed', { error: messageForError(refreshError) })}`;
+          conflictMessage.push({ key: 'admin.providerDetail.latestFailed', messages: { error: { error: refreshError } } });
         }
         setActionError(conflictMessage);
       } else {
-        setActionError(messageForError(caught));
+        setActionError({ error: caught });
       }
     } finally {
       statusUpdateLock.current = false;
@@ -486,13 +506,13 @@ export function AdminProviderDetailPage() {
 
     avatarDeleteLock.current = true;
     setAvatarBusy(true);
-    setActionError(''); setSuccess('');
+    setActionError(null); setSuccess(null);
     try {
       const response = await providerApi.removeAvatar(provider.id);
       setPublicProvider(response.provider);
-      setSuccess(t('admin.providerDetail.avatarRemoved'));
+      setSuccess({ key: 'admin.providerDetail.avatarRemoved' });
     } catch (caught) {
-      setActionError(messageForError(caught));
+      setActionError({ error: caught });
     } finally {
       avatarDeleteLock.current = false;
       setAvatarBusy(false);
@@ -508,8 +528,8 @@ export function AdminProviderDetailPage() {
   return <main className="admin-page"><div className="admin-shell">
     <Link className="back-link" to={`/admin/providers${listQuery ? `?${listQuery}` : ''}`}>← {t('admin.providerDetail.back')}</Link>
     <PageHeader eyebrow={t('admin.providerDetail.eyebrow')} title={t('admin.providerDetail.title')} copy={t('admin.providerDetail.copy')} />
-    {success && <p className="success" role="status">{success}</p>}
-    {actionError && <p className="error" role="alert">{actionError}</p>}
+    {success && <p className="success" role="status">{noticeText(success)}</p>}
+    {actionError && <p className="error" role="alert">{noticeText(actionError)}</p>}
     <PageState loading={loading} error={error} empty={!provider}>
       {provider && <div className="admin-provider-detail">
         <section className="admin-panel admin-provider-identity">
@@ -532,7 +552,7 @@ export function AdminProviderDetailPage() {
           <header><div><p className="admin-kicker">{t('admin.providerDetail.businessRecord')}</p><h2>{t('admin.providerDetail.recordDetails')}</h2></div></header>
           <dl className="admin-provider-detail-grid">
             <div><dt>{t('admin.providers.experience')}</dt><dd>{t('admin.providers.experienceYears', { years: provider.experienceYears })}</dd></div>
-            <div><dt>{t('admin.providers.rating')}</dt><dd>{provider.ratingCount ? t('admin.providerDetail.ratingReviews', { average: provider.ratingAverage.toFixed(1), count: provider.ratingCount }) : t('admin.providers.noRatings')}</dd></div>
+            <div><dt>{t('admin.providers.rating')}</dt><dd>{provider.ratingCount ? t('admin.providerDetail.ratingReviews', { average: formatRating(provider.ratingAverage), count: provider.ratingCount }) : t('admin.providers.noRatings')}</dd></div>
             <div><dt>{t('admin.providers.providerId')}</dt><dd>{provider.id}</dd></div>
             <div><dt>{t('admin.providers.userId')}</dt><dd>{provider.userId}</dd></div>
             <div><dt>{t('admin.providerDetail.created')}</dt><dd>{formatDate(provider.createdAt)}</dd></div>
@@ -576,17 +596,17 @@ export function AdminServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
   const [pagination, setPagination] = useState(EMPTY_PAGE);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<Notice | null>(null);
+  const [success, setSuccess] = useState<Notice | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [categoryError, setCategoryError] = useState('');
+  const [categoryError, setCategoryError] = useState<unknown>(null);
   const [providerQuery, setProviderQuery] = useState('');
   const [providerResults, setProviderResults] = useState<AdminProviderListItem[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<AdminProviderListItem | null>(null);
   const [providerNames, setProviderNames] = useState<Record<string, string>>({});
   const [providerSearchLoading, setProviderSearchLoading] = useState(false);
-  const [providerSearchError, setProviderSearchError] = useState('');
+  const [providerSearchError, setProviderSearchError] = useState<Notice | null>(null);
   const [showProviderResults, setShowProviderResults] = useState(false);
   const [busyServiceIds, setBusyServiceIds] = useState<Set<string>>(() => new Set());
   const [reloadVersion, setReloadVersion] = useState(0);
@@ -598,7 +618,7 @@ export function AdminServicesPage() {
     const controller = new AbortController();
     void providerApi.listCategories(controller.signal)
       .then((response) => setCategories(response.categories))
-      .catch((caught) => { if (!controller.signal.aborted) setCategoryError(messageForError(caught)); });
+      .catch((caught) => { if (!controller.signal.aborted) setCategoryError(caught); });
     return () => controller.abort();
   }, []);
 
@@ -624,7 +644,7 @@ export function AdminServicesPage() {
       .catch((caught) => {
         if (!controller.signal.aborted) {
           setSelectedProvider(null);
-          setProviderSearchError(t('admin.services.providerRestoreFailed', { error: messageForError(caught) }));
+          setProviderSearchError({ key: 'admin.services.providerRestoreFailed', messages: { error: { error: caught } } });
         }
       });
     return () => controller.abort();
@@ -632,7 +652,7 @@ export function AdminServicesPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError(''); setServices([]);
+    setLoading(true); setError(null); setServices([]);
     void providerApi.listAdminServices({ page, limit: 10, status, categoryId: categoryId || undefined, providerId: providerId || undefined, signal: controller.signal })
       .then((response) => {
         const lastPage = Math.max(1, response.pagination.totalPages);
@@ -646,7 +666,7 @@ export function AdminServicesPage() {
         }
         setServices(response.services); setPagination(response.pagination);
       })
-      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+      .catch((caught) => { if (!controller.signal.aborted) setError(caught); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [categoryId, page, providerId, reloadVersion, search, setSearch, status]);
@@ -660,7 +680,7 @@ export function AdminServicesPage() {
     nextCategoryId?: string;
     nextProviderId?: string;
   } = {}) => {
-    setActionError(''); setSuccess('');
+    setActionError(null); setSuccess(null);
     const next = new URLSearchParams();
     next.set('status', nextStatus);
     if (nextCategoryId) next.set('categoryId', nextCategoryId);
@@ -673,14 +693,14 @@ export function AdminServicesPage() {
     const q = providerQuery.trim();
     if (!q) {
       setProviderResults([]); setShowProviderResults(true);
-      setProviderSearchError(t('admin.services.providerSearchRequired'));
+      setProviderSearchError({ key: 'admin.services.providerSearchRequired' });
       return;
     }
     providerSearchController.current?.abort();
     const controller = new AbortController();
     providerSearchController.current = controller;
     const sequence = ++providerSearchSequence.current;
-    setProviderSearchLoading(true); setProviderSearchError(''); setShowProviderResults(true);
+    setProviderSearchLoading(true); setProviderSearchError(null); setShowProviderResults(true);
     try {
       const response = await providerApi.listAdminProfiles({ page: 1, limit: 10, q, signal: controller.signal });
       if (sequence !== providerSearchSequence.current) return;
@@ -692,7 +712,7 @@ export function AdminServicesPage() {
     } catch (caught) {
       if (!controller.signal.aborted && sequence === providerSearchSequence.current) {
         setProviderResults([]);
-        setProviderSearchError(messageForError(caught));
+        setProviderSearchError({ error: caught });
       }
     } finally {
       if (!controller.signal.aborted && sequence === providerSearchSequence.current) setProviderSearchLoading(false);
@@ -701,7 +721,7 @@ export function AdminServicesPage() {
 
   const chooseProvider = (provider: AdminProviderListItem) => {
     setSelectedProvider(provider); setProviderQuery(provider.businessName);
-    setShowProviderResults(false); setProviderSearchError('');
+    setShowProviderResults(false); setProviderSearchError(null);
     setProviderNames((current) => ({ ...current, [provider.id]: provider.businessName }));
     applyFilters({ nextProviderId: provider.id });
   };
@@ -709,7 +729,7 @@ export function AdminServicesPage() {
   const clearProvider = () => {
     providerSearchController.current?.abort();
     setSelectedProvider(null); setProviderQuery(''); setProviderResults([]);
-    setShowProviderResults(false); setProviderSearchError('');
+    setShowProviderResults(false); setProviderSearchError(null);
     applyFilters({ nextProviderId: '' });
   };
 
@@ -724,13 +744,13 @@ export function AdminServicesPage() {
     if (!window.confirm(t('admin.services.confirmDeactivate', { title: service.title }))) return;
     deactivateLocks.current.add(service.id);
     setBusyServiceIds((current) => new Set(current).add(service.id));
-    setActionError(''); setSuccess('');
+    setActionError(null); setSuccess(null);
     try {
       await providerApi.deactivateService(service.id);
-      setSuccess(t('admin.services.deactivatedSuccess', { title: service.title }));
+      setSuccess({ key: 'admin.services.deactivatedSuccess', values: { title: service.title } });
       setReloadVersion((current) => current + 1);
     } catch (caught) {
-      setActionError(messageForError(caught));
+      setActionError({ error: caught });
     } finally {
       deactivateLocks.current.delete(service.id);
       setBusyServiceIds((current) => {
@@ -742,26 +762,29 @@ export function AdminServicesPage() {
   const listParams = new URLSearchParams(search);
   listParams.set('status', status);
   const listQuery = listParams.toString();
-  const categoryName = (id: string) => categories.find((category) => category.id === id)?.name || t('admin.services.categoryFallback', { id: shortId(id) });
+  const categoryName = (id: string) => {
+    const category = categories.find((item) => item.id === id);
+    return category ? categoryLabel(category.name, category.slug) : t('admin.services.categoryFallback', { id: shortId(id) });
+  };
   const providerName = (id: string) => providerNames[id] || t('admin.services.providerFallback', { id: shortId(id) });
 
   return <main className="admin-page"><div className="admin-shell">
     <PageHeader eyebrow={t('admin.workspace')} title={t('admin.services.managementTitle')} copy={t('admin.services.managementCopy')} />
-    {success && <p className="success" role="status">{success}</p>}
-    {actionError && <p className="error" role="alert">{actionError}</p>}
+    {success && <p className="success" role="status">{noticeText(success)}</p>}
+    {actionError && <p className="error" role="alert">{noticeText(actionError)}</p>}
     <form className="admin-toolbar admin-service-toolbar" onSubmit={searchProviders}>
       <label>{t('admin.services.statusGroup')}<select value={status} onChange={(event) => applyFilters({ nextStatus: event.target.value as ServiceStatus })}>{SERVICE_STATUSES.map((value) => <option key={value} value={value}>{t(`admin.status.service.${value}`)}</option>)}</select></label>
-      <label>{t('admin.services.category')}<select value={categoryId} onChange={(event) => applyFilters({ nextCategoryId: event.target.value })}><option value="">{t('admin.services.allCategories')}</option>{categoryId && !categories.some((category) => category.id === categoryId) && <option value={categoryId}>{t('admin.services.selectedCategory', { id: shortId(categoryId) })}</option>}{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+      <label>{t('admin.services.category')}<select value={categoryId} onChange={(event) => applyFilters({ nextCategoryId: event.target.value })}><option value="">{t('admin.services.allCategories')}</option>{categoryId && !categories.some((category) => category.id === categoryId) && <option value={categoryId}>{t('admin.services.selectedCategory', { id: shortId(categoryId) })}</option>}{categories.map((category) => <option key={category.id} value={category.id}>{categoryLabel(category.name, category.slug)}</option>)}</select></label>
       <div className="admin-provider-filter">
         <label>{t('admin.services.providerSearch')}<input type="search" value={providerQuery} onChange={(event) => setProviderQuery(event.target.value)} placeholder={t('admin.services.providerSearchPlaceholder')} /></label>
         <button className="admin-secondary-action" type="submit" disabled={providerSearchLoading}>{providerSearchLoading ? t('admin.services.searching') : t('admin.services.findProvider')}</button>
         {selectedProvider && <div className="admin-selected-provider"><span><strong>{selectedProvider.businessName}</strong><small>{selectedProvider.ownerDisplayName}</small></span><button type="button" onClick={clearProvider}>{t('admin.services.clear')}</button></div>}
         {showProviderResults && <div className="admin-provider-results" role="listbox" aria-label={t('admin.services.providerResults')}>
-          {providerSearchLoading ? <p>{t('admin.services.searchingProviders')}</p> : providerSearchError ? <p className="error">{providerSearchError}</p> : providerResults.length ? providerResults.map((provider) => <button type="button" role="option" aria-selected={provider.id === providerId} key={provider.id} onClick={() => chooseProvider(provider)}><strong>{provider.businessName}</strong><small>{provider.ownerDisplayName} · {shortId(provider.id)}</small></button>) : <p>{t('admin.services.noProviders')}</p>}
+          {providerSearchLoading ? <p>{t('admin.services.searchingProviders')}</p> : providerSearchError ? <p className="error">{noticeText(providerSearchError)}</p> : providerResults.length ? providerResults.map((provider) => <button type="button" role="option" aria-selected={provider.id === providerId} key={provider.id} onClick={() => chooseProvider(provider)}><strong>{provider.businessName}</strong><small>{provider.ownerDisplayName} · {shortId(provider.id)}</small></button>) : <p>{t('admin.services.noProviders')}</p>}
         </div>}
       </div>
     </form>
-    {categoryError && <p className="error" role="alert">{t('admin.services.categoriesFailed', { error: categoryError })}</p>}
+    {categoryError != null && <p className="error" role="alert">{t('admin.services.categoriesFailed', { error: messageForError(categoryError) })}</p>}
     <PageState loading={loading} error={error} empty={!services.length}>
       <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{t('admin.services.columns.serviceProvider')}</th><th>{t('admin.services.category')}</th><th>{t('admin.services.columns.status')}</th><th>{t('admin.services.price')}</th><th>{t('admin.services.columns.actions')}</th><th>{t('admin.services.columns.deactivate')}</th></tr></thead><tbody>{services.map((service) => <tr key={service.id}>
         <td><strong>{service.title}</strong><small>{providerName(service.providerId)}</small></td>
@@ -785,9 +808,9 @@ export function AdminServiceDetailPage() {
   const [provider, setProvider] = useState<AdminProviderDetail | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<Notice | null>(null);
+  const [success, setSuccess] = useState<Notice | null>(null);
   const [saveBusy, setSaveBusy] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
   const [statusTarget, setStatusTarget] = useState<ServiceStatus | null>(null);
@@ -807,7 +830,7 @@ export function AdminServiceDetailPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError('');
+    setLoading(true); setError(null);
     void Promise.all([
       providerApi.getService(serviceId, controller.signal),
       providerApi.listCategories(controller.signal).catch(() => ({ categories: [] as Category[], pagination: EMPTY_PAGE })),
@@ -821,7 +844,7 @@ export function AdminServiceDetailPage() {
       } catch {
         if (!controller.signal.aborted) setProvider(null);
       }
-    }).catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+    }).catch((caught) => { if (!controller.signal.aborted) setError(caught); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [reloadVersion, serviceId]);
@@ -834,17 +857,17 @@ export function AdminServiceDetailPage() {
     const currency = form.currency.trim().toUpperCase();
     const skills = form.skills.split(',').map((value) => value.trim()).filter(Boolean);
     const price = Number(form.price);
-    if (title.length < 2 || title.length > 160) { setActionError(t('admin.serviceDetail.validation.name')); return; }
-    if (!description || description.length > 5000) { setActionError(t('admin.serviceDetail.validation.description')); return; }
-    if (!form.categoryId) { setActionError(t('admin.serviceDetail.validation.category')); return; }
-    if (!/^[A-Z]{3}$/.test(currency)) { setActionError(t('admin.serviceDetail.validation.currency')); return; }
-    if (!Number.isFinite(price) || price < 0) { setActionError(t('admin.serviceDetail.validation.price')); return; }
-    if (skills.length > 30 || skills.some((skill) => skill.length > 80)) { setActionError(t('admin.serviceDetail.validation.skills')); return; }
+    if (title.length < 2 || title.length > 160) { setActionError({ key: 'admin.serviceDetail.validation.name' }); return; }
+    if (!description || description.length > 5000) { setActionError({ key: 'admin.serviceDetail.validation.description' }); return; }
+    if (!form.categoryId) { setActionError({ key: 'admin.serviceDetail.validation.category' }); return; }
+    if (!/^[A-Z]{3}$/.test(currency)) { setActionError({ key: 'admin.serviceDetail.validation.currency' }); return; }
+    if (!Number.isFinite(price) || price < 0) { setActionError({ key: 'admin.serviceDetail.validation.price' }); return; }
+    if (skills.length > 30 || skills.some((skill) => skill.length > 80)) { setActionError({ key: 'admin.serviceDetail.validation.skills' }); return; }
 
     const priceMinor = Math.round(price * (10 ** currencyFractionDigits(currency)));
-    if (!Number.isSafeInteger(priceMinor)) { setActionError(t('admin.serviceDetail.validation.priceRange')); return; }
+    if (!Number.isSafeInteger(priceMinor)) { setActionError({ key: 'admin.serviceDetail.validation.priceRange' }); return; }
 
-    saveLock.current = true; setSaveBusy(true); setActionError(''); setSuccess('');
+    saveLock.current = true; setSaveBusy(true); setActionError(null); setSuccess(null);
     try {
       const response = await providerApi.updateService(service.id, {
         categoryId: form.categoryId,
@@ -855,9 +878,9 @@ export function AdminServiceDetailPage() {
         skills,
       });
       setService(response.service); loadForm(response.service);
-      setSuccess(t('admin.serviceDetail.saved'));
+      setSuccess({ key: 'admin.serviceDetail.saved' });
     } catch (caught) {
-      setActionError(messageForError(caught));
+      setActionError({ error: caught });
     } finally {
       saveLock.current = false; setSaveBusy(false);
     }
@@ -867,19 +890,19 @@ export function AdminServiceDetailPage() {
     if (!service || targetStatus === service.status || statusLock.current) return;
     if (!window.confirm(t(`admin.serviceDetail.confirm.${targetStatus}`, { title: service.title }))) return;
 
-    statusLock.current = true; setStatusBusy(true); setStatusTarget(targetStatus); setActionError(''); setSuccess('');
+    statusLock.current = true; setStatusBusy(true); setStatusTarget(targetStatus); setActionError(null); setSuccess(null);
     try {
       const response = targetStatus === 'inactive'
         ? await providerApi.deactivateService(service.id)
         : await providerApi.updateService(service.id, { status: targetStatus });
       setService(response.service); loadForm(response.service);
-      setSuccess(t('admin.serviceDetail.statusChanged', { status: t(`admin.status.service.${response.service.status}`) }));
+      setSuccess({ key: 'admin.serviceDetail.statusChanged', messages: { status: { key: `admin.status.service.${response.service.status}` } } });
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
-        setActionError(t('admin.serviceDetail.conflict', { error: messageForError(caught) }));
+        setActionError({ key: 'admin.serviceDetail.conflict', messages: { error: { error: caught } } });
         setReloadVersion((current) => current + 1);
       } else {
-        setActionError(messageForError(caught));
+        setActionError({ error: caught });
       }
     } finally {
       statusLock.current = false; setStatusBusy(false); setStatusTarget(null);
@@ -891,8 +914,8 @@ export function AdminServiceDetailPage() {
   return <main className="admin-page"><div className="admin-shell">
     <Link className="back-link" to={`/admin/services${listQuery ? `?${listQuery}` : ''}`}>← {t('admin.serviceDetail.back')}</Link>
     <PageHeader eyebrow={t('admin.serviceDetail.eyebrow')} title={t('admin.serviceDetail.title')} copy={t('admin.serviceDetail.copy')} />
-    {success && <p className="success" role="status">{success}</p>}
-    {actionError && <p className="error" role="alert">{actionError}</p>}
+    {success && <p className="success" role="status">{noticeText(success)}</p>}
+    {actionError && <p className="error" role="alert">{noticeText(actionError)}</p>}
     <PageState loading={loading} error={error} empty={!service}>
       {service && <div className="admin-provider-detail">
         <section className="admin-panel admin-provider-identity">
@@ -902,7 +925,7 @@ export function AdminServiceDetailPage() {
         </section>
         <section className="admin-panel">
           <header><div><p className="admin-kicker">{t('admin.serviceDetail.statusOverview')}</p><h2>{t('admin.serviceDetail.controls')}</h2></div></header>
-          <dl className="admin-provider-detail-list"><div><dt>{t('admin.services.columns.status')}</dt><dd><StatusChip status={service.status} tone={SERVICE_STATUS_CHIP[service.status]} /></dd></div><div><dt>{t('admin.services.price')}</dt><dd>{formatMinorCurrency(service.priceMinor, service.currency)}</dd></div><div><dt>{t('admin.services.category')}</dt><dd>{category?.name || shortId(service.categoryId)}</dd></div></dl>
+          <dl className="admin-provider-detail-list"><div><dt>{t('admin.services.columns.status')}</dt><dd><StatusChip status={service.status} tone={SERVICE_STATUS_CHIP[service.status]} /></dd></div><div><dt>{t('admin.services.price')}</dt><dd>{formatMinorCurrency(service.priceMinor, service.currency)}</dd></div><div><dt>{t('admin.services.category')}</dt><dd>{category ? categoryLabel(category.name, category.slug) : shortId(service.categoryId)}</dd></div></dl>
           <footer className="admin-row-actions admin-service-status-actions">
             {service.status !== 'active' && <button className="admin-primary-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('active')}>{statusTarget === 'active' ? t('admin.serviceDetail.activating') : t('admin.serviceDetail.activate')}</button>}
             {service.status !== 'draft' && <button className="admin-secondary-action" type="button" disabled={statusBusy} onClick={() => void changeStatus('draft')}>{statusTarget === 'draft' ? t('admin.serviceDetail.updating') : t('admin.serviceDetail.moveDraft')}</button>}
@@ -913,7 +936,7 @@ export function AdminServiceDetailPage() {
         <section className="admin-panel admin-provider-detail-wide">
           <header><div><p className="admin-kicker">{t('admin.serviceDetail.content')}</p><h2>{t('admin.serviceDetail.edit')}</h2></div></header>
           <form className="admin-service-form" onSubmit={saveService}>
-            <label>{t('admin.services.category')}<select value={form.categoryId} required onChange={(event) => setForm({ ...form, categoryId: event.target.value })}>{form.categoryId && !categories.some((item) => item.id === form.categoryId) && <option value={form.categoryId}>{t('admin.serviceDetail.currentCategory', { id: shortId(form.categoryId) })}</option>}<option value="">{t('admin.serviceDetail.selectCategory')}</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label>{t('admin.services.category')}<select value={form.categoryId} required onChange={(event) => setForm({ ...form, categoryId: event.target.value })}>{form.categoryId && !categories.some((item) => item.id === form.categoryId) && <option value={form.categoryId}>{t('admin.serviceDetail.currentCategory', { id: shortId(form.categoryId) })}</option>}<option value="">{t('admin.serviceDetail.selectCategory')}</option>{categories.map((item) => <option key={item.id} value={item.id}>{categoryLabel(item.name, item.slug)}</option>)}</select></label>
             <label>{t('admin.serviceDetail.name')}<input minLength={2} maxLength={160} required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
             <label className="admin-service-form-wide">{t('admin.serviceDetail.description')}<textarea rows={6} maxLength={5000} required value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
             <label>{t('admin.services.price')}<input type="number" min="0" step="any" required value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
@@ -924,47 +947,47 @@ export function AdminServiceDetailPage() {
         </section>
         <section className="admin-panel admin-provider-detail-wide">
           <header><div><p className="admin-kicker">{t('admin.serviceDetail.record')}</p><h2>{t('admin.serviceDetail.identifiers')}</h2></div></header>
-          <dl className="admin-provider-detail-grid"><div><dt>{t('admin.serviceDetail.serviceId')}</dt><dd>{service.id}</dd></div><div><dt>{t('admin.services.provider')}</dt><dd>{provider?.businessName || t('admin.serviceDetail.nameUnavailable')}<br />{service.providerId}</dd></div><div><dt>{t('admin.services.category')}</dt><dd>{category?.name || t('admin.serviceDetail.nameUnavailable')}<br />{service.categoryId}</dd></div><div><dt>{t('admin.providerDetail.created')}</dt><dd>{formatDate(service.createdAt)}</dd></div><div><dt>{t('admin.providerDetail.updated')}</dt><dd>{formatDate(service.updatedAt)}</dd></div><div><dt>{t('admin.serviceDetail.currency')}</dt><dd>{service.currency}</dd></div></dl>
+          <dl className="admin-provider-detail-grid"><div><dt>{t('admin.serviceDetail.serviceId')}</dt><dd>{service.id}</dd></div><div><dt>{t('admin.services.provider')}</dt><dd>{provider?.businessName || t('admin.serviceDetail.nameUnavailable')}<br />{service.providerId}</dd></div><div><dt>{t('admin.services.category')}</dt><dd>{category ? categoryLabel(category.name, category.slug) : t('admin.serviceDetail.nameUnavailable')}<br />{service.categoryId}</dd></div><div><dt>{t('admin.providerDetail.created')}</dt><dd>{formatDate(service.createdAt)}</dd></div><div><dt>{t('admin.providerDetail.updated')}</dt><dd>{formatDate(service.updatedAt)}</dd></div><div><dt>{t('admin.serviceDetail.currency')}</dt><dd>{service.currency}</dd></div></dl>
         </section>
       </div>}
     </PageState>
   </div></main>;
 }
 
-function adminReadError(error: unknown, resource: string) {
+function adminReadError(error: unknown, resource: 'profile' | 'records'): NoticeMessage {
   if (error instanceof ApiError) {
-    if (error.status === 404) return `${resource} was not found or is unavailable through this endpoint.`;
-    if (error.status === 403) return `You do not have permission to view ${resource.toLowerCase()}.`;
+    if (error.status === 404) return { key: `admin.credentials.readErrors.${resource}NotFound` };
+    if (error.status === 403) return { key: `admin.credentials.readErrors.${resource}Forbidden` };
   }
-  return messageForError(error);
+  return { error };
 }
 
 // A request is isolated by its resource key, so URL changes never display old
 // provider information while an effect for the new selection is starting.
 function useAdminRead<T>(key: string, read: (signal: AbortSignal) => Promise<T>) {
-  const [state, setState] = useState<{ key: string; data?: T; error: string; loading: boolean }>({ key, error: '', loading: !!key });
+  const [state, setState] = useState<{ key: string; data?: T; error: NoticeMessage | null; loading: boolean }>({ key, error: null, loading: !!key });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
-    setState({ key, error: '', loading: true });
+    setState({ key, error: null, loading: true });
     void read(controller.signal).then(data => {
-      if (!controller.signal.aborted) setState({ key, data, error: '', loading: false });
+      if (!controller.signal.aborted) setState({ key, data, error: null, loading: false });
     }).catch(error => {
-      if (!controller.signal.aborted) setState({ key, error: adminReadError(error, key.startsWith('provider:') ? 'Provider profile' : 'Credential records'), loading: false });
+      if (!controller.signal.aborted) setState({ key, error: adminReadError(error, key.startsWith('provider:') ? 'profile' : 'records'), loading: false });
     });
     return () => controller.abort();
     // The key includes every parameter that determines this read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, attempt]);
-  return { ...(state.key === key ? state : { loading: !!key, error: '', data: undefined }), retry: () => setAttempt(value => value + 1) };
+  return { ...(state.key === key ? state : { loading: !!key, error: null, data: undefined }), retry: () => setAttempt(value => value + 1) };
 }
 
 function credentialDate(value: string | null) {
   if (!value) return '—';
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const date = new Date(`${value}T00:00:00Z`);
-    return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('en-AU', { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+    return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat(formatLocale(), { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
   }
   return formatDate(value);
 }
@@ -1014,14 +1037,14 @@ export function AdminCredentialsPage() {
     <Link className="admin-secondary-action" to={`/admin/providers${listQuery.size ? `?${listQuery}` : ''}`}>{t('admin.credentials.backToProviders')}</Link>
     {!providerId ? <p className="admin-state">{t('admin.credentials.selectFromProviders')}</p> : <>
       <section aria-label={t('admin.credentials.providerInformation')}>
-        <PageState loading={profile.loading} error={profile.error} empty={false} retry={profile.retry}>
+        <PageState loading={profile.loading} error={profile.error && messageText(profile.error)} empty={false} retry={profile.retry}>
           {provider && <article className="admin-record-card"><h2>{provider.businessName}</h2><p>{provider.profileDescription || t('admin.providers.noDescription')}</p>
             <dl className="admin-facts"><div><dt>{t('admin.providers.experience')}</dt><dd>{t('admin.providers.experienceYears', { years: provider.experienceYears })}</dd></div><div><dt>{t('admin.credentials.providerVerificationStatus')}</dt><dd><StatusChip status={provider.verificationStatus} /></dd></div></dl>
           </article>}
         </PageState>
       </section>
       <section aria-label={t('admin.credentials.records')}><h2>{t('admin.credentials.records')}</h2>
-        <PageState loading={records.loading} error={records.error} empty={!credentials.length} retry={records.retry} emptyCopy={t('admin.credentials.emptyForProvider')}>
+        <PageState loading={records.loading} error={records.error && messageText(records.error)} empty={!credentials.length} retry={records.retry} emptyCopy={t('admin.credentials.emptyForProvider')}>
           <div className="admin-table-wrap" role="region" aria-label={t('admin.credentials.tableRegion')} tabIndex={0}>
             <table className="admin-table admin-credential-table"><caption>{t('admin.credentials.caption')}</caption><thead><tr><th scope="col">{t('admin.credentials.columns.credential')}</th><th scope="col">{t('admin.credentials.columns.issuer')}</th><th scope="col">{t('admin.credentials.columns.status')}</th><th scope="col">{t('admin.credentials.columns.issued')}</th><th scope="col">{t('admin.credentials.columns.expires')}</th><th scope="col">{t('admin.credentials.columns.details')}</th></tr></thead>
               <tbody>{credentials.map(credential => <tr key={credential.id}><td><strong>{credential.credentialName || t('admin.credentials.unnamed')}</strong><small>{t(`admin.credentialTypes.${credential.credentialTypeCode}`, { defaultValue: readable(credential.credentialTypeCode) })}</small></td><td>{credential.issuer || '—'}</td><td><StatusChip status={credential.verificationStatus} /></td><td>{credentialDate(credential.issueDate)}</td><td>{credentialDate(credential.expiryDate)}{credential.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(credential.expiryDate) && credential.expiryDate < today && <small>{t('admin.credentials.expiredNote')}</small>}</td><td><CredentialDetails credential={credential} />
@@ -1042,7 +1065,7 @@ const PAYMENT_CHIP: Record<PaymentStatus, string> = { pending: 'pending', author
 
 function processorName(processor: string) {
   if (processor === 'stripe') return 'Stripe';
-  if (processor === 'workshop_ai_mock') return 'Workshop AI Mock';
+  if (processor === 'workshop_ai_mock') return i18n.t('admin.payments.mockProcessor');
   return readable(processor);
 }
 
@@ -1055,14 +1078,14 @@ export function AdminPaymentsPage() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [pagination, setPagination] = useState(EMPTY_PAGE);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError(''); setPayments([]);
+    setLoading(true); setError(null); setPayments([]);
     void paymentsApi.list({ page, limit: 20, status, signal: controller.signal })
       .then((response) => { setPayments(response.payments); setPagination(response.pagination); })
-      .catch((caught) => { if (!controller.signal.aborted) setError(messageForError(caught)); })
+      .catch((caught) => { if (!controller.signal.aborted) setError(caught); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [page, status]);

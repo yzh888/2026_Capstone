@@ -1,0 +1,91 @@
+{
+  "title": "Size nasıl yardımcı olabiliriz?",
+  "intro": "Müşteriler ve yerel profesyoneller için yanıtlar ve pratik adımlar.",
+  "faqHeading": "Sıkça sorulan sorular",
+  "searchLabel": "Sorularda ara",
+  "searchPlaceholder": "Teklif veya rezervasyon yazmayı deneyin",
+  "allQuestions": "Tüm sorular",
+  "resultCount_one": "{{count}} soru bulundu",
+  "resultCount_other": "{{count}} soru bulundu",
+  "emptyTitle": "Eşleşen soru yok",
+  "emptyBody": "Farklı bir ifade deneyin veya tüm sorulara göz atın.",
+  "clearFilters": "Aramayı ve filtreleri temizle",
+  "contactHeading": "Destekle iletişime geçin",
+  "contactBody": "Sayfanın adını, ne yapmaya çalıştığınızı ve varsa hata mesajını yazın. Şifre, kart bilgisi veya kimlik belgesi paylaşmayın.",
+  "contactAction": "Destekle iletişime geçin →",
+  "opening": "Destek açılıyor…",
+  "notConfigured": "Doğrudan destek henüz kullanılamıyor. Yukarıdaki rehberleri ve sorun giderme yanıtlarını kullanabilirsiniz.",
+  "openFailedTitle": "Destek açılamadı",
+  "openFailedBody": "Lütfen tekrar deneyin veya bir e-posta ya da tarayıcı uygulamasının kullanılabilir olup olmadığını kontrol edin.",
+  "expandHint": "Yanıtı gösterir veya gizler",
+  "categories": {
+    "account": "Hesap ve erişim",
+    "customers": "Hizmet bulma ve rezervasyon",
+    "providers": "Hizmet sağlayıcılar için",
+    "troubleshooting": "Sorun giderme"
+  },
+  "faqs": {
+    "get-started": {
+      "question": "Nasıl başlarım?",
+      "answer": "Kaydol'u seçin, bilgilerinizi girin ve müşteri ya da hizmet sağlayıcı hesabını seçin. Müşteriler yerel hizmetleri arayabilir. Hizmet sağlayıcılar, hizmetlerini yönetmeden önce bir işletme profili tamamlar."
+    },
+    "sign-in": {
+      "question": "Giriş yapamıyorsam ne yapmalıyım?",
+      "answer": "E-posta adresinizi ve şifrenizi kontrol edip tekrar deneyin. Google kullanıyorsanız Google ile devam et'i seçin. Sunucuya ulaşılamıyorsa bağlantınızı kontrol edin. Şifrenizi veya doğrulama kodlarınızı asla paylaşmayın."
+    },
+    "find-service": {
+      "question": "Uygun bir hizmet sağlayıcıyı nasıl bulurum?",
+      "answer": "Müşteri olarak giriş yaptıktan sonra işi tarif etmek ve bir konum seçmek için Arama'yı kullanın. Mevcut hizmet bilgilerini, fiyatları, puanları ve doğrulama durumunu karşılaştırın. Yapay zekâ önerileri bir başlangıç noktasıdır; karar vermeden önce ayrıntıları inceleyin."
+    },
+    "request-quote": {
+      "question": "Talepler, teklifler ve rezervasyonlar nasıl işler?",
+      "answer": "İş ayrıntıları, konum ve tercih ettiğiniz zamanla bir hizmet talebi gönderin. Yanıtları Etkinliklerim bölümünde inceleyin ve ayrıntıları netleştirmek için Mesajlar'ı kullanın. Uygun bir teklifi kabul edin ve rezervasyon adımlarını izleyin. Teklifi kabul etmek ve rezervasyon oluşturmak ayrı adımlardır; rezervasyon onayını kontrol edin."
+    },
+    "manage-booking": {
+      "question": "Bir rezervasyonu veya ödemeyi nereden kontrol edebilirim?",
+      "answer": "Etkinliklerim'i açın ve Rezervasyonlar'ı seçin. Rezervasyon ayrıntıları mevcut durumunu ve yapılabilecek işlemleri gösterir. Varsa o rezervasyon için gösterilen ödeme işlemini kullanın. Bir ödemenin sonucu belirsizse tekrar denemeden önce rezervasyonu kontrol edin."
+    },
+    "provider-setup": {
+      "question": "Hizmet sağlayıcı profilime neler eklemeliyim?",
+      "answer": "İşletme bilgilerinizi, hizmet bölgelerinizi, hizmetlerinizi ve müsaitliğinizi Hesap bölümünde tamamlayın. Uygun olduğunda ilgili portfolyo öğelerini ve belgeleri ekleyin. Doğrulama ayrıca incelenir; bir belge yüklemek hizmet sağlayıcıyı otomatik olarak doğrulanmış yapmaz."
+    },
+    "provider-jobs": {
+      "question": "Müşteri taleplerine nasıl yanıt veririm?",
+      "answer": "İşlerim'i, ardından Talepler'i açın. Talep ayrıntılarını okuyun ve mevcut yanıt veya teklif işlemlerini kullanın. Netleştirmek için Mesajlar'ı kullanın. Müşteri rezervasyona geçmeden önce fiyatları, zamanlamayı ve hizmet ayrıntılarını açık tutun."
+    },
+    "provider-bookings": {
+      "question": "Kabul edilen işleri nereden yönetirim?",
+      "answer": "Planlanmış işleri ve durumlarını görmek için İşlerim'i, ardından Rezervasyonlar'ı açın. Mevcut aşamasında yapılabilecek işlemleri görmek için bir rezervasyonu açın. Müsaitliğinizi Hesap bölümünde güncel tutun."
+    },
+    "no-results": {
+      "question": "Neden hiç arama sonucu yok?",
+      "answer": "Daha geniş bir konum deneyin veya filtreleri kaldırın. Eşleşen sonuç olmaması talebin başarısız olduğu anlamına gelmez. Tekrar aramadan önce seçili kategoriyi ve konumu kontrol edin."
+    },
+    "connection": {
+      "question": "Bir sayfa yüklenmezse veya bağlantım koparsa ne olur?",
+      "answer": "Bağlantınızı kontrol edin ve varsa Tekrar dene'yi kullanın. Bir rezervasyon, ödeme veya mesaj işlemini tekrarlamadan önce zaten tamamlanıp tamamlanmadığını kontrol edin. Oturumunuzun süresi dolduysa tekrar giriş yapın. Yardım isterken şifre, ödeme kartı bilgisi veya kimlik belgesi göndermeyin."
+    }
+  },
+  "guides": {
+    "customer-guide": {
+      "title": "Müşteri rehberi",
+      "steps": {
+        "1": "Bir müşteri hesabı oluşturun ve giriş yapın.",
+        "2": "İşe ve konuma göre arayın; hizmet ve hizmet sağlayıcı ayrıntılarını karşılaştırın.",
+        "3": "Bir hizmet talebi gönderin ve teklifleri Etkinliklerim bölümünde inceleyin.",
+        "4": "Ayrıntıları Mesajlar'da netleştirin, uygun bir teklifi kabul edin ve rezervasyon adımlarını tamamlayın.",
+        "5": "Rezervasyon durumunu ve ödeme işlemlerini takip edin; tamamlanan bir rezervasyondan sonra değerlendirme bırakın."
+      }
+    },
+    "provider-guide": {
+      "title": "Hizmet sağlayıcı rehberi",
+      "steps": {
+        "1": "Bir hizmet sağlayıcı hesabı oluşturun ve işletme profilinizi tamamlayın.",
+        "2": "Hesap bölümünde hizmetlerinizi, hizmet bölgelerinizi, müsaitliğinizi ve ilgili belgelerinizi ekleyin.",
+        "3": "Müşteri taleplerini İşlerim bölümünde inceleyin ve mevcut işlemlerle yanıt verin.",
+        "4": "İş ayrıntılarını Mesajlar üzerinden teyit edin ve açık bir teklif gönderin.",
+        "5": "Planlanmış işleri Rezervasyonlar bölümünde yönetin ve müşterileri bilgilendirin."
+      }
+    }
+  }
+}

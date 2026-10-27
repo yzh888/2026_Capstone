@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
 import CustomerBookingsScreen from '@/src/screens/CustomerBookingsScreen';
 import CustomerRequestsScreen from '@/src/screens/CustomerRequestsScreen';
 import CustomerReferencesScreen from '@/src/screens/CustomerReferencesScreen';
+import { formatLocale } from '@/src/i18n';
 import { NotificationBell } from '@/src/screens/NotificationsScreen';
 import { customerActivityStyles as styles } from '@/src/styles';
 
@@ -21,13 +23,14 @@ function ActivityHeader({
   selected: ActivityTab;
   onSelect: (tab: ActivityTab) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.header}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>YOUR ACTIVITY</Text><Text style={styles.title}>My Activity</Text></View><NotificationBell /></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>{t('activity.eyebrow').toLocaleUpperCase(formatLocale())}</Text><Text style={styles.title}>{t('activity.title')}</Text></View><NotificationBell /></View>
       <Text style={styles.subtitle}>
-        Track your service requests and confirmed bookings.
+        {t('activity.copy')}
       </Text>
-      <View accessibilityRole="tablist" style={styles.segmentedControl}>
+      <View accessibilityLabel={t('activity.sections')} accessibilityRole="tablist" style={styles.segmentedControl}>
         {(['requests', 'bookings', 'references'] as const).map((tab) => {
           const active = selected === tab;
           return (
@@ -42,7 +45,7 @@ function ActivityHeader({
                 pressed && styles.segmentPressed,
               ]}>
               <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                {tab === 'requests' ? 'Requests' : tab === 'bookings' ? 'Bookings' : 'References'}
+                {t(`activity.${tab}`)}
               </Text>
             </Pressable>
           );

@@ -44,7 +44,10 @@ function BookingNotFound() {
 }
 
 const AssistantPage = lazy(() => import('./pages/AssistantPage').then(module => ({ default: module.AssistantPage })));
-function AssistantRoute() { return <Suspense fallback={<LoadingScreen message="Loading your assistant…" />}><AssistantPage /></Suspense>; }
+function AssistantRoute() {
+  const { t } = useTranslation();
+  return <Suspense fallback={<LoadingScreen message={t('loadingAssistant')} />}><AssistantPage /></Suspense>;
+}
 
 function HomeRedirect() {
   const auth = useAuth();

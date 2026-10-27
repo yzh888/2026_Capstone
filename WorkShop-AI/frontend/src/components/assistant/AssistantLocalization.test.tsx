@@ -12,7 +12,7 @@ import type { AiRecommendation, CaveatCode, GroundedResponse, PublicResponse } f
 
 const auth = vi.hoisted(() => ({ user: { id: 'account-a' } as { id: string } | null }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('../../api/aiV3', () => ({ aiV3Api: { create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn() } }));
+vi.mock('../../api/aiV3', () => ({ aiV3Api: { pricingCapabilities: vi.fn().mockResolvedValue(null), create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn() } }));
 vi.mock('../../api/locations', () => ({ locationsApi: { list: vi.fn() } }));
 vi.mock('../search/LocationAutocomplete', () => ({ LocationAutocomplete: () => <span>Optional service location</span> }));
 
@@ -41,7 +41,7 @@ function expectNoRequestsRepeated() {
 }
 
 beforeEach(() => {
-  vi.resetAllMocks(); localStorage.clear(); auth.user = { id: 'account-a' };
+  vi.resetAllMocks(); vi.mocked(aiV3Api.pricingCapabilities).mockResolvedValue(null); localStorage.clear(); auth.user = { id: 'account-a' };
   vi.mocked(aiV3Api.create).mockResolvedValue(conversation);
   vi.mocked(aiV3Api.submit).mockResolvedValue({ ...result, response: clarification });
   vi.mocked(aiV3Api.get).mockResolvedValue(saved(clarification));

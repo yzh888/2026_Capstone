@@ -109,12 +109,19 @@ const locationListQuerySchema = paginatedQuery({
 
 const providerIdParamsSchema = idParams('providerId');
 const serviceAreaParamsSchema = idParams();
+// Exactly one location source: a verified Geoapify selection (preferred), or an
+// existing public location that already has trusted coordinates.
 const createServiceAreaBodySchema = z
   .object({
-    locationId: uuidSchema,
+    locationId: uuidSchema.optional(),
+    selectionToken: z.string().trim().min(1).max(8192).optional(),
     radiusKm: z.number().positive().max(10_000),
   })
-  .strict();
+  .strict()
+  .refine(
+    (body) => (body.locationId === undefined) !== (body.selectionToken === undefined),
+    { message: 'Provide either locationId or selectionToken, not both.', path: ['selectionToken'] },
+  );
 const updateServiceAreaBodySchema = z
   .object({ radiusKm: z.number().positive().max(10_000) })
   .strict();

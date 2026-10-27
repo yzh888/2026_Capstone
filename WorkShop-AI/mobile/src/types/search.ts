@@ -77,6 +77,19 @@ export interface SearchResult {
   rank?: number;
   finalScore?: number;
   rankingReasons?: string[];
+  rankingReasonCodes?: ServerTextCode[];
+}
+
+/** A stable code (with values) for server text, so it can be shown in the user's language. */
+export interface ServerTextCode {
+  code: string | null;
+  params?: Record<string, number | string>;
+}
+
+export interface SuggestedSearch {
+  code?: string;
+  label: string;
+  query: string;
 }
 
 export interface SearchResponse {
@@ -89,9 +102,11 @@ export interface RecommendationResponse extends SearchResponse {
   userId: string | null;
   recommendationMethod: 'ai_v2';
   needsClarification: boolean;
+  messageCode?: string;
   message: string;
   clarificationQuestion: string | null;
-  suggestedQueries: { label: string; query: string }[];
+  clarificationQuestionCode?: string | null;
+  suggestedQueries: SuggestedSearch[];
   semanticConfidence?: number;
   parsedRequest: {
     categorySlug: string | null;

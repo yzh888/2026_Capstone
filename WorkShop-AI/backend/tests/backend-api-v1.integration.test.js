@@ -161,7 +161,7 @@ describe('Backend API V1 marketplace flow', () => {
       countryCode: 'au',
       city: 'Sydney',
       district: 'Parramatta',
-      address: '1 Test Street',
+      // Providers may not publish address text on a shared location.
       latitude: -33.815,
       longitude: 151.001,
     };
@@ -989,7 +989,10 @@ describe('Backend API V1 marketplace flow', () => {
       .send({
         countryCode: 'AU',
         city: 'Sydney',
-        address: 'Suspension Guard Test Location',
+        district: 'Suspension Guard Test Location',
+        // A service area requires a location with coordinates.
+        latitude: -33.87,
+        longitude: 151.21,
       });
     expect(spareLocation.status).toBe(201);
 

@@ -1,0 +1,16 @@
+{"id":"en-positive-1","text":"The provider arrived on time, explained the repair clearly and did great work.","sentiment":"positive","complaints":[],"strengths":["punctuality","communication","service quality"]}
+{"id":"en-positive-2","text":"Friendly, professional service at a fair price. I would use them again.","sentiment":"positive","complaints":[],"strengths":["professionalism","price"]}
+{"id":"en-positive-3","text":"The cleaner left the kitchen clean and tidy.","sentiment":"positive","complaints":[],"strengths":["cleanliness"]}
+{"id":"en-positive-4","text":"Reliable provider who showed up as promised and fixed the problem.","sentiment":"positive","complaints":[],"strengths":["reliability","service quality"]}
+{"id":"en-negative-1","text":"The provider was late, rude and overcharged me. The repair was terrible.","sentiment":"negative","complaints":["punctuality","professionalism","price","service quality"],"strengths":[]}
+{"id":"en-negative-2","text":"They never arrived and did not reply to my messages.","sentiment":"negative","complaints":["punctuality","communication","reliability"],"strengths":[]}
+{"id":"en-negative-3","text":"The room was still dirty and the job was careless.","sentiment":"negative","complaints":["cleanliness","professionalism","service quality"],"strengths":[]}
+{"id":"en-negative-4","text":"The appliance was not fixed and the price was too expensive.","sentiment":"negative","complaints":["service quality","price"],"strengths":[]}
+{"id":"en-mixed-1","text":"The repair was excellent and the provider was friendly, but they arrived very late.","sentiment":"mixed","complaints":["punctuality"],"strengths":["service quality","professionalism"]}
+{"id":"en-mixed-2","text":"They explained everything clearly, but the cost was expensive.","sentiment":"mixed","complaints":["price"],"strengths":["communication"]}
+{"id":"en-mixed-3","text":"The price was fair, but the provider was rude.","sentiment":"mixed","complaints":["professionalism"],"strengths":["price"]}
+{"id":"en-neutral-1","text":"The appointment took place on Tuesday afternoon.","sentiment":"neutral","complaints":[],"strengths":[]}
+{"id":"en-neutral-2","text":"A provider visited the property and inspected the sink.","sentiment":"neutral","complaints":[],"strengths":[]}
+{"id":"zh-positive-1","text":"师傅很准时，价格合理，我非常满意。","sentiment":"positive","complaints":[],"strengths":["punctuality","price"]}
+{"id":"zh-negative-1","text":"师傅迟到，而且价格太贵，最后也没有修好。","sentiment":"negative","complaints":["punctuality","price","service quality"],"strengths":[]}
+{"id":"zh-neutral-1","text":"师傅周二下午来看了设备。","sentiment":"neutral","complaints":[],"strengths":[]}

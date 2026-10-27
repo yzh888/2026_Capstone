@@ -1,3 +1,4 @@
+import i18n, { formatLocale } from '../i18n';
 import { assistantSchedule } from './assistantSchedule';
 
 // Quote preferences use the project's Sydney business zone, never the device zone.
@@ -8,7 +9,6 @@ export const TIME_WINDOWS = [
   { value: '15:00', end: '18:00', label: '15:00–18:00' },
   { value: '18:00', end: '21:00', label: '18:00–21:00' },
 ] as const;
-export const WINDOW_HINT = 'Choose a preferred 3-hour window. Your provider will confirm the final schedule.';
 
 export function businessDate(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: QUOTE_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
@@ -33,23 +33,25 @@ export function windowAvailable(date: string, window: string, now = Date.now()) 
   const interval = preferredInterval(date, window);
   return Boolean(interval && Date.parse(interval.preferredStartAt) > now);
 }
+// Validation results are translation keys, so a visible message follows a language switch.
+const VALIDATION = 'requests.createSheet.validation';
 export function preferenceErrors(date: string, window: string, now = Date.now()) {
   const errors: { preferredDate?: string; preferredWindow?: string } = {};
-  if (!date) errors.preferredDate = 'Choose a preferred date.';
-  else if (!validDate(date)) errors.preferredDate = 'Choose a valid preferred date.';
-  else if (date < businessDate(new Date(now))) errors.preferredDate = 'Preferred date cannot be in the past.';
-  if (!window) errors.preferredWindow = 'Choose a preferred time window.';
-  else if (!windowAvailable(date, window, now)) errors.preferredWindow = 'This preferred window has already started or is invalid. Choose another window.';
+  if (!date) errors.preferredDate = `${VALIDATION}.dateRequired`;
+  else if (!validDate(date)) errors.preferredDate = `${VALIDATION}.dateInvalid`;
+  else if (date < businessDate(new Date(now))) errors.preferredDate = `${VALIDATION}.datePast`;
+  if (!window) errors.preferredWindow = `${VALIDATION}.windowRequired`;
+  else if (!windowAvailable(date, window, now)) errors.preferredWindow = `${VALIDATION}.windowInvalid`;
   return errors;
 }
 export function formatPreference(date: string, window: string) {
   const interval = preferredInterval(date, window);
-  if (!interval) return 'Choose a preferred date and time window.';
-  const day = new Intl.DateTimeFormat('en-AU', { timeZone: QUOTE_TIMEZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(interval.preferredStartAt));
+  if (!interval) return i18n.t('requests.createSheet.choosePreference');
+  const day = new Intl.DateTimeFormat(formatLocale(), { timeZone: QUOTE_TIMEZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(interval.preferredStartAt));
   return `${day}, ${TIME_WINDOWS.find(item => item.value === window)!.label} (${QUOTE_TIMEZONE})`;
 }
 export function serviceTitleError(title: string) {
-  if (typeof title !== 'string') return 'This service has no name. Choose another service.';
+  if (typeof title !== 'string') return `${VALIDATION}.serviceNameMissing`;
   const value = title.trim();
-  return !value ? 'This service has no name. Choose another service.' : value.length > 4000 ? 'This service name exceeds 4,000 characters. Choose another service.' : undefined;
+  return !value ? `${VALIDATION}.serviceNameMissing` : value.length > 4000 ? `${VALIDATION}.serviceNameTooLong` : undefined;
 }

@@ -46,7 +46,10 @@ async function deactivateService(request, response) {
 }
 
 async function createLocation(request, response) {
-  const location = await marketplaceService.createLocation(request.validated.body);
+  const location = await marketplaceService.createLocation(
+    request.validated.body,
+    request.auth.roles,
+  );
   response.status(201).json({ location });
 }
 

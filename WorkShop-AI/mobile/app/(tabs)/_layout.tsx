@@ -1,5 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Tabs } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HapticTab } from '@/components/haptic-tab';
@@ -9,6 +10,7 @@ import { useSupport } from '@/src/context/SupportContext';
 
 export default function CustomerTabLayout() {
   const { unreadActivityCount, unreadMessageCount } = useSupport();
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, spacing.xs);
   const tabBarHeight = 58 + bottomInset;
@@ -41,8 +43,8 @@ export default function CustomerTabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarAccessibilityLabel: 'Customer home',
+          title: t('tabs.home'),
+          tabBarAccessibilityLabel: t('tabs.customerHomeLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="home" size={size} />
           ),
@@ -51,9 +53,9 @@ export default function CustomerTabLayout() {
       <Tabs.Screen
         name="activity"
         options={{
-          title: 'My Activity',
-          tabBarBadge: unreadActivityCount ? (unreadActivityCount > 99 ? '99+' : unreadActivityCount) : undefined,
-          tabBarAccessibilityLabel: 'My requests and bookings',
+          title: t('tabs.myActivity'),
+          tabBarBadge: unreadActivityCount ? (unreadActivityCount > 99 ? t('tabs.badgeOverflow') : unreadActivityCount) : undefined,
+          tabBarAccessibilityLabel: t('tabs.customerActivityLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="assignment" size={size} />
           ),
@@ -62,8 +64,8 @@ export default function CustomerTabLayout() {
       <Tabs.Screen
         name="search"
         options={{
-          title: 'Search',
-          tabBarAccessibilityLabel: 'Search services',
+          title: t('tabs.search'),
+          tabBarAccessibilityLabel: t('tabs.searchLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="search" size={size} />
           ),
@@ -72,9 +74,9 @@ export default function CustomerTabLayout() {
       <Tabs.Screen
         name="messages"
         options={{
-          title: 'Messages',
-          tabBarBadge: unreadMessageCount ? (unreadMessageCount > 99 ? '99+' : unreadMessageCount) : undefined,
-          tabBarAccessibilityLabel: 'Customer messages',
+          title: t('tabs.messages'),
+          tabBarBadge: unreadMessageCount ? (unreadMessageCount > 99 ? t('tabs.badgeOverflow') : unreadMessageCount) : undefined,
+          tabBarAccessibilityLabel: t('tabs.customerMessagesLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="chat-bubble-outline" size={size} />
           ),
@@ -83,8 +85,8 @@ export default function CustomerTabLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile',
-          tabBarAccessibilityLabel: 'Customer profile',
+          title: t('tabs.profile'),
+          tabBarAccessibilityLabel: t('tabs.customerProfileLabel'),
           tabBarIcon: ({ color, size }) => (
             <MaterialIcons color={color} name="person" size={size} />
           ),

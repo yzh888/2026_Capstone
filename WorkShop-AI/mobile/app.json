@@ -9,7 +9,13 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.mygroup.workshopai"
+      "bundleIdentifier": "com.mygroup.workshopai",
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
+    },
+    "locales": {
+      "tr": "./languages/tr.json"
     },
     "android": {
       "package": "com.mygroup.workshopai",
