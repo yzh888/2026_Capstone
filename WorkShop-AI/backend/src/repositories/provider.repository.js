@@ -1,4 +1,5 @@
 const { getPool } = require('../config/database');
+const { FIELDS, decryptField, encryptField } = require('../utils/field-encryption');
 
 function queryable(client) {
   return client || getPool();
@@ -35,8 +36,8 @@ function mapBusinessDetails(row) {
     tradeName: row.trade_name,
     registeredBrandName: row.registered_brand_name,
     taxOffice: row.tax_office,
-    taxNumber: row.tax_number,
-    mersisNumber: row.mersis_number,
+    taxNumber: decryptField(row.tax_number, FIELDS.TAX_NUMBER, row.provider_id),
+    mersisNumber: decryptField(row.mersis_number, FIELDS.MERSIS_NUMBER, row.provider_id),
     kepAddress: row.kep_address,
     registeredLocationId: row.registered_location_id,
     createdAt: row.created_at,
@@ -321,8 +322,8 @@ async function putProviderBusinessDetails(
       details.tradeName,
       details.registeredBrandName,
       details.taxOffice,
-      details.taxNumber,
-      details.mersisNumber,
+      encryptField(details.taxNumber, FIELDS.TAX_NUMBER, providerId),
+      encryptField(details.mersisNumber, FIELDS.MERSIS_NUMBER, providerId),
       details.kepAddress,
       details.registeredLocationId,
     ],

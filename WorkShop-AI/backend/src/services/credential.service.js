@@ -376,6 +376,7 @@ async function updateCredential(
         credentialId,
         changes,
         client,
+        providerId,
       );
 
     if (!updatedCredential) {

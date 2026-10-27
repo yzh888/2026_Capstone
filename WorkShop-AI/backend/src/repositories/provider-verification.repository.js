@@ -1,4 +1,5 @@
 const { getPool } = require('../config/database');
+const { FIELDS, decryptField } = require('../utils/field-encryption');
 
 function queryable(client) {
   return client || getPool();
@@ -415,8 +416,8 @@ async function findBusinessDetailsByProviderId(
     tradeName: row.trade_name,
     registeredBrandName: row.registered_brand_name,
     taxOffice: row.tax_office,
-    taxNumber: row.tax_number,
-    mersisNumber: row.mersis_number,
+    taxNumber: decryptField(row.tax_number, FIELDS.TAX_NUMBER, providerId),
+    mersisNumber: decryptField(row.mersis_number, FIELDS.MERSIS_NUMBER, providerId),
     kepAddress: row.kep_address,
     registeredLocationId: row.registered_location_id,
     createdAt: row.created_at,
@@ -431,24 +432,27 @@ async function findSubmissionSnapshot(
   const result = await queryable(client).query(
     `
       SELECT
-        business_name,
-        profile_description,
-        experience_years,
-        entity_type,
-        commercial_status,
-        legal_name,
-        trade_name,
-        registered_brand_name,
-        tax_office,
-        tax_number,
-        mersis_number,
-        kep_address,
-        registered_location_id,
-        business_details_created_at,
-        business_details_updated_at,
-        captured_at
-      FROM provider_verification_snapshots
-      WHERE submission_id = $1
+        snapshot.business_name,
+        snapshot.profile_description,
+        snapshot.experience_years,
+        snapshot.entity_type,
+        snapshot.commercial_status,
+        snapshot.legal_name,
+        snapshot.trade_name,
+        snapshot.registered_brand_name,
+        snapshot.tax_office,
+        snapshot.tax_number,
+        snapshot.mersis_number,
+        snapshot.kep_address,
+        snapshot.registered_location_id,
+        snapshot.business_details_created_at,
+        snapshot.business_details_updated_at,
+        snapshot.captured_at,
+        submission.provider_id
+      FROM provider_verification_snapshots snapshot
+      JOIN provider_verification_submissions submission
+        ON submission.id = snapshot.submission_id
+      WHERE snapshot.submission_id = $1
     `,
     [submissionId],
   );
@@ -467,8 +471,10 @@ async function findSubmissionSnapshot(
       tradeName: row.trade_name,
       registeredBrandName: row.registered_brand_name,
       taxOffice: row.tax_office,
-      taxNumber: row.tax_number,
-      mersisNumber: row.mersis_number,
+      // The snapshot holds ciphertext copied from provider_business_details,
+      // which is bound to the provider that owns the submission.
+      taxNumber: decryptField(row.tax_number, FIELDS.TAX_NUMBER, row.provider_id),
+      mersisNumber: decryptField(row.mersis_number, FIELDS.MERSIS_NUMBER, row.provider_id),
       kepAddress: row.kep_address,
       registeredLocationId: row.registered_location_id,
       createdAt: row.business_details_created_at,
@@ -526,7 +532,7 @@ async function listSubmissionCredentials(
     credentialTypeCode: row.credential_type_code,
     credentialName: row.credential_name,
     issuer: row.issuer,
-    credentialNumber: row.credential_number,
+    credentialNumber: decryptField(row.credential_number, FIELDS.CREDENTIAL_NUMBER, row.provider_id),
     issueDate: row.issue_date,
     expiryDate: row.expiry_date,
     verificationStatus: row.verification_status,

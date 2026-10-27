@@ -3,7 +3,7 @@ dns.setDefaultResultOrder('ipv4first');
 const { app } = require('./app');
 const { initializeAiV3 } = require('./ai-v3');
 const { closePool } = require('./config/database');
-const { serverConfig } = require('./config/env');
+const { getFieldEncryptionConfig, serverConfig } = require('./config/env');
 const { attachRealtime, closeRealtime } = require('./realtime/realtime.server');
 const { startNotificationJobs, stopNotificationJobs } = require('./jobs/notification-reminders');
 const { startReviewAnalysisWorker, stopReviewAnalysisWorker } = require('./jobs/review-analysis');
@@ -13,6 +13,10 @@ let server;
 let shuttingDown = false;
 
 async function start() {
+  // Fail before listening if sensitive-field encryption is not configured, so a
+  // missing key never surfaces later as a failed write or read.
+  getFieldEncryptionConfig();
+
   // A controlled error_code keeps the rest of the API running with AI V3
   // unavailable. An unexpected rejection stops startup before listen.
   const aiV3 = await initializeAiV3();
