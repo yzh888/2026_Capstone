@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   FlatList,
@@ -22,9 +23,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { bookingsApi } from '@/src/api/bookings';
-import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
+import { failureMessage } from '@/src/components/provider/providerLabels';
 import {
   BookingCard,
   BOOKING_STATUS_FILTERS,
@@ -34,6 +35,7 @@ import { colors, spacing } from '@/src/theme';
 import type { Booking, BookingStatus } from '@/src/types/bookings';
 import type { Pagination } from '@/src/types/search';
 import type { ServiceRequest } from '@/src/types/serviceRequests';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
 
 const PAGE_SIZE = 10;
 
@@ -41,12 +43,12 @@ interface ProviderBookingsScreenProps {
   header?: ReactNode;
 }
 
-function bookingListError(error: unknown) {
-  if (error instanceof ApiError) return error.message;
-  return 'Unable to load your provider bookings. Check your connection and try again.';
+function bookingListError(error: unknown): UserMessage {
+  return failureMessage(error, 'providerWorkspace.bookingList.loadFailed');
 }
 
 export default function ProviderBookingsScreen({ header }: ProviderBookingsScreenProps) {
+  const { t } = useTranslation();
   const tabBarHeight = useBottomTabBarHeight();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
@@ -55,7 +57,7 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
   const [requests, setRequests] = useState(new Map<string, ServiceRequest>());
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
@@ -102,7 +104,7 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
     async (signal?: AbortSignal, background = false) => {
       if (firstPageFlight.current) return firstPageFlight.current;
       if (!background) setScreenStatus('loading');
-      setErrorMessage('');
+      setErrorMessage(null);
       const task = (async () => {
         try {
           const { provider } = await marketplaceApi.currentProvider(signal);
@@ -182,7 +184,7 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
 
     loadingMoreRef.current = true;
     setLoadingMore(true);
-    setErrorMessage('');
+    setErrorMessage(null);
     try {
       const result = await fetchProviderPage(pagination.page + 1, providerId);
       setBookings((current) => [
@@ -209,11 +211,9 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
     <SafeAreaView edges={['top']} style={styles.safe}>
       {header ?? (
         <View style={styles.header}>
-          <Text style={styles.eyebrow}>PROVIDER SCHEDULE</Text>
-          <Text style={styles.title}>Bookings</Text>
-          <Text style={styles.subtitle}>
-            Track bookings created from your accepted quotes.
-          </Text>
+          <Text style={styles.eyebrow}>{t('providerWorkspace.bookingList.kicker')}</Text>
+          <Text style={styles.title}>{t('bookings.list.title')}</Text>
+          <Text style={styles.subtitle}>{t('providerWorkspace.bookingList.subtitle')}</Text>
         </View>
       )}
 
@@ -227,7 +227,7 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
           return (
             <Pressable
               accessibilityRole="button"
-              key={filter.label}
+              key={filter.labelKey}
               onPress={() => setStatusFilter(filter.value)}
               style={[styles.filterChip, selected && styles.filterChipSelected]}>
               <Text
@@ -235,7 +235,7 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
                   styles.filterChipText,
                   selected && styles.filterChipTextSelected,
                 ]}>
-                {filter.label}
+                {t(filter.labelKey)}
               </Text>
             </Pressable>
           );
@@ -245,18 +245,18 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
       {screenStatus === 'loading' ? (
         <View style={styles.centerState}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Loading provider bookings…</Text>
+          <Text style={styles.stateTitle}>{t('providerWorkspace.bookingList.loading')}</Text>
         </View>
       ) : screenStatus === 'error' ? (
         <View style={styles.centerState}>
           <MaterialIcons color={colors.error} name="error-outline" size={43} />
-          <Text style={styles.stateTitle}>We couldn&apos;t load your bookings</Text>
-          <Text style={styles.stateCopy}>{errorMessage}</Text>
+          <Text style={styles.stateTitle}>{t('providerWorkspace.bookingList.loadErrorTitle')}</Text>
+          <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void loadFirstPage()}
             style={styles.retryButton}>
-            <Text style={styles.retryButtonText}>Try again</Text>
+            <Text style={styles.retryButtonText}>{t('requests.shared.tryAgain')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -267,12 +267,12 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
           ListHeaderComponent={
             errorMessage ? (
               <View style={styles.inlineError}>
-                <Text style={styles.inlineErrorText}>{errorMessage}</Text>
+                <Text style={styles.inlineErrorText}>{userMessageText(errorMessage)}</Text>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => void loadMore()}
                   style={styles.inlineRetryButton}>
-                  <Text style={styles.inlineRetryText}>Try again</Text>
+                  <Text style={styles.inlineRetryText}>{t('requests.shared.tryAgain')}</Text>
                 </Pressable>
               </View>
             ) : null
@@ -283,12 +283,12 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
                 <MaterialIcons color={colors.primary} name="event-note" size={34} />
               </View>
               <Text style={styles.stateTitle}>
-                {statusFilter ? 'No bookings match this status' : 'No bookings yet'}
+                {statusFilter ? t('bookings.list.noMatchTitle') : t('bookings.list.noBookingsTitle')}
               </Text>
               <Text style={styles.stateCopy}>
                 {statusFilter
-                  ? 'Choose another status to see your bookings.'
-                  : 'Provider bookings will appear here after a quote is accepted and booked.'}
+                  ? t('bookings.list.noMatchText')
+                  : t('providerWorkspace.bookingList.emptyText')}
               </Text>
             </View>
           }
@@ -310,7 +310,7 @@ export default function ProviderBookingsScreen({ header }: ProviderBookingsScree
           renderItem={({ item }) => (
             <BookingCard
               booking={item}
-              counterpartyName="Customer"
+              counterpartyName={t('bookings.card.customer')}
               onPress={() =>
                 router.push({
                   pathname: '/(provider)/bookings/[bookingId]',

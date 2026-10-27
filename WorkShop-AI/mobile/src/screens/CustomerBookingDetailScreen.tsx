@@ -3,6 +3,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useStripe } from '@stripe/stripe-react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Alert,
@@ -16,7 +17,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { bookingsApi } from '@/src/api/bookings';
-import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import {
   getStripePaymentSession,
@@ -32,12 +32,16 @@ import {
   formatBookingMoney,
 } from '@/src/components/bookings/BookingDetailsSections';
 import { useAuth } from '@/src/context/AuthContext';
+import i18n, { formatLocale } from '@/src/i18n';
 import { customerBookingDetailStyles as styles } from '@/src/styles';
 import { colors } from '@/src/theme';
 import type { Booking } from '@/src/types/bookings';
 import type { ProviderProfile } from '@/src/types/marketplace';
 import type { Payment, PaymentStatus } from '@/src/types/payments';
 import type { Location, Quote, ServiceRequest } from '@/src/types/serviceRequests';
+import { customerBookingError } from '@/src/utils/bookingLabels';
+import { TranslatableError, userMessageText, type UserMessage } from '@/src/utils/errors';
+import { paymentStartError, paymentStatusLabel } from '@/src/utils/paymentMessages';
 
 interface CustomerBookingDetailScreenProps {
   bottomContentInset?: number;
@@ -50,48 +54,19 @@ function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function bookingError(error: unknown) {
-  if (error instanceof ApiError) {
-    const messages: Record<string, string> = {
-      BOOKING_NOT_FOUND: 'This booking could not be found.',
-      INVALID_STATUS_TRANSITION:
-        'The booking status changed or cancellation is no longer available.',
-      FORBIDDEN: 'This booking is not available in your customer account.',
-    };
-    if (messages[error.code]) return messages[error.code];
-    if (error.status === 401) return 'Your session expired. Sign in again.';
-    if (error.status === 404) return 'This booking is no longer available.';
-    if (error.status === 429) return 'Too many requests. Please wait before trying again.';
-  }
-  return 'Unable to complete this request. Check your connection and try again.';
+// An action error keeps its message (not translated text). Errors from a failed
+// cancellation also ask the customer to check the refreshed status.
+interface ActionError {
+  message: UserMessage;
+  afterCancel?: boolean;
 }
 
-function paymentError(error: unknown) {
-  if (error instanceof ApiError) {
-    const messages: Record<string, string> = {
-      BOOKING_ALREADY_PAID: 'This booking has already been paid.',
-      BOOKING_CANCELLED: 'A cancelled booking cannot be paid.',
-      BOOKING_PRICE_MISSING: 'This booking does not have an amount available to pay.',
-      PAYMENT_NOT_FOUND: 'The payment record is no longer available.',
-      STRIPE_NOT_CONFIGURED: 'The payment service is not configured.',
-    };
-    if (messages[error.code]) return messages[error.code];
-    if (error.status === 401) return 'Your session expired. Sign in again.';
-    if (error.status === 409) return error.message;
-    if (error.status === 429) return 'Too many requests. Please wait before trying again.';
-  }
-  if (error instanceof Error && error.message) return error.message;
-  return 'Unable to start the payment. Check your connection and try again.';
+function actionErrorText(actionError: ActionError) {
+  const text = userMessageText(actionError.message);
+  return actionError.afterCancel
+    ? i18n.t('bookings.detail.actionFailed', { error: text })
+    : text;
 }
-
-const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
-  pending: 'Pending',
-  authorized: 'Authorized',
-  succeeded: 'Paid',
-  failed: 'Failed',
-  refunded: 'Refunded',
-  cancelled: 'Cancelled',
-};
 
 function paymentStatusTone(status: PaymentStatus) {
   if (status === 'succeeded') return styles.statusConfirmed;
@@ -137,6 +112,7 @@ function PaymentSection({
   submitting: boolean;
   onPay: () => void;
 }) {
+  const { t } = useTranslation();
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const currentPayment = relevantPayment(payments);
   const hasActivePayment = payments.some((payment) =>
@@ -145,24 +121,22 @@ function PaymentSection({
 
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>Payment</Text>
+      <Text style={styles.sectionTitle}>{t('bookings.detail.paymentTitle')}</Text>
       <View style={styles.card}>
         {loading ? (
           <View style={styles.infoRow}>
             <ActivityIndicator color={colors.primary} size="small" />
-            <Text style={styles.infoValue}>Checking payment status…</Text>
+            <Text style={styles.infoValue}>{t('payments.paymentSection.checking')}</Text>
           </View>
         ) : unavailable ? (
-          <Text style={styles.errorBanner}>
-            Payment information is temporarily unavailable. Pull down to try again.
-          </Text>
+          <Text style={styles.errorBanner}>{t('payments.paymentSection.unavailable')}</Text>
         ) : (
           <>
             <View style={styles.summaryTopRow}>
               <View style={styles.infoCopy}>
-                <Text style={styles.infoLabel}>Current status</Text>
+                <Text style={styles.infoLabel}>{t('payments.paymentSection.currentStatus').toLocaleUpperCase(formatLocale())}</Text>
                 {!currentPayment ? (
-                  <Text style={styles.infoValue}>Unpaid</Text>
+                  <Text style={styles.infoValue}>{t('bookings.payment.unpaid')}</Text>
                 ) : null}
               </View>
               {currentPayment ? (
@@ -172,7 +146,7 @@ function PaymentSection({
                     paymentStatusTone(currentPayment.status),
                   ]}>
                   <Text style={styles.statusText}>
-                    {PAYMENT_STATUS_LABELS[currentPayment.status]}
+                    {paymentStatusLabel(currentPayment.status)}
                   </Text>
                 </View>
               ) : null}
@@ -185,7 +159,7 @@ function PaymentSection({
                     <MaterialIcons color={colors.primary} name="payments" size={19} />
                   </View>
                   <View style={styles.infoCopy}>
-                    <Text style={styles.infoLabel}>Payment amount</Text>
+                    <Text style={styles.infoLabel}>{t('payments.paymentSection.amount').toLocaleUpperCase(formatLocale())}</Text>
                     <Text style={styles.infoValue}>
                       {formatBookingMoney(
                         currentPayment.amountMinor,
@@ -205,7 +179,7 @@ function PaymentSection({
                       />
                     </View>
                     <View style={styles.infoCopy}>
-                      <Text style={styles.infoLabel}>Paid at</Text>
+                      <Text style={styles.infoLabel}>{t('payments.paymentSection.paidAt').toLocaleUpperCase(formatLocale())}</Text>
                       <Text style={styles.infoValue}>
                         {formatBookingDateTime(currentPayment.paidAt)}
                       </Text>
@@ -215,9 +189,7 @@ function PaymentSection({
 
               </>
             ) : (
-              <Text style={styles.stateCopy}>
-                No Stripe payment records are available for this booking.
-              </Text>
+              <Text style={styles.stateCopy}>{t('payments.paymentSection.noRecords')}</Text>
             )}
             {canPay ? (
               <Pressable
@@ -233,12 +205,12 @@ function PaymentSection({
                 ) : null}
                 <Text style={styles.primaryButtonText}>
                   {submitting
-                    ? 'Preparing payment…'
+                    ? t('payments.paymentSection.preparing')
                     : resumeExisting
-                      ? 'Review payment'
+                      ? t('payments.paymentSection.review')
                       : hasActivePayment
-                      ? 'Check payment status'
-                      : 'Pay now'}
+                      ? t('payments.paymentSection.check')
+                      : t('bookings.payment.payNow')}
                 </Text>
               </Pressable>
             ) : null}
@@ -250,9 +222,9 @@ function PaymentSection({
                   onPress={() => setHistoryExpanded((current) => !current)}
                   style={styles.summaryTopRow}>
                   <View style={styles.infoCopy}>
-                    <Text style={styles.infoLabel}>Payment history</Text>
+                    <Text style={styles.infoLabel}>{t('payments.paymentSection.history').toLocaleUpperCase(formatLocale())}</Text>
                     <Text style={styles.stateCopy}>
-                      {payments.length} {payments.length === 1 ? 'transaction' : 'transactions'}
+                      {t('bookings.payment.transactions', { count: payments.length })}
                     </Text>
                   </View>
                   <MaterialIcons
@@ -271,8 +243,13 @@ function PaymentSection({
                               ({payment.currency})
                             </Text>
                             <Text style={styles.infoLabel}>
-                              {payment.paidAt ? 'Paid' : 'Created'} ·{' '}
-                              {formatBookingDateTime(payment.paidAt || payment.createdAt)}
+                              {payment.paidAt
+                                ? t('payments.paymentSection.paidOn', {
+                                    date: formatBookingDateTime(payment.paidAt),
+                                  })
+                                : t('payments.paymentSection.createdOn', {
+                                    date: formatBookingDateTime(payment.createdAt),
+                                  })}
                             </Text>
                           </View>
                           <View
@@ -281,7 +258,7 @@ function PaymentSection({
                               paymentStatusTone(payment.status),
                             ]}>
                             <Text style={styles.statusText}>
-                              {PAYMENT_STATUS_LABELS[payment.status]}
+                              {paymentStatusLabel(payment.status)}
                             </Text>
                           </View>
                         </View>
@@ -300,6 +277,7 @@ function PaymentSection({
 export default function CustomerBookingDetailScreen({
   bottomContentInset = 0,
 }: CustomerBookingDetailScreenProps) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const userId = user?.id;
@@ -319,11 +297,11 @@ export default function CustomerBookingDetailScreen({
   const [paymentsUnavailable, setPaymentsUnavailable] = useState(false);
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
-  const [refreshError, setRefreshError] = useState('');
-  const [extraError, setExtraError] = useState('');
-  const [actionError, setActionError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
+  const [refreshError, setRefreshError] = useState<UserMessage | null>(null);
+  const [extrasFailed, setExtrasFailed] = useState(false);
+  const [actionError, setActionError] = useState<ActionError | null>(null);
+  const [cancelSucceeded, setCancelSucceeded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
@@ -334,7 +312,7 @@ export default function CustomerBookingDetailScreen({
   const load = useCallback(
     async (signal?: AbortSignal, initial = true) => {
       if (!bookingId || !userId) {
-        setErrorMessage('The booking ID is missing.');
+        setErrorMessage({ key: 'bookings.customerDetail.bookingIdMissing' });
         setScreenStatus('error');
         return false;
       }
@@ -343,14 +321,14 @@ export default function CustomerBookingDetailScreen({
         setScreenStatus('loading');
         setPaymentsLoading(true);
       }
-      setErrorMessage('');
-      setRefreshError('');
+      setErrorMessage(null);
+      setRefreshError(null);
 
       try {
         const { booking: nextBooking } = await bookingsApi.get(bookingId, signal);
         if (nextBooking.customerId !== userId) {
           setBooking(null);
-          setErrorMessage('This booking is not available in your customer account.');
+          setErrorMessage({ key: 'bookings.customerDetail.notInAccount' });
           setScreenStatus('error');
           return false;
         }
@@ -400,15 +378,11 @@ export default function CustomerBookingDetailScreen({
           setPaymentsUnavailable(true);
         }
         setPaymentsLoading(false);
-        setExtraError(
-          extras.some((result) => result.status === 'rejected')
-            ? 'Some additional information could not be loaded. Booking information and permitted actions remain available.'
-            : '',
-        );
+        setExtrasFailed(extras.some((result) => result.status === 'rejected'));
         return true;
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return false;
-        const message = bookingError(error);
+        const message = customerBookingError(error);
         if (initial) {
           setErrorMessage(message);
           setScreenStatus('error');
@@ -463,18 +437,18 @@ export default function CustomerBookingDetailScreen({
 
     cancelLock.current = true;
     setCancelling(true);
-    setActionError('');
-    setSuccessMessage('');
+    setActionError(null);
+    setCancelSucceeded(false);
     let cancelled = false;
     try {
       const result = await bookingsApi.cancel(booking.id);
       setBooking(result.booking);
       cancelled = true;
     } catch (error) {
-      setActionError(`${bookingError(error)} Check the refreshed status before trying again.`);
+      setActionError({ message: customerBookingError(error), afterCancel: true });
     } finally {
       await load(undefined, false);
-      if (cancelled) setSuccessMessage('Booking cancelled successfully.');
+      if (cancelled) setCancelSucceeded(true);
       cancelLock.current = false;
       setCancelling(false);
     }
@@ -482,13 +456,14 @@ export default function CustomerBookingDetailScreen({
 
   const confirmCancel = () => {
     if (!booking || cancelling) return;
+    // An open native alert does not rerender, so its text is translated as it opens.
     Alert.alert(
-      'Cancel booking?',
-      'The cancelled booking will remain in your history. Booking again requires a new availability check and provider confirmation.',
+      i18n.t('bookings.actionQuestion.cancelled'),
+      i18n.t('bookings.detail.cancelWarning'),
       [
-        { text: 'Keep Booking', style: 'cancel' },
+        { text: i18n.t('bookings.customerDetail.keepBooking'), style: 'cancel' },
         {
-          text: 'Cancel Booking',
+          text: i18n.t('bookings.customerDetail.cancelBooking'),
           style: 'destructive',
           onPress: () => void cancelBooking(),
         },
@@ -508,8 +483,8 @@ export default function CustomerBookingDetailScreen({
 
     paymentLock.current = true;
     setPaymentSubmitting(true);
-    setActionError('');
-    setSuccessMessage('');
+    setActionError(null);
+    setCancelSucceeded(false);
     let createdPaymentId: string | null = null;
     let creationStarted = false;
 
@@ -525,9 +500,7 @@ export default function CustomerBookingDetailScreen({
 
     try {
       if (!STRIPE_PUBLISHABLE_KEY) {
-        throw new Error(
-          'Stripe is not configured in this app. Set EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY and rebuild the development app.',
-        );
+        throw new TranslatableError('payments.startErrors.appNotConfigured');
       }
 
       const latestBooking = (await bookingsApi.get(booking.id, undefined, true)).booking;
@@ -536,7 +509,7 @@ export default function CustomerBookingDetailScreen({
         latestBooking.customerId !== userId ||
         latestBooking.status !== 'confirmed'
       ) {
-        setActionError('Payment is only available for confirmed bookings.');
+        setActionError({ message: { key: 'payments.errors.notConfirmed' } });
         return;
       }
 
@@ -548,7 +521,7 @@ export default function CustomerBookingDetailScreen({
       setPaymentsUnavailable(false);
 
       if (latestPayments.some((payment) => payment.status === 'succeeded')) {
-        setActionError('This booking has already been paid.');
+        setActionError({ message: { key: 'payments.startErrors.BOOKING_ALREADY_PAID' } });
         return;
       }
 
@@ -592,7 +565,7 @@ export default function CustomerBookingDetailScreen({
         !session.stripe.clientSecret ||
         session.payment.externalPaymentId !== session.stripe.paymentIntentId
       ) {
-        throw new Error('The payment service returned an incomplete payment session.');
+        throw new TranslatableError('payments.startErrors.incompleteSession');
       }
 
       rememberStripePaymentSession(session);
@@ -629,20 +602,21 @@ export default function CustomerBookingDetailScreen({
             showResult(recovered.id, 'error');
           } else {
             setPaymentsUnavailable(recoveredPayments.length === 0);
-            setActionError(
-              recoveredPayments.length > 0
-                ? 'The payment could not be prepared. Its status must be checked before another payment can be started.'
-                : 'The payment creation result could not be confirmed. Refresh this page before taking any further action.',
-            );
+            setActionError({
+              message: {
+                key:
+                  recoveredPayments.length > 0
+                    ? 'payments.startErrors.statusCheckNeeded'
+                    : 'payments.startErrors.creationUncertain',
+              },
+            });
           }
         } catch {
           setPaymentsUnavailable(true);
-          setActionError(
-            'The payment creation result could not be confirmed. Refresh this page before taking any further action.',
-          );
+          setActionError({ message: { key: 'payments.startErrors.creationUncertain' } });
         }
       } else {
-        setActionError(paymentError(error));
+        setActionError({ message: paymentStartError(error) });
       }
     } finally {
       paymentLock.current = false;
@@ -655,7 +629,7 @@ export default function CustomerBookingDetailScreen({
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.centerState}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Loading booking…</Text>
+          <Text style={styles.stateTitle}>{t('bookings.detail.loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -666,23 +640,23 @@ export default function CustomerBookingDetailScreen({
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.header}>
           <Pressable
-            accessibilityLabel="Back to bookings"
+            accessibilityLabel={t('bookings.customerDetail.backToBookings')}
             accessibilityRole="button"
             onPress={() => router.back()}
             style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
             <MaterialIcons color={colors.text} name="arrow-back" size={22} />
           </Pressable>
-          <Text style={styles.headerTitle}>Booking details</Text>
+          <Text style={styles.headerTitle}>{t('bookings.detail.title')}</Text>
         </View>
         <View style={styles.centerState}>
           <MaterialIcons color={colors.error} name="error-outline" size={43} />
-          <Text style={styles.stateTitle}>Booking unavailable</Text>
-          <Text style={styles.stateCopy}>{errorMessage}</Text>
+          <Text style={styles.stateTitle}>{t('bookings.customerDetail.unavailableTitle')}</Text>
+          <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void load()}
             style={styles.primaryButton}>
-            <Text style={styles.primaryButtonText}>Try again</Text>
+            <Text style={styles.primaryButtonText}>{t('bookings.shell.tryAgain')}</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -704,7 +678,7 @@ export default function CustomerBookingDetailScreen({
     <SafeAreaView edges={['top']} style={styles.safe}>
       <View style={styles.header}>
         <Pressable
-          accessibilityLabel="Back to bookings"
+          accessibilityLabel={t('bookings.customerDetail.backToBookings')}
           accessibilityRole="button"
           disabled={cancelling}
           onPress={() => router.back()}
@@ -712,7 +686,7 @@ export default function CustomerBookingDetailScreen({
           <MaterialIcons color={colors.text} name="arrow-back" size={22} />
         </Pressable>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Booking details</Text>
+          <Text style={styles.headerTitle}>{t('bookings.detail.title')}</Text>
           <Text style={styles.headerReference}>
             #{booking.id.slice(0, 8).toUpperCase()}
           </Text>
@@ -734,15 +708,19 @@ export default function CustomerBookingDetailScreen({
           />
         }
         showsVerticalScrollIndicator={false}>
-        {successMessage ? (
-          <Text style={styles.successBanner}>{successMessage}</Text>
+        {cancelSucceeded ? (
+          <Text style={styles.successBanner}>
+            {t('bookings.customerDetail.cancelSucceeded')}
+          </Text>
         ) : null}
-        {refreshError ? <Text style={styles.errorBanner}>{refreshError}</Text> : null}
+        {refreshError ? (
+          <Text style={styles.errorBanner}>{userMessageText(refreshError)}</Text>
+        ) : null}
 
         <BookingSummaryCard
           booking={booking}
-          counterpartyName={provider?.businessName || 'Service provider'}
-          title={request?.rawQuery || 'Service booking'}
+          counterpartyName={provider?.businessName || t('bookings.card.serviceProvider')}
+          title={request?.rawQuery || t('bookings.card.serviceBooking')}
         />
 
         {booking.status === 'completed' && booking.customerId === userId && <BookingReviewForm key={booking.id} bookingId={booking.id} providerId={booking.providerId} verificationStatus={provider?.verificationStatus} />}
@@ -751,7 +729,7 @@ export default function CustomerBookingDetailScreen({
           <View style={styles.pendingBanner}>
             <MaterialIcons color={colors.accent} name="schedule" size={20} />
             <Text style={styles.pendingText}>
-              Awaiting provider confirmation. Submitting a booking does not confirm it.
+              {t('bookings.detail.awaitingConfirmation')}
             </Text>
           </View>
         ) : null}
@@ -770,7 +748,7 @@ export default function CustomerBookingDetailScreen({
                 styles.secondaryButton,
                 pressed && styles.pressed,
               ]}>
-              <Text style={styles.secondaryButtonText}>View Request</Text>
+              <Text style={styles.secondaryButtonText}>{t('bookings.detail.viewRequest')}</Text>
             </Pressable>
           ) : null}
           <Pressable
@@ -778,7 +756,7 @@ export default function CustomerBookingDetailScreen({
             onPress={() => router.push({ pathname: '/messages', params: { providerId: booking.providerId, bookingId: booking.id } })}
             style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}>
             <MaterialIcons color={colors.primary} name="chat-bubble-outline" size={20} />
-            <Text style={styles.secondaryButtonText}>Message Provider</Text>
+            <Text style={styles.secondaryButtonText}>{t('bookings.customerDetail.messageProvider')}</Text>
           </Pressable>
         </BookingInformationSection>
 
@@ -801,22 +779,24 @@ export default function CustomerBookingDetailScreen({
           unavailable={paymentsUnavailable}
         />
 
-        {extraError ? (
+        {extrasFailed ? (
           <View style={styles.extraErrorCard}>
-            <Text style={styles.extraErrorText}>{extraError}</Text>
+            <Text style={styles.extraErrorText}>{t('bookings.detail.extrasFailed')}</Text>
             <Pressable
               accessibilityRole="button"
               disabled={refreshing || cancelling}
               onPress={() => void refresh()}>
-              <Text style={styles.retryLink}>Retry additional information</Text>
+              <Text style={styles.retryLink}>{t('bookings.detail.retryExtras')}</Text>
             </Pressable>
           </View>
         ) : null}
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Manage booking</Text>
+          <Text style={styles.sectionTitle}>{t('bookings.detail.manageTitle')}</Text>
           <View style={styles.card}>
-            {actionError ? <Text style={styles.errorBanner}>{actionError}</Text> : null}
+            {actionError ? (
+              <Text style={styles.errorBanner}>{actionErrorText(actionError)}</Text>
+            ) : null}
             {canCancel ? (
               <Pressable
                 accessibilityRole="button"
@@ -830,7 +810,9 @@ export default function CustomerBookingDetailScreen({
                   <ActivityIndicator color={colors.error} size="small" />
                 ) : null}
                 <Text style={styles.cancelButtonText}>
-                  {cancelling ? 'Cancelling…' : 'Cancel Booking'}
+                  {cancelling
+                    ? t('bookings.customerDetail.cancelling')
+                    : t('bookings.customerDetail.cancelBooking')}
                 </Text>
               </Pressable>
             ) : null}
@@ -846,7 +828,9 @@ export default function CustomerBookingDetailScreen({
                 <ActivityIndicator color={colors.primary} size="small" />
               ) : null}
               <Text style={styles.secondaryButtonText}>
-                {refreshing ? 'Refreshing…' : 'Refresh Status'}
+                {refreshing
+                  ? t('bookings.customerDetail.refreshing')
+                  : t('bookings.detail.refreshStatus')}
               </Text>
             </Pressable>
           </View>

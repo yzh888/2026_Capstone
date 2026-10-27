@@ -2,6 +2,7 @@ import DateTimePicker, {
   type DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Platform,
@@ -11,15 +12,24 @@ import {
   View,
 } from 'react-native';
 
-import { ApiError } from '@/src/api/client';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
-import { formatDateTime } from '@/src/components/requests/RequestDetailsSections';
+import { failureMessage } from '@/src/components/provider/providerLabels';
+import {
+  QUOTE_MESSAGE_LIMIT,
+  validateQuoteDraft,
+  type QuoteDraft,
+  type QuoteErrors,
+  type QuoteFieldError,
+} from '@/src/components/provider/quoteValidation';
+import { formatLocale } from '@/src/i18n';
 import {
   createRequestSheetStyles as formStyles,
   customerRequestDetailStyles as detailStyles,
 } from '@/src/styles';
 import { colors } from '@/src/theme';
 import type { ServiceRequest } from '@/src/types/serviceRequests';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
+import { formatDateTime, formatNumber } from '@/src/utils/format';
 import { deviceTimezone } from '@/src/utils/timezone';
 
 interface ProviderQuoteFormProps {
@@ -27,16 +37,7 @@ interface ProviderQuoteFormProps {
   onSubmitted(): Promise<void> | void;
 }
 
-interface QuoteDraft {
-  amount: string;
-  message: string;
-  expiresAt: Date | null;
-  proposedStartAt: Date | null;
-  proposedEndAt: Date | null;
-}
-
 type QuoteDateField = 'expiresAt' | 'proposedStartAt' | 'proposedEndAt';
-type QuoteErrors = Partial<Record<keyof QuoteDraft, string>>;
 
 interface OpenPicker {
   field: QuoteDateField;
@@ -44,33 +45,13 @@ interface OpenPicker {
   value: Date;
 }
 
-function currencyFractionDigits(currency: string) {
-  try {
-    return (
-      new Intl.NumberFormat('en', { style: 'currency', currency })
-        .resolvedOptions().maximumFractionDigits ?? 2
-    );
-  } catch {
-    return 2;
-  }
-}
-
-function majorToMinorUnits(value: string, fractionDigits: number) {
-  const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
-  if (!match || (match[2]?.length ?? 0) > fractionDigits) return null;
-
-  const scale = 10 ** fractionDigits;
-  const whole = Number(match[1]);
-  const fractional = Number((match[2] ?? '').padEnd(fractionDigits, '0') || '0');
-  const result = whole * scale + fractional;
-  return Number.isSafeInteger(result) ? result : null;
-}
-
-function FieldError({ message }: { message?: string }) {
-  return message ? <Text style={formStyles.fieldError}>{message}</Text> : null;
+function FieldError({ error }: { error?: QuoteFieldError }) {
+  const { t } = useTranslation();
+  return error ? <Text style={formStyles.fieldError}>{t(error.key, error.values)}</Text> : null;
 }
 
 export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormProps) {
+  const { t } = useTranslation();
   const currentDeviceTimezone = deviceTimezone();
   const [draft, setDraft] = useState<QuoteDraft>({
     amount: '',
@@ -80,14 +61,14 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
     proposedEndAt: null,
   });
   const [errors, setErrors] = useState<QuoteErrors>({});
-  const [submitError, setSubmitError] = useState('');
+  const [submitError, setSubmitError] = useState<UserMessage | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [picker, setPicker] = useState<OpenPicker | null>(null);
 
   const update = <Key extends keyof QuoteDraft>(key: Key, value: QuoteDraft[Key]) => {
     setDraft((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: undefined }));
-    setSubmitError('');
+    setSubmitError(null);
   };
 
   const openPicker = (field: QuoteDateField) => {
@@ -129,36 +110,9 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
   };
 
   const validate = () => {
-    const nextErrors: QuoteErrors = {};
-    const fractionDigits = currencyFractionDigits(request.currency);
-    const amountMinor = majorToMinorUnits(draft.amount, fractionDigits);
-
-    if (amountMinor == null || amountMinor <= 0) {
-      nextErrors.amount = `Enter a positive amount with up to ${fractionDigits} decimal places.`;
-    }
-    if (draft.message.trim().length > 3000) {
-      nextErrors.message = 'Quote description must be 3,000 characters or fewer.';
-    }
-    if (draft.expiresAt && draft.expiresAt <= new Date()) {
-      nextErrors.expiresAt = 'Quote expiry must be in the future.';
-    }
-
-    const hasStart = Boolean(draft.proposedStartAt);
-    const hasEnd = Boolean(draft.proposedEndAt);
-    if (hasStart !== hasEnd) {
-      const message = 'Enter both alternative start and end times, or leave both blank.';
-      if (!hasStart) nextErrors.proposedStartAt = message;
-      if (!hasEnd) nextErrors.proposedEndAt = message;
-    } else if (
-      draft.proposedStartAt &&
-      draft.proposedEndAt &&
-      draft.proposedEndAt <= draft.proposedStartAt
-    ) {
-      nextErrors.proposedEndAt = 'Alternative end time must be later than the start time.';
-    }
-
-    setErrors(nextErrors);
-    return { amountMinor, valid: Object.keys(nextErrors).length === 0 };
+    const result = validateQuoteDraft(draft, request.currency);
+    setErrors(result.errors);
+    return result;
   };
 
   const submit = async () => {
@@ -167,7 +121,7 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
     if (!result.valid || result.amountMinor == null) return;
 
     setSubmitting(true);
-    setSubmitError('');
+    setSubmitError(null);
     try {
       await serviceRequestsApi.createQuote(request.id, {
         amountMinor: result.amountMinor,
@@ -179,9 +133,7 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
       });
       await onSubmitted();
     } catch (error) {
-      setSubmitError(
-        error instanceof ApiError ? error.message : 'Unable to send this quote.',
-      );
+      setSubmitError(failureMessage(error, 'providerWorkspace.quote.sendFailed'));
       setSubmitting(false);
     }
   };
@@ -190,13 +142,13 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
     <View style={formStyles.section}>
       <Text style={formStyles.fieldLabel}>{label}</Text>
       <Pressable
-        accessibilityLabel={`Choose ${label.toLowerCase()}`}
+        accessibilityLabel={t('providerWorkspace.quote.chooseDate', { field: label })}
         accessibilityRole="button"
         disabled={submitting}
         onPress={() => openPicker(field)}
         style={[formStyles.input, errors[field] && formStyles.inputError]}>
         <Text style={formStyles.choiceChipText}>
-          {draft[field] ? formatDateTime(draft[field]!.toISOString()) : 'Optional'}
+          {draft[field] ? formatDateTime(draft[field]!) : t('requests.quoteForm.optional')}
         </Text>
       </Pressable>
       {draft[field] ? (
@@ -205,28 +157,28 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
           disabled={submitting}
           onPress={() => update(field, null)}
           style={formStyles.resetButton}>
-          <Text style={formStyles.resetText}>Clear</Text>
+          <Text style={formStyles.resetText}>{t('providerWorkspace.quote.clear')}</Text>
         </Pressable>
       ) : null}
-      <FieldError message={errors[field]} />
+      <FieldError error={errors[field]} />
     </View>
   );
 
   return (
     <View style={detailStyles.section}>
-      <Text style={detailStyles.sectionTitle}>Send a quote</Text>
+      <Text style={detailStyles.sectionTitle}>{t('requests.quoteForm.title')}</Text>
       <View style={detailStyles.card}>
+        <Text style={detailStyles.cardCopy}>{t('requests.quoteForm.subtitle')}</Text>
         <Text style={detailStyles.cardCopy}>
-          Set your price and optionally suggest a different service time.
-        </Text>
-        <Text style={detailStyles.cardCopy}>
-          Date and time fields use your device time zone: {currentDeviceTimezone}.
+          {t('providerWorkspace.quote.deviceTimezone', { timezone: currentDeviceTimezone })}
         </Text>
 
         <View>
-          <Text style={formStyles.fieldLabel}>Quote price ({request.currency})</Text>
+          <Text style={formStyles.fieldLabel}>
+            {t('requests.quoteForm.price', { currency: request.currency })}
+          </Text>
           <TextInput
-            accessibilityLabel={`Quote price in ${request.currency}`}
+            accessibilityLabel={t('providerWorkspace.quote.priceLabel', { currency: request.currency })}
             editable={!submitting}
             keyboardType="decimal-pad"
             onChangeText={(value) => update('amount', value)}
@@ -235,18 +187,20 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
             style={[formStyles.input, errors.amount && formStyles.inputError]}
             value={draft.amount}
           />
-          <FieldError message={errors.amount} />
+          <FieldError error={errors.amount} />
         </View>
 
         <View>
-          <Text style={formStyles.fieldLabel}>Quote description · Optional</Text>
+          <Text style={formStyles.fieldLabel}>
+            {t('providerWorkspace.quote.optionalField', { field: t('requests.quoteForm.description') })}
+          </Text>
           <TextInput
-            accessibilityLabel="Quote description"
+            accessibilityLabel={t('requests.quoteForm.description')}
             editable={!submitting}
-            maxLength={3000}
+            maxLength={QUOTE_MESSAGE_LIMIT}
             multiline
             onChangeText={(value) => update('message', value)}
-            placeholder="Explain the work included, pricing, and any additional notes."
+            placeholder={t('requests.quoteForm.descriptionPlaceholder')}
             placeholderTextColor={colors.muted}
             style={[
               formStyles.input,
@@ -256,26 +210,33 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
             textAlignVertical="top"
             value={draft.message}
           />
-          <Text style={formStyles.characterCount}>{draft.message.length} / 3,000</Text>
-          <FieldError message={errors.message} />
+          <Text style={formStyles.characterCount}>
+            {t('providerWorkspace.quote.characterCount', {
+              length: formatNumber(draft.message.length),
+              limit: formatNumber(QUOTE_MESSAGE_LIMIT),
+            })}
+          </Text>
+          <FieldError error={errors.message} />
         </View>
 
-        <DateField field="expiresAt" label="Quote expiry" />
+        <DateField field="expiresAt" label={t('requests.quoteForm.expiry')} />
 
         <View>
-          <Text style={detailStyles.cardTitle}>Suggest another time · Optional</Text>
-          <Text style={detailStyles.cardCopy}>
-            Both fields are required when proposing an alternative time.
+          <Text style={detailStyles.cardTitle}>
+            {t('providerWorkspace.quote.optionalField', { field: t('requests.quoteForm.suggestTime') })}
           </Text>
-          <DateField field="proposedStartAt" label="Alternative start" />
-          <DateField field="proposedEndAt" label="Alternative end" />
+          <Text style={detailStyles.cardCopy}>{t('requests.quoteForm.suggestTimeHelp')}</Text>
+          <DateField field="proposedStartAt" label={t('requests.quoteForm.alternativeStart')} />
+          <DateField field="proposedEndAt" label={t('requests.quoteForm.alternativeEnd')} />
         </View>
 
         {picker ? (
           <>
+            {/* iOS shows the picker in this locale; Android always follows the device language. */}
             <DateTimePicker
               display={picker.mode === 'date' ? 'calendar' : 'spinner'}
               is24Hour
+              locale={formatLocale()}
               minimumDate={picker.field === 'expiresAt' ? new Date() : undefined}
               mode={picker.mode}
               onChange={handlePickerChange}
@@ -283,13 +244,15 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
             />
             {Platform.OS === 'ios' ? (
               <Pressable onPress={() => setPicker(null)} style={formStyles.resetButton}>
-                <Text style={formStyles.resetText}>Done</Text>
+                <Text style={formStyles.resetText}>{t('providerWorkspace.quote.done')}</Text>
               </Pressable>
             ) : null}
           </>
         ) : null}
 
-        {submitError ? <Text style={detailStyles.errorBanner}>{submitError}</Text> : null}
+        {submitError ? (
+          <Text style={detailStyles.errorBanner}>{userMessageText(submitError)}</Text>
+        ) : null}
 
         <Pressable
           accessibilityRole="button"
@@ -303,7 +266,7 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
           {submitting ? (
             <ActivityIndicator color={colors.white} />
           ) : (
-            <Text style={formStyles.submitButtonText}>Send Quote</Text>
+            <Text style={formStyles.submitButtonText}>{t('requests.quoteForm.send')}</Text>
           )}
         </Pressable>
       </View>

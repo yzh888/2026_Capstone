@@ -1285,6 +1285,55 @@ describe('provider decline workflow', () => {
 );
 });
 
+describe('provider decline reason codes', () => {
+  async function decline(body, rawQuery) {
+    const created = await createTargetedRequest('customer', { rawQuery });
+    return request(app)
+      .patch(`/api/v1/service-requests/${created.body.serviceRequest.id}/provider-response`)
+      .set(authorization(actors.recipient))
+      .send(body);
+  }
+
+  test('a note-only decline from an older client stores no reason code', async () => {
+    const response = await decline({ status: 'declined', note: 'Outside my service area' }, 'Note-only decline.');
+    expect(response.status).toBe(200);
+    expect(response.body.serviceRequest).toMatchObject({
+      providerResponseStatus: 'declined',
+      providerResponseReason: null,
+      providerResponseNote: 'Outside my service area',
+    });
+  });
+
+  test('a preset decline returns its reason code with the note', async () => {
+    const response = await decline({ status: 'declined', reason: 'service_area', note: 'Outside my service area' }, 'Preset decline.');
+    expect(response.status).toBe(200);
+    expect(response.body.serviceRequest).toMatchObject({ providerResponseReason: 'service_area', providerResponseNote: 'Outside my service area' });
+    const stored = await db.query('SELECT provider_response_reason FROM service_requests WHERE id = $1', [response.body.serviceRequest.id]);
+    expect(stored.rows[0].provider_response_reason).toBe('service_area');
+  });
+
+  test('an Other decline keeps the typed note exactly', async () => {
+    const response = await decline({ status: 'declined', reason: 'other', note: 'Outside my service area' }, 'Other decline.');
+    expect(response.status).toBe(200);
+    expect(response.body.serviceRequest).toMatchObject({ providerResponseReason: 'other', providerResponseNote: 'Outside my service area' });
+  });
+
+  test('unknown reason codes and reasons on a pending response are rejected', async () => {
+    const unknown = await decline({ status: 'declined', reason: 'too_busy' }, 'Unknown reason.');
+    expect(unknown.status).toBe(400);
+    const pending = await decline({ status: 'pending', reason: 'other' }, 'Reason on pending.');
+    expect(pending.status).toBe(400);
+  });
+
+  test('the database rejects a reason code on a response that is not declined', async () => {
+    const created = await createTargetedRequest('customer', { rawQuery: 'Constraint check.' });
+    await expect(db.query(
+      "UPDATE service_requests SET provider_response_reason = 'other' WHERE id = $1",
+      [created.body.serviceRequest.id],
+    )).rejects.toMatchObject({ code: '23514' });
+  });
+});
+
 describe('quote decision notifications', () => {
   test('accepting a quote notifies its provider', async () => {
     const createResponse =

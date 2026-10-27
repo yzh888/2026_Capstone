@@ -201,6 +201,12 @@
     "title": "Provider Credentials",
     "copy": "Select one provider to view the credential records available for that profile.",
     "viewerTitle": "Provider credential viewer",
+    "readErrors": {
+      "profileNotFound": "Provider profile was not found or is unavailable through this endpoint.",
+      "profileForbidden": "You do not have permission to view provider profile.",
+      "recordsNotFound": "Credential records were not found or are unavailable through this endpoint.",
+      "recordsForbidden": "You do not have permission to view credential records."
+    },
     "viewerCopy": "View provider information and credential materials. Review decisions are not available in this workspace.",
     "backToProviders": "Back to provider list",
     "selectFromProviders": "Please select a provider from the provider list.",
@@ -337,5 +343,21 @@
     "myk_vocational_qualification": "MYK vocational qualification",
     "reference": "Reference",
     "other": "Other"
+  },
+  "credentialFile": {
+    "view": "View material",
+    "viewFor": "for {{name}}",
+    "title": "Credential material",
+    "download": "Download {{name}}",
+    "close": "Close material",
+    "loading": "Loading protected material…",
+    "retry": "Retry file",
+    "imageAlt": "Credential material: {{name}}",
+    "pdfLabel": "Credential PDF preview",
+    "pdfUnavailable": "Preview unavailable. Use Download to view this PDF.",
+    "typeUnavailable": "Preview is unavailable for this file type. Download it to view.",
+    "missing": "The credential file is missing or no longer available.",
+    "forbidden": "You do not have permission to access this file.",
+    "expired": "Your session has expired. Please sign in again."
   }
 }

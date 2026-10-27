@@ -78,6 +78,64 @@ async function requireLocation(locationId) {
   return location;
 }
 
+function hasValidCoordinates(location) {
+  return Number.isFinite(location?.latitude)
+    && Number.isFinite(location?.longitude)
+    && location.latitude >= -90
+    && location.latitude <= 90
+    && location.longitude >= -180
+    && location.longitude <= 180;
+}
+
+// Distance search and both recommendation paths silently skip a service area
+// whose location has no coordinates, so such an area must never be created.
+function requireServiceAreaCoordinates(location) {
+  if (!hasValidCoordinates(location)) {
+    throw new AppError(
+      400,
+      'LOCATION_COORDINATES_REQUIRED',
+      'A service area needs a location with valid coordinates. Select the area again from location suggestions.',
+    );
+  }
+}
+
+async function requireServiceAreaLocation(locationId, client) {
+  const location = await marketplaceRepository.lockPublicLocationById(
+    client,
+    locationId,
+    'share',
+  );
+
+  if (!location) {
+    throw new AppError(
+      400,
+      'INVALID_LOCATION',
+      'Location does not exist or is not a public location.',
+    );
+  }
+
+  requireServiceAreaCoordinates(location);
+  return location;
+}
+
+async function persistServiceAreaLocation(selectedLocation, client) {
+  const result = await marketplaceRepository.createOrFindPublicGeocodedLocation(
+    selectedLocation,
+    client,
+  );
+
+  if (!result.location) {
+    throw new AppError(
+      500,
+      'LOCATION_PERSISTENCE_FAILED',
+      'The selected location could not be saved.',
+    );
+  }
+
+  requireServiceAreaCoordinates(result.location);
+  return result.location;
+}
+
 async function listCategories(query) {
   const result = await marketplaceRepository.listCategories({
     ...query,
@@ -208,7 +266,21 @@ async function deactivateService(id, userId, roles) {
   return updateService(id, userId, roles, { status: 'inactive' });
 }
 
-async function createLocation(location) {
+async function createLocation(location, roles = []) {
+  // Rows created here are listed publicly. Only an administrator may attach
+  // street-level text, so a provider cannot publish a private address.
+  if (
+    !roles.includes('admin')
+    && location.address !== undefined
+    && location.address !== null
+  ) {
+    throw new AppError(
+      400,
+      'LOCATION_ADDRESS_NOT_ALLOWED',
+      'Only administrators can set an address on a shared public location.',
+    );
+  }
+
   return marketplaceRepository.createLocation(location);
 }
 
@@ -252,23 +324,68 @@ async function getLocation(id) {
 }
 
 async function updateLocation(id, changes) {
-  const current = await getLocation(id);
-  const merged = { ...current, ...changes };
-  const paired = (merged.latitude === null) === (merged.longitude === null);
-  if (!paired) {
-    throw new AppError(400, 'INVALID_COORDINATES', 'Latitude and longitude must be supplied together.');
-  }
-  return marketplaceRepository.updateLocation(id, changes);
+  return withTransaction(async (client) => {
+    const current = await marketplaceRepository.lockPublicLocationById(client, id, 'update');
+    if (!current) {
+      throw new AppError(
+        404,
+        'LOCATION_NOT_FOUND',
+        'Location was not found.',
+      );
+    }
+    const merged = { ...current, ...changes };
+    const paired = (merged.latitude === null) === (merged.longitude === null);
+    if (!paired) {
+      throw new AppError(400, 'INVALID_COORDINATES', 'Latitude and longitude must be supplied together.');
+    }
+    const clearsCoordinates = changes.latitude === null || changes.longitude === null;
+    if (clearsCoordinates && await marketplaceRepository.isLocationUsedByServiceArea(id, client)) {
+      throw new AppError(
+        409,
+        'LOCATION_IN_USE',
+        'Coordinates cannot be removed from a location used by a provider service area.',
+      );
+    }
+    return marketplaceRepository.updateLocation(id, changes, client);
+  });
 }
 
 async function createServiceArea(providerId, userId, roles, area) {
   await requireOwnedProvider(providerId, userId, roles);
-  await requireLocation(area.locationId);
+
+  // Token verification is pure and runs before any database write. The
+  // verified selection never carries address text.
+  const selectedLocation = area.selectionToken
+    ? locationSuggestionService.resolveServiceAreaSelectionToken(area.selectionToken)
+    : null;
 
   try {
     return await withLockedProvider(providerId, async (provider, client) => {
+      // An existing location keeps its original precedence: an invalid
+      // location is reported before provider eligibility.
+      const existingLocation = selectedLocation
+        ? null
+        : await requireServiceAreaLocation(area.locationId, client);
+
       await requireProviderMayOffer(provider, client);
-      return marketplaceRepository.createServiceArea(providerId, area, client);
+
+      const location = existingLocation
+        ?? await persistServiceAreaLocation(selectedLocation, client);
+
+      const serviceArea = await marketplaceRepository.createServiceArea(
+        providerId,
+        { locationId: location.id, radiusKm: area.radiusKm },
+        client,
+      );
+
+      return {
+        ...serviceArea,
+        location: {
+          countryCode: location.countryCode,
+          city: location.city,
+          district: location.district,
+        },
+      };
     });
   } catch (error) {
     if (error?.code === '23505' && error.constraint === 'provider_service_areas_pair_unique') {

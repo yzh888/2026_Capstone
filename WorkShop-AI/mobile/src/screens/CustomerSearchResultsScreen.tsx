@@ -3,6 +3,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   FlatList,
@@ -19,6 +20,9 @@ import { searchApi, searchWithWebBehavior, type SearchLoadResult } from '@/src/a
 import { SearchFiltersModal } from '@/src/components/search/SearchFiltersModal';
 import { SearchResultCard } from '@/src/components/search/SearchResultCard';
 import { colors, spacing } from '@/src/theme';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
+import { formatNumber } from '@/src/utils/format';
+import { serverText, SORT_OPTIONS, upperText } from '@/src/utils/searchText';
 import {
   cacheSearchResult,
   cachedSearchResult,
@@ -51,13 +55,9 @@ const paramKeys: (keyof SearchRouteParams)[] = [
   'limit',
 ];
 
-const sortOptions: { label: string; value: SearchSort }[] = [
-  { label: 'Newest', value: 'newest' },
-  { label: 'Price ↑', value: 'price_asc' },
-  { label: 'Price ↓', value: 'price_desc' },
-  { label: 'Rating', value: 'rating_desc' },
-  { label: 'Distance', value: 'distance_asc' },
-];
+function loadErrorMessage(error: unknown, fallbackKey: string): UserMessage {
+  return error instanceof ApiError ? { error } : { key: fallbackKey };
+}
 
 function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
@@ -78,7 +78,7 @@ function queryFromParams(params: SearchRouteParams): SearchQuery {
   const maxPrice = minPrice !== undefined && maxPriceCandidate !== undefined && maxPriceCandidate < minPrice
     ? undefined
     : maxPriceCandidate;
-  const requestedSort = sortOptions.some((option) => option.value === params.sort)
+  const requestedSort = SORT_OPTIONS.some((option) => option.value === params.sort)
     ? (params.sort as SearchSort)
     : undefined;
 
@@ -118,6 +118,7 @@ function activeFilterCount(params: SearchRouteParams) {
 }
 
 export default function CustomerSearchResultsScreen() {
+  const { t } = useTranslation();
   const rawParams = useLocalSearchParams() as Record<string, string | string[] | undefined>;
   const tabBarHeight = useBottomTabBarHeight();
   const params = useMemo(() => {
@@ -165,11 +166,12 @@ export default function CustomerSearchResultsScreen() {
   const [categoriesStatus, setCategoriesStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [result, setResult] = useState<SearchLoadResult | null>(() => cachedSearchResult(paramsKey));
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [comparisonIds, setComparisonIds] = useState<string[]>(() => comparisonSelectionIds(paramsKey));
+  // Translation key of the comparison hint, or '' when there is none.
   const [comparisonMessage, setComparisonMessage] = useState('');
 
   useEffect(() => {
@@ -206,7 +208,7 @@ export default function CustomerSearchResultsScreen() {
     }
     const controller = new AbortController();
     setStatus('loading');
-    setErrorMessage('');
+    setErrorMessage(null);
     searchWithWebBehavior(query, categories, controller.signal)
       .then((nextResult) => {
         cacheSearchResult(paramsKey, nextResult);
@@ -215,7 +217,7 @@ export default function CustomerSearchResultsScreen() {
       })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === 'AbortError') return;
-        setErrorMessage(error instanceof ApiError ? error.message : 'Unable to load services. Try again.');
+        setErrorMessage(loadErrorMessage(error, 'search.mobile.results.loadFailed'));
         setStatus('error');
       });
     return () => controller.abort();
@@ -232,9 +234,9 @@ export default function CustomerSearchResultsScreen() {
       cacheSearchResult(paramsKey, nextResult);
       setResult(nextResult);
       setStatus('success');
-      setErrorMessage('');
+      setErrorMessage(null);
     } catch (error) {
-      setErrorMessage(error instanceof ApiError ? error.message : 'Unable to refresh services.');
+      setErrorMessage(loadErrorMessage(error, 'search.mobile.results.refreshFailed'));
       setStatus('error');
     } finally {
       setRefreshing(false);
@@ -265,7 +267,7 @@ export default function CustomerSearchResultsScreen() {
   const toggleComparison = (serviceId: string) => {
     const selected = comparisonIds.includes(serviceId);
     if (!selected && comparisonIds.length >= 3) {
-      setComparisonMessage('You can compare up to 3 services.');
+      setComparisonMessage('search.results.compareLimit');
       return;
     }
     const next = selected
@@ -278,7 +280,7 @@ export default function CustomerSearchResultsScreen() {
 
   const openComparison = () => {
     if (comparisonIds.length < 2) {
-      setComparisonMessage('Choose at least 2 services to compare.');
+      setComparisonMessage('search.results.compareMinimum');
       return;
     }
     router.push({ pathname: '/compare-services', params: { context: paramsKey } });
@@ -287,70 +289,72 @@ export default function CustomerSearchResultsScreen() {
   const header = (
     <View>
       <View style={styles.searchRow}>
-        <Pressable accessibilityLabel="Back to search" hitSlop={10} onPress={() => router.back()}>
+        <Pressable accessibilityLabel={t('search.mobile.results.backToSearch')} hitSlop={10} onPress={() => router.back()}>
           <MaterialIcons color={colors.text} name="arrow-back" size={25} />
         </Pressable>
         <View style={styles.searchInputRow}>
           <MaterialIcons color={colors.primary} name="search" size={21} />
           <TextInput
-            accessibilityLabel="Update service search"
+            accessibilityLabel={t('search.results.toolbarLabel')}
             onChangeText={setQueryInput}
             onSubmitEditing={submitQuery}
-            placeholder="Search services"
+            placeholder={t('search.results.queryPlaceholder')}
             placeholderTextColor={colors.muted}
             returnKeyType="search"
             style={styles.searchInput}
             value={queryInput}
           />
           {queryInput ? (
-            <Pressable accessibilityLabel="Clear search" hitSlop={8} onPress={() => setQueryInput('')}>
+            <Pressable accessibilityLabel={t('search.mobile.clearSearch')} hitSlop={8} onPress={() => setQueryInput('')}>
               <MaterialIcons color={colors.muted} name="close" size={20} />
             </Pressable>
           ) : null}
         </View>
-        <Pressable accessibilityLabel="Submit search" onPress={submitQuery} style={styles.searchSubmit}>
+        <Pressable accessibilityLabel={t('search.mobile.results.submitSearch')} onPress={submitQuery} style={styles.searchSubmit}>
           <MaterialIcons color={colors.white} name="arrow-forward" size={21} />
         </Pressable>
       </View>
 
       <View style={styles.summaryRow}>
         <View style={styles.summaryCopy}>
-          <Text style={styles.eyebrow}>LOCAL SERVICE DISCOVERY</Text>
-          <Text style={styles.title}>{params.q ? `Results for “${params.q}”` : 'Available services'}</Text>
-          {params.location ? <Text style={styles.location}>Near {params.location}</Text> : null}
+          <Text style={styles.eyebrow}>{upperText(t('search.results.eyebrow'))}</Text>
+          <Text style={styles.title}>{params.q ? t('search.results.resultsFor', { query: params.q }) : t('search.results.availableServices')}</Text>
+          {params.location ? <Text style={styles.location}>{t('search.mobile.results.near', { location: params.location })}</Text> : null}
         </View>
         {status === 'success' && pagination ? (
-          <Text style={styles.total}>{pagination.total} found</Text>
+          <Text style={styles.total}>{t('search.mobile.results.found', { count: pagination.total, total: formatNumber(pagination.total) })}</Text>
         ) : null}
       </View>
 
       <View style={styles.controlsRow}>
         <Pressable onPress={() => setFilterOpen(true)} style={styles.filterButton}>
           <MaterialIcons color={colors.primary} name="tune" size={19} />
-          <Text style={styles.filterButtonText}>Filters{filterCount ? ` (${filterCount})` : ''}</Text>
+          <Text style={styles.filterButtonText}>
+            {filterCount ? t('search.mobile.results.filtersCount', { count: filterCount }) : t('search.filters.title')}
+          </Text>
         </Pressable>
         {result?.source === 'ai' ? (
           <View style={styles.aiStatus}>
             <MaterialIcons color={colors.accent} name="auto-awesome" size={16} />
-            <Text style={styles.aiStatusText}>AI ranked</Text>
+            <Text style={styles.aiStatusText}>{t('search.mobile.results.aiRanked')}</Text>
           </View>
         ) : null}
       </View>
 
       {results.length ? (
         <View style={styles.comparisonRow}>
-          <Text style={styles.comparisonCount}>{comparisonIds.length}/3 selected</Text>
+          <Text style={styles.comparisonCount}>{t('search.results.compareSelected', { selected: comparisonIds.length })}</Text>
           <Pressable onPress={openComparison} style={styles.comparisonButton}>
             <MaterialIcons color={colors.white} name="compare-arrows" size={18} />
-            <Text style={styles.comparisonButtonText}>Compare services</Text>
+            <Text style={styles.comparisonButtonText}>{t('search.comparison.title')}</Text>
           </Pressable>
         </View>
       ) : null}
-      {comparisonMessage ? <Text accessibilityLiveRegion="polite" style={styles.comparisonMessage}>{comparisonMessage}</Text> : null}
+      {comparisonMessage ? <Text accessibilityLiveRegion="polite" style={styles.comparisonMessage}>{t(comparisonMessage)}</Text> : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sortScroller}>
         <View style={styles.sortRow}>
-          {sortOptions.map((option) => {
+          {SORT_OPTIONS.map((option) => {
             const disabled = option.value === 'distance_asc' && (!params.lat || !params.lng);
             const selected = selectedSort === option.value;
             return (
@@ -359,7 +363,7 @@ export default function CustomerSearchResultsScreen() {
                 key={option.value}
                 onPress={() => changeSort(option.value)}
                 style={[styles.sortChip, selected && styles.sortChipSelected, disabled && styles.sortChipDisabled]}>
-                <Text style={[styles.sortChipText, selected && styles.sortChipTextSelected]}>{option.label}</Text>
+                <Text style={[styles.sortChipText, selected && styles.sortChipTextSelected]}>{t(option.labelKey)}</Text>
               </Pressable>
             );
           })}
@@ -370,16 +374,20 @@ export default function CustomerSearchResultsScreen() {
         <View style={styles.clarification}>
           <View style={styles.clarificationTitleRow}>
             <MaterialIcons color={colors.accent} name="help-outline" size={23} />
-            <Text style={styles.clarificationTitle}>{aiResponse.clarificationQuestion}</Text>
+            <Text style={styles.clarificationTitle}>
+              {serverText('recommendation', aiResponse.clarificationQuestionCode, aiResponse.clarificationQuestion ?? '')}
+            </Text>
           </View>
-          <Text style={styles.clarificationMessage}>{aiResponse.message}</Text>
+          <Text style={styles.clarificationMessage}>
+            {serverText('recommendation', aiResponse.messageCode, aiResponse.message)}
+          </Text>
           <View style={styles.suggestionList}>
             {aiResponse.suggestedQueries.map((suggestion) => (
               <Pressable
                 key={suggestion.label}
                 onPress={() => navigateWith({ ...params, q: suggestion.query, categoryId: undefined, page: '1' })}
                 style={styles.suggestionButton}>
-                <Text style={styles.suggestionText}>{suggestion.label}</Text>
+                <Text style={styles.suggestionText}>{serverText('suggestions', suggestion.code, suggestion.label)}</Text>
               </Pressable>
             ))}
           </View>
@@ -400,24 +408,24 @@ export default function CustomerSearchResultsScreen() {
           status === 'loading' ? (
             <View style={styles.stateCard}>
               <ActivityIndicator color={colors.primary} size="large" />
-              <Text style={styles.stateTitle}>Searching services…</Text>
+              <Text style={styles.stateTitle}>{t('search.mobile.results.searching')}</Text>
             </View>
           ) : status === 'error' ? (
             <View style={styles.stateCard}>
               <MaterialIcons color={colors.error} name="error-outline" size={36} />
-              <Text style={styles.stateTitle}>Search unavailable</Text>
-              <Text style={styles.stateCopy}>{errorMessage}</Text>
+              <Text style={styles.stateTitle}>{t('search.mobile.results.unavailable')}</Text>
+              <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
               <Pressable onPress={() => setRetryCount((count) => count + 1)} style={styles.retryButton}>
-                <Text style={styles.retryText}>Retry</Text>
+                <Text style={styles.retryText}>{t('search.states.retry')}</Text>
               </Pressable>
             </View>
           ) : aiResponse?.needsClarification ? null : (
             <View style={styles.stateCard}>
               <MaterialIcons color={colors.primary} name="search-off" size={36} />
-              <Text style={styles.stateTitle}>No services found</Text>
-              <Text style={styles.stateCopy}>Try changing your search or removing some filters.</Text>
+              <Text style={styles.stateTitle}>{t('search.mobile.results.emptyTitle')}</Text>
+              <Text style={styles.stateCopy}>{t('search.mobile.results.emptyBody')}</Text>
               <Pressable onPress={() => setFilterOpen(true)} style={styles.retryButton}>
-                <Text style={styles.retryText}>Change filters</Text>
+                <Text style={styles.retryText}>{t('search.mobile.results.changeFilters')}</Text>
               </Pressable>
             </View>
           )
@@ -429,14 +437,16 @@ export default function CustomerSearchResultsScreen() {
                 disabled={pagination.page <= 1}
                 onPress={() => navigateWith({ ...params, page: String(pagination.page - 1) })}
                 style={[styles.pageButton, pagination.page <= 1 && styles.pageButtonDisabled]}>
-                <Text style={styles.pageButtonText}>Previous</Text>
+                <Text style={styles.pageButtonText}>{t('search.mobile.results.previous')}</Text>
               </Pressable>
-              <Text style={styles.pageLabel}>Page {pagination.page} of {pagination.totalPages}</Text>
+              <Text style={styles.pageLabel}>
+                {t('search.mobile.results.pageOf', { page: pagination.page, total: pagination.totalPages })}
+              </Text>
               <Pressable
                 disabled={pagination.page >= pagination.totalPages}
                 onPress={() => navigateWith({ ...params, page: String(pagination.page + 1) })}
                 style={[styles.pageButton, pagination.page >= pagination.totalPages && styles.pageButtonDisabled]}>
-                <Text style={styles.pageButtonText}>Next</Text>
+                <Text style={styles.pageButtonText}>{t('search.mobile.results.next')}</Text>
               </Pressable>
             </View>
           ) : null

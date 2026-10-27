@@ -201,6 +201,12 @@
     "title": "Hizmet Veren Belgeleri",
     "copy": "Bir profile ait belge kayıtlarını görmek için bir hizmet veren seçin.",
     "viewerTitle": "Hizmet veren belge görüntüleyicisi",
+    "readErrors": {
+      "profileNotFound": "Hizmet veren profili bulunamadı veya bu uç nokta üzerinden kullanılamıyor.",
+      "profileForbidden": "Hizmet veren profilini görüntüleme izniniz yok.",
+      "recordsNotFound": "Belge kayıtları bulunamadı veya bu uç nokta üzerinden kullanılamıyor.",
+      "recordsForbidden": "Belge kayıtlarını görüntüleme izniniz yok."
+    },
     "viewerCopy": "Hizmet veren bilgilerini ve belge materyallerini görüntüleyin. İnceleme kararları bu çalışma alanında kullanılamaz.",
     "backToProviders": "Hizmet veren listesine dön",
     "selectFromProviders": "Lütfen hizmet veren listesinden bir hizmet veren seçin.",
@@ -337,5 +343,21 @@
     "myk_vocational_qualification": "MYK Mesleki Yeterlilik Belgesi",
     "reference": "Referans",
     "other": "Diğer"
+  },
+  "credentialFile": {
+    "view": "Belgeyi görüntüle",
+    "viewFor": "{{name}} için",
+    "title": "Belge içeriği",
+    "download": "{{name}} dosyasını indir",
+    "close": "Belgeyi kapat",
+    "loading": "Korumalı belge yükleniyor…",
+    "retry": "Dosyayı yeniden dene",
+    "imageAlt": "Belge içeriği: {{name}}",
+    "pdfLabel": "Belge PDF önizlemesi",
+    "pdfUnavailable": "Önizleme kullanılamıyor. Bu PDF'yi görüntülemek için İndir'i kullanın.",
+    "typeUnavailable": "Bu dosya türü için önizleme kullanılamıyor. Görüntülemek için dosyayı indirin.",
+    "missing": "Belge dosyası eksik veya artık kullanılamıyor.",
+    "forbidden": "Bu dosyaya erişim izniniz yok.",
+    "expired": "Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın."
   }
 }

@@ -1,0 +1,81 @@
+{
+  "partner": {
+    "provider": "Hizmet sağlayıcı",
+    "customer": "Müşteri"
+  },
+  "list": {
+    "ariaLabel": "Konuşmalar",
+    "title": "Mesajlar",
+    "providerIntro": "İşletmenizle iletişime geçen müşterilerin mesajlarını alın ve yanıtlayın.",
+    "customerIntro": "Hizmet sağlayıcılara gönderdiğiniz sorular ve yanıtları.",
+    "loading": "Konuşmalar yükleniyor…",
+    "retry": "Konuşmaları yeniden dene",
+    "providerEmpty": "Henüz müşteri mesajı yok. Müşteriler işletmenizle iletişime geçtiğinde konuşmalar burada görünecek.",
+    "customerEmpty": "Henüz sorunuz yok. Bir hizmet sayfasından bir sağlayıcıyla iletişime geçin.",
+    "requestConversation": "Talep konuşması",
+    "bookingConversation": "Rezervasyon konuşması",
+    "generalEnquiry": "Genel soru",
+    "reference": "Konuşma ref. · {{ref}}",
+    "updated": "Güncellendi: {{time}}",
+    "loadMore": "Daha fazla konuşma yükle"
+  },
+  "empty": {
+    "title": "Bir konuşma seçin",
+    "body": "Mesajlarınız ve yanıtlarınız burada saklanır."
+  },
+  "conversation": {
+    "ariaLabel": "Konuşma",
+    "chooseProvider": "Konuşma başlatmak için bir hizmet sayfasından sağlayıcı seçin.",
+    "notInProviderWorkspace": "Bu konuşma sağlayıcı çalışma alanınızda kullanılamıyor.",
+    "uncertainDelivery": "İletim doğrulanamadı. Metniniz aşağıda saklandı. Yeniden göndermeden önce mesajları yenileyip kontrol edin.",
+    "belongsToCustomer": "Bu konuşma müşteri çalışma alanınıza ait",
+    "belongsToProvider": "Bu konuşma sağlayıcı çalışma alanınıza ait",
+    "switchHint": "Doğru kimlikle okumak ve yanıtlamak için çalışma alanını değiştirin.",
+    "switchToCustomer": "Müşteriye geç ve konuşmayı aç",
+    "switchToProvider": "Sağlayıcıya geç ve konuşmayı aç",
+    "backToMessages": "Mesajlara dön",
+    "myEnquiries": "← Sorularım",
+    "customerMessages": "← Müşteri mesajları",
+    "opening": "Konuşma açılıyor",
+    "requestConversation": "Talep konuşması",
+    "generalEnquiry": "Genel soru",
+    "viewRequest": "Talebi görüntüle",
+    "retry": "Mesajları yeniden dene",
+    "loading": "Konuşma yükleniyor…",
+    "loadingEarlier": "Yükleniyor…",
+    "loadEarlier": "Önceki mesajları yükle",
+    "noMessages": "Henüz mesaj yok.",
+    "you": "Siz",
+    "yourMessage": "Mesajınız",
+    "characterCount": "{{length}} / 5.000",
+    "sending": "Gönderiliyor…",
+    "send": "Mesaj gönder"
+  },
+  "requestConversations": {
+    "ariaLabel": "Talep konuşmaları",
+    "title": "Özel konuşmalar",
+    "checking": "Konuşmalar kontrol ediliyor…",
+    "retry": "Konuşmaları yeniden dene",
+    "open": "Konuşmayı aç · {{ref}}",
+    "providerEmpty": "Müşteri bu talep için henüz bir konuşma başlatmadı.",
+    "customerEmpty": "Bu talebe bağlı konuşma yok.",
+    "checkAgain": "Tekrar kontrol et"
+  },
+  "mobile": {
+    "workspace": {
+      "customer": "Müşteri çalışma alanı",
+      "provider": "Hizmet sağlayıcı çalışma alanı"
+    },
+    "loadConversationsFailed": "Konuşmalar yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin.",
+    "emptyTitle": "Henüz mesaj yok",
+    "providerEmpty": "Müşteri konuşmaları burada görünecek.",
+    "customerEmpty": "Konuşma başlatmak için bir hizmet sağlayıcıyı açıp Mesaj'a dokunun.",
+    "noLinkedConversation": "Bu talebe veya rezervasyona henüz bağlı bir konuşma yok.",
+    "openFailed": "Bu konuşma açılamadı.",
+    "loadFailed": "Mesajlar yüklenemedi.",
+    "loadEarlierFailed": "Önceki mesajlar yüklenemedi.",
+    "deliveryUncertain": "İletim doğrulanamadı. Mesajınız hâlâ kutuda duruyor; yeniden göndermeden önce konuşmayı kontrol edin.",
+    "backToConversations": "Konuşmalara dön",
+    "placeholder": "Bir mesaj yazın…"
+  }
+}

@@ -1,5 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { authInputStyles as styles } from '@/src/styles';
@@ -12,6 +13,7 @@ interface Props extends TextInputProps {
 }
 
 export function AuthInput({ label, error, password, ...props }: Props) {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   return (
     <View style={styles.group}>
@@ -26,7 +28,7 @@ export function AuthInput({ label, error, password, ...props }: Props) {
         />
         {password ? (
           <Pressable
-            accessibilityLabel={visible ? 'Hide password' : 'Show password'}
+            accessibilityLabel={visible ? t('mobileAuth.hidePassword') : t('mobileAuth.showPassword')}
             accessibilityRole="button"
             hitSlop={10}
             onPress={() => setVisible((value) => !value)}>

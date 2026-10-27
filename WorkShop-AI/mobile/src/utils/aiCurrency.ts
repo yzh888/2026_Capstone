@@ -1,5 +1,7 @@
+import { formatLocale } from '../i18n';
+
 /** Preserve integer minor units, including API strings larger than Number.MAX_SAFE_INTEGER. */
-export function formatMinorCurrencyExact(priceMinor: number | string, currency = 'TRY', locale = 'tr-TR') {
+export function formatMinorCurrencyExact(priceMinor: number | string, currency = 'TRY', locale = formatLocale()) {
   const amount = BigInt(priceMinor);
   const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency });
   const digits = formatter.resolvedOptions().maximumFractionDigits ?? 2;

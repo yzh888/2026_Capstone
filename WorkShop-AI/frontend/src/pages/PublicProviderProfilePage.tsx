@@ -78,7 +78,7 @@ export function PublicProviderProfilePage() {
   }, [id]);
   const areaNames = areas
     .map((a) => {
-      const l = locations.find((x) => x.id === a.locationId);
+      const l = a.location ?? locations.find((x) => x.id === a.locationId);
       return l ? [l.city, l.district].filter(Boolean).join(" · ") : null;
     })
     .filter(Boolean);

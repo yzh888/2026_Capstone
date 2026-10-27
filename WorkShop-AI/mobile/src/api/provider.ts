@@ -8,7 +8,6 @@ import type {
   Service,
   ServiceArea,
 } from '@/src/types/marketplace';
-import type { Location } from '@/src/types/serviceRequests';
 
 export type ProviderFile = { uri: string; name: string; mimeType: string };
 export type ServiceDraft = Pick<Service, 'categoryId' | 'title' | 'description' | 'priceMinor' | 'currency' | 'skills' | 'status'>;
@@ -20,7 +19,6 @@ export interface ProviderWorkspace {
   serviceAreas: ServiceArea[];
   availability: Availability[];
   categories: Category[];
-  locations: Location[];
   portfolio: PortfolioItem[];
   credentials: Credential[];
 }
@@ -46,16 +44,15 @@ export const providerApi = {
     if (workspaceFlight) return workspaceFlight;
     workspaceFlight = (async () => {
       const { provider } = await apiClient.get<{ provider: ProviderProfile }>('/providers/me');
-      const [services, serviceAreas, availability, categories, locations, portfolio, credentials] = await Promise.all([
+      const [services, serviceAreas, availability, categories, portfolio, credentials] = await Promise.all([
         apiClient.get<{ services: Service[] }>('/services', { query: { providerId: provider.id, limit: 50 } }),
         apiClient.get<{ serviceAreas: ServiceArea[] }>(`/providers/${provider.id}/service-areas`, { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ availability: Availability[] }>(`/providers/${provider.id}/availability`, { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ categories: Category[] }>('/categories', { authenticated: false, query: { active: true, limit: 50 } }),
-        apiClient.get<{ locations: Location[] }>('/locations', { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ items: PortfolioItem[] }>(`/providers/${provider.id}/portfolio`, { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ credentials: Credential[] }>(`/providers/${provider.id}/credentials`, { query: { limit: 50 } }),
       ]);
-      const value = { provider, services: services.services, serviceAreas: serviceAreas.serviceAreas, availability: availability.availability, categories: categories.categories, locations: locations.locations, portfolio: portfolio.items, credentials: credentials.credentials };
+      const value = { provider, services: services.services, serviceAreas: serviceAreas.serviceAreas, availability: availability.availability, categories: categories.categories, portfolio: portfolio.items, credentials: credentials.credentials };
       workspaceCache = { value, expiresAt: Date.now() + CACHE_TTL };
       return value;
     })();
@@ -65,14 +62,6 @@ export const providerApi = {
   async updateProfile(payload: Partial<Pick<ProviderProfile, 'businessName' | 'profileDescription' | 'experienceYears'>>) {
     const result = await apiClient.patch<{ provider: ProviderProfile }>('/providers/me', { body: payload });
     replaceWorkspace((current) => ({ ...current, provider: result.provider }));
-    return result;
-  },
-  async createLocation(payload: Pick<Location, 'countryCode' | 'city' | 'district' | 'address'>) {
-    const result = await apiClient.post<{ location: Location }>('/locations', { body: payload });
-    replaceWorkspace((current) => ({
-      ...current,
-      locations: [...current.locations, result.location],
-    }));
     return result;
   },
   async createService(payload: ServiceDraft) {
@@ -90,8 +79,9 @@ export const providerApi = {
     replaceWorkspace((current) => ({ ...current, services: current.services.map((item) => item.id === id ? result.service : item) }));
     return result;
   },
-  async createArea(providerId: string, locationId: string, radiusKm: number) {
-    const result = await apiClient.post<{ serviceArea: ServiceArea }>(`/providers/${providerId}/service-areas`, { body: { locationId, radiusKm } });
+  // selectionToken comes from a location suggestion and is sent back unchanged.
+  async createArea(providerId: string, selectionToken: string, radiusKm: number) {
+    const result = await apiClient.post<{ serviceArea: ServiceArea }>(`/providers/${providerId}/service-areas`, { body: { selectionToken, radiusKm } });
     replaceWorkspace((current) => ({ ...current, serviceAreas: [...current.serviceAreas, result.serviceArea] }));
     return result;
   },

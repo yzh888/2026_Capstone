@@ -2,6 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Alert,
@@ -25,12 +26,14 @@ import {
   formatMoney,
   formatSchedule,
   RequestInfoRow,
+  requestLabelStyles,
   RequestOverviewSection,
   RequestScheduleLocationSection,
   RequestSummaryCard,
 } from '@/src/components/requests/RequestDetailsSections';
 import { useAuth } from '@/src/context/AuthContext';
 import { useSupport } from '@/src/context/SupportContext';
+import i18n, { formatLocale } from '@/src/i18n';
 import {
   hasPendingBookingAttempt,
   setPendingBookingAttempt,
@@ -45,6 +48,12 @@ import type {
   Quote,
   ServiceRequest,
 } from '@/src/types/serviceRequests';
+import {
+  TranslatableError,
+  userMessageText,
+  type UserMessage,
+} from '@/src/utils/errors';
+import { declineNoteText, quoteStatusLabel } from '@/src/utils/requestLabels';
 import { deviceTimezone } from '@/src/utils/timezone';
 
 const DEVICE_TIMEZONE = deviceTimezone();
@@ -63,41 +72,45 @@ function bookingTimes(quote: Quote, request: ServiceRequest) {
   const endValue = useProposedTime ? quote.proposedEndAt : request.preferredEndAt;
 
   if (!startValue || !endValue) {
-    throw new Error(
-      'A complete start and end time is required before this quote can be booked.',
-    );
+    throw new TranslatableError('requests.detail.bookingErrors.timesRequired');
   }
 
   const startsAt = new Date(startValue);
   const endsAt = new Date(endValue);
   if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
-    throw new Error('The booking schedule is invalid.');
+    throw new TranslatableError('requests.detail.bookingErrors.scheduleInvalid');
   }
   if (startsAt.getTime() <= Date.now()) {
-    throw new Error('The booking start time must be in the future.');
+    throw new TranslatableError('requests.detail.bookingErrors.startInPast');
   }
   if (endsAt <= startsAt) {
-    throw new Error('The booking end time must be later than the start time.');
+    throw new TranslatableError('requests.detail.bookingErrors.endBeforeStart');
   }
 
   return { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() };
 }
 
-function bookingError(error: unknown) {
+const BOOKING_ERROR_KEYS: Record<string, string> = {
+  QUOTE_NOT_ACCEPTED: 'requests.detail.bookingErrors.quoteNotAccepted',
+  BOOKING_EXISTS: 'requests.detail.bookingErrors.bookingExists',
+  PROVIDER_UNAVAILABLE: 'requests.detail.bookingErrors.providerUnavailable',
+  BOOKING_CONFLICT: 'requests.detail.bookingErrors.bookingConflict',
+  INVALID_LOCATION: 'requests.detail.bookingErrors.invalidLocation',
+  FORBIDDEN: 'requests.detail.bookingErrors.forbidden',
+};
+
+function bookingError(error: unknown): UserMessage {
   if (error instanceof ApiError) {
-    const messages: Record<string, string> = {
-      QUOTE_NOT_ACCEPTED: 'This quote is no longer accepted.',
-      BOOKING_EXISTS: 'A booking already exists for this request or quote.',
-      PROVIDER_UNAVAILABLE: 'The provider is unavailable at this time.',
-      BOOKING_CONFLICT: 'This time is no longer available.',
-      INVALID_LOCATION: 'The service location is no longer valid.',
-      FORBIDDEN: 'You do not have permission to create this booking.',
-    };
-    return messages[error.code] ?? error.message;
+    const key = BOOKING_ERROR_KEYS[error.code];
+    return key ? { key } : { error };
   }
-  return error instanceof Error
-    ? error.message
-    : 'Unable to create the booking. Check your connection and try again.';
+  if (error instanceof TranslatableError) return { error };
+  return { key: 'requests.detail.bookingErrors.unknown' };
+}
+
+// API errors keep the server message (translated in Turkish); anything else uses the screen's own message.
+function apiOrFallback(error: unknown, fallbackKey: string): UserMessage {
+  return error instanceof ApiError ? { error } : { key: fallbackKey };
 }
 
 function isUncertainBookingResult(error: unknown) {
@@ -105,6 +118,7 @@ function isUncertainBookingResult(error: unknown) {
 }
 
 export default function RequestDetailRoute() {
+  const { t } = useTranslation();
   const tabBarHeight = useBottomTabBarHeight();
   const { user } = useAuth();
   const { conversations } = useSupport();
@@ -124,9 +138,9 @@ export default function RequestDetailRoute() {
   const [service, setService] = useState<Service | null>(null);
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
-  const [successMessage, setSuccessMessage] = useState(
-    created ? 'Your request was submitted successfully.' : '',
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
+  const [successMessage, setSuccessMessage] = useState<UserMessage | null>(
+    created ? { key: 'requests.detail.submittedSuccess' } : null,
   );
   const [refreshing, setRefreshing] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -140,25 +154,25 @@ export default function RequestDetailRoute() {
     useState<'idle' | 'checking' | 'ready' | 'error'>('idle');
   const [bookingBusy, setBookingBusy] =
     useState<'creating' | 'reconciling' | null>(null);
-  const [bookingErrorMessage, setBookingErrorMessage] = useState('');
+  const [bookingErrorMessage, setBookingErrorMessage] = useState<UserMessage | null>(null);
   const [unresolvedBookingAttempt, setUnresolvedBookingAttempt] = useState(false);
   const bookingActionLock = useRef(false);
   const [referenceMessage, setReferenceMessage] = useState('');
   const [referenceBusy, setReferenceBusy] = useState(false);
-  const [referenceError, setReferenceError] = useState('');
+  const [referenceError, setReferenceError] = useState<UserMessage | null>(null);
   const [informationReplyBusy, setInformationReplyBusy] = useState(false);
-  const [informationReplyError, setInformationReplyError] = useState('');
+  const [informationReplyError, setInformationReplyError] = useState<UserMessage | null>(null);
 
   const load = useCallback(
     async (signal?: AbortSignal, showLoading = true) => {
       if (!requestId) {
-        setErrorMessage('The request ID is missing.');
+        setErrorMessage({ key: 'requests.detail.missingId' });
         setScreenStatus('error');
         return false;
       }
 
       if (showLoading) setScreenStatus('loading');
-      setErrorMessage('');
+      setErrorMessage(null);
 
       try {
         const [requestResponse, categoryResponse, locationResponse, quoteResponse] =
@@ -221,11 +235,7 @@ export default function RequestDetailRoute() {
         return true;
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return false;
-        setErrorMessage(
-          error instanceof ApiError
-            ? error.message
-            : 'Unable to load this service request.',
-        );
+        setErrorMessage(apiOrFallback(error, 'requests.detail.loadFailed'));
         setScreenStatus('error');
         return false;
       }
@@ -262,7 +272,7 @@ export default function RequestDetailRoute() {
   const requestReference = async () => {
     if (!request || referenceBusy) return;
     setReferenceBusy(true);
-    setReferenceError('');
+    setReferenceError(null);
     try {
       await serviceRequestsApi.createReferenceRequest(
         request.id,
@@ -270,9 +280,7 @@ export default function RequestDetailRoute() {
       );
       router.push({ pathname: '/activity', params: { tab: 'references', scope: 'sent' } });
     } catch (error) {
-      setReferenceError(
-        error instanceof ApiError ? error.message : 'Unable to request a reference.',
-      );
+      setReferenceError(apiOrFallback(error, 'requests.detail.referenceFailed'));
     } finally {
       setReferenceBusy(false);
     }
@@ -281,7 +289,7 @@ export default function RequestDetailRoute() {
   const openInformationConversation = async () => {
     if (!request?.providerId || !user || informationReplyBusy) return;
     setInformationReplyBusy(true);
-    setInformationReplyError('');
+    setInformationReplyError(null);
     try {
       const loaded = conversations.find((item) => item.customerId === user.id
         && item.providerId === request.providerId
@@ -292,10 +300,14 @@ export default function RequestDetailRoute() {
         && item.providerId === request.providerId
         && item.serviceRequestId === request.id
         && item.bookingId == null);
-      if (!conversation) throw new Error('The message conversation for this request is not available yet.');
+      if (!conversation) throw new TranslatableError('requests.customerDetail.conversationUnavailable');
       router.push({ pathname: '/messages', params: { conversationId: conversation.id } });
     } catch (error) {
-      setInformationReplyError(error instanceof Error ? error.message : 'Unable to open this conversation.');
+      setInformationReplyError(
+        error instanceof ApiError || error instanceof TranslatableError
+          ? { error }
+          : { key: 'requests.detail.conversationFailed' },
+      );
     } finally {
       setInformationReplyBusy(false);
     }
@@ -307,13 +319,13 @@ export default function RequestDetailRoute() {
     if (!acceptedQuote || !request || !user) {
       setExistingBooking(null);
       setBookingCheckStatus('idle');
-      setBookingErrorMessage('');
+      setBookingErrorMessage(null);
       setUnresolvedBookingAttempt(false);
       return () => controller.abort();
     }
 
     setBookingCheckStatus('checking');
-    setBookingErrorMessage('');
+    setBookingErrorMessage(null);
     void Promise.all([
       bookingsApi.all(controller.signal),
       hasPendingBookingAttempt(user.id, acceptedQuote.id),
@@ -347,7 +359,7 @@ export default function RequestDetailRoute() {
 
     bookingActionLock.current = true;
     setBookingBusy('reconciling');
-    setBookingErrorMessage('');
+    setBookingErrorMessage(null);
     try {
       const bookings = await bookingsApi.all();
       const existing = findActiveBooking(
@@ -361,14 +373,12 @@ export default function RequestDetailRoute() {
         setExistingBooking(existing);
         setUnresolvedBookingAttempt(false);
         setBookingCheckStatus('ready');
-        setSuccessMessage('Booking created successfully.');
+        setSuccessMessage({ key: 'requests.detail.bookingCreated' });
       } else {
         await setPendingBookingAttempt(user.id, acceptedQuote.id, false);
         setUnresolvedBookingAttempt(false);
         setBookingCheckStatus('ready');
-        setBookingErrorMessage(
-          'No existing booking was found. Review the quote before trying again.',
-        );
+        setBookingErrorMessage({ key: 'requests.detail.noExistingBooking' });
       }
     } catch (error) {
       setBookingCheckStatus('error');
@@ -394,8 +404,8 @@ export default function RequestDetailRoute() {
 
     bookingActionLock.current = true;
     setBookingBusy('creating');
-    setBookingErrorMessage('');
-    setSuccessMessage('');
+    setBookingErrorMessage(null);
+    setSuccessMessage(null);
     let sent = false;
 
     try {
@@ -417,7 +427,7 @@ export default function RequestDetailRoute() {
         await setPendingBookingAttempt(user.id, latestQuote.id, false);
         setExistingBooking(existing);
         setBookingCheckStatus('ready');
-        setSuccessMessage('A booking already exists for this accepted quote.');
+        setSuccessMessage({ key: 'requests.detail.bookingAlreadyExists' });
         return;
       }
 
@@ -427,7 +437,7 @@ export default function RequestDetailRoute() {
         latestQuote.status !== 'accepted' ||
         ['closed', 'cancelled'].includes(latestRequest.status)
       ) {
-        setBookingErrorMessage('This request is no longer eligible for booking.');
+        setBookingErrorMessage({ key: 'requests.detail.notEligible' });
         await load(undefined, false);
         return;
       }
@@ -447,7 +457,7 @@ export default function RequestDetailRoute() {
       setExistingBooking(result.booking);
       setBookingCheckStatus('ready');
       await load(undefined, false);
-      setSuccessMessage('Booking created successfully.');
+      setSuccessMessage({ key: 'requests.detail.bookingCreated' });
     } catch (error) {
       const shouldReconcile =
         sent &&
@@ -470,16 +480,12 @@ export default function RequestDetailRoute() {
             setExistingBooking(existing);
             setBookingCheckStatus('ready');
             await load(undefined, false);
-            setSuccessMessage('Booking created successfully.');
+            setSuccessMessage({ key: 'requests.detail.bookingCreated' });
           } else {
-            setBookingErrorMessage(
-              'The submission result is uncertain. Check booking status before trying again.',
-            );
+            setBookingErrorMessage({ key: 'requests.detail.uncertain' });
           }
         } catch {
-          setBookingErrorMessage(
-            'The submission result is uncertain. Check booking status before trying again.',
-          );
+          setBookingErrorMessage({ key: 'requests.detail.uncertain' });
         }
       } else {
         if (sent) {
@@ -507,11 +513,11 @@ export default function RequestDetailRoute() {
     try {
       const times = bookingTimes(quote, request);
       Alert.alert(
-        'Create this booking?',
+        i18n.t('requests.detail.createBookingTitle'),
         `${formatMoney(quote.amountMinor, quote.currency)}\n${formatSchedule(times.startsAt, times.endsAt)}\n${formatLocation(location)}`,
         [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Create Booking', onPress: () => void createBooking(quote) },
+          { text: i18n.t('requests.detail.cancel'), style: 'cancel' },
+          { text: i18n.t('requests.detail.createBooking'), onPress: () => void createBooking(quote) },
         ],
       );
     } catch (error) {
@@ -526,29 +532,31 @@ export default function RequestDetailRoute() {
       quoteActionLock.current = true;
 
       setQuoteAction({ quoteId: quote.id, status });
-      setErrorMessage('');
-      setSuccessMessage('');
+      setErrorMessage(null);
+      setSuccessMessage(null);
 
       try {
         const updated = await serviceRequestsApi.updateQuote(quote.id, status);
         const refreshed = await load(undefined, false);
         if (refreshed) {
-          setSuccessMessage(
-            status === 'accepted'
-              ? 'Quote accepted successfully.'
-              : 'Quote rejected successfully.',
-          );
+          setSuccessMessage({
+            key: status === 'accepted'
+              ? 'requests.detail.quoteAccepted'
+              : 'requests.customerDetail.quoteRejected',
+          });
           if (status === 'accepted') confirmBooking(updated.quote);
         } else {
-          setErrorMessage(
-            `The quote was ${status}, but the latest request data could not be loaded. Pull down to refresh.`,
-          );
+          setErrorMessage({
+            key: status === 'accepted'
+              ? 'requests.detail.acceptedReloadFailed'
+              : 'requests.detail.rejectedReloadFailed',
+          });
         }
       } catch (error) {
-        const actionError =
-          error instanceof ApiError
-            ? error.message
-            : `Unable to ${status === 'accepted' ? 'accept' : 'reject'} this quote.`;
+        const actionError = apiOrFallback(
+          error,
+          status === 'accepted' ? 'requests.detail.acceptFailed' : 'requests.detail.rejectFailed',
+        );
 
         if (error instanceof ApiError && [403, 404, 409].includes(error.status ?? 0)) {
           await load(undefined, false);
@@ -565,17 +573,21 @@ export default function RequestDetailRoute() {
   const confirmQuoteDecision = (quote: Quote, status: CustomerQuoteAction) => {
     if (quoteAction) return;
     const accepting = status === 'accepted';
-    const providerName = providers.get(quote.providerId)?.businessName ?? 'this provider';
+    const providerName = providers.get(quote.providerId)?.businessName
+      ?? i18n.t('requests.detail.thisProvider');
 
     Alert.alert(
-      accepting ? 'Accept this quote?' : 'Reject this quote?',
+      i18n.t(accepting ? 'requests.decision.acceptTitle' : 'requests.decision.rejectTitle'),
       accepting
-        ? `Accept ${providerName}'s quote for ${formatMoney(quote.amountMinor, quote.currency)}? This will match the request with this provider.`
-        : `Reject ${providerName}'s quote? This will not close the service request.`,
+        ? i18n.t('requests.detail.acceptConfirm', {
+          provider: providerName,
+          amount: formatMoney(quote.amountMinor, quote.currency),
+        })
+        : i18n.t('requests.detail.rejectConfirm', { provider: providerName }),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: i18n.t('requests.detail.cancel'), style: 'cancel' },
         {
-          text: accepting ? 'Accept Quote' : 'Reject Quote',
+          text: i18n.t(accepting ? 'requests.decision.acceptQuote' : 'requests.decision.rejectQuote'),
           style: accepting ? 'default' : 'destructive',
           onPress: () => void decideQuote(quote, status),
         },
@@ -586,16 +598,14 @@ export default function RequestDetailRoute() {
   const closeRequest = useCallback(async () => {
     if (!request || closing) return;
     setClosing(true);
-    setErrorMessage('');
-    setSuccessMessage('');
+    setErrorMessage(null);
+    setSuccessMessage(null);
     try {
       await serviceRequestsApi.update(request.id, { status: 'closed' });
       const refreshed = await load(undefined, false);
-      if (refreshed) setSuccessMessage('Service request closed successfully.');
+      if (refreshed) setSuccessMessage({ key: 'requests.customerDetail.requestClosed' });
     } catch (error) {
-      setErrorMessage(
-        error instanceof ApiError ? error.message : 'Unable to close this request.',
-      );
+      setErrorMessage(apiOrFallback(error, 'requests.detail.closeFailed'));
     } finally {
       setClosing(false);
     }
@@ -603,12 +613,12 @@ export default function RequestDetailRoute() {
 
   const confirmClose = () => {
     Alert.alert(
-      'Close this request?',
-      'You may no longer receive new quotes for it.',
+      i18n.t('requests.detail.closeTitle'),
+      i18n.t('requests.detail.closeBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: i18n.t('requests.detail.cancel'), style: 'cancel' },
         {
-          text: 'Close Request',
+          text: i18n.t('requests.customerDetail.closeRequest'),
           style: 'destructive',
           onPress: () => void closeRequest(),
         },
@@ -626,7 +636,7 @@ export default function RequestDetailRoute() {
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.stateContainer}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Loading request…</Text>
+          <Text style={styles.stateTitle}>{t('requests.customerDetail.loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -637,7 +647,7 @@ export default function RequestDetailRoute() {
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.errorHeader}>
           <Pressable
-            accessibilityLabel="Go back"
+            accessibilityLabel={t('requests.shared.goBack')}
             hitSlop={12}
             onPress={() => router.back()}
             style={styles.backButton}>
@@ -646,13 +656,13 @@ export default function RequestDetailRoute() {
         </View>
         <View style={styles.stateContainer}>
           <MaterialIcons color={colors.error} name="error-outline" size={44} />
-          <Text style={styles.stateTitle}>Request unavailable</Text>
-          <Text style={styles.stateCopy}>{errorMessage}</Text>
+          <Text style={styles.stateTitle}>{t('requests.shared.requestUnavailable')}</Text>
+          <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void load()}
             style={styles.retryButton}>
-            <Text style={styles.retryButtonText}>Try again</Text>
+            <Text style={styles.retryButtonText}>{t('requests.shared.tryAgain')}</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -663,14 +673,14 @@ export default function RequestDetailRoute() {
     <SafeAreaView edges={['top']} style={styles.safe}>
       <View style={styles.header}>
         <Pressable
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('requests.shared.goBack')}
           hitSlop={12}
           onPress={() => router.back()}
           style={styles.backButton}>
           <MaterialIcons color={colors.text} name="arrow-back" size={25} />
         </Pressable>
         <View style={styles.headerCopy}>
-          <Text style={styles.headerTitle}>Request details</Text>
+          <Text style={styles.headerTitle}>{t('requests.shared.requestDetails')}</Text>
           <Text style={styles.reference}>{reference}</Text>
         </View>
         <View style={styles.headerSpacer} />
@@ -691,26 +701,26 @@ export default function RequestDetailRoute() {
         }
         showsVerticalScrollIndicator={false}>
         {successMessage ? (
-          <Text style={styles.successBanner}>{successMessage}</Text>
+          <Text style={styles.successBanner}>{userMessageText(successMessage)}</Text>
         ) : null}
-        {errorMessage ? <Text style={styles.errorBanner}>{errorMessage}</Text> : null}
+        {errorMessage ? <Text style={styles.errorBanner}>{userMessageText(errorMessage)}</Text> : null}
 
         <RequestSummaryCard categoryName={category?.name} request={request} />
 
-        {request.providerResponseStatus === 'declined' ? <View style={styles.section}><Text style={styles.sectionTitle}>Request declined</Text><View style={styles.card}><Text style={styles.cardCopy}>{request.providerResponseNote || 'This provider is unable to take this request at the moment.'}</Text><Text style={styles.sectionHint}>This request and its attachments remain read-only.</Text><Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={styles.retryButton}><Text style={styles.retryButtonText}>Create new request</Text></Pressable></View></View> : null}
+        {request.providerResponseStatus === 'declined' ? <View style={styles.section}><Text style={styles.sectionTitle}>{t('requests.customerDetail.declinedTitle')}</Text><View style={styles.card}><Text style={styles.cardCopy}>{declineNoteText(request) || t('requests.customerDetail.declinedDefault')}</Text><Text style={styles.sectionHint}>{t('requests.customerDetail.readOnly')}</Text><Pressable accessibilityRole="button" onPress={() => router.push('/search')} style={styles.retryButton}><Text style={styles.retryButtonText}>{t('requests.customerDetail.createNewRequest')}</Text></Pressable></View></View> : null}
 
-        {request.providerResponseStatus === 'needs_information' ? <View style={styles.section}><Text style={styles.sectionTitle}>Additional information requested</Text><View style={styles.card}><Text style={styles.cardCopy}>The provider has sent a question about this request. Reply in the existing conversation.</Text>{informationReplyError ? <Text style={styles.bookingErrorText}>{informationReplyError}</Text> : null}<Pressable accessibilityRole="button" disabled={informationReplyBusy} onPress={() => void openInformationConversation()} style={styles.createBookingButton}>{informationReplyBusy ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.createBookingButtonText}>{informationReplyError ? 'Try again' : 'Reply in messages'}</Text>}</Pressable></View></View> : null}
+        {request.providerResponseStatus === 'needs_information' ? <View style={styles.section}><Text style={styles.sectionTitle}>{t('requests.customerDetail.informationRequestedTitle')}</Text><View style={styles.card}><Text style={styles.cardCopy}>{t('requests.customerDetail.informationRequestedBody')}</Text>{informationReplyError ? <Text style={styles.bookingErrorText}>{userMessageText(informationReplyError)}</Text> : null}<Pressable accessibilityRole="button" disabled={informationReplyBusy} onPress={() => void openInformationConversation()} style={styles.createBookingButton}>{informationReplyBusy ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.createBookingButtonText}>{informationReplyError ? t('requests.shared.tryAgain') : t('requests.customerDetail.replyInMessages')}</Text>}</Pressable></View></View> : null}
 
         <RequestOverviewSection categoryName={category?.name} request={request} />
 
         {service ? (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Service</Text>
+            <Text style={styles.sectionTitle}>{t('requests.detail.service')}</Text>
             <View style={styles.card}>
               <Text style={styles.cardTitle}>{service.title}</Text>
               <Text style={styles.cardCopy}>{service.description}</Text>
               <View style={styles.inlineMeta}>
-                <Text style={styles.infoLabel}>Listed price</Text>
+                <Text style={styles.infoLabel}>{t('requests.shared.listedPrice').toLocaleUpperCase(formatLocale())}</Text>
                 <Text style={styles.price}>
                   {formatMoney(service.priceMinor, service.currency)}
                 </Text>
@@ -722,13 +732,13 @@ export default function RequestDetailRoute() {
         <RequestScheduleLocationSection location={location} request={request} />
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Provider</Text>
+          <Text style={styles.sectionTitle}>{t('requests.detail.provider')}</Text>
           <View style={styles.card}>
             {targetProvider ? (
               <><View style={styles.providerRow}>
                 <View style={styles.providerAvatar}>
                   <Text style={styles.providerInitial}>
-                    {targetProvider.businessName.charAt(0).toUpperCase()}
+                    {targetProvider.businessName.charAt(0).toLocaleUpperCase(formatLocale())}
                   </Text>
                 </View>
                 <View style={styles.providerCopy}>
@@ -736,13 +746,13 @@ export default function RequestDetailRoute() {
                   {targetProvider.verificationStatus === 'verified' ? (
                     <View style={styles.verifiedRow}>
                       <MaterialIcons color={colors.primary} name="verified" size={16} />
-                      <Text style={styles.verifiedText}>Verified provider</Text>
+                      <Text style={styles.verifiedText}>{t('requests.detail.verifiedProvider')}</Text>
                     </View>
                   ) : null}
                 </View>
-              </View><Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/messages', params: { providerId: targetProvider.id, serviceRequestId: request.id } })} style={styles.viewProviderButton}><Text style={styles.viewProviderButtonText}>Message provider</Text></Pressable></>
+              </View><Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/messages', params: { providerId: targetProvider.id, serviceRequestId: request.id } })} style={styles.viewProviderButton}><Text style={styles.viewProviderButtonText}>{t('requests.detail.messageProvider')}</Text></Pressable></>
             ) : (
-              <Text style={styles.emptyText}>Provider not assigned yet.</Text>
+              <Text style={styles.emptyText}>{t('requests.detail.providerNotAssigned')}</Text>
             )}
           </View>
         </View>
@@ -750,8 +760,8 @@ export default function RequestDetailRoute() {
         <View style={styles.section}>
           <View style={styles.sectionHeadingRow}>
             <View>
-              <Text style={styles.sectionTitle}>Received quotes</Text>
-              <Text style={styles.sectionHint}>Compare provider responses.</Text>
+              <Text style={styles.sectionTitle}>{t('requests.customerDetail.receivedQuotes')}</Text>
+              <Text style={styles.sectionHint}>{t('requests.detail.compareHint')}</Text>
             </View>
             <Text style={styles.quoteCount}>{quoteTotal}</Text>
           </View>
@@ -759,10 +769,8 @@ export default function RequestDetailRoute() {
           {quotes.length === 0 ? (
             <View style={styles.emptyCard}>
               <MaterialIcons color={colors.primary} name="request-quote" size={30} />
-              <Text style={styles.emptyTitle}>No quotes received yet</Text>
-              <Text style={styles.emptyText}>
-                The provider can respond while this request accepts quotes.
-              </Text>
+              <Text style={styles.emptyTitle}>{t('requests.detail.noQuotesTitle')}</Text>
+              <Text style={styles.emptyText}>{t('requests.detail.noQuotesBody')}</Text>
             </View>
           ) : (
             <View style={styles.quoteList}>
@@ -790,10 +798,12 @@ export default function RequestDetailRoute() {
                     <View style={styles.quoteHeader}>
                       <View style={styles.quoteProviderCopy}>
                         <Text style={styles.cardTitle}>
-                          {provider?.businessName ?? 'Provider'}
+                          {provider?.businessName ?? t('requests.detail.provider')}
                         </Text>
                         {accepted ? (
-                          <Text style={styles.acceptedLabel}>ACCEPTED QUOTE</Text>
+                          <Text style={styles.acceptedLabel}>
+                            {t('requests.detail.acceptedQuote').toLocaleUpperCase(formatLocale())}
+                          </Text>
                         ) : null}
                       </View>
                       <View
@@ -805,8 +815,9 @@ export default function RequestDetailRoute() {
                           style={[
                             styles.quoteStatusText,
                             accepted && styles.quoteStatusTextAccepted,
+                            requestLabelStyles.asWritten,
                           ]}>
-                          {quote.status}
+                          {quoteStatusLabel(quote.status)}
                         </Text>
                       </View>
                     </View>
@@ -814,20 +825,20 @@ export default function RequestDetailRoute() {
                       {formatMoney(quote.amountMinor, quote.currency)}
                     </Text>
                     <Text style={styles.quoteMessage}>
-                      {quote.message || 'No description provided.'}
+                      {quote.message || t('requests.shared.noDescription')}
                     </Text>
                     <View style={styles.divider} />
                     <RequestInfoRow
                       icon="schedule"
-                      label={`Proposed time · ${DEVICE_TIMEZONE}`}
+                      label={t('requests.detail.proposedTime', { timeZone: DEVICE_TIMEZONE })}
                       value={formatSchedule(quote.proposedStartAt, quote.proposedEndAt)}
                     />
                     <RequestInfoRow
                       icon="hourglass-bottom"
-                      label={`Valid until · ${DEVICE_TIMEZONE}`}
+                      label={t('requests.detail.validUntil', { timeZone: DEVICE_TIMEZONE })}
                       value={
                         expired && quote.status === 'pending'
-                          ? `${formatDateTime(quote.expiresAt)} · Past expiry`
+                          ? `${formatDateTime(quote.expiresAt)} · ${t('requests.customerDetail.pastExpiry')}`
                           : formatDateTime(quote.expiresAt)
                       }
                     />
@@ -841,9 +852,11 @@ export default function RequestDetailRoute() {
                               size={20}
                             />
                             <View style={styles.bookingResultCopy}>
-                              <Text style={styles.bookingResultTitle}>Booking created</Text>
+                              <Text style={styles.bookingResultTitle}>{t('requests.detail.bookingCreatedTitle')}</Text>
                               <Text style={styles.bookingResultText}>
-                                Reference #{existingBooking.id.slice(0, 8).toUpperCase()}
+                                {t('requests.detail.bookingReference', {
+                                  reference: existingBooking.id.slice(0, 8).toUpperCase(),
+                                })}
                               </Text>
                             </View>
                           </View>
@@ -851,32 +864,36 @@ export default function RequestDetailRoute() {
                           <View style={styles.bookingResultRow}>
                             <ActivityIndicator color={colors.primary} size="small" />
                             <Text style={styles.bookingResultText}>
-                              Checking booking status…
+                              {t('requests.detail.checkingBooking')}
                             </Text>
                           </View>
                         ) : (
                           <View style={styles.bookingResultCopy}>
-                            <Text style={styles.bookingResultTitle}>Ready to book</Text>
+                            <Text style={styles.bookingResultTitle}>{t('requests.detail.readyToBook')}</Text>
                             <Text style={styles.bookingResultText}>
-                              Confirm the accepted schedule and create your booking.
+                              {t('requests.detail.readyToBookBody')}
                             </Text>
                           </View>
                         )}
                         {bookingErrorMessage ? (
-                          <Text style={styles.bookingErrorText}>{bookingErrorMessage}</Text>
+                          <Text style={styles.bookingErrorText}>{userMessageText(bookingErrorMessage)}</Text>
                         ) : null}
                         {!existingBooking &&
                         bookingCheckStatus === 'ready' &&
                         !canCreateBooking ? (
                           <Text style={styles.bookingErrorText}>
-                            This request is no longer eligible for booking.
+                            {t('requests.detail.notEligible')}
                           </Text>
                         ) : null}
                       </View>
                     ) : null}
                     <View style={styles.quoteActions}>
                       <Pressable
-                        accessibilityLabel={`View provider ${provider?.businessName ?? ''}`.trim()}
+                        accessibilityLabel={
+                          provider?.businessName
+                            ? t('requests.detail.viewProviderLabel', { name: provider.businessName })
+                            : t('requests.customerDetail.viewProvider')
+                        }
                         accessibilityRole="button"
                         onPress={() =>
                           router.push({
@@ -891,7 +908,7 @@ export default function RequestDetailRoute() {
                           styles.viewProviderButton,
                           pressed && styles.buttonPressed,
                         ]}>
-                        <Text style={styles.viewProviderButtonText}>View Provider</Text>
+                        <Text style={styles.viewProviderButtonText}>{t('requests.customerDetail.viewProvider')}</Text>
                       </Pressable>
                       {canDecide ? (
                         <>
@@ -906,7 +923,7 @@ export default function RequestDetailRoute() {
                             {actionBusy && quoteAction.status === 'rejected' ? (
                               <ActivityIndicator color={colors.error} size="small" />
                             ) : (
-                              <Text style={styles.rejectQuoteButtonText}>Reject Quote</Text>
+                              <Text style={styles.rejectQuoteButtonText}>{t('requests.decision.rejectQuote')}</Text>
                             )}
                           </Pressable>
                           <Pressable
@@ -920,7 +937,7 @@ export default function RequestDetailRoute() {
                             {actionBusy && quoteAction.status === 'accepted' ? (
                               <ActivityIndicator color={colors.white} size="small" />
                             ) : (
-                              <Text style={styles.acceptQuoteButtonText}>Accept Quote</Text>
+                              <Text style={styles.acceptQuoteButtonText}>{t('requests.decision.acceptQuote')}</Text>
                             )}
                           </Pressable>
                         </>
@@ -946,10 +963,10 @@ export default function RequestDetailRoute() {
                           ) : (
                             <Text style={styles.createBookingButtonText}>
                               {unresolvedBookingAttempt
-                                ? 'Check Booking Status'
+                                ? t('requests.detail.checkBookingStatus')
                                 : bookingCheckStatus === 'error'
-                                  ? 'Retry Booking Check'
-                                  : 'Continue to Booking'}
+                                  ? t('requests.detail.retryBookingCheck')
+                                  : t('requests.detail.continueToBooking')}
                             </Text>
                           )}
                         </Pressable>
@@ -964,23 +981,24 @@ export default function RequestDetailRoute() {
 
         {canRequestReference ? (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Customer reference</Text>
+            <Text style={styles.sectionTitle}>{t('requests.customerDetail.referenceKicker')}</Text>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Ask a previous customer</Text>
+              <Text style={styles.cardTitle}>{t('requests.customerDetail.referenceTitle')}</Text>
               <Text style={styles.cardCopy}>
-                Ask about their experience with this provider before making your decision.
+                {t('requests.customerDetail.referenceBody')}
               </Text>
               <TextInput
                 maxLength={2000}
                 multiline
                 onChangeText={setReferenceMessage}
-                placeholder="For example: Did the final price match the quote?"
+                accessibilityLabel={t('requests.customerDetail.referenceQuestion')}
+                placeholder={t('requests.customerDetail.referencePlaceholder')}
                 placeholderTextColor={colors.muted}
                 style={supportStyles.responseInput}
                 value={referenceMessage}
               />
               {referenceError ? (
-                <Text style={styles.bookingErrorText}>{referenceError}</Text>
+                <Text style={styles.bookingErrorText}>{userMessageText(referenceError)}</Text>
               ) : null}
               <Pressable
                 accessibilityRole="button"
@@ -988,7 +1006,9 @@ export default function RequestDetailRoute() {
                 onPress={() => void requestReference()}
                 style={styles.createBookingButton}>
                 <Text style={styles.createBookingButtonText}>
-                  {referenceBusy ? 'Requesting…' : 'Request a reference'}
+                  {referenceBusy
+                    ? t('requests.customerDetail.requesting')
+                    : t('requests.customerDetail.requestReference')}
                 </Text>
               </Pressable>
             </View>
@@ -997,7 +1017,7 @@ export default function RequestDetailRoute() {
 
         {canClose ? (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Available actions</Text>
+            <Text style={styles.sectionTitle}>{t('requests.detail.availableActions')}</Text>
             <Pressable
               accessibilityRole="button"
               disabled={closing}
@@ -1008,7 +1028,9 @@ export default function RequestDetailRoute() {
               ]}>
               {closing ? <ActivityIndicator color={colors.error} /> : null}
               <Text style={styles.closeButtonText}>
-                {closing ? 'Closing…' : 'Close Request'}
+                {closing
+                  ? t('requests.customerDetail.closing')
+                  : t('requests.customerDetail.closeRequest')}
               </Text>
             </Pressable>
           </View>

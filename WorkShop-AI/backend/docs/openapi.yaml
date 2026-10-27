@@ -8,7 +8,8 @@ info:
     Times are ISO 8601 with offsets. Weekly availability uses HH:mm local
     time plus an explicit IANA time zone.
 servers:
-  - url: http://localhost:3001/api/v1
+  - url: /api/v1
+    description: Same host as this docs page (works locally and on the deployed server)
 
 tags:
   - name: Health
@@ -825,6 +826,16 @@ components:
         providerId: { type: string, format: uuid }
         locationId: { type: string, format: uuid }
         radiusKm: { type: number, example: 15 }
+        createdAt: { type: string, format: date-time }
+        location:
+          type: object
+          description: >
+            Public area summary. Returned by the list and create endpoints.
+            Address text, coordinates and external identifiers are not included.
+          properties:
+            countryCode: { type: string, example: TR }
+            city: { type: string, example: Istanbul }
+            district: { type: string, nullable: true, example: Kadikoy }
 
     Availability:
       type: object
@@ -905,7 +916,21 @@ components:
           type: string
           nullable: true
           description: >
-            An optional explanation supplied by the provider.
+            An optional explanation supplied by the provider. Shown exactly as
+            stored.
+        providerResponseReason:
+          type: string
+          nullable: true
+          enum:
+            - unavailable_time
+            - service_area
+            - service_scope
+            - agreement
+            - other
+          description: >
+            The preset reason chosen when declining, or null when none was
+            sent. Clients translate a preset code and show the note as stored
+            otherwise.
         providerResponseUpdatedAt:
           type: string
           format: date-time
@@ -1279,6 +1304,15 @@ components:
                     conversation_id: { type: string, format: uuid }
                     turn_id: { type: string, format: uuid }
 
+    AiV3LocationAuthority:
+      type: object
+      additionalProperties: false
+      required: [status, revision]
+      description: Public authority status and epoch, independent of task revision. Internal proof is never exposed. Absent on legacy DTOs; absence grants no action authority.
+      properties:
+        status: { type: string, enum: [unconfirmed, pending, active] }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+
     AiV3TaskState:
       type: object
       description: >
@@ -1287,7 +1321,14 @@ components:
         budget_max_minor, currency, starts_at, ends_at, timezone, urgency,
         needs, require_schedule_overlap, verified_only, source_refs and
         metadata (schema_version ai-v3-task-v1, revision, locale,
-        field_status, location, pending_clarification).
+        field_status, location, pending_clarification, optional location_authority).
+        location_authority exposes only status and revision (authority epoch), never internal proof.
+      properties:
+        metadata:
+          type: object
+          properties:
+            location_authority: { $ref: '#/components/schemas/AiV3LocationAuthority' }
+          additionalProperties: true
       additionalProperties: true
 
     AiV3Conversation:
@@ -1308,6 +1349,15 @@ components:
         task values. Budgets must be ordered; an interval needs both endpoints
         with offsets and end after start.
       properties:
+        objective_change:
+          type: object
+          additionalProperties: false
+          required: [action, need_id, description]
+          description: Explicit current customer confirmation to replace the existing service objective. Exact description must occur in this message text; ownership, current revision, provenance and hard-constraint rules remain enforced. This never authorizes a location or cancellation. Requires coordinated updated Backend support before clients emit it.
+          properties:
+            action: { type: string, enum: [replace] }
+            need_id: { type: string, minLength: 1, maxLength: 80 }
+            description: { type: string, minLength: 1, maxLength: 500 }
         category_id: { type: string, format: uuid, nullable: true }
         location:
           type: object
@@ -1364,6 +1414,7 @@ components:
           properties:
             prompt_version: { type: string, nullable: true }
             schema_version: { type: string, enum: [ai-v3-phase3-decision-v1] }
+            location_authority: { $ref: '#/components/schemas/AiV3LocationAuthority' }
 
     AiV3Caveat:
       type: object
@@ -1405,6 +1456,16 @@ components:
           type: object
           properties:
             title: { type: string }
+            description:
+              type: string
+              minLength: 1
+              maxLength: 6000
+              pattern: '\S'
+              description: >
+                Optional verbatim provider-reported listing description from the
+                matching server-validated service details. Nonblank; runtime limit
+                is 6000 UTF-16 code units. Historical saved cards may omit it.
+                Never generated from model rationale; not a verified capability.
             category:
               type: object
               properties:
@@ -1488,6 +1549,12 @@ components:
           properties:
             prompt_version: { type: string, nullable: true }
             schema_version: { type: string, enum: [ai-v3-phase4-decision-v1] }
+            location_authority:
+              allOf:
+                - $ref: '#/components/schemas/AiV3LocationAuthority'
+                - type: object
+                  properties:
+                    status: { type: string, enum: [active] }
 
     AiV3AssistantResponse:
       oneOf:
@@ -3526,8 +3593,12 @@ paths:
       description: >
         Public Geoapify autocomplete proxy. Results include normalized display
         text, coordinates and a short-lived signed selectionToken. Suggestions
-        are not inserted into the locations table until an authenticated
-        customer submits the selectionToken to POST /locations/resolve. Clients
+        are not inserted into the locations table until the selectionToken is
+        submitted, either by a customer to POST /locations/resolve (private
+        service address) or by a provider to
+        POST /providers/{providerId}/service-areas (public service area).
+        The Geoapify resultType is part of the signed token. A service area
+        accepts only resultType city, county, district or suburb. Clients
         must treat selectionToken as opaque and must not construct or modify it.
       security: []
       parameters:
@@ -3538,6 +3609,18 @@ paths:
             type: string
             minLength: 3
             maxLength: 200
+        - name: scope
+          in: query
+          required: false
+          description: >
+            service_area returns at most 5 suggestions whose resultType is
+            city, county, district or suburb. The server asks Geoapify for
+            city-level places only (type=city), because an unrestricted search
+            can return only streets and amenities. Omit it for ordinary address
+            search.
+          schema:
+            type: string
+            enum: [service_area]
       responses:
         '200':
           description: Location suggestions
@@ -3579,13 +3662,19 @@ paths:
                         resultType:
                           type: string
                           nullable: true
+                          description: >
+                            Geoapify result type, for example building, street,
+                            suburb, district, county or city. A provider service
+                            area accepts only city, county, district or suburb;
+                            clients should offer only those suggestions there.
                         selectionToken:
                           type: string
                           maxLength: 8192
                           description: >
                             Opaque, short-lived signed proof of the normalized
                             Geoapify selection. Submit this exact value to
-                            POST /locations/resolve.
+                            POST /locations/resolve or, for a provider service
+                            area, POST /providers/{providerId}/service-areas.
         '400':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -3600,10 +3689,15 @@ paths:
       tags: [Locations]
       summary: Create a public location
       description: >
-        Provider or admin only. Creates shared marketplace geography for
-        provider service areas. It does not perform external geocoding and
-        must not be used by customers to create private service addresses.
-        Latitude and longitude must be supplied together or not at all.
+        Provider or admin only. Creates shared, publicly listed marketplace
+        geography. It does not perform external geocoding and must not be used
+        by customers to create private service addresses. Latitude and
+        longitude must be supplied together or not at all. Only an admin may
+        set address; a provider request with a non-null address returns
+        LOCATION_ADDRESS_NOT_ALLOWED. Deprecated for provider service areas:
+        a service area requires trusted coordinates, so providers should send
+        a Geoapify selectionToken to POST /providers/{providerId}/service-areas
+        instead.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3630,7 +3724,14 @@ paths:
                 properties:
                   location:
                     $ref: '#/components/schemas/Location'
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '400':
+          description: >
+            VALIDATION_ERROR for a malformed body, or
+            LOCATION_ADDRESS_NOT_ALLOWED when a non-admin supplies address.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     get:
@@ -3753,7 +3854,10 @@ paths:
     patch:
       tags: [Locations]
       summary: Update shared location data
-      description: Admin only, because locations are shared between providers, requests and bookings.
+      description: >
+        Admin only, because locations are shared between providers, requests
+        and bookings. Coordinates cannot be cleared while the location is used
+        by a provider service area.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -3772,7 +3876,14 @@ paths:
       responses:
         '200':
           description: Location updated
+        '400':
+          description: VALIDATION_ERROR or INVALID_COORDINATES
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >
+            LOCATION_IN_USE when the change would remove coordinates from a
+            location used by a provider service area.
 
   /providers/{id}/portfolio:
     get:
@@ -4300,8 +4411,16 @@ paths:
       tags: [Service Areas]
       summary: Add a coverage area
       description: >
-        Adds a new coverage area only while the Provider is eligible for new
-        business. The Provider row is locked in the insertion transaction.
+        Provider owner or admin. Adds a new coverage area only while the
+        Provider is eligible for new business. The Provider row is locked in
+        the insertion transaction. Send exactly one location source.
+        selectionToken (preferred) is the opaque token from
+        GET /location-suggestions; it must describe a city, county, district
+        or suburb. The server creates or reuses one shared public location for
+        that Geoapify place, with the signed coordinates and no address text,
+        in the same transaction. Precise addresses are rejected, not trimmed.
+        locationId must refer to an existing public location with valid
+        coordinates. Private customer locations are never accepted.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -4311,14 +4430,46 @@ paths:
           application/json:
             schema:
               type: object
-              required: [locationId, radiusKm]
+              additionalProperties: false
+              required: [radiusKm]
               properties:
+                selectionToken:
+                  type: string
+                  minLength: 1
+                  maxLength: 8192
+                  description: Exact selectionToken from GET /location-suggestions.
                 locationId: { type: string, format: uuid }
-                radiusKm: { type: number, example: 15 }
+                radiusKm: { type: number, exclusiveMinimum: 0, maximum: 10000, example: 15 }
+              oneOf:
+                - required: [selectionToken]
+                - required: [locationId]
       responses:
         '201':
           description: Service area created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serviceArea]
+                properties:
+                  serviceArea:
+                    $ref: '#/components/schemas/ServiceArea'
+        '400':
+          description: >
+            VALIDATION_ERROR when neither or both location sources are sent;
+            INVALID_LOCATION_SELECTION for a modified or invalid token;
+            LOCATION_SELECTION_EXPIRED when the area must be selected again;
+            SERVICE_AREA_LOCATION_NOT_ALLOWED when the selection is not a city,
+            county, district or suburb; INVALID_LOCATION when locationId is
+            missing or not public; LOCATION_COORDINATES_REQUIRED when the
+            location has no valid coordinates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: >
             SERVICE_AREA_EXISTS when the location is already covered;
@@ -4732,6 +4883,17 @@ paths:
                       type: string
                       enum:
                         - declined
+                    reason:
+                      type: string
+                      enum:
+                        - unavailable_time
+                        - service_area
+                        - service_scope
+                        - agreement
+                        - other
+                      description: >
+                        Optional preset reason code. Older clients may send
+                        only a note.
                     note:
                       type: string
                       minLength: 1
@@ -4751,6 +4913,7 @@ paths:
                 summary: Decline the request
                 value:
                   status: declined
+                  reason: other
                   note: Outside my current service capacity.
               informationSufficient:
                 summary: Confirm that the supplied information is sufficient
@@ -6135,6 +6298,11 @@ paths:
         booking customer can call it. The returned clientSecret and
         publishableKey are what a frontend passes to Stripe Elements; without
         a frontend, use POST /payments/{paymentId}/stripe/test-confirm.
+        A booking has at most one payable PaymentIntent: calling this again
+        before the customer has paid returns the same payment and
+        clientSecret with 200 and reused true (concurrent calls are
+        serialised on the booking row). If the agreed price changed, the old
+        intent is cancelled at Stripe and a new one is created.
         Returns 503 STRIPE_NOT_CONFIGURED when STRIPE_SECRET_KEY is not set.
       security: [{ bearerAuth: [] }]
       parameters:
@@ -6145,6 +6313,8 @@ paths:
           application/json:
             schema: { type: object, additionalProperties: false }
       responses:
+        '200':
+          description: The booking's existing unpaid PaymentIntent is returned (reused true); same body as 201
         '201':
           description: Payment row and PaymentIntent created
           content:
@@ -6153,6 +6323,7 @@ paths:
                 type: object
                 properties:
                   payment: { $ref: '#/components/schemas/Payment' }
+                  reused: { type: boolean, example: false }
                   stripe:
                     type: object
                     properties:
@@ -6164,7 +6335,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: Booking cancelled (BOOKING_CANCELLED), already paid (BOOKING_ALREADY_PAID) or without a price
+          description: >
+            Booking cancelled (BOOKING_CANCELLED), already paid (BOOKING_ALREADY_PAID),
+            a payment already processing (PAYMENT_IN_PROGRESS) or without a price
         '502':
           description: Stripe rejected the request (STRIPE_ERROR); the payment row is marked failed
         '503':

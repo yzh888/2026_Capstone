@@ -1,6 +1,7 @@
 import { locationAutocompleteStyles as styles } from '@/src/styles';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Pressable,
@@ -16,9 +17,15 @@ import type { LocationSuggestion, SearchLocation } from '@/src/types/search';
 interface LocationAutocompleteProps {
   value: SearchLocation | null;
   onChange(location: SearchLocation | null): void;
+  placeholder?: string;
+  // Only show suggestions of these Geoapify result types (for example city or suburb).
+  allowedResultTypes?: readonly string[];
+  // Receives the full selected suggestion, including its selectionToken.
+  onSelectSuggestion?(suggestion: LocationSuggestion): void;
 }
 
-export function LocationAutocomplete({ value, onChange }: LocationAutocompleteProps) {
+export function LocationAutocomplete({ value, onChange, placeholder, allowedResultTypes, onSelectSuggestion }: LocationAutocompleteProps) {
+  const { t } = useTranslation();
   const [input, setInput] = useState(value?.label ?? '');
   const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
@@ -39,9 +46,13 @@ export function LocationAutocomplete({ value, onChange }: LocationAutocompletePr
     const timeout = setTimeout(() => {
       setStatus('loading');
       searchApi
-        .locationSuggestions(query, controller.signal)
+        // A restricted list is a service-area search, so the backend filters too.
+        .locationSuggestions(query, controller.signal, allowedResultTypes ? 'service_area' : undefined)
         .then(({ suggestions: nextSuggestions }) => {
-          setSuggestions(nextSuggestions);
+          setSuggestions(allowedResultTypes
+            ? nextSuggestions.filter((suggestion) =>
+              suggestion.resultType !== null && allowedResultTypes.includes(suggestion.resultType))
+            : nextSuggestions);
           setStatus('success');
         })
         .catch((error: unknown) => {
@@ -74,6 +85,7 @@ export function LocationAutocomplete({ value, onChange }: LocationAutocompletePr
       latitude: suggestion.latitude,
       longitude: suggestion.longitude,
     });
+    onSelectSuggestion?.(suggestion);
   };
 
   return (
@@ -81,19 +93,21 @@ export function LocationAutocomplete({ value, onChange }: LocationAutocompletePr
       <View style={styles.inputRow}>
         <MaterialIcons color={colors.primary} name="location-on" size={21} />
         <TextInput
-          accessibilityLabel="Search location"
+          accessibilityLabel={t('search.home.locationAria')}
           autoCapitalize="words"
           onChangeText={updateInput}
-          placeholder="Enter suburb, city or address"
+          placeholder={placeholder ?? t('search.locationAutocomplete.placeholder')}
           placeholderTextColor={colors.muted}
           returnKeyType="done"
           style={styles.input}
           value={input}
         />
-        {status === 'loading' ? <ActivityIndicator color={colors.primary} size="small" /> : null}
+        {status === 'loading' ? (
+          <ActivityIndicator accessibilityLabel={t('search.locationAutocomplete.searching')} color={colors.primary} size="small" />
+        ) : null}
         {input ? (
           <Pressable
-            accessibilityLabel="Clear location"
+            accessibilityLabel={t('search.locationAutocomplete.clear')}
             hitSlop={10}
             onPress={() => {
               setInput('');
@@ -107,10 +121,10 @@ export function LocationAutocomplete({ value, onChange }: LocationAutocompletePr
       </View>
 
       {status === 'error' ? (
-        <Text style={styles.error}>Unable to load locations. Try again.</Text>
+        <Text style={styles.error}>{t('search.locationAutocomplete.error')}</Text>
       ) : null}
       {status === 'success' && suggestions.length === 0 ? (
-        <Text style={styles.note}>No matching locations found.</Text>
+        <Text style={styles.note}>{t('search.locationAutocomplete.noMatches')}</Text>
       ) : null}
       {suggestions.length > 0 ? (
         <View style={styles.suggestions}>
@@ -131,7 +145,9 @@ export function LocationAutocomplete({ value, onChange }: LocationAutocompletePr
               </View>
             </Pressable>
           ))}
-          <Text style={styles.attribution}>Powered by Geoapify · © OpenStreetMap contributors</Text>
+          <Text style={styles.attribution}>
+            {t('search.locationAutocomplete.poweredBy')} · {t('search.locationAutocomplete.osm')}
+          </Text>
         </View>
       ) : null}
     </View>

@@ -250,6 +250,8 @@ export interface LocationSuggestion
   mainText: string;
   secondaryText: string;
   resultType: string | null;
+  // Opaque, short-lived proof of the selected place; sent back unchanged.
+  selectionToken: string;
 }
 export interface LocationSuggestionsResponse {
   suggestions: LocationSuggestion[];
@@ -259,6 +261,7 @@ export interface ServiceArea {
   providerId: string;
   locationId: string;
   radiusKm: number;
+  location?: { countryCode: string; city: string; district: string | null };
 }
 export interface Availability {
   id: string;
@@ -401,11 +404,15 @@ export interface ServiceRequest {
   updatedAt: string;
   providerResponseStatus?: ProviderResponseStatus;
   providerResponseNote?: string | null;
+  providerResponseReason?: DeclineReasonCode | null;
   providerResponseUpdatedAt?: string | null;
 }
 
+export type DeclineReasonCode = 'unavailable_time' | 'service_area' | 'service_scope' | 'agreement' | 'other';
+
 export interface DeclineProviderResponsePayload {
   status: 'declined';
+  reason?: DeclineReasonCode;
   note?: string | null;
 }
 

@@ -340,8 +340,6 @@ beforeAll(async () => {
         countryCode: 'TR',
         city: 'Istanbul',
         district: 'Beyoglu',
-        address:
-          'Public Istanbul Service Area',
         latitude: 41.035,
         longitude: 28.979,
       });

@@ -3,6 +3,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useFocusEffect } from '@react-navigation/native';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   FlatList,
@@ -14,14 +15,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { serviceRequestsApi } from '@/src/api/serviceRequests';
+import { categoryLabel, failureMessage } from '@/src/components/provider/providerLabels';
 import { RequestCard } from '@/src/screens/CustomerRequestsScreen';
 import { customerRequestsStyles as styles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
-import type { Pagination } from '@/src/types/search';
+import type { Category, Pagination } from '@/src/types/search';
 import type { Location, ServiceRequest } from '@/src/types/serviceRequests';
+import { userMessageText, type UserMessage } from '@/src/utils/errors';
 
 const PAGE_SIZE = 10;
 const VISIBLE_REQUEST_STATUSES = new Set<ServiceRequest['status']>([
@@ -30,11 +32,12 @@ const VISIBLE_REQUEST_STATUSES = new Set<ServiceRequest['status']>([
   'closed',
 ]);
 type VisibleRequestStatus = 'open' | 'quoted' | 'closed';
-const REQUEST_STATUS_FILTERS: { label: string; value?: VisibleRequestStatus }[] = [
-  { label: 'All' },
-  { label: 'Open', value: 'open' },
-  { label: 'Quoted', value: 'quoted' },
-  { label: 'Closed', value: 'closed' },
+// The value is sent to the API unchanged; only the chip label is translated.
+const REQUEST_STATUS_FILTERS: (VisibleRequestStatus | undefined)[] = [
+  undefined,
+  'open',
+  'quoted',
+  'closed',
 ];
 
 function visibleRequests(requests: ServiceRequest[]) {
@@ -46,15 +49,16 @@ interface ProviderRequestsScreenProps {
 }
 
 export default function ProviderRequestsScreen({ header }: ProviderRequestsScreenProps) {
+  const { t } = useTranslation();
   const tabBarHeight = useBottomTabBarHeight();
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
-  const [categories, setCategories] = useState(new Map<string, string>());
+  const [categories, setCategories] = useState(new Map<string, Category>());
   const [locations, setLocations] = useState(new Map<string, Location>());
   const [statusFilter, setStatusFilter] = useState<VisibleRequestStatus | undefined>();
   const [screenStatus, setScreenStatus] =
     useState<'loading' | 'ready' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
@@ -62,7 +66,7 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
   const loadFirstPage = useCallback(
     async (signal?: AbortSignal, background = false) => {
       if (!background) setScreenStatus('loading');
-      setErrorMessage('');
+      setErrorMessage(null);
 
       try {
         const [requestResponse, categoryResponse, locationResponse] = await Promise.all([
@@ -80,7 +84,7 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
         setRequests(visibleRequests(requestResponse.serviceRequests));
         setPagination(requestResponse.pagination);
         setCategories(
-          new Map(categoryResponse.categories.map((category) => [category.id, category.name])),
+          new Map(categoryResponse.categories.map((category) => [category.id, category])),
         );
         setLocations(
           new Map(locationResponse.locations.map((location) => [location.id, location])),
@@ -88,11 +92,7 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
         setScreenStatus('ready');
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') return;
-        setErrorMessage(
-          error instanceof ApiError
-            ? error.message
-            : 'Unable to load requests sent to your provider profile.',
-        );
+        setErrorMessage(failureMessage(error, 'providerWorkspace.requestList.loadFailed'));
         setScreenStatus('error');
       }
     },
@@ -146,6 +146,13 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
     }
   }, [pagination, statusFilter]);
 
+  const requestCategoryName = (categoryId: string | null) => {
+    const category = categoryId ? categories.get(categoryId) : undefined;
+    return category
+      ? categoryLabel(category.name, category.slug)
+      : t('requests.shared.serviceRequest');
+  };
+
   const listContentStyle = useMemo(
     () => [styles.listContent, { paddingBottom: tabBarHeight + spacing.xl }],
     [tabBarHeight],
@@ -156,9 +163,9 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
       {header ?? (
         <View style={styles.header}>
           <View>
-            <Text style={styles.eyebrow}>PROVIDER WORKSPACE</Text>
-            <Text style={styles.title}>Requests</Text>
-            <Text style={styles.subtitle}>Requests sent to your provider profile.</Text>
+            <Text style={styles.eyebrow}>{t('providerWorkspace.mobile.kicker')}</Text>
+            <Text style={styles.title}>{t('providerWorkspace.requestList.title')}</Text>
+            <Text style={styles.subtitle}>{t('providerWorkspace.requestList.subtitle')}</Text>
           </View>
         </View>
       )}
@@ -169,19 +176,21 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
         showsHorizontalScrollIndicator={false}
         style={styles.filterScroll}>
         {REQUEST_STATUS_FILTERS.map((filter) => {
-          const selected = statusFilter === filter.value;
+          const selected = statusFilter === filter;
           return (
             <Pressable
               accessibilityRole="button"
-              key={filter.label}
-              onPress={() => setStatusFilter(filter.value)}
+              key={filter ?? 'all'}
+              onPress={() => setStatusFilter(filter)}
               style={[styles.filterChip, selected && styles.filterChipSelected]}>
               <Text
                 style={[
                   styles.filterChipText,
                   selected && styles.filterChipTextSelected,
                 ]}>
-                {filter.label}
+                {filter
+                  ? t(`requests.requestStatus.${filter}`, { defaultValue: filter })
+                  : t('providerWorkspace.requestList.filterAll')}
               </Text>
             </Pressable>
           );
@@ -191,18 +200,18 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
       {screenStatus === 'loading' ? (
         <View style={styles.centerState}>
           <ActivityIndicator color={colors.primary} size="large" />
-          <Text style={styles.stateTitle}>Loading assigned requests…</Text>
+          <Text style={styles.stateTitle}>{t('providerWorkspace.requestList.loading')}</Text>
         </View>
       ) : screenStatus === 'error' ? (
         <View style={styles.centerState}>
           <MaterialIcons color={colors.error} name="error-outline" size={43} />
-          <Text style={styles.stateTitle}>We couldn&apos;t load requests</Text>
-          <Text style={styles.stateCopy}>{errorMessage}</Text>
+          <Text style={styles.stateTitle}>{t('requests.providerList.loadError')}</Text>
+          <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => void loadFirstPage()}
             style={styles.retryButton}>
-            <Text style={styles.retryButtonText}>Try again</Text>
+            <Text style={styles.retryButtonText}>{t('requests.shared.tryAgain')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -216,12 +225,14 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
                 <MaterialIcons color={colors.primary} name="inbox" size={34} />
               </View>
               <Text style={styles.stateTitle}>
-                {statusFilter ? 'No requests match this status' : 'No assigned requests'}
+                {statusFilter
+                  ? t('providerWorkspace.requestList.noMatchTitle')
+                  : t('providerWorkspace.requestList.emptyTitle')}
               </Text>
               <Text style={styles.stateCopy}>
                 {statusFilter
-                  ? 'Choose another status to see your requests.'
-                  : 'Requests sent directly to your provider profile will appear here.'}
+                  ? t('providerWorkspace.requestList.noMatchText')
+                  : t('providerWorkspace.requestList.emptyText')}
               </Text>
             </View>
           }
@@ -242,12 +253,8 @@ export default function ProviderRequestsScreen({ header }: ProviderRequestsScree
           }
           renderItem={({ item }) => (
             <RequestCard
-              actionLabel="View request"
-              categoryName={
-                item.categoryId
-                  ? categories.get(item.categoryId) ?? 'Service request'
-                  : 'Service request'
-              }
+              actionLabel={t('providerWorkspace.requestList.viewRequest')}
+              categoryName={requestCategoryName(item.categoryId)}
               location={locations.get(item.locationId)}
               onPress={() =>
                 router.push({
