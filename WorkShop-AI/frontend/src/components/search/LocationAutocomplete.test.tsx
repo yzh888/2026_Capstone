@@ -61,6 +61,7 @@ describe('LocationAutocomplete', () => {
           latitude: -33.891,
           longitude: 151.247,
           resultType: 'suburb',
+          selectionToken: 'token-bondi',
         },
       ],
     });
@@ -108,6 +109,46 @@ describe('LocationAutocomplete', () => {
           longitude: 151.247,
         });
     });
+  });
+
+  it('shows only allowed result types and passes on the selected suggestion', async () => {
+    vi.mocked(locationSuggestionsApi.list).mockResolvedValue({
+      suggestions: [
+        {
+          placeId: 'geoapify-street', label: '1 George Street, Sydney NSW 2000, Australia',
+          mainText: '1 George Street', secondaryText: 'Sydney NSW, Australia',
+          latitude: -33.861, longitude: 151.208, resultType: 'building', selectionToken: 'token-street',
+        },
+        {
+          placeId: 'geoapify-parramatta', label: 'Parramatta NSW 2150, Australia',
+          mainText: 'Parramatta', secondaryText: 'New South Wales, Australia',
+          latitude: -33.815, longitude: 151.001, resultType: 'suburb', selectionToken: 'token-parramatta',
+        },
+      ],
+    });
+    const onSelectSuggestion = vi.fn();
+
+    render(
+      <LocationAutocomplete
+        id="location"
+        ariaLabel="Location"
+        value={null}
+        onChange={vi.fn()}
+        allowedResultTypes={['city', 'suburb']}
+        onSelectSuggestion={onSelectSuggestion}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Parra' } });
+    const option = await screen.findByRole('button', { name: /Parramatta New South Wales/i });
+    expect(screen.queryByRole('button', { name: /George Street/i })).toBeNull();
+
+    fireEvent.mouseDown(option);
+    fireEvent.click(option);
+
+    expect(onSelectSuggestion).toHaveBeenCalledWith(
+      expect.objectContaining({ placeId: 'geoapify-parramatta', selectionToken: 'token-parramatta' }),
+    );
   });
 
   it('clears stale coordinates when text changes', () => {

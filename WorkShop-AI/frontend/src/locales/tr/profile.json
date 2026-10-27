@@ -73,7 +73,8 @@
     "validation": {
       "required": "Bu alan zorunludur.",
       "experienceRange": "0 ile 100 arasında tam yıl girin.",
-      "radiusRange": "0'dan büyük ve en fazla 10.000 km olan bir hizmet yarıçapı girin."
+      "radiusRange": "0'dan büyük ve en fazla 10.000 km olan bir hizmet yarıçapı girin.",
+      "areaRequired": "Önerilerden bir bölge seçin."
     },
     "areaDuplicate": "Bu hizmet bölgesi zaten listede.",
     "saved": "Profesyonel profil ve hizmet bölgeleri kaydedildi.",
@@ -121,7 +122,9 @@
     "portfolioAlt": "Portfolyo öğesi",
     "noPortfolio": "Portfolyo fotoğrafı eklenmedi.",
     "saving": "Kaydediliyor…",
-    "saveChanges": "Değişiklikleri kaydet"
+    "saveChanges": "Değişiklikleri kaydet",
+    "serviceAreaLocation": "Hizmet bölgesi",
+    "serviceAreaPlaceholder": "Bir semt veya şehir arayın, ör. Parramatta veya Sydney"
   },
   "public": {
     "partialError_one": "{{count}} profil bölümü geçici olarak kullanılamıyor.",

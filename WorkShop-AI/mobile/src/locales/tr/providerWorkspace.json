@@ -277,7 +277,7 @@
     "areasAdded_other": "{{formattedCount}} bölge eklendi",
     "noAreas": "Henüz hizmet bölgesi eklenmedi.",
     "editRadius": "Yarıçapı düzenle",
-    "chooseLocation": "Mevcut bir konum seçin",
+    "chooseLocation": "Bir semt veya şehir arayın",
     "radiusKm": "Yarıçap (km)",
     "addManualLocation": "Konumu elle ekle",
     "manualLocation": "Elle girilen konum",
@@ -313,10 +313,11 @@
     "radiusInvalid": "Yarıçap 0'dan büyük olmalıdır.",
     "cityRequired": "Şehir zorunludur.",
     "locationTooLong": "Konum bilgileri çok uzun.",
-    "locationRequired": "Önce bir konum seçin veya ekleyin.",
+    "locationRequired": "Önce önerilerden bir bölge seçin.",
     "areaExists": "Bu hizmet bölgesi zaten mevcut.",
     "removeAreaTitle": "Hizmet bölgesi kaldırılsın mı?",
     "removeAreaMessage": "Bu işlem yalnızca seçilen bölgeyi kaldırır.",
-    "signOutFailed": "Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin."
+    "signOutFailed": "Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    "areaSearchPlaceholder": "ör. Parramatta veya Sydney"
   }
 }

@@ -291,5 +291,7 @@
     "registeredLocationId": "Geçerli bir kayıtlı konum seçin.",
     "excludeStatus": "Geçerli bir durum seçin.",
     "sort": "Geçerli bir sıralama seçin."
-  }
+  },
+  "SERVICE_AREA_LOCATION_NOT_ALLOWED": "Hizmet bölgesi olarak sokak adresi değil, bir semt, ilçe veya şehir seçin.",
+  "LOCATION_COORDINATES_REQUIRED": "Bu konum kullanılamıyor. Yeniden arayın ve önerilerden bir bölge seçin."
 }

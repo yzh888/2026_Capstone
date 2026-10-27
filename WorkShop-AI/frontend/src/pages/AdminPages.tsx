@@ -9,9 +9,10 @@ import { providerApi } from '../api/provider';
 import { AdminCredentialFile } from './AdminCredentialFile';
 import './adminCredentials.css';
 import { paymentsApi } from '../api/payments';
+import { bookingsApi } from '../api/bookings';
 import { useAuth } from '../auth/AuthContext';
-import type { AdminCustomerDetail, AdminCustomerListItem, AdminProviderDetail, AdminProviderListItem, AdminProviderOperationalStatus, AdminProviderVerificationStatus, Category, CustomerAccountStatus, MutableCustomerAccountStatus, Pagination, Payment, PaymentStatus, ProviderProfile, Service, ServiceStatus } from '../types/api';
-import { formatMinorCurrency } from '../utils/currency';
+import type { AdminBookingTrend, AdminCustomerDetail, AdminCustomerListItem, AdminFinancialSummary, AdminFinancialTrend, AdminProviderDetail, AdminProviderListItem, AdminProviderOperationalStatus, AdminProviderVerificationStatus, AdminReportDays, Category, CustomerAccountStatus, MutableCustomerAccountStatus, Pagination, Payment, PaymentStatus, ProviderProfile, Service, ServiceStatus } from '../types/api';
+import { formatMinorCurrency, formatMinorCurrencyExact } from '../utils/currency';
 import { categoryLabel } from '../utils/category';
 import { messageForError } from '../utils/errors';
 
@@ -55,8 +56,22 @@ function shortId(value: string) {
   return value.length > 12 ? `${value.slice(0, 8)}…` : value;
 }
 
-function PageHeader({ eyebrow, title, copy }: { eyebrow: string; title: string; copy: string }) {
-  return <header className="admin-page-header"><div><p className="admin-kicker">{eyebrow}</p><h1>{title}</h1><p>{copy}</p></div></header>;
+function PageHeader({eyebrow,title,copy,actions}: {
+  eyebrow: string;
+  title: string;
+  copy?: string;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <header className="admin-page-header">
+      <div>
+        <p className="admin-kicker">{eyebrow}</p>
+        <h1>{title}</h1>
+        {copy && <p>{copy}</p>}
+      </div>
+      {actions}
+    </header>
+  );
 }
 
 function PageState({ loading, error, empty, children, retry, emptyCopy = 'No records match the current filter.' }: { loading: boolean; error: unknown; empty: boolean; children: React.ReactNode; retry?: () => void; emptyCopy?: string }) {
@@ -1062,6 +1077,64 @@ export function AdminCredentialsPage() {
 
 const PAYMENT_STATUSES: PaymentStatus[] = ['pending', 'authorized', 'succeeded', 'failed', 'refunded', 'cancelled'];
 const PAYMENT_CHIP: Record<PaymentStatus, string> = { pending: 'pending', authorized: 'confirmed', succeeded: 'completed', failed: 'rejected', refunded: 'inactive', cancelled: 'cancelled' };
+const REPORT_DAYS: AdminReportDays[] = [7, 30, 90];
+
+type ChartPoint = { date: string; value: number | string };
+
+function chartCeiling(maximum: bigint) {
+  if (maximum <= 0n) return 1n;
+  const magnitude = 10n ** BigInt(maximum.toString().length - 1);
+  const leading = (maximum + magnitude - 1n) / magnitude;
+  const factor = leading <= 1n ? 1n : leading <= 2n ? 2n : leading <= 5n ? 5n : 10n;
+  return factor * magnitude;
+}
+
+function chartTicks(maximum: bigint, integerTicks: boolean) {
+  if (integerTicks && maximum <= 4n) return Array.from({ length: Number(maximum) + 1 }, (_, index) => BigInt(index));
+  const ceiling = chartCeiling(maximum);
+  return [...new Set(Array.from({ length: 5 }, (_, index) => (ceiling * BigInt(index)) / 4n).map(String))].map(BigInt);
+}
+
+function chartDate(value: string) {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(parsed.valueOf()) ? value : new Intl.DateTimeFormat(formatLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(parsed);
+}
+
+function AdminLineChart({ data, formatValue, label, compact = false, integerTicks = false }: {
+  data: ChartPoint[];
+  formatValue: (value: string) => string;
+  label: string;
+  compact?: boolean;
+  integerTicks?: boolean;
+}) {
+  const width = 760;
+  const height = compact ? 170 : 170;
+  const inset = { top: 18, right: 22, bottom: 42, left: 96 };
+  const plotWidth = width - inset.left - inset.right;
+  const plotHeight = height - inset.top - inset.bottom;
+  const values = data.map((point) => BigInt(point.value));
+  const maximum = values.reduce((largest, value) => value > largest ? value : largest, 0n);
+  const ceiling = chartCeiling(maximum);
+  const y = (value: bigint) => inset.top + plotHeight - (Number((value * 10000n) / ceiling) / 10000) * plotHeight;
+  const x = (index: number) => inset.left + (data.length <= 1 ? plotWidth / 2 : (index / (data.length - 1)) * plotWidth);
+  const path = data.map((point, index) => `${index ? 'L' : 'M'} ${x(index).toFixed(2)} ${y(BigInt(point.value)).toFixed(2)}`).join(' ');
+  const ticks = chartTicks(maximum, integerTicks);
+  const labelIndexes = [...new Set([0, Math.floor((data.length - 1) / 4), Math.floor((data.length - 1) / 2), Math.floor(((data.length - 1) * 3) / 4), data.length - 1])];
+
+  return <div className={`admin-line-chart${compact ? ' admin-line-chart--compact' : ''}`}>
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+      {ticks.map((tick) => <g key={tick.toString()}>
+        <line className="admin-chart-gridline" x1={inset.left} x2={width - inset.right} y1={y(tick)} y2={y(tick)} />
+        <text className="admin-chart-axis-label" x={inset.left - 12} y={y(tick) + 4} textAnchor="end">{formatValue(tick.toString())}</text>
+      </g>)}
+      <line className="admin-chart-axis" x1={inset.left} x2={inset.left} y1={inset.top} y2={height - inset.bottom} />
+      <line className="admin-chart-axis" x1={inset.left} x2={width - inset.right} y1={height - inset.bottom} y2={height - inset.bottom} />
+      <path className="admin-chart-line" d={path} />
+      {labelIndexes.map((index) => <text className="admin-chart-axis-label" key={data[index].date} x={x(index)} y={height - 14} textAnchor={index === 0 ? 'start' : index === data.length - 1 ? 'end' : 'middle'}>{chartDate(data[index].date)}</text>)}
+    </svg>
+    <ul className="sr-only">{data.map((point) => <li key={point.date}>{chartDate(point.date)}: {formatValue(String(point.value))}</li>)}</ul>
+  </div>;
+}
 
 function processorName(processor: string) {
   if (processor === 'stripe') return 'Stripe';
@@ -1079,38 +1152,107 @@ export function AdminPaymentsPage() {
   const [pagination, setPagination] = useState(EMPTY_PAGE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
+  const [currencies, setCurrencies] = useState<string[]>([]);
+  const [currency, setCurrency] = useState('');
+  const [days, setDays] = useState<AdminReportDays>(30);
+  const [currencyLoading, setCurrencyLoading] = useState(true);
+  const [currencyError, setCurrencyError] = useState('');
+  const [currencyAttempt, setCurrencyAttempt] = useState(0);
+  const [summary, setSummary] = useState<AdminFinancialSummary | null>(null);
+  const [financialTrend, setFinancialTrend] = useState<AdminFinancialTrend | null>(null);
+  const [financialLoading, setFinancialLoading] = useState(false);
+  const [financialError, setFinancialError] = useState('');
+  const [financialAttempt, setFinancialAttempt] = useState(0);
+  const [bookingTrend, setBookingTrend] = useState<AdminBookingTrend | null>(null);
+  const [bookingLoading, setBookingLoading] = useState(true);
+  const [bookingError, setBookingError] = useState('');
+  const [bookingAttempt, setBookingAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError(null); setPayments([]);
-    void paymentsApi.list({ page, limit: 20, status, signal: controller.signal })
+    void paymentsApi.list({ page, limit: 5, status, signal: controller.signal })
       .then((response) => { setPayments(response.payments); setPagination(response.pagination); })
       .catch((caught) => { if (!controller.signal.aborted) setError(caught); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [page, status]);
 
-  const totals = useMemo(() => payments.reduce<Record<string, { listed: number; succeeded: number }>>((result, payment) => {
-    const currency = payment.currency.toUpperCase();
-    result[currency] ||= { listed: 0, succeeded: 0 };
-    result[currency].listed += payment.amountMinor;
-    if (payment.status === 'succeeded') result[currency].succeeded += payment.amountMinor;
-    return result;
-  }, {}), [payments]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setCurrencyLoading(true); setCurrencyError('');
+    void paymentsApi.all(controller.signal)
+      .then((records) => {
+        const available = [...new Set(records.map((payment) => payment.currency.toUpperCase()).filter((value) => /^[A-Z]{3}$/.test(value)))];
+        setCurrencies(available);
+        setCurrency((current) => available.includes(current) ? current : available[0] || '');
+      })
+      .catch((caught) => { if (!controller.signal.aborted) { setCurrencies([]); setCurrency(''); setCurrencyError(messageForError(caught)); } })
+      .finally(() => { if (!controller.signal.aborted) setCurrencyLoading(false); });
+    return () => controller.abort();
+  }, [currencyAttempt]);
+
+  useEffect(() => {
+    if (!currency) { setSummary(null); setFinancialTrend(null); setFinancialLoading(false); setFinancialError(''); return; }
+    const controller = new AbortController();
+    setFinancialLoading(true); setFinancialError(''); setSummary(null); setFinancialTrend(null);
+    void Promise.all([
+      paymentsApi.adminFinancialSummary(currency, days, controller.signal),
+      paymentsApi.adminFinancialTrend(currency, days, controller.signal),
+    ]).then(([nextSummary, nextTrend]) => { setSummary(nextSummary); setFinancialTrend(nextTrend); })
+      .catch((caught) => { if (!controller.signal.aborted) setFinancialError(messageForError(caught)); })
+      .finally(() => { if (!controller.signal.aborted) setFinancialLoading(false); });
+    return () => controller.abort();
+  }, [currency, days, financialAttempt]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setBookingLoading(true); setBookingError(''); setBookingTrend(null);
+    void bookingsApi.adminTrend(days, controller.signal)
+      .then(setBookingTrend)
+      .catch((caught) => { if (!controller.signal.aborted) setBookingError(messageForError(caught)); })
+      .finally(() => { if (!controller.signal.aborted) setBookingLoading(false); });
+    return () => controller.abort();
+  }, [bookingAttempt, days]);
+
   const setFilter = (value: string) => setSearch(value ? { status: value } : {});
   const goToPage = (nextPage: number) => {
     const next = new URLSearchParams(); if (status) next.set('status', status); next.set('page', String(nextPage)); setSearch(next);
   };
 
   return <main className="admin-page"><div className="admin-shell">
-    <PageHeader eyebrow={t('admin.payments.eyebrow')} title={t('admin.payments.title')} copy={t('admin.payments.copy')} />
+    <PageHeader eyebrow={t('admin.payments.eyebrow')} title={t('admin.payments.title')} actions={<div className="admin-payment-report-filters">
+      <label>{t('admin.payments.currency')}<select value={currency} disabled={currencyLoading || !currencies.length} onChange={(event) => setCurrency(event.target.value)}>{currencies.length ? currencies.map((value) => <option key={value} value={value}>{value}</option>) : <option value="">{t('admin.payments.noCurrenciesOption')}</option>}</select></label>
+      <label>{t('admin.payments.dateRange')}<select value={days} onChange={(event) => setDays(Number(event.target.value) as AdminReportDays)}>{REPORT_DAYS.map((value) => <option key={value} value={value}>{t('admin.payments.days', { count: value })}</option>)}</select></label>
+    </div>} />
+    <section className="admin-payment-insights" aria-label={t('admin.payments.insightsLabel')}>
+      <article className="admin-panel admin-payment-breakdown">
+        <header><div><p className="admin-kicker">{t('admin.payments.selectedPeriod')}</p><h2>{t('admin.payments.statusBreakdown')}</h2></div></header>
+        <PageState loading={currencyLoading || (!!currency && financialLoading)} error={currencyError || financialError} empty={!currency || !summary} retry={() => currencyError ? setCurrencyAttempt((value) => value + 1) : setFinancialAttempt((value) => value + 1)} emptyCopy={t('admin.payments.noCurrencies')}>
+          {summary && <><dl className="admin-payment-status-list">{PAYMENT_STATUSES.map((value) => <div key={value}><dt><StatusChip status={value} tone={PAYMENT_CHIP[value]} /></dt><dd>{summary.statusCounts[value]}</dd></div>)}</dl><div className="admin-payment-summary"><div><span>{t('admin.payments.succeededAmount')}</span><strong>{formatMinorCurrencyExact(summary.succeededAmountMinor, summary.currency)}</strong></div><div><span>{t('admin.payments.succeededPayments')}</span><strong>{summary.succeededCount}</strong></div></div></>}
+        </PageState>
+      </article>
+      <div className="admin-payment-trends">
+        <article className="admin-panel admin-chart-card">
+          <header><div><h2>{t('admin.payments.succeededTrend')}</h2></div></header>
+          <PageState loading={currencyLoading || (!!currency && financialLoading)} error={currencyError || financialError} empty={!currency || !financialTrend || financialTrend.trend.every((point) => point.succeededAmountMinor === '0')} retry={() => currencyError ? setCurrencyAttempt((value) => value + 1) : setFinancialAttempt((value) => value + 1)} emptyCopy={!currency ? t('admin.payments.noCurrencies') : t('admin.payments.noSucceeded')}>
+            {financialTrend && <AdminLineChart label={t('admin.payments.succeededChartLabel', { currency: financialTrend.currency })} data={financialTrend.trend.map((point) => ({ date: point.date, value: point.succeededAmountMinor }))} formatValue={(value) => formatMinorCurrencyExact(value, financialTrend.currency)} />}
+          </PageState>
+        </article>
+        <article className="admin-panel admin-chart-card admin-chart-card--compact">
+          <header><div><h2>{t('admin.payments.bookingsTrend')}</h2></div></header>
+          <PageState loading={bookingLoading} error={bookingError} empty={!bookingTrend || bookingTrend.trend.every((point) => point.count === 0)} retry={() => setBookingAttempt((value) => value + 1)} emptyCopy={t('admin.payments.noBookings')}>
+            {bookingTrend && <AdminLineChart compact integerTicks label={t('admin.payments.bookingsChartLabel')} data={bookingTrend.trend.map((point) => ({ date: point.date, value: point.count }))} formatValue={(value) => value} />}
+          </PageState>
+        </article>
+      </div>
+    </section>
     <div className="admin-toolbar"><label>{t('admin.payments.statusFilter')}<select value={status || ''} onChange={(event) => setFilter(event.target.value)}><option value="">{t('admin.payments.allStatuses')}</option>{PAYMENT_STATUSES.map((value) => <option key={value} value={value}>{t(`admin.status.payment.${value}`)}</option>)}</select></label><span>{t('admin.payments.totalRecords', { total: pagination.total })}</span></div>
-    {!!Object.keys(totals).length && <section className="admin-amount-summary" aria-label={t('admin.payments.summaryLabel')}><div><p>{t('admin.payments.currentPage')}</p><strong>{t('admin.payments.recordsShown', { shown: payments.length })}</strong></div>{Object.entries(totals).map(([currency, amount]) => <div key={currency}><p>{t('admin.payments.listedSucceeded', { currency })}</p><strong>{formatMinorCurrency(amount.listed, currency)} / {formatMinorCurrency(amount.succeeded, currency)}</strong></div>)}</section>}
+
     <PageState loading={loading} error={error} empty={!payments.length}>
       <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>{t('admin.payments.columns.payment')}</th><th>{t('admin.payments.columns.bookingPayer')}</th><th>{t('admin.payments.columns.source')}</th><th>{t('admin.payments.columns.status')}</th><th>{t('admin.payments.columns.amount')}</th><th>{t('admin.payments.columns.createdPaid')}</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.id}><td><strong>{shortId(payment.id)}</strong><small>{payment.externalPaymentId ? shortId(payment.externalPaymentId) : t('admin.payments.noExternalReference')}</small></td><td><strong>{shortId(payment.bookingId)}</strong><small>{shortId(payment.payerId)}</small></td><td>{payment.processor === 'workshop_ai_mock' ? t('admin.payments.mockProcessor') : processorName(payment.processor)}</td><td><StatusChip status={payment.status} tone={PAYMENT_CHIP[payment.status]} /></td><td>{formatMinorCurrency(payment.amountMinor, payment.currency)}</td><td><strong>{formatDate(payment.createdAt)}</strong><small>{t('admin.payments.paidOn', { date: formatDate(payment.paidAt) })}</small></td></tr>)}</tbody></table></div>
       <Pager pagination={pagination} onPage={goToPage} />
     </PageState>
-    <p className="admin-limit-note">{t('admin.payments.limitNote')}</p>
   </div></main>;
 }
 

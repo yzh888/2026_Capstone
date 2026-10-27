@@ -1,20 +1,23 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { locationSuggestionsApi } from '../api/locationSuggestions';
 import { providerApi } from '../api/provider';
 import { userApi } from '../api/user';
 import { useAuth } from '../auth/AuthContext';
 import i18n from '../i18n';
-import type { Credential, PortfolioItem, ProviderProfile } from '../types/api';
+import type { Credential, LocationSuggestion, PortfolioItem, ProviderProfile } from '../types/api';
 import { EditProviderProfilePage } from './EditProviderProfilePage';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/user', () => ({ userApi: { updateProfile: vi.fn() } }));
+vi.mock('../api/locationSuggestions', () => ({ locationSuggestionsApi: { list: vi.fn() } }));
 vi.mock('../api/provider', () => ({ providerApi: {
   getCurrent: vi.fn(),
   listServiceAreas: vi.fn(),
-  listLocations: vi.fn(),
+  createServiceArea: vi.fn(),
+  deleteServiceArea: vi.fn(),
   listCredentials: vi.fn(),
   listPortfolio: vi.fn(),
   uploadPortfolio: vi.fn(),
@@ -34,6 +37,18 @@ function credential(overrides: Partial<Credential>): Credential {
   } as Credential;
 }
 
+const parramatta: LocationSuggestion = {
+  placeId: 'geoapify-parramatta', label: 'Parramatta NSW 2150, Australia', mainText: 'Parramatta',
+  secondaryText: 'New South Wales, Australia', latitude: -33.815, longitude: 151.001,
+  resultType: 'suburb', selectionToken: 'token-parramatta',
+};
+
+async function selectServiceArea() {
+  vi.mocked(locationSuggestionsApi.list).mockResolvedValue({ suggestions: [parramatta] });
+  await userEvent.type(await screen.findByRole('combobox', { name: 'Service area' }), 'Parra');
+  await userEvent.click(await screen.findByRole('button', { name: /Parramatta New South Wales/ }));
+}
+
 function portfolioItem(overrides: Partial<PortfolioItem>): PortfolioItem {
   return { id: 'item-1', providerId: 'provider-1', caption: null, mediaUrl: '/portfolio/1.jpg', ...overrides } as PortfolioItem;
 }
@@ -43,7 +58,6 @@ beforeEach(() => {
   vi.mocked(useAuth).mockReturnValue({ user: { displayName: 'Ayşe', phone: null }, refresh: vi.fn() } as unknown as ReturnType<typeof useAuth>);
   vi.mocked(providerApi.getCurrent).mockResolvedValue({ provider });
   vi.mocked(providerApi.listServiceAreas).mockResolvedValue({ serviceAreas: [] } as never);
-  vi.mocked(providerApi.listLocations).mockResolvedValue({ locations: [] } as never);
   vi.mocked(providerApi.listCredentials).mockResolvedValue({ credentials: [] } as never);
   vi.mocked(providerApi.listPortfolio).mockResolvedValue({ items: [] } as never);
 });
@@ -153,10 +167,46 @@ it('does not save unfinished number text such as "-" as 0 years', async () => {
 
 it('does not add a service area when the radius holds unfinished number text', async () => {
   renderEditor();
+  await selectServiceArea();
   const radius = await screen.findByLabelText(/^Travel radius/);
   Object.defineProperty(radius, 'validity', { value: { badInput: true } });
   await userEvent.clear(radius);
   await userEvent.click(screen.getByRole('button', { name: /Add area/ }));
   expect(radius).toHaveFocus();
   expect(radius).toHaveAttribute('aria-invalid', 'true');
+});
+
+it('shows saved service areas from the area location returned by the API', async () => {
+  vi.mocked(providerApi.listServiceAreas).mockResolvedValue({ serviceAreas: [{
+    id: 'area-1', providerId: 'provider-1', locationId: 'location-1', radiusKm: 12,
+    location: { countryCode: 'AU', city: 'Sydney', district: 'Parramatta' },
+  }] } as never);
+  renderEditor();
+  expect(await screen.findByText('Parramatta, Sydney')).toBeInTheDocument();
+});
+
+it('requires an area from the suggestions before adding it', async () => {
+  renderEditor();
+  await screen.findByRole('combobox', { name: 'Service area' });
+  await userEvent.click(screen.getByRole('button', { name: /Add area/ }));
+  expect(screen.getByRole('combobox', { name: 'Service area' })).toHaveFocus();
+  expect(screen.getByText('Choose an area from the suggestions.')).toBeInTheDocument();
+});
+
+it('saves a new service area with its selection token instead of creating a location', async () => {
+  vi.mocked(providerApi.createServiceArea).mockResolvedValue({ serviceArea: {
+    id: 'area-new', providerId: 'provider-1', locationId: 'location-new', radiusKm: 15,
+  } } as never);
+  renderEditor();
+  await selectServiceArea();
+  await userEvent.click(screen.getByRole('button', { name: /Add area/ }));
+  expect(screen.getByText('Parramatta NSW 2150, Australia')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(providerApi.createServiceArea).toHaveBeenCalledWith('provider-1', {
+    selectionToken: 'token-parramatta',
+    radiusKm: 15,
+  }));
+  expect(providerApi.createServiceArea).toHaveBeenCalledTimes(1);
 });

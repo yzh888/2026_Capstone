@@ -150,6 +150,15 @@
   min-width: 240px;
 }
 
+.request-filter-tabs.booking-filter-tabs {
+  overflow-x: auto;
+}
+
+.request-filter-tabs.booking-filter-tabs button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 /* Stripe payment form */
 
 .payment-form {

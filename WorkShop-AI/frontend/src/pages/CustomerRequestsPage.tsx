@@ -16,7 +16,11 @@ import { ServiceThumbnail } from '../components/ServiceThumbnail';
 import { useServiceImages } from '../hooks/useServiceImages';
 
 const PAGE_SIZE = 10;
-const requestStatuses: ServiceRequestStatus[] = ['draft', 'open', 'matched', 'quoted', 'cancelled', 'closed'];
+const requestFilters = [
+  { status: 'open', label: 'filterAvailable' },
+  { status: 'quoted', label: 'filterQuoted' },
+  { status: 'closed', label: 'filterClosed' },
+] as const satisfies ReadonlyArray<{ status: ServiceRequestStatus; label: string }>;
 
 function formatBudget(request: ServiceRequest) {
   if (request.budgetMinMinor == null && request.budgetMaxMinor == null) return i18n.t('requests.shared.notSpecified');
@@ -52,7 +56,7 @@ export function CustomerRequestsPage() {
 function CustomerRequestList() {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
-  const [filterStatus, setFilterStatus] = useState<ServiceRequestStatus | ''>('');
+  const [filterStatus, setFilterStatus] = useState<ServiceRequestStatus>('open');
   const [reloadKey, setReloadKey] = useState(0);
   const [requests, setRequests] = useState<ServiceRequest[]>([]);
   const [pagination, setPagination] = useState<Pagination | null>(null);
@@ -66,7 +70,7 @@ function CustomerRequestList() {
     setStatus('loading');
     setError(null);
     Promise.all([
-      serviceRequestsApi.list(page, PAGE_SIZE, filterStatus || undefined, 'booked'),
+      serviceRequestsApi.list(page, PAGE_SIZE, filterStatus, 'booked'),
       categoriesApi.list(),
       locationsApi.list(),
     ]).then(([requestResponse, categoryResponse, locationResponse]) => {
@@ -96,12 +100,21 @@ function CustomerRequestList() {
     <div className="request-shell">
       <CustomerActivityHeader action={<Link className="primary-action" to="/customer/search">{t('requests.customerList.findService')}</Link>} />
 
-      <div className="booking-toolbar">
-        <label>{t('requests.customerList.status')}<select value={filterStatus} onChange={(event) => { setFilterStatus(event.target.value as ServiceRequestStatus | ''); setPage(1); }}>
-          <option value="">{t('requests.customerList.allStatuses')}</option>
-          {requestStatuses.map((requestStatus) => <option value={requestStatus} key={requestStatus}>{t(`requests.requestStatus.${requestStatus}`)}</option>)}
-        </select></label>
-      </div>
+      <nav className="request-filter-tabs" aria-label={t('requests.providerList.filterLabel')}>
+        {requestFilters.map((requestFilter) => (
+          <button
+            type="button"
+            className={filterStatus === requestFilter.status ? 'active' : ''}
+            key={requestFilter.status}
+            onClick={() => {
+              setFilterStatus(requestFilter.status);
+              setPage(1);
+            }}
+          >
+            {t(`requests.providerList.${requestFilter.label}`)}
+          </button>
+        ))}
+      </nav>
 
       {status === 'loading' ? <section className="request-state" aria-live="polite">{t('requests.customerList.loading')}</section> : null}
       {status === 'error' ? <section className="request-state request-state--error" role="alert">
@@ -109,9 +122,8 @@ function CustomerRequestList() {
       </section> : null}
       {status === 'ready' && requests.length === 0 ? <section className="request-state">
         <span className="request-state-icon" aria-hidden="true">Q</span>
-        <h2>{filterStatus ? t('requests.customerList.noMatchTitle') : t('requests.customerList.emptyTitle')}</h2>
-        <p>{filterStatus ? t('requests.customerList.noMatchBody') : t('requests.customerList.emptyBody')}</p>
-        {!filterStatus && <Link className="primary-action" to="/customer/search">{t('requests.customerList.searchServices')}</Link>}
+        <h2>{t('requests.customerList.noMatchTitle')}</h2>
+        <p>{t('requests.customerList.noMatchBody')}</p>
       </section> : null}
 
       {status === 'ready' && requests.length > 0 ? <>

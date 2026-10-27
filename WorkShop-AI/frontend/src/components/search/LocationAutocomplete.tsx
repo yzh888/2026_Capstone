@@ -11,6 +11,10 @@ interface LocationAutocompleteProps {
     location: SearchLocation | null,
   ): void;
   placeholder?: string;
+  // Only show suggestions of these Geoapify result types (for example city or suburb).
+  allowedResultTypes?: readonly string[];
+  // Receives the full selected suggestion, including its selectionToken.
+  onSelectSuggestion?(suggestion: LocationSuggestion): void;
 }
 
 type Status =
@@ -25,6 +29,8 @@ export function LocationAutocomplete({
   value,
   onChange,
   placeholder,
+  allowedResultTypes,
+  onSelectSuggestion,
 }: LocationAutocompleteProps) {
   const { t } = useTranslation();
   const [input, setInput] = useState(value?.label ?? '',);
@@ -59,15 +65,21 @@ export function LocationAutocomplete({
     const timeoutId = window.setTimeout(
       () => {
         setStatus('loading');
-        locationSuggestionsApi.list(trimmedInput, controller.signal)
+        // A restricted list is a service-area search, so the backend filters too.
+        locationSuggestionsApi.list(trimmedInput, controller.signal, allowedResultTypes ? 'service_area' : undefined)
           .then((response) => {
+            const nextSuggestions = allowedResultTypes
+              ? response.suggestions.filter((suggestion) =>
+                suggestion.resultType !== null
+                && allowedResultTypes.includes(suggestion.resultType))
+              : response.suggestions;
             setSuggestions(
-              response.suggestions,
+              nextSuggestions,
             );
             setStatus('success');
             setIsOpen(true);
             setActiveIndex(
-              response.suggestions.length > 0
+              nextSuggestions.length > 0
                 ? 0
                 : -1,
             );
@@ -122,6 +134,7 @@ export function LocationAutocomplete({
     setIsOpen(false);
     setActiveIndex(-1);
     onChange(nextLocation);
+    onSelectSuggestion?.(suggestion);
   };
 
   const clearLocation = () => {
