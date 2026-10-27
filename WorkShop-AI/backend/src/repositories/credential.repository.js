@@ -1,4 +1,5 @@
 const { getPool } = require('../config/database');
+const { FIELDS, decryptField, encryptField } = require('../utils/field-encryption');
 
 function queryable(client) {
   return client || getPool();
@@ -33,7 +34,7 @@ function mapCredential(row) {
     credentialTypeCode: row.credential_type_code,
     credentialName: row.credential_name,
     issuer: row.issuer,
-    credentialNumber: row.credential_number,
+    credentialNumber: decryptField(row.credential_number, FIELDS.CREDENTIAL_NUMBER, row.provider_id),
 
     documentStorageKey: row.document_storage_key,
 
@@ -125,7 +126,7 @@ async function createCredential(
       credential.credentialTypeCode,
       credential.credentialName ?? null,
       credential.issuer ?? null,
-      credential.credentialNumber ?? null,
+      encryptField(credential.credentialNumber ?? null, FIELDS.CREDENTIAL_NUMBER, providerId),
       credential.documentStorageKey,
       credential.issueDate ?? null,
       credential.expiryDate ?? null,
@@ -276,10 +277,13 @@ async function listCredentialsByProvider(
   };
 }
 
+// providerId must be the credential's owner (already verified by the
+// service): the credential number ciphertext is bound to it.
 async function updateCredential(
   credentialId,
   changes,
   client,
+  providerId,
 ) {
   const columnMap = {
     categoryId: 'category_id',
@@ -310,7 +314,11 @@ async function updateCredential(
   );
 
   const values = entries.map(
-    ([, value]) => value,
+    ([field, value]) => (
+      field === 'credentialNumber'
+        ? encryptField(value, FIELDS.CREDENTIAL_NUMBER, providerId)
+        : value
+    ),
   );
 
   const result = await queryable(client).query(
