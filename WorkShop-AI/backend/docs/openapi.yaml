@@ -826,6 +826,16 @@ components:
         providerId: { type: string, format: uuid }
         locationId: { type: string, format: uuid }
         radiusKm: { type: number, example: 15 }
+        createdAt: { type: string, format: date-time }
+        location:
+          type: object
+          description: >
+            Public area summary. Returned by the list and create endpoints.
+            Address text, coordinates and external identifiers are not included.
+          properties:
+            countryCode: { type: string, example: TR }
+            city: { type: string, example: Istanbul }
+            district: { type: string, nullable: true, example: Kadikoy }
 
     Availability:
       type: object
@@ -3583,8 +3593,12 @@ paths:
       description: >
         Public Geoapify autocomplete proxy. Results include normalized display
         text, coordinates and a short-lived signed selectionToken. Suggestions
-        are not inserted into the locations table until an authenticated
-        customer submits the selectionToken to POST /locations/resolve. Clients
+        are not inserted into the locations table until the selectionToken is
+        submitted, either by a customer to POST /locations/resolve (private
+        service address) or by a provider to
+        POST /providers/{providerId}/service-areas (public service area).
+        The Geoapify resultType is part of the signed token. A service area
+        accepts only resultType city, county, district or suburb. Clients
         must treat selectionToken as opaque and must not construct or modify it.
       security: []
       parameters:
@@ -3636,13 +3650,19 @@ paths:
                         resultType:
                           type: string
                           nullable: true
+                          description: >
+                            Geoapify result type, for example building, street,
+                            suburb, district, county or city. A provider service
+                            area accepts only city, county, district or suburb;
+                            clients should offer only those suggestions there.
                         selectionToken:
                           type: string
                           maxLength: 8192
                           description: >
                             Opaque, short-lived signed proof of the normalized
                             Geoapify selection. Submit this exact value to
-                            POST /locations/resolve.
+                            POST /locations/resolve or, for a provider service
+                            area, POST /providers/{providerId}/service-areas.
         '400':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -3657,10 +3677,15 @@ paths:
       tags: [Locations]
       summary: Create a public location
       description: >
-        Provider or admin only. Creates shared marketplace geography for
-        provider service areas. It does not perform external geocoding and
-        must not be used by customers to create private service addresses.
-        Latitude and longitude must be supplied together or not at all.
+        Provider or admin only. Creates shared, publicly listed marketplace
+        geography. It does not perform external geocoding and must not be used
+        by customers to create private service addresses. Latitude and
+        longitude must be supplied together or not at all. Only an admin may
+        set address; a provider request with a non-null address returns
+        LOCATION_ADDRESS_NOT_ALLOWED. Deprecated for provider service areas:
+        a service area requires trusted coordinates, so providers should send
+        a Geoapify selectionToken to POST /providers/{providerId}/service-areas
+        instead.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3687,7 +3712,14 @@ paths:
                 properties:
                   location:
                     $ref: '#/components/schemas/Location'
-        '400': { $ref: '#/components/responses/ValidationError' }
+        '400':
+          description: >
+            VALIDATION_ERROR for a malformed body, or
+            LOCATION_ADDRESS_NOT_ALLOWED when a non-admin supplies address.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     get:
@@ -3810,7 +3842,10 @@ paths:
     patch:
       tags: [Locations]
       summary: Update shared location data
-      description: Admin only, because locations are shared between providers, requests and bookings.
+      description: >
+        Admin only, because locations are shared between providers, requests
+        and bookings. Coordinates cannot be cleared while the location is used
+        by a provider service area.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -3829,7 +3864,14 @@ paths:
       responses:
         '200':
           description: Location updated
+        '400':
+          description: VALIDATION_ERROR or INVALID_COORDINATES
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: >
+            LOCATION_IN_USE when the change would remove coordinates from a
+            location used by a provider service area.
 
   /providers/{id}/portfolio:
     get:
@@ -4357,8 +4399,16 @@ paths:
       tags: [Service Areas]
       summary: Add a coverage area
       description: >
-        Adds a new coverage area only while the Provider is eligible for new
-        business. The Provider row is locked in the insertion transaction.
+        Provider owner or admin. Adds a new coverage area only while the
+        Provider is eligible for new business. The Provider row is locked in
+        the insertion transaction. Send exactly one location source.
+        selectionToken (preferred) is the opaque token from
+        GET /location-suggestions; it must describe a city, county, district
+        or suburb. The server creates or reuses one shared public location for
+        that Geoapify place, with the signed coordinates and no address text,
+        in the same transaction. Precise addresses are rejected, not trimmed.
+        locationId must refer to an existing public location with valid
+        coordinates. Private customer locations are never accepted.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/ProviderId'
@@ -4368,14 +4418,46 @@ paths:
           application/json:
             schema:
               type: object
-              required: [locationId, radiusKm]
+              additionalProperties: false
+              required: [radiusKm]
               properties:
+                selectionToken:
+                  type: string
+                  minLength: 1
+                  maxLength: 8192
+                  description: Exact selectionToken from GET /location-suggestions.
                 locationId: { type: string, format: uuid }
-                radiusKm: { type: number, example: 15 }
+                radiusKm: { type: number, exclusiveMinimum: 0, maximum: 10000, example: 15 }
+              oneOf:
+                - required: [selectionToken]
+                - required: [locationId]
       responses:
         '201':
           description: Service area created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serviceArea]
+                properties:
+                  serviceArea:
+                    $ref: '#/components/schemas/ServiceArea'
+        '400':
+          description: >
+            VALIDATION_ERROR when neither or both location sources are sent;
+            INVALID_LOCATION_SELECTION for a modified or invalid token;
+            LOCATION_SELECTION_EXPIRED when the area must be selected again;
+            SERVICE_AREA_LOCATION_NOT_ALLOWED when the selection is not a city,
+            county, district or suburb; INVALID_LOCATION when locationId is
+            missing or not public; LOCATION_COORDINATES_REQUIRED when the
+            location has no valid coordinates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: >
             SERVICE_AREA_EXISTS when the location is already covered;

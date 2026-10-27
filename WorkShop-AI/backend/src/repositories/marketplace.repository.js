@@ -608,6 +608,119 @@ async function createOrFindPrivateLocation(
   };
 }
 
+// Public service-area geography from a verified Geoapify selection. The public
+// partial unique index on (geocoding_provider, external_place_id) makes repeat
+// selections reuse one row. Private customer rows live under a different
+// partial index, so a conflict here can never match or expose them. No
+// address text is stored for these rows.
+async function createOrFindPublicGeocodedLocation(
+  location,
+  client,
+) {
+  const database = queryable(client);
+
+  const insertion =
+    await database.query(
+      `
+        INSERT INTO locations (
+          country_code,
+          city,
+          district,
+          address,
+          latitude,
+          longitude,
+          geocoding_provider,
+          external_place_id,
+          visibility,
+          owner_user_id
+        )
+        VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, 'public', NULL)
+        ON CONFLICT (
+          geocoding_provider,
+          external_place_id
+        )
+        WHERE visibility = 'public'
+          AND external_place_id IS NOT NULL
+        DO NOTHING
+        RETURNING *
+      `,
+      [
+        location.countryCode,
+        location.city,
+        location.district ?? null,
+        location.latitude,
+        location.longitude,
+        location.geocodingProvider,
+        location.externalPlaceId,
+      ],
+    );
+
+  if (insertion.rows[0]) {
+    return {
+      location: mapLocation(insertion.rows[0]),
+      created: true,
+    };
+  }
+
+  const existing =
+    await database.query(
+      `
+        SELECT *
+        FROM locations
+        WHERE geocoding_provider = $1
+          AND external_place_id = $2
+          AND visibility = 'public'
+          AND owner_user_id IS NULL
+        LIMIT 1
+        FOR SHARE
+      `,
+      [
+        location.geocodingProvider,
+        location.externalPlaceId,
+      ],
+    );
+
+  return {
+    location: mapLocation(existing.rows[0]),
+    created: false,
+  };
+}
+
+// Locks a public location inside the caller's transaction. 'share' keeps its
+// coordinates stable while a service area is attached; 'update' is used by
+// the admin location edit.
+async function lockPublicLocationById(client, id, mode = 'share') {
+  const lockClause = mode === 'update' ? 'FOR UPDATE' : 'FOR SHARE';
+  const result = await client.query(
+    `
+      SELECT *
+      FROM locations
+      WHERE id = $1
+        AND visibility = 'public'
+        AND owner_user_id IS NULL
+      ${lockClause}
+    `,
+    [id],
+  );
+
+  return mapLocation(result.rows[0]);
+}
+
+async function isLocationUsedByServiceArea(id, client) {
+  const result = await queryable(client).query(
+    `
+      SELECT EXISTS (
+        SELECT 1
+        FROM provider_service_areas
+        WHERE location_id = $1
+      ) AS in_use
+    `,
+    [id],
+  );
+
+  return result.rows[0].in_use === true;
+}
+
 async function findLocationById(id, client) {
   const result = await queryable(client).query(
     'SELECT * FROM locations WHERE id = $1',
@@ -866,6 +979,7 @@ module.exports = {
   createCategory,
   createLocation,
   createOrFindPrivateLocation,
+  createOrFindPublicGeocodedLocation,
   createService,
   createServiceArea,
   deleteAvailability,
@@ -881,6 +995,7 @@ module.exports = {
   findServiceAreaById,
   findPublicServiceById,
   findServiceById,
+  isLocationUsedByServiceArea,
   listAvailability,
   listAdminServices,
   listAdminCategories,
@@ -890,6 +1005,7 @@ module.exports = {
   listServiceAreas,
   listServices,
   lockCategoryById,
+  lockPublicLocationById,
   lockServiceById,
   publicServiceEligibilitySql,
   removeServiceByAdmin,
