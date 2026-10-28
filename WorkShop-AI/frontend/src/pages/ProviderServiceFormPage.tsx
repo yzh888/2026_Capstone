@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { providerApi } from "../api/provider";
-import type { Category, ServiceStatus } from "../types/api";
+import type { Category, ServiceDescriptionDraft, ServiceStatus } from "../types/api";
 import { categoryLabel } from "../utils/category";
 import { userMessageText, type UserMessage } from "../utils/errors";
 import { focusFirstInvalid, invalidFieldProps, type FieldErrors } from "../utils/formValidation";
@@ -33,7 +33,7 @@ function validateService(form: Record<ServiceField, string>): FieldErrors<Servic
 
 import { PricingDeclarationEditor } from "../components/quotes/PricingDeclarationEditor";
 export function ProviderServiceFormPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -47,6 +47,7 @@ export function ProviderServiceFormPage() {
   });
   const [busy, setBusy] = useState(false),
     [generating, setGenerating] = useState(false),
+    [descriptionDraft, setDescriptionDraft] = useState<ServiceDescriptionDraft | null>(null),
     [error, setError] = useState<UserMessage | null>(null),
     [fieldErrors, setFieldErrors] = useState<FieldErrors<ServiceField>>({});
   const change = (field: ServiceField, value: string) => {
@@ -122,10 +123,9 @@ export function ProviderServiceFormPage() {
         skills,
         serviceDetails: form.description.trim() || undefined,
         tone: "professional",
-        language: "en",
+        language: i18n.resolvedLanguage?.startsWith("tr") ? "tr" : "en",
       });
-      setForm((current) => ({ ...current, description: draft.description }));
-      setFieldErrors((current) => ({ ...current, description: undefined }));
+      setDescriptionDraft(draft);
     } catch (x) {
       setError({ error: x });
     } finally {
@@ -192,9 +192,32 @@ export function ProviderServiceFormPage() {
             >
               {generating
                 ? t("providerWorkspace.serviceForm.generating")
-                : t("providerWorkspace.serviceForm.generateDescription")}
+                : descriptionDraft
+                  ? t("providerWorkspace.serviceForm.regenerateDescription")
+                  : t("providerWorkspace.serviceForm.generateDescription")}
             </button>
             <p className="hint">{t("providerWorkspace.serviceForm.generateHint")}</p>
+            {descriptionDraft ? (
+              <section className="ai-description-draft" aria-live="polite">
+                <h2>{t("providerWorkspace.serviceForm.draftTitle")}</h2>
+                <p>{descriptionDraft.description}</p>
+                <div className="button-row">
+                  <button
+                    className="primary"
+                    type="button"
+                    onClick={() => {
+                      change("description", descriptionDraft.description);
+                      setDescriptionDraft(null);
+                    }}
+                  >
+                    {t("providerWorkspace.serviceForm.useDraft")}
+                  </button>
+                  <button className="secondary-action" type="button" onClick={() => setDescriptionDraft(null)}>
+                    {t("providerWorkspace.serviceForm.discardDraft")}
+                  </button>
+                </div>
+              </section>
+            ) : null}
             <FieldError inputId={SERVICE_FIELD_IDS.description} error={fieldErrors.description} />
             <label>
               {t("providerWorkspace.serviceForm.price")}

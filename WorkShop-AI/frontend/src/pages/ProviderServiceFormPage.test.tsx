@@ -52,7 +52,7 @@ describe('ProviderServiceFormPage validation', () => {
     expect(providerApi.createService).not.toHaveBeenCalled();
   });
 
-  it('generates an editable description without saving the service', async () => {
+  it('previews an AI description and only writes it after provider confirmation', async () => {
     vi.mocked(providerApi.listCategories).mockResolvedValue({
       categories: [{ id: 'category-1', name: 'Plumbing', slug: 'plumbing' }],
     } as never);
@@ -65,10 +65,16 @@ describe('ProviderServiceFormPage validation', () => {
     await userEvent.type(screen.getByLabelText('Hizmet adı'), 'Blocked drain repair');
     await userEvent.click(screen.getByRole('button', { name: 'Yapay zekâ ile açıklama oluştur' }));
 
-    expect(await screen.findByDisplayValue('Professional blocked drain repair.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Yapay zekâ açıklama taslağı' })).toBeInTheDocument();
+    expect(screen.getByText('Professional blocked drain repair.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Açıklama')).toHaveValue('');
     expect(providerApi.generateServiceDescription).toHaveBeenCalledWith(expect.objectContaining({
-      categoryName: 'Plumbing', title: 'Blocked drain repair', language: 'en',
+      categoryName: 'Plumbing', title: 'Blocked drain repair', language: 'tr',
     }));
     expect(providerApi.createService).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bu açıklamayı kullan' }));
+    expect(screen.getByLabelText('Açıklama')).toHaveValue('Professional blocked drain repair.');
+    expect(screen.queryByRole('heading', { name: 'Yapay zekâ açıklama taslağı' })).not.toBeInTheDocument();
   });
 });

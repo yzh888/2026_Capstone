@@ -23,11 +23,14 @@ The response contains `description`, `language`, `modelVersion` and `promptVersi
 ```dotenv
 AI_DESCRIPTION_ENABLED=true
 AI_DESCRIPTION_MODEL=gpt-6-luna
+AI_DESCRIPTION_MODERATION_MODEL=omni-moderation-latest
 AI_DESCRIPTION_TIMEOUT_MS=20000
 AI_DESCRIPTION_API_KEY=
 ```
 
-If `AI_DESCRIPTION_API_KEY` is empty, the generator reuses `AI_V3_API_KEY`. Keys remain server-side and must not be committed. Model output is structured, bounded, and instructed to use only provider-supplied facts.
+If `AI_DESCRIPTION_API_KEY` is empty, the generator reuses `AI_V3_API_KEY`. Keys remain server-side and must not be committed. Both provider input and generated output pass through the configured moderation model. Model output is structured, bounded, and instructed to use only provider-supplied facts.
+
+The service form keeps generated text in a separate preview. Providers can regenerate, discard or explicitly copy the draft into the editable description field. Saving the service remains a separate action, so AI output is never published automatically.
 
 ## Data and close-out scope
 

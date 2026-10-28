@@ -21,6 +21,7 @@ function getDescriptionGeneratorConfig(env = process.env) {
   return Object.freeze({
     apiKey: apiKey.trim(),
     model: (env.AI_DESCRIPTION_MODEL || 'gpt-6-luna').trim(),
+    moderationModel: (env.AI_DESCRIPTION_MODERATION_MODEL || 'omni-moderation-latest').trim(),
     timeoutMs,
   });
 }
@@ -57,6 +58,26 @@ function buildInput(input) {
   });
 }
 
+async function assertSafeContent(client, input, config, requestOptions, source) {
+  const response = await client.moderations.create({
+    model: config.moderationModel,
+    input,
+  }, requestOptions);
+  const result = response?.results?.[0];
+  if (!result || typeof result.flagged !== 'boolean') {
+    throw new AppError(502, 'AI_DESCRIPTION_SAFETY_INVALID_RESPONSE', 'The content safety service returned an invalid response.');
+  }
+  if (result.flagged) {
+    throw new AppError(
+      source === 'input' ? 422 : 502,
+      source === 'input' ? 'AI_DESCRIPTION_UNSAFE_INPUT' : 'AI_DESCRIPTION_UNSAFE_OUTPUT',
+      source === 'input'
+        ? 'The supplied service details cannot be used to generate a description.'
+        : 'The generated description did not pass content safety checks. Please try again.',
+    );
+  }
+}
+
 async function generateDescription(input, dependencies = {}) {
   const config = dependencies.config || getDescriptionGeneratorConfig();
   const client = dependencies.client || new OpenAI({
@@ -67,8 +88,10 @@ async function generateDescription(input, dependencies = {}) {
   });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+  const requestOptions = { signal: controller.signal, timeout: config.timeoutMs, maxRetries: 0 };
 
   try {
+    await assertSafeContent(client, buildInput(input), config, requestOptions, 'input');
     const response = await client.responses.create({
       model: config.model,
       store: false,
@@ -94,10 +117,13 @@ async function generateDescription(input, dependencies = {}) {
           },
         },
       },
-    }, { signal: controller.signal, timeout: config.timeoutMs, maxRetries: 0 });
+    }, requestOptions);
+
+    const description = parseGeneratedDescription(response);
+    await assertSafeContent(client, description, config, requestOptions, 'output');
 
     return {
-      description: parseGeneratedDescription(response),
+      description,
       language: input.language,
       modelVersion: config.model,
       promptVersion: PROMPT_VERSION,
@@ -122,4 +148,5 @@ module.exports = {
   generateDescription,
   getDescriptionGeneratorConfig,
   parseGeneratedDescription,
+  assertSafeContent,
 };

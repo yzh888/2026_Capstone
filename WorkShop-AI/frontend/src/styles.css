@@ -1325,6 +1325,28 @@ select {
   background: #fff;
   color: #17212b;
 }
+.ai-description-draft {
+  margin-top: 12px;
+  padding: 18px;
+  border: 1px solid #cbd9d3;
+  border-radius: 12px;
+  background: #f4f8f5;
+}
+.ai-description-draft h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.ai-description-draft p {
+  margin: 0;
+  color: #34443f;
+  line-height: 1.55;
+}
+.ai-description-draft .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
 .form-two {
   display: grid;
   grid-template-columns: 1fr 1fr;
