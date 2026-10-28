@@ -20,11 +20,12 @@ test.each(['same','category','location','epoch','failed','intervening change'])(
  expect(client.query.mock.calls[0][1]).toEqual([scope.conversation_id,scope.user_id,8]);
 });
 
-test('combined migration discovery preserves team 001 through 027 and 030 with Pricing 028/029/031',()=>{
+test('combined migration discovery preserves team 001 through 027, 030 and 032 with Pricing 028/029/031',()=>{
  const {getOrderedSqlFiles,migrationDirectory,validateMigrationOrder}=require('../../database/scripts/common');
  const files=getOrderedSqlFiles(migrationDirectory);
- expect(files).toHaveLength(31);
+ expect(files).toHaveLength(32);
  expect(files.filter(f=>/^030_/.test(f.filename)).map(f=>f.filename)).toEqual(['030_service_request_decline_reason.sql']);
+ expect(files.filter(f=>/^032_/.test(f.filename)).map(f=>f.filename)).toEqual(['032_sensitive_field_encryption.sql']);
  expect(files.filter(f=>f.filename.includes('pricing')).map(f=>f.filename)).toEqual([
   '028_pricing_declarations.sql','029_pricing_observations_and_authority.sql','031_pricing_foreign_key_indexes.sql']);
  expect(files.filter(f=>/^02[4-7]_/.test(f.filename)).map(f=>f.filename)).toEqual(['024_feedback.sql','025_push_notifications.sql','026_service_admin_removal.sql','027_campaigns.sql']);
