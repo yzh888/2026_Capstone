@@ -16,9 +16,18 @@ function purpose(clause) {
 }
 // Bounded English declarations. Unrecognized location instructions are never
 // interpreted as authorization; unrelated requirements are not a revocation.
+function boundedContinuation(quote) {
+  // Full clauses only: trailing destinations/withdrawals must still fail closed.
+  return /^(?:There is|There['’]s)(?: also)? (?:water(?: (?:dripping|leaking|pooling))?|a leak)(?: (?:under|underneath|below)(?: (?:the|my|our) (?:kitchen )?(?:sink|tap|faucet))?)?$/iu.test(quote)
+    || /^(?:Please )?keep (?:repairing|fixing) (?:the |my |our )?(?:kitchen )?(?:tap|faucet|sink|drain)(?: as my main task)?$/iu.test(quote)
+    || /^What (?:other )?options do I have$/iu.test(quote)
+    || /^How much would it cost$/iu.test(quote)
+    || /^(?:Can|Could) (?:someone|(?:a|the) provider|they) come tomorrow(?: (?:morning|afternoon|evening))?$/iu.test(quote);
+}
 function ordinaryRequirement(quote, activeScope) {
   // These clauses preserve existing authority only. They never authorize a
   // location, and unparsed public place mentions are checked separately.
+  if (boundedContinuation(quote)) return activeScope;
   return purpose(quote)
     // Scope-only answers preserve active authority, never establish or revive
     // it (including via a carried form). Full-clause matches leave extra
@@ -38,14 +47,17 @@ function ordinaryRequirement(quote, activeScope) {
     || /^(?:Thanks|Thank you|Yes|No|Okay|OK|Continue)$/iu.test(quote);
 }
 function unparsedDestination(quote) {
-  const withoutTime = quote.replace(/\b(?:at (?:night|noon|midnight|dawn|dusk)|in the (?:morning|afternoon|evening))\b/giu, '');
+  // An existential "There is" is not a deictic "over there". Strip only the
+  // prefix of an already bounded continuation; never ignore arbitrary text.
+  const destinationText = boundedContinuation(quote) ? quote.replace(/^There(?: is|['’]s)\s+/iu, '') : quote;
+  const withoutTime = destinationText.replace(/\b(?:at (?:night|noon|midnight|dawn|dusk)|in the (?:morning|afternoon|evening))\b/giu, '');
   return /\b(?:in|at)\s+|\b(?:here|there|abroad|upstairs|downstairs)\b/iu.test(withoutTime)
     || /\bto\s+(?!(?:repair|fix|install|replace|clean|paint|continue|confirm|explain|update|reconsider|know|see|check|turn)\b)/iu.test(withoutTime);
 }
 function language(body, activeScope = false) {
   const items = clauses(body), destinations = [], positions = [], continuations = [];
   const ordinary = [];
-  let uncertain = false, withdrawal = false;
+  let uncertain = false, withdrawal = false, continuationNeedsScope = false;
   for (const quote of items) {
     // This bounded question refers to existing authority; it supplies no place.
     // With no active location, the normal structured/clarification flow applies.
@@ -58,7 +70,8 @@ function language(body, activeScope = false) {
       || /^(?:Please )?cancel (?:the |this |my )?(?:service|job|request|task)$/iu.test(quote)) {
       withdrawal = true; continue;
     }
-    const same = quote.match(/^The (?:service )?location is (?:still|unchanged in) (.+)$/iu);
+    const same = quote.match(/^The (?:service )?location is (?:still|unchanged in) (.+)$/iu)
+      || activeScope && quote.match(/^The (?:service )?address is (?:still|unchanged in) (.+)$/iu);
     if (same) { continuations.push(placeLabels(same[1])); continue; }
     const direct = quote.match(/^(?:Actually,\s*)?(?:I|We) (?:need|want|would like) (.+?) (?:in|at|to) (.+)$/iu);
     const send = quote.match(/^(?:Please\s+)?(?:send|arrange|find|book|schedule) (.+?) (?:in|at|to) (.+)$/iu);
@@ -81,10 +94,14 @@ function language(body, activeScope = false) {
       || /\b(?:service|repair|plumber|electrician|provider|technician|job)\b.*\b(?:in|at)\b/iu.test(quote)
       || /\b(?:location|address|destination)\b/iu.test(quote)) {
       if (!temporal) uncertain = true;
-    } else if (!ordinaryRequirement(quote, activeScope)) uncertain = true;
+    } else if (boundedContinuation(quote) && !activeScope) continuationNeedsScope = true;
+    else if (!ordinaryRequirement(quote, activeScope)) uncertain = true;
     if (unparsedDestination(quote)) uncertain = true;
     ordinary.push(quote);
   }
+  // A continuation supplies no authority. A separate explicit service/place
+  // declaration may still stage proof through the existing resolver/binder.
+  if (continuationNeedsScope && !destinations.length && !(positions.length && items.some(purpose))) uncertain = true;
   return { destinations, positions, continuations, uncertain, withdrawal,
     purpose: items.some(purpose), ordinary };
 }
