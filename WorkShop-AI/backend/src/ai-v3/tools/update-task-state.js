@@ -18,7 +18,13 @@ async function updateTaskState(args, ctx) {
   if (establishedObjective && nextObjective && requestHash(nextObjective) !== requestHash(establishedObjective)
     && (!objectiveChange || nextObjective.description !== objectiveChange.description
       || nextObjective.importance !== establishedObjective.importance)) invalid.add('needs');
-  if (objectiveChange && !proposed.needs.some(need => need.id === objectiveChange.need_id
+  // This turn's replacement is already done when the current value matches it and a
+  // needs source on this same turn backs it. Only then may empty needs preserve it.
+  const replaced = Boolean(objectiveChange) && ['inferred', 'user_confirmed'].includes(ctx.state.metadata.field_status.needs)
+    && ctx.state.needs.some(need => need.id === objectiveChange.need_id && need.description === objectiveChange.description)
+    && ctx.state.source_refs.some(ref => ref.field === 'needs' && ref.message_id === ctx.scope.turn_id && ref.message_id === ctx.turn.id
+      && ref.quote.includes(objectiveChange.description) && ctx.turn.body.includes(ref.quote));
+  if (objectiveChange && !(replaced && !proposed.needs.length) && !proposed.needs.some(need => need.id === objectiveChange.need_id
     && need.description === objectiveChange.description)) invalid.add('needs');
   const ids = [...new Set([...proposed.source_refs, ...ctx.state.source_refs.filter(r => r.field === 'needs')].map(ref => ref.message_id))];
   const messages = (await ctx.client.query("SELECT id,body,structured_content,sequence_no FROM ai_messages WHERE conversation_id=$1 AND role='user' AND id=ANY($2::uuid[]) AND sequence_no<=$3 AND (processing_status='completed' OR (id=$4 AND processing_status='processing'))", [ctx.scope.conversation_id, ids, ctx.turn.sequence_no, ctx.scope.turn_id])).rows;
