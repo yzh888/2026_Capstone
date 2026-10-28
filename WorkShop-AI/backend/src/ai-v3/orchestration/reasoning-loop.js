@@ -11,6 +11,29 @@ const { PROVIDER_CAPABILITIES } = require('../config/models');
 const { recommendationDecisionSchema, PHASE4_DECISION_VERSION } = require('../schemas/recommendation-decision.schema');
 const { isPricingIntegration } = require('../services/pricing-runtime-integration');
 const { pricingDecisionSchema } = require('../schemas/pricing-decision.schema');
+const { taskFields } = require('../schemas/task-state.schema');
+
+const FORM_LOCATION_CALL_ID = 'server_form_location';
+// The server rules staged this turn's form location as not conflicting with the text.
+function stagedFormLocation({ state, turn }, scope) {
+  const staged = state.metadata.location_authority;
+  return staged?.status === 'pending' && staged.kind === 'structured' && staged.source_message_id === scope.turn_id
+    && Boolean(turn?.structured_content?.context?.location);
+}
+function formLocationConfirmed({ state }, scope) {
+  const authority = state.metadata.location_authority;
+  return authority?.status === 'active' && authority.kind === 'structured' && authority.source_message_id === scope.turn_id;
+}
+// The location selection plus, when this turn carries the user's confirmed
+// objective_change, that same replacement (the trusted updater requires both in
+// one atomic update). Null/empty preserves every other known field.
+function formLocationProposal(state, turn) {
+  const task = Object.fromEntries(taskFields.filter(field => field !== 'location_ref')
+    .map(field => [field, typeof state[field] === 'boolean' ? state[field] : Array.isArray(state[field]) ? [] : null]));
+  const change = turn?.structured_content?.context?.objective_change;
+  const needs = change ? state.needs.map(need => need.id === change.need_id ? { ...need, description: change.description } : need) : [];
+  return { task: { ...task, needs, location_selection: 'current_form' } };
+}
 
 function suppliedPreferenceDetails(task,state,text){
   if(!Array.isArray(task?.needs)||typeof text!=='string'||/^yes[.!]?$/i.test(text.trim()))return false;
@@ -40,7 +63,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
     let semanticRepairPending = false, semanticRepairUsed = false, clarificationRepairUsed = false;
     let suppliedNeedsRejected = false;
     const resolvedLocationIds = new Set();
-    let repairableLocation = false;
+    let repairableLocation = false, formLocationRepairUsed = false;
     const metadata = { model: null, prompt_version: null, decision_schema_version: null,
       input_tokens: null, output_tokens: null, tool_rounds: 0, attempted_tool_calls: 0 };
     const trace = { conversation_id: scope.conversation_id, turn_id: scope.turn_id };
@@ -56,6 +79,25 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
     emit('turn_started', trace);
     try {
       current = await context();
+      // Confirm a staged form location through the normal binder and trusted
+      // validator, instead of waiting for the model to choose current_form.
+      // If validation rejects it, nothing is written, the location stays pending,
+      // and the rejection is reported (the tool event also keeps the result).
+      if (stagedFormLocation(current, scope)) {
+        seenIds.add(FORM_LOCATION_CALL_ID); calls++;
+        try {
+          const result = validateToolResult(await dispatcher.dispatch('update_task_state', formLocationProposal(current.state, current.turn),
+            { ...scope, task_revision: current.state.metadata.revision, call_id: FORM_LOCATION_CALL_ID }));
+          emit(result.status === 'error' ? 'tool_failed' : 'tool_completed', { ...trace, tool_name: 'update_task_state', round: 0, call: calls,
+            evidence_count: result.evidence.length, ...(result.error ? { code: result.error.code } : {}) });
+          if (result.status !== 'error' && result.data?.accepted === false) emit('semantic_proposal_failed', { ...trace, tool_name: 'update_task_state',
+            code: 'SEMANTIC_PROPOSAL_REJECTED', stage: 'after_dispatch', invalid_fields: result.data.invalid_fields, semantic_repair_attempt: 0 });
+        } catch (error) {
+          check();
+          emit('tool_failed', { ...trace, tool_name: 'update_task_state', round: 0, call: calls, code: error instanceof AppError ? error.code : 'TOOL_EXECUTION_FAILED' });
+        }
+        current = await context();
+      }
       input.push({ role: 'user', content: JSON.stringify({ server_context: current.modelContext }) });
       while (true) {
         check();
@@ -238,6 +280,16 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
         // that correction fails safely rather than claiming the location is missing.
         if (semanticRepairPending && repairableLocation && decision.status === 'clarification'
           && decision.clarification.missing_fields.includes('location_ref')) stop('SEMANTIC_TASK_REPAIR_REQUIRED');
+        // The form location is already saved in this turn. Remind the model once not
+        // to ask for it again; even if it does, the saved location is kept.
+        if (decision.status === 'clarification' && decision.clarification.missing_fields.includes('location_ref')
+          && formLocationConfirmed(current, scope) && !formLocationRepairUsed && !semanticRepairPending && !semanticRepairUsed) {
+          formLocationRepairUsed = true;
+          input.push({ role: 'user', content: JSON.stringify({ type: 'confirmed_location_repair', attempts_remaining: 1,
+            instruction: 'The service location the user selected in the form is already confirmed in working_task. Do not ask for the location again. Ask only for other genuinely missing information, or continue the task.' }) });
+          emit('clarification_repair_requested', trace);
+          mode = 'tool'; continue;
+        }
         if(suppliedNeedsRejected&&decision.status==='clarification'
           &&['Are there any specific requirements for the work?','What specific requirements do you have?'].includes(decision.clarification.question)){
           if(clarificationRepairUsed||semanticRepairUsed||!semanticRepairPending||mode!=='tool')stop('SEMANTIC_TASK_REPAIR_REQUIRED');
