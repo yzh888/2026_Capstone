@@ -33,22 +33,22 @@ async function transaction(work){
 }
 function call(name,args={}){return{status:'completed',output:[{type:'function_call',call_id:'test_'+crypto.randomUUID(),name,arguments:JSON.stringify(args)}],usage:{input_tokens:1,output_tokens:1}};}
 function terminal(decision,pricing){return{status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(pricing?{decision}:decision)}]}],usage:{input_tokens:1,output_tokens:1}};}
-function task(text,follow=false,selected=location){return{problem_description:text,category_ids:[category],location_selection:follow?null:selected,
+function task(text,follow=false,selected=location,refinement={id:'leak_when_off',description:'only leaks when I turn it off',importance:'preference'}){return{problem_description:text,category_ids:[category],location_selection:follow?null:selected,
  budget_min_minor:null,budget_max_minor:null,currency:null,starts_at:null,ends_at:null,timezone:null,urgency:null,
- needs:[{id:'basic_service',description:text,importance:'preference'},...(follow?[{id:'leak_when_off',description:'only leaks when I turn it off',importance:'preference'}]:[])],require_schedule_overlap:false,verified_only:false};}
-function model(mode){let turn=0,chosen;const calls=[];return{calls,async createResponse(input){
+ needs:[{id:'basic_service',description:text,importance:'preference'},...(follow?[refinement]:[])],require_schedule_overlap:false,verified_only:false};}
+function model(mode,{city='Synthetic City',district=null,locationId=location,refinement={id:'leak_when_off',description:'only leaks when I turn it off',importance:'preference'}}={}){let turn=0,chosen;const calls=[];return{calls,async createResponse(input){
  calls.push(input);const observations=input.input.filter(i=>i.type==='function_call_output').map(i=>JSON.parse(i.output));if(!observations.length)turn++;
  const step=observations.length,last=observations.at(-1);const pricing=input.tools?.some(t=>t.name==='get_market_price_insights')||mode!=='recommend';
  if(last?.status==='error'||last?.tool_name==='update_task_state'&&!last.data.accepted)throw Error('Scripted valid proposal was rejected');
  if(mode==='recommend'){
-  if(turn===1){if(step===0)return call('get_service_categories');if(step===1)return call('resolve_location',{country_code:'TR',city:'Synthetic City',district:null,limit:5});if(step===2)return call('update_task_state',{task:task('repair a kitchen faucet')});}
-  else if(step===0)return call('update_task_state',{task:task('repair a kitchen faucet',true)});
+  if(turn===1){if(step===0)return call('get_service_categories');if(step===1)return call('resolve_location',{country_code:'TR',city,district,limit:5});if(step===2)return call('update_task_state',{task:task('repair a kitchen faucet',false,locationId)});}
+  else if(step===0)return call('update_task_state',{task:task('repair a kitchen faucet',true,locationId,refinement)});
   const searchStep=turn===1?3:1;
   if(step===searchStep)return call('search_providers',{category_ids:[category],query_text:null});
   if(step===searchStep+1){chosen={provider_id:last.data.candidates[0].provider_id,service_id:last.data.candidates[0].service.service_id};return call('get_provider_details',{provider_ids:[chosen.provider_id],service_ids:[chosen.service_id]});}
   const fact=last.fact_references.find(f=>f.service_id===chosen.service_id&&f.fact_path==='/service/description');
   return terminal({status:'recommendations',clarification:null,recommendations:[{provider_id:chosen.provider_id,service_id:chosen.service_id,
-   rationales:[{need_id:'basic_service',relation:'possible_fit',evidence_ids:[fact.id]},...(turn>1?[{need_id:'leak_when_off',relation:'insufficient_evidence',evidence_ids:[fact.id]}]:[])],caveat_codes:[]}]},false);
+   rationales:[{need_id:'basic_service',relation:'possible_fit',evidence_ids:[fact.id]},...(turn>1?[{need_id:refinement.id,relation:'insufficient_evidence',evidence_ids:[fact.id]}]:[])],caveat_codes:[]}]},false);
  }
  if(turn===1){
   if(step===0)return call('get_service_categories');
@@ -169,6 +169,59 @@ suite('fresh combined Main + V3 + Pricing PostgreSQL acceptance',()=>{
   const secondRequest=m.calls.find(x=>x.input.filter(i=>i.type==='function_call_output').length===0&&JSON.stringify(x.input).includes('only leaks'));const secondContext=JSON.stringify(JSON.parse(secondRequest.input[0].content));
   expect(secondContext).toContain('"historical":true');expect(secondContext).toContain('"authoritative":false');
   expect(m.calls.every(x=>!x.tools||x.tools.length===6)).toBe(true);expect(m.calls.every(x=>x.instructions.includes('output_language'))).toBe(true);expect(await businessCounts()).toEqual(before);expect((await history(app,c.id,outsider)).status).toBe(404);
+ });
+ test('exact live sink continuation preserves epoch 1 and commits revision-2 grounded facts with separate owned needs',async()=>{
+  // Synthetic catalogue/coverage point, not a claim about real geography.
+  // This case requires the suite's explicitly disposable PostgreSQL environment.
+  const destination=crypto.randomUUID();
+  await db.query(`INSERT INTO ${S}.locations(id,country_code,city,district,latitude,longitude) VALUES($1,'TR','Istanbul','Kadıköy',41,29)`,[destination]);
+  const firstText="I'm in Kadıköy, Istanbul. I need someone who can repair a kitchen faucet.";
+  const followup='There is also water dripping underneath the sink. Please keep repairing the kitchen tap as my main task. What options do I have?';
+  const symptom={id:'sink_drip',description:'water dripping underneath the sink',importance:'preference'};
+  const m=model('recommend',{city:'Istanbul',district:'Kadıköy',locationId:destination,refinement:symptom});
+  const app=await appFor(m),c=await create(app),before=await businessCounts();
+  expect(c.state_revision).toBe(0);
+  const firstTurn=await send(app,c,firstText);
+  expect(firstTurn.status).toBe(200);
+  expect(firstTurn.body.data).toMatchObject({status:'completed',response:{status:'recommendations',task_revision:1}});
+  const firstRead=await history(app,c.id);
+  expect(firstRead.status).toBe(200);
+  expect(firstRead.body.data).toMatchObject({state_revision:1,task_state:{metadata:{location_authority:{status:'active',revision:1}}}});
+  const secondTurn=await send(app,firstRead.body.data,followup);
+  expect(secondTurn.status).toBe(200);
+  expect(secondTurn.body.data).toMatchObject({status:'completed',response:{status:'recommendations',task_revision:2}});
+  const recovered=await history(app,c.id);
+  expect(recovered.status).toBe(200);
+  const saved=recovered.body.data;
+  expect(saved.state_revision).toBe(2);
+  expect(saved.task_state.metadata.location_authority).toEqual({status:'active',revision:1});
+  expect(saved.task_state.location_ref).toBe(firstRead.body.data.task_state.location_ref);
+  expect(saved.task_state.metadata.pending_clarification).toBeNull();
+  expect(saved.task_state.needs).toEqual([{id:'basic_service',description:'repair a kitchen faucet',importance:'preference'},symptom]);
+  expect(saved.task_state.source_refs.filter(r=>r.field==='needs')).toEqual([
+   {field:'needs',message_id:firstTurn.body.data.turn_id,quote:firstText},
+   {field:'needs',message_id:secondTurn.body.data.turn_id,quote:followup},
+  ]);
+  const events=(await db.query(`SELECT * FROM ${S}.ai_tool_events WHERE turn_id=$1`,[secondTurn.body.data.turn_id])).rows;
+  expect(events).toHaveLength(3);
+  expect(events.every(e=>e.conversation_id===c.id&&e.turn_id===secondTurn.body.data.turn_id&&e.status==='completed')).toBe(true);
+  const update=events.find(e=>e.tool_name==='update_task_state');
+  expect(update.task_revision).toBe(1);
+  expect(update.result.data).toMatchObject({accepted:true,revision:2,invalid_fields:[]});
+  const retrieval=events.filter(e=>['search_providers','get_provider_details'].includes(e.tool_name));
+  expect(retrieval).toHaveLength(2);
+  expect(retrieval.every(e=>e.task_revision===2)).toBe(true);
+  const card=secondTurn.body.data.response.recommendations[0],facts=retrieval.flatMap(e=>e.result.evidence);
+  expect(card.rationales.map(r=>[r.need_id,r.relation])).toEqual([['basic_service','possible_fit'],['sink_drip','insufficient_evidence']]);
+  expect(card.service.description).toContain('[TEST]');
+  expect(card.evidence_ids.length).toBeGreaterThan(0);
+  expect(card.evidence_ids.every(id=>facts.some(f=>f.id===id))).toBe(true);
+  const priorFacts=(await db.query(`SELECT result FROM ${S}.ai_tool_events WHERE turn_id=$1`,[firstTurn.body.data.turn_id])).rows.flatMap(e=>e.result.evidence);
+  expect(card.evidence_ids.every(id=>!priorFacts.some(f=>f.id===id))).toBe(true);
+  const savedResponse=saved.messages.find(message=>message.role==='assistant'&&message.turn_id===secondTurn.body.data.turn_id).response;
+  expect(require('../src/ai-v3/schemas/public-response.schema').publicResponseSchema.parse(savedResponse)).toEqual(secondTurn.body.data.response);
+  expect((await history(app,c.id,outsider)).status).toBe(404);
+  expect(await businessCounts()).toEqual(before);
  });
  test('category change after details and before real final grounding cannot commit a stale recommendation',async()=>{
   const m=model('recommend');let raced=0;const app=await appFor(m,false,async()=>{raced++;await db.query(`UPDATE ${S}.categories SET is_active=false WHERE id=$1`,[parent]);});const c=await create(app),r=await send(app,c,first);expect(raced).toBe(1);expect(r.status).toBe(503);const h=(await history(app,c.id)).body.data;expect(h.state_revision).toBe(0);expect(h.messages.some(x=>x.role==='assistant')).toBe(false);
