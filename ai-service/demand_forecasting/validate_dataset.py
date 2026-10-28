@@ -12,9 +12,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 try:
-    from .build_nyc_311_dataset import CATEGORY_COMPLAINT_TYPES, REGIONS
+    from .build_gikom_dataset import CATALOGUE_CATEGORIES, REGIONS
 except ImportError:  # Support direct execution from ai-service.
-    from build_nyc_311_dataset import CATEGORY_COMPLAINT_TYPES, REGIONS
+    from build_gikom_dataset import CATALOGUE_CATEGORIES, REGIONS
 
 
 def load_rows(path: Path):
@@ -40,7 +40,7 @@ def validate(rows, expected_categories=None, expected_regions=None):
     keys = {(row["date"], row["category"], row["region"]) for row in rows}
     if len(keys) != len(rows):
         raise ValueError("duplicate date/category/region rows")
-    categories = set(expected_categories or CATEGORY_COMPLAINT_TYPES)
+    categories = set(expected_categories or CATALOGUE_CATEGORIES)
     regions = set(expected_regions or REGIONS)
     if {row["category"] for row in rows} != categories:
         raise ValueError("category coverage does not match the WorkShop catalogue")
@@ -94,9 +94,9 @@ def evaluate(rows, holdout_days=90):
 def main():
     default_data_dir = Path(__file__).resolve().parents[1] / "data" / "demand_forecasting"
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", type=Path, default=default_data_dir / "nyc_311_daily_demand_2024_2025.csv")
-    parser.add_argument("--report", type=Path, default=default_data_dir / "baseline_metrics.json")
-    parser.add_argument("--metadata", type=Path)
+    parser.add_argument("--input", type=Path, default=default_data_dir / "turkey_gikom_daily_demand_2024_2025.csv")
+    parser.add_argument("--report", type=Path, default=default_data_dir / "turkey_gikom_baseline_metrics.json")
+    parser.add_argument("--metadata", type=Path, default=default_data_dir / "turkey_gikom_metadata.json")
     args = parser.parse_args()
     rows = load_rows(args.input)
     metadata = json.loads(args.metadata.read_text(encoding="utf-8")) if args.metadata else {}
