@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { Trans, useTranslation } from 'react-i18next';
 import { serviceRequestsApi } from '../../api/serviceRequests';
+import { locationsApi } from '../../api/locations';
 import type { LocationsStatus } from '../../hooks/useLocations';
-import type { Location } from '../../types/api';
+import type { Location, LocationSuggestion, SearchLocation } from '../../types/api';
 import type { ServicePresentation } from '../../types/servicePresentation';
 import { formatMinorCurrencyExact } from '../../utils/currency';
 import { formatLocationLabel } from '../../utils/location';
@@ -51,7 +52,7 @@ export function ServiceDetailModal(props: ServiceDetailModalProps) {
   return <ServiceDetailModalContent key={`${props.service.serviceId}-${props.service.providerId}`} {...props} />;
 }
 
-function ServiceDetailModalContent({ service, locations, locationsStatus, onClose, initialStep = 'detail' }: ServiceDetailModalProps) {
+function ServiceDetailModalContent({ service, onClose, initialStep = 'detail' }: ServiceDetailModalProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const openerRef = useRef(document.activeElement as HTMLElement | null);
@@ -66,6 +67,11 @@ function ServiceDetailModalContent({ service, locations, locationsStatus, onClos
     serviceId: service.serviceId, providerId: service.providerId,
     preferredDate: '', preferredWindow: '', locationId: '', urgency: 'normal', attachments: [],
   });
+  const [locationValue, setLocationValue] = useState<SearchLocation | null>(null);
+  const [selectedBookingLocation, setSelectedBookingLocation] = useState<Location | null>(null);
+  const [resolvingLocation, setResolvingLocation] = useState(false);
+  const [locationResolveError, setLocationResolveError] = useState('');
+  const locationResolveController = useRef<AbortController | null>(null);
   const editDraft = (next: BookingRequestDraft) => {
     if (!submission.current.edit()) return;
     setDraft(next);
@@ -76,7 +82,6 @@ function ServiceDetailModalContent({ service, locations, locationsStatus, onClos
   const descriptionId = `service-detail-description-${service.serviceId}`;
   const tone = categoryStyles[service.categoryName] ?? 'sage';
   const formattedPrice = formatMinorCurrencyExact(service.priceMinor, service.currency);
-  const selectedBookingLocation = locations.find((location) => location.id === draft.locationId);
   const categoryName = categoryLabel(service.categoryName);
   const submitErrorText = (message: SubmitMessage | null) => {
     if (!message) return '';
@@ -179,10 +184,47 @@ function ServiceDetailModalContent({ service, locations, locationsStatus, onClos
     return () => { window.removeEventListener('focus', revalidate); document.removeEventListener('visibilitychange', revalidate); };
   }, [draft]);
 
+  useEffect(() => () => locationResolveController.current?.abort(), []);
+
+  const changeBookingLocation = (location: SearchLocation | null) => {
+    locationResolveController.current?.abort();
+    locationResolveController.current = null;
+    setResolvingLocation(false);
+    setLocationValue(location);
+    setSelectedBookingLocation(null);
+    setLocationResolveError('');
+    setDraft(current => ({ ...current, locationId: '' }));
+  };
+
+  const resolveBookingLocation = async (suggestion: LocationSuggestion) => {
+    locationResolveController.current?.abort();
+    const controller = new AbortController();
+    locationResolveController.current = controller;
+    setResolvingLocation(true);
+    setLocationResolveError('');
+    try {
+      const result = await locationsApi.resolve(suggestion.selectionToken, controller.signal);
+      if (locationResolveController.current !== controller) return;
+      setSelectedBookingLocation(result.location);
+      setDraft(current => ({ ...current, locationId: result.location.id }));
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      if (locationResolveController.current !== controller) return;
+      setSelectedBookingLocation(null);
+      setDraft(current => ({ ...current, locationId: '' }));
+      setLocationResolveError(messageForError(error));
+    } finally {
+      if (locationResolveController.current === controller) {
+        locationResolveController.current = null;
+        setResolvingLocation(false);
+      }
+    }
+  };
+
   const submitRequest = async () => {
     if (submission.current.busy) return;
     if (!submission.current.locked) {
-      const errors = validateQuoteRequestDraft(draft, locations, service);
+      const errors = validateQuoteRequestDraft(draft, service);
       if (Object.keys(errors).length) {
         setSubmitError(Object.values(errors)[0] ?? { key: 'serviceDetail.validation.checkDetails' });
         setStep('booking');
@@ -268,12 +310,16 @@ function ServiceDetailModalContent({ service, locations, locationsStatus, onClos
 
         {step === 'booking' ? <BookingRequestForm
           service={service}
-          locations={locations}
-          locationsStatus={locationsStatus}
           draft={draft}
+          locationValue={locationValue}
+          resolvedLocation={selectedBookingLocation}
+          resolvingLocation={resolvingLocation}
+          locationResolveError={locationResolveError}
           submitError={submitErrorText(submitError)}
           headingId={titleId}
           onDraftChange={editDraft}
+          onLocationChange={changeBookingLocation}
+          onLocationSelect={resolveBookingLocation}
           onBack={() => setStep('detail')}
           onContinue={() => setStep('review')}
         /> : null}
@@ -297,7 +343,7 @@ function ServiceDetailModalContent({ service, locations, locationsStatus, onClos
                 <div><dt>{t('serviceDetail.review.preferredWindow')}</dt><dd>{formatPreference(draft.preferredDate, draft.preferredWindow)}</dd></div>
                 <div>
                   <dt>{t('serviceDetail.review.serviceLocation')}</dt>
-                  <dd>{selectedBookingLocation ? formatLocationLabel(selectedBookingLocation) : t('serviceDetail.review.locationUnavailable')}</dd>
+                  <dd>{selectedBookingLocation ? selectedBookingLocation.address || formatLocationLabel(selectedBookingLocation) : t('serviceDetail.review.locationUnavailable')}</dd>
                 </div>
 
                 <div><dt>{t('serviceDetail.review.attachments')}</dt><dd>{draft.attachments?.length ? draft.attachments.map(file => file.name).join(', ') : t('serviceDetail.review.noneSelected')}</dd></div>
