@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useState, useMemo, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -35,6 +35,9 @@ import { messageForError } from '@/src/utils/errors';
 import { formatDate, formatMoney, formatNumber } from '@/src/utils/format';
 import { urgencyLabel } from '@/src/utils/requestLabels';
 
+import { LocationAutocomplete } from '@/src/components/search/LocationAutocomplete';
+import type { LocationSuggestion, SearchLocation } from '@/src/types/search';
+
 interface CreateServiceRequestSheetProps {
   categoryName: string;
   provider: ProviderProfile;
@@ -58,10 +61,6 @@ const URGENCY_OPTIONS: ServiceRequestUrgency[] = ['low', 'normal', 'high', 'emer
 
 function datePickerValue(value: string) {
   return new Date(preferredInterval(value || businessDate(), '12:00')!.preferredStartAt);
-}
-
-function formatLocation(location: Location) {
-  return [location.address, location.district, location.city].filter(Boolean).join(', ');
 }
 
 // The draft keeps the canonical YYYY-MM-DD business date; this only formats it for display.
@@ -105,10 +104,7 @@ function CreateServiceRequestSheetContent({
   const [draft, setDraft] = useState<RequestDraft>(() => initialDraft(service));
   const [errors, setErrors] = useState<DraftErrors>({});
   const [submitFailure, setSubmitFailure] = useState<SubmitFailure | null>(null);
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [locationsStatus, setLocationsStatus] =
-    useState<'loading' | 'ready' | 'error'>('loading');
-  const [locationReloadKey, setLocationReloadKey] = useState(0);
+
   const submission = useRef(createQuoteSubmission(serviceRequestsApi.create, serviceRequestsApi.uploadAttachment, file => `${file.uri}-${file.name}-${file.mimeType}`));
   const [step, setStep] = useState<'form' | 'review'>('form');
   const [submitting, setSubmitting] = useState(false);
@@ -118,56 +114,62 @@ function CreateServiceRequestSheetContent({
 
   const [pickerField, setPickerField] = useState<'date' | null>(null);
 
-  const [locationMenuOpen, setLocationMenuOpen] = useState(false);
-  const locationOptions = useMemo(() => {
-    if (serviceAreas.length > 0) {
-      return Array.from(
-        new Map(
-          // An empty label is shown as the translated "Service area" fallback.
-          serviceAreas.map((area) => [
-            area.locationId,
-            {
-              id: area.locationId,
-              label: [area.location?.district, area.location?.city]
-                .filter(Boolean)
-                .join(', '),
-            },
-          ]),
-        ).values(),
-      );
-    }
 
-    return locations.map((location) => ({
-      id: location.id,
-      label: formatLocation(location),
-    }));
-  }, [locations, serviceAreas]);
+  const [locationValue, setLocationValue] =
+    useState<SearchLocation | null>(null);
 
-  useEffect(() => {
-    if (!visible) return undefined;
+  const [resolvedLocation, setResolvedLocation] =
+    useState<Location | null>(null);
 
-    if (serviceAreas.length > 0) {
-      setLocationsStatus('ready');
-      return undefined;
-    }
+  const [locationResolveStatus, setLocationResolveStatus] =
+    useState<'idle' | 'resolving' | 'error'>('idle');
 
+  const [locationResolveError, setLocationResolveError] =
+    useState('');
+
+  const locationResolveController =
+    useRef<AbortController | null>(null);
+
+  useEffect(() => () => locationResolveController.current?.abort(), []);
+
+  const changeLocation = (location: SearchLocation | null) => {
+    locationResolveController.current?.abort();
+    locationResolveController.current = null;
+    setLocationValue(location);
+    setResolvedLocation(null);
+    setLocationResolveStatus('idle');
+    setLocationResolveError('');
+    setDraft(current => ({ ...current, locationId: '' }));
+    setErrors(current => ({ ...current, locationId: undefined, submit: undefined }));
+    setSubmitFailure(null);
+  };
+
+  const resolveLocation = async (suggestion: LocationSuggestion) => {
+    locationResolveController.current?.abort();
     const controller = new AbortController();
-    setLocationsStatus('loading');
-    marketplaceApi
-      .locations(controller.signal)
-      .then(({ locations: nextLocations }) => {
-        setLocations(nextLocations);
-        setLocationsStatus('ready');
-      })
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name === 'AbortError') return;
-        setLocationsStatus('error');
-      });
-    return () => controller.abort();
-  }, [locationReloadKey, serviceAreas.length, visible]);
-
-  const optionLabel = (label: string) => label || t('requests.createSheet.serviceArea');
-  const selectedLocation = locationOptions.find((option) => option.id === draft.locationId);
+    locationResolveController.current = controller;
+    setLocationResolveStatus('resolving');
+    setLocationResolveError('');
+    try {
+      const result = await marketplaceApi.resolveLocation(suggestion.selectionToken, controller.signal);
+      if (locationResolveController.current !== controller) return;
+      setResolvedLocation(result.location);
+      setDraft(current => ({ ...current, locationId: result.location.id }));
+      setErrors(current => ({ ...current, locationId: undefined, submit: undefined }));
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') return;
+      if (locationResolveController.current !== controller) return;
+      setResolvedLocation(null);
+      setDraft(current => ({ ...current, locationId: '' }));
+      setLocationResolveStatus('error');
+      setLocationResolveError(messageForError(error));
+    } finally {
+      if (locationResolveController.current === controller) {
+        locationResolveController.current = null;
+        setLocationResolveStatus(current => current === 'error' ? 'error' : 'idle');
+      }
+    }
+  };
 
   const updateDraft = <Key extends keyof RequestDraft>(
     key: Key,
@@ -201,7 +203,7 @@ function CreateServiceRequestSheetContent({
     setErrors(current => ({ ...current, preferredDate: undefined, preferredWindow: undefined }));
   };
   const validate = () => {
-    const nextErrors = validateQuoteRequestDraft(service, provider.id, draft, locationOptions.map(item => item.id));
+    const nextErrors = validateQuoteRequestDraft(service, provider.id, draft, draft.locationId ? [draft.locationId] : []);
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -214,7 +216,7 @@ function CreateServiceRequestSheetContent({
     setSubmitFailure(null);
     try {
       const request = await submission.current.submit(
-        () => buildServiceRequestPayload(service, provider.id, draft, locationOptions.map(item => item.id)), attachments,
+        () => buildServiceRequestPayload(service, provider.id, draft, draft.locationId ? [draft.locationId] : []), attachments,
       );
       if (request) onCreated(request);
     } catch (error) {
@@ -287,6 +289,7 @@ function CreateServiceRequestSheetContent({
                   setErrors({});
                   setSubmitFailure(null);
                   setAttachments([]);
+                  changeLocation(null);
                   setStep('form');
                   setPickerField(null);
                 }}
@@ -324,156 +327,87 @@ function CreateServiceRequestSheetContent({
                 <Text style={styles.sectionHint}>{formatPreference(draft.preferredDate, draft.preferredWindow)}</Text>
                 <Text style={styles.sectionHint}>{t('requests.createSheet.windowHint')}</Text>
                 <Text style={styles.fieldLabel}>{t('requests.shared.serviceLocation')}</Text>
-                <Text style={styles.sectionHint}>{selectedLocation ? optionLabel(selectedLocation.label) : ''}</Text>
+                <Text style={styles.sectionHint}>{resolvedLocation ? locationValue?.label ?? [resolvedLocation.district, resolvedLocation.city].filter(Boolean).join(', ') : ''}</Text>
                 <Text style={styles.fieldLabel}>{t('requests.createSheet.urgency')}</Text><Text style={styles.sectionHint}>{urgencyLabel(draft.urgency)}</Text>
                 <Text style={styles.fieldLabel}>{t('requests.createSheet.attachments')}</Text>
                 {attachments.length ? attachments.map(item => <Text key={item.key} style={styles.sectionHint}>{item.name}{item.status === 'uploaded' ? ` · ${t('requests.createSheet.uploaded')}` : ''}</Text>) : <Text style={styles.sectionHint}>{t('requests.createSheet.noneSelected')}</Text>}
                 <Text style={styles.sectionHint}>{t('requests.createSheet.disclosure')}</Text>
               </View> : <>
-              <View style={styles.section}>
-                <Text accessibilityRole="header" style={styles.sectionTitle}>{t('requests.createSheet.dateTimeHeading')}</Text>
-                <Text style={styles.fieldLabel}>{t('requests.createSheet.preferredDate')}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={t('requests.createSheet.preferredDate')} onPress={() => setPickerField('date')} style={[styles.input, errors.preferredDate && styles.inputError]}>
-                  <Text style={styles.choiceChipText}>{draft.preferredDate ? formatPreferredDate(draft.preferredDate) : t('requests.createSheet.chooseDate')}</Text>
-                </Pressable>
-                <FieldError messageKey={errors.preferredDate} />
-                <Text style={styles.fieldLabel}>{t('requests.createSheet.preferredWindow')}</Text>
-                <Text style={styles.sectionHint}>{!draft.preferredDate ? `${t('requests.createSheet.chooseDateFirst')} ` : ''}{t('requests.createSheet.windowHint')} {t('requests.createSheet.sydneyTime')}</Text>
-                <View accessibilityRole="radiogroup" accessibilityLabel={t('requests.createSheet.preferredWindow')}>
-                  {TIME_WINDOWS.map(option => {
-                    const selected = draft.preferredWindow === option.value;
-                    const disabled = !windowAvailable(draft.preferredDate, option.value);
-                    return <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={() => updateDraft('preferredWindow', option.value)} style={[styles.inlineState, { minHeight: 48 }, selected && styles.choiceChipSelected, disabled && styles.submitButtonDisabled]}>
-                      <MaterialIcons name={selected ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={selected ? colors.white : colors.primary} />
-                      <Text style={[styles.choiceChipText, selected && styles.choiceChipTextSelected]}>{option.label}{draft.preferredDate && disabled ? ` ${t('requests.createSheet.unavailable')}` : ''}</Text>
-                    </Pressable>;
-                  })}
-                </View>
-                <FieldError messageKey={errors.preferredWindow} />
-                {pickerField ? <>
-                  <DateTimePicker display={Platform.OS === 'ios' ? 'inline' : 'calendar'} mode="date" timeZoneName="Australia/Sydney" minimumDate={datePickerValue(businessDate())} onChange={handlePickerChange} value={datePickerValue(draft.preferredDate)} />
-                  {Platform.OS === 'ios' ? <Pressable accessibilityRole="button" onPress={() => setPickerField(null)} style={styles.resetButton}><Text style={styles.resetText}>{t('requests.createSheet.done')}</Text></Pressable> : null}
-                </> : null}
-              </View>
-
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>{t('requests.createSheet.locationHeading')}</Text>
-                {locationsStatus === 'loading' ? (
-                  <View style={styles.inlineState}>
-                    <ActivityIndicator color={colors.primary} />
-                    <Text style={styles.inlineStateText}>{t('requests.createSheet.loadingLocations')}</Text>
+                <View style={styles.section}>
+                  <Text accessibilityRole="header" style={styles.sectionTitle}>{t('requests.createSheet.dateTimeHeading')}</Text>
+                  <Text style={styles.fieldLabel}>{t('requests.createSheet.preferredDate')}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('requests.createSheet.preferredDate')} onPress={() => setPickerField('date')} style={[styles.input, errors.preferredDate && styles.inputError]}>
+                    <Text style={styles.choiceChipText}>{draft.preferredDate ? formatPreferredDate(draft.preferredDate) : t('requests.createSheet.chooseDate')}</Text>
+                  </Pressable>
+                  <FieldError messageKey={errors.preferredDate} />
+                  <Text style={styles.fieldLabel}>{t('requests.createSheet.preferredWindow')}</Text>
+                  <Text style={styles.sectionHint}>{!draft.preferredDate ? `${t('requests.createSheet.chooseDateFirst')} ` : ''}{t('requests.createSheet.windowHint')} {t('requests.createSheet.sydneyTime')}</Text>
+                  <View accessibilityRole="radiogroup" accessibilityLabel={t('requests.createSheet.preferredWindow')}>
+                    {TIME_WINDOWS.map(option => {
+                      const selected = draft.preferredWindow === option.value;
+                      const disabled = !windowAvailable(draft.preferredDate, option.value);
+                      return <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={() => updateDraft('preferredWindow', option.value)} style={[styles.inlineState, { minHeight: 48 }, selected && styles.choiceChipSelected, disabled && styles.submitButtonDisabled]}>
+                        <MaterialIcons name={selected ? 'radio-button-checked' : 'radio-button-unchecked'} size={22} color={selected ? colors.white : colors.primary} />
+                        <Text style={[styles.choiceChipText, selected && styles.choiceChipTextSelected]}>{option.label}{draft.preferredDate && disabled ? ` ${t('requests.createSheet.unavailable')}` : ''}</Text>
+                      </Pressable>;
+                    })}
                   </View>
-                ) : locationsStatus === 'error' ? (
-                  <View style={styles.inlineState}>
-                    <Text style={styles.inlineStateText}>{t('requests.createSheet.locationsUnavailable')}</Text>
-                    <Pressable accessibilityRole="button" onPress={() => setLocationReloadKey((value) => value + 1)}>
-                      <Text style={styles.inlineRetry}>{t('requests.createSheet.retry')}</Text>
-                    </Pressable>
-                  </View>
-                ) : (
-                  <>
-                    <Pressable
-                      accessibilityLabel={t('requests.shared.serviceLocation')}
-                      accessibilityRole="button"
-                      accessibilityState={{ expanded: locationMenuOpen }}
-                      onPress={() => setLocationMenuOpen((current) => !current)}
-                      style={styles.inlineState}>
-                      <MaterialIcons
-                        color={colors.primary}
-                        name="location-on"
-                        size={20}
-                      />
-
-                      <Text numberOfLines={1} style={styles.inlineStateText}>
-                        {selectedLocation
-                          ? optionLabel(selectedLocation.label)
-                          : t('requests.createSheet.chooseLocation')}
-                      </Text>
-
-                      <MaterialIcons
-                        color={colors.muted}
-                        name={
-                          locationMenuOpen
-                            ? 'keyboard-arrow-up'
-                            : 'keyboard-arrow-down'
-                        }
-                        size={24}
-                      />
-                    </Pressable>
-
-                    {locationMenuOpen ? (
-                      <View style={styles.locationOptions}>
-                        {locationOptions.map((option) => {
-                          const selected = draft.locationId === option.id;
-
-                          return (
-                            <Pressable
-                              accessibilityRole="button"
-                              key={option.id}
-                              onPress={() => {
-                                updateDraft('locationId', option.id);
-                                setLocationMenuOpen(false);
-                              }}
-                              style={[
-                                styles.inlineState,
-                                selected && styles.choiceChipSelected,
-                              ]}>
-                              <Text
-                                style={[
-                                  styles.inlineStateText,
-                                  selected && styles.choiceChipTextSelected,
-                                ]}>
-                                {optionLabel(option.label)}
-                              </Text>
-
-                              {selected ? (
-                                <MaterialIcons
-                                  color={colors.white}
-                                  name="check"
-                                  size={20}
-                                />
-                              ) : null}
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    ) : null}
-                  </>
-                )}
-                <FieldError messageKey={errors.locationId} />
-              </View>
-
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>{t('requests.createSheet.urgencyHeading')}</Text>
-                <View style={styles.chipWrap}>
-                  {URGENCY_OPTIONS.map((value) => {
-                    const selected = draft.urgency === value;
-                    return (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                        key={value}
-                        onPress={() => updateDraft('urgency', value)}
-                        style={[styles.choiceChip, selected && styles.choiceChipSelected]}>
-                        <Text
-                          style={[
-                            styles.choiceChipText,
-                            selected && styles.choiceChipTextSelected,
-                          ]}>
-                          {urgencyLabel(value)}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                  <FieldError messageKey={errors.preferredWindow} />
+                  {pickerField ? <>
+                    <DateTimePicker display={Platform.OS === 'ios' ? 'inline' : 'calendar'} mode="date" timeZoneName="Australia/Sydney" minimumDate={datePickerValue(businessDate())} onChange={handlePickerChange} value={datePickerValue(draft.preferredDate)} />
+                    {Platform.OS === 'ios' ? <Pressable accessibilityRole="button" onPress={() => setPickerField(null)} style={styles.resetButton}><Text style={styles.resetText}>{t('requests.createSheet.done')}</Text></Pressable> : null}
+                  </> : null}
                 </View>
-              </View>
 
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>{t('requests.createSheet.attachmentsHeading')}</Text><Text style={styles.sectionHint}>{t('requests.createSheet.attachmentsHelp')}</Text>
-                <Pressable accessibilityRole="button" disabled={submitting || Boolean(createdRequestId)} onPress={() => void chooseAttachments()} style={styles.inlineState}><MaterialIcons color={colors.primary} name="attach-file" size={20} /><Text style={styles.inlineStateText}>{t('requests.createSheet.chooseFiles')}</Text></Pressable>
-                {attachments.map((item) => <View key={item.key} style={styles.inlineState}><MaterialIcons color={colors.primary} name={item.mimeType.startsWith('video/') ? 'videocam' : 'image'} size={20} /><Text numberOfLines={1} style={styles.inlineStateText}>{item.name} · {t('requests.createSheet.fileSize', { size: formatNumber(item.size / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}{item.status === 'failed' ? ` · ${t('requests.createSheet.failed')}` : item.status === 'uploaded' ? ` · ${t('requests.createSheet.uploaded')}` : ''}</Text>{!submitting && !createdRequestId ? <Pressable accessibilityRole="button" onPress={() => { if (submission.current.edit()) setAttachments((current) => current.filter((entry) => entry.key !== item.key)); }}><Text style={styles.inlineRetry}>{t('requests.createSheet.remove')}</Text></Pressable> : null}</View>)}
-                {createdRequestId && attachments.some((item) => item.status !== 'uploaded') ? <Text style={styles.sectionHint}>{t('requests.createSheet.uploadingAttachments')}</Text> : null}
-              </View>
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>{t('requests.createSheet.locationHeading')}</Text>
+                  <LocationAutocomplete
+                    onChange={changeLocation}
+                    onSelectSuggestion={(suggestion) => void resolveLocation(suggestion)}
+                    value={locationValue}
+                  />
+                  {locationResolveStatus === 'resolving' ? (
+                    <View style={styles.inlineState}>
+                      <ActivityIndicator color={colors.primary} />
+                      <Text style={styles.inlineStateText}>{t('requests.createSheet.loadingLocations')}</Text>
+                    </View>
+                  ) : null}
+                  {resolvedLocation ? <Text style={styles.sectionHint}>{locationValue?.label}</Text> : null}
+                  {locationResolveError ? <Text accessibilityRole="alert" style={styles.fieldError}>{locationResolveError}</Text> : null}
+                  <FieldError messageKey={errors.locationId} />
+                </View>
+
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>{t('requests.createSheet.urgencyHeading')}</Text>
+                  <View style={styles.chipWrap}>
+                    {URGENCY_OPTIONS.map((value) => {
+                      const selected = draft.urgency === value;
+                      return (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          key={value}
+                          onPress={() => updateDraft('urgency', value)}
+                          style={[styles.choiceChip, selected && styles.choiceChipSelected]}>
+                          <Text
+                            style={[
+                              styles.choiceChipText,
+                              selected && styles.choiceChipTextSelected,
+                            ]}>
+                            {urgencyLabel(value)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>{t('requests.createSheet.attachmentsHeading')}</Text><Text style={styles.sectionHint}>{t('requests.createSheet.attachmentsHelp')}</Text>
+                  <Pressable accessibilityRole="button" disabled={submitting || Boolean(createdRequestId)} onPress={() => void chooseAttachments()} style={styles.inlineState}><MaterialIcons color={colors.primary} name="attach-file" size={20} /><Text style={styles.inlineStateText}>{t('requests.createSheet.chooseFiles')}</Text></Pressable>
+                  {attachments.map((item) => <View key={item.key} style={styles.inlineState}><MaterialIcons color={colors.primary} name={item.mimeType.startsWith('video/') ? 'videocam' : 'image'} size={20} /><Text numberOfLines={1} style={styles.inlineStateText}>{item.name} · {t('requests.createSheet.fileSize', { size: formatNumber(item.size / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}{item.status === 'failed' ? ` · ${t('requests.createSheet.failed')}` : item.status === 'uploaded' ? ` · ${t('requests.createSheet.uploaded')}` : ''}</Text>{!submitting && !createdRequestId ? <Pressable accessibilityRole="button" onPress={() => { if (submission.current.edit()) setAttachments((current) => current.filter((entry) => entry.key !== item.key)); }}><Text style={styles.inlineRetry}>{t('requests.createSheet.remove')}</Text></Pressable> : null}</View>)}
+                  {createdRequestId && attachments.some((item) => item.status !== 'uploaded') ? <Text style={styles.sectionHint}>{t('requests.createSheet.uploadingAttachments')}</Text> : null}
+                </View>
 
               </>}
               <FieldError messageKey={errors.submit} />
@@ -488,11 +422,11 @@ function CreateServiceRequestSheetContent({
               {step === 'review' ? <Pressable accessibilityRole="button" disabled={editLocked} onPress={() => setStep('form')} style={styles.resetButton}><Text style={styles.resetText}>{t('requests.createSheet.backToEdit')}</Text></Pressable> : null}
               <Pressable
                 accessibilityRole="button"
-                disabled={submitting || locationsStatus !== 'ready'}
+                disabled={submitting || locationResolveStatus === 'resolving'}
                 onPress={step === 'form' ? continueToReview : submit}
                 style={({ pressed }) => [
                   styles.submitButton,
-                  (submitting || locationsStatus !== 'ready') && styles.submitButtonDisabled,
+                  (submitting || locationResolveStatus === 'resolving') && styles.submitButtonDisabled,
                   pressed && !submitting && styles.submitButtonPressed,
                 ]}>
                 {submitting ? (

@@ -257,6 +257,10 @@ export interface LocationSuggestion
 export interface LocationSuggestionsResponse {
   suggestions: LocationSuggestion[];
 }
+export interface ResolveLocationResponse {
+  location: Location;
+  created: boolean;
+}
 export interface ServiceArea {
   id: string;
   providerId: string;
