@@ -60,3 +60,11 @@ it('shows server reasons when the response has no codes', () => {
   render(<SearchResultCard result={{ ...result, rankingReasonCodes: undefined }} onViewDetails={() => undefined} />);
   expect(screen.getByText('Within service area (2.5 km away)')).toBeInTheDocument();
 });
+
+it('disables adding at the limit while allowing selected services to be removed', () => {
+ const toggle = () => {};
+ const view = render(<SearchResultCard result={result} onViewDetails={() => {}} onToggleCompare={toggle} compareDisabled />);
+ expect(screen.getByRole('button', {name: 'Add to comparison'})).toBeDisabled();
+ view.rerender(<SearchResultCard result={result} onViewDetails={() => {}} onToggleCompare={toggle} compareDisabled compared />);
+ expect(screen.getByRole('button', {name: 'Remove from comparison'})).toBeEnabled();
+});

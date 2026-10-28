@@ -315,5 +315,15 @@
       "selectedCount_other": "{{count}} hizmet seçildi",
       "removeService": "{{title}} hizmetini karşılaştırmadan çıkar"
     }
+  },
+  "selection": {
+    "add": "Karşılaştırmaya ekle",
+    "remove": "Karşılaştırmadan çıkar",
+    "start": "Karşılaştırmayı başlat",
+    "removeLabel": "{{title}} hizmetini karşılaştırmadan çıkar",
+    "count": "Seçilen {{selected}}/3",
+    "hint": "Karşılaştırmayı başlatmak için en az 2 hizmet seçin.",
+    "clear": "Temizle",
+    "oneMore": "Karşılaştırmak için 1 hizmet daha seçin"
   }
 }

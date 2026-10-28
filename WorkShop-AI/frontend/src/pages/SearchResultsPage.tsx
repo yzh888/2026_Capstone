@@ -11,7 +11,7 @@ import { useLocations } from '../hooks/useLocations';
 import { recommendationApi } from '../api/recommendations';
 import type { AssistantGuidanceResponse, Category, RecommendationResponse, SearchLocation, SearchResponse, SearchResult, SemanticPreviewResponse } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
-import { cacheSearchResponse, cachedSearchResponse, comparisonSelectionIds, setComparisonSelection } from '../utils/searchComparison';
+import { subscribeComparison, selectedComparisonServices, cacheSearchResponse, cachedSearchResponse, comparisonSelectionIds, setComparisonSelection } from '../utils/searchComparison';
 import { userMessageText, type UserMessage } from '../utils/errors';
 import { serverText } from '../utils/serverText';
 
@@ -82,6 +82,22 @@ export function SearchResultsPage() {
   const [selectedServiceStep, setSelectedServiceStep] = useState<'detail' | 'booking'>('detail');
   const [comparisonIds, setComparisonIds] = useState<string[]>(() => comparisonSelectionIds(searchParams.toString()));
   const [comparisonMessage, setComparisonMessage] = useState<UserMessage | null>(null);
+  useEffect(() => subscribeComparison(() => setComparisonIds(comparisonSelectionIds())), []);
+  const comparisonBarRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const navbar = document.querySelector<HTMLElement>('.customer-navbar');
+    if (!navbar || typeof ResizeObserver === 'undefined') return;
+    // Keep the sticky panel below the actual navbar, including wrapped translations.
+    const updateOffset = () => {
+      const top = Number.parseFloat(getComputedStyle(navbar).top) || 0;
+      comparisonBarRef.current?.style.setProperty('--comparison-sticky-top', `${top + navbar.offsetHeight + 12}px`);
+    };
+    const observer = new ResizeObserver(updateOffset);
+    observer.observe(navbar);
+    window.addEventListener('resize', updateOffset);
+    updateOffset();
+    return () => { observer.disconnect(); window.removeEventListener('resize', updateOffset); };
+  }, []);
   const serviceDetailTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTopRef = useRef<HTMLDivElement>(null);
   const { locations: bookingLocations, status: locationsStatus } = useLocations();
@@ -211,7 +227,7 @@ export function SearchResultsPage() {
           ? serviceRequest()
           : guidance)
       : serviceRequest();
-      
+
     request
       .then((nextResponse) => {
         if (!active) return;
@@ -326,8 +342,8 @@ export function SearchResultsPage() {
 
   useEffect(() => {
     const action = (location.state as { compareAction?: { serviceId?: string; step?: 'detail' | 'booking' } } | null)?.compareAction;
-    if (!action?.serviceId || !response || !('results' in response)) return;
-    const service = response.results.find((result) => result.serviceId === action.serviceId);
+    if (!action?.serviceId) return;
+    const service = selectedComparisonServices().find((result) => result.serviceId === action.serviceId) ?? (response && 'results' in response ? response.results.find((result) => result.serviceId === action.serviceId) : undefined);
     if (service) {
       setSelectedServiceStep(action.step === 'booking' ? 'booking' : 'detail');
       setSelectedService(service);
@@ -441,8 +457,29 @@ export function SearchResultsPage() {
                   <option value="distance_asc" disabled={!hasCoordinates}>{t('search.results.sortDistance')}</option>
                 </select>
               </label>
-              {results.length ? <div className="search-compare-control"><span>{t('search.results.compareSelected', { selected: comparisonIds.length })}</span><button type="button" onClick={openComparison}>{t('search.common.compare')}</button></div> : null}
+
             </div> : null}
+            <section ref={comparisonBarRef} className="search-selection-bar" aria-label={t('search.comparison.title')}>
+              <div className="search-selection-summary">
+                <strong className="search-selection-count" aria-live="polite">{t('search.selection.count', { selected: comparisonIds.length })}</strong>
+                <div className="search-selection-actions">
+                  {comparisonIds.length > 0 ? <button className="search-selection-clear" type="button" onClick={() => setComparisonSelection(serializedParams, [])}>{t('search.selection.clear')}</button> : null}
+                  <button type="button" className="search-selection-start" disabled={comparisonIds.length < 2} onClick={openComparison}>{t('search.selection.start')}</button>
+                </div>
+              </div>
+              {comparisonIds.length < 2 ? <p className="search-selection-hint">{t('search.selection.hint')}</p> : null}
+              {comparisonIds.length > 0 ? <div className="search-selection-items">
+                {selectedComparisonServices().map(service => (
+                  <article className="search-selection-item" key={service.serviceId} title={[service.title, service.businessName].filter(Boolean).join(' — ')}>
+                    <div className="search-selection-copy">
+                      <strong className="search-selection-title" title={service.title}>{service.title}</strong>
+                      {service.businessName ? <span className="search-selection-business" title={service.businessName}>{service.businessName}</span> : null}
+                    </div>
+                    <button className="search-selection-remove" type="button" aria-label={t('search.selection.removeLabel', { title: `${service.title} — ${service.businessName}` })} onClick={() => setComparisonSelection(serializedParams, comparisonIds.filter(id => id !== service.serviceId))}><span aria-hidden="true">×</span></button>
+                  </article>
+                ))}
+              </div> : null}
+            </section>
             {comparisonMessage ? <p className="search-error" role="status">{userMessageText(comparisonMessage)}</p> : null}
 
             {status === 'loading' ? <SearchResultsSkeleton /> : null}

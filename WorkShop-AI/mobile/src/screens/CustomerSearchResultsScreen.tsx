@@ -2,7 +2,7 @@ import { customerSearchResultsStyles as styles } from '@/src/styles';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -13,17 +13,20 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/src/api/client';
 import { searchApi, searchWithWebBehavior, type SearchLoadResult } from '@/src/api/search';
 import { SearchFiltersModal } from '@/src/components/search/SearchFiltersModal';
+import { ComparisonSelectionPanel, FloatingComparisonEntry } from '@/src/components/search/ComparisonSelectionPanel';
 import { SearchResultCard } from '@/src/components/search/SearchResultCard';
 import { colors, spacing } from '@/src/theme';
 import { userMessageText, type UserMessage } from '@/src/utils/errors';
 import { formatNumber } from '@/src/utils/format';
 import { serverText, SORT_OPTIONS, upperText } from '@/src/utils/searchText';
 import {
+  subscribeComparison,
+  selectedComparisonServices,
   cacheSearchResult,
   cachedSearchResult,
   comparisonSelectionIds,
@@ -121,6 +124,12 @@ export default function CustomerSearchResultsScreen() {
   const { t } = useTranslation();
   const rawParams = useLocalSearchParams() as Record<string, string | string[] | undefined>;
   const tabBarHeight = useBottomTabBarHeight();
+  const insets = useSafeAreaInsets();
+  // The tab bar floats above the safe area; its reported height includes its own inset.
+  const navigationClearance = tabBarHeight + Math.max(insets.bottom, spacing.sm);
+  const [floatingHeight, setFloatingHeight] = useState(68);
+  const [showFloatingComparison, setShowFloatingComparison] = useState(false);
+  const comparisonPosition = useRef<{ panelY: number | null; buttonBottom: number | null; scrollY: number }>({ panelY: null, buttonBottom: null, scrollY: 0 });
   const params = useMemo(() => {
     const next: SearchRouteParams = {};
     paramKeys.forEach((key) => {
@@ -171,6 +180,7 @@ export default function CustomerSearchResultsScreen() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [comparisonIds, setComparisonIds] = useState<string[]>(() => comparisonSelectionIds(paramsKey));
+  useEffect(() => subscribeComparison(() => setComparisonIds(comparisonSelectionIds())), []);
   // Translation key of the comparison hint, or '' when there is none.
   const [comparisonMessage, setComparisonMessage] = useState('');
 
@@ -286,6 +296,17 @@ export default function CustomerSearchResultsScreen() {
     router.push({ pathname: '/compare-services', params: { context: paramsKey } });
   };
 
+  const updateComparisonVisibility = useCallback(() => {
+    const { panelY, buttonBottom, scrollY } = comparisonPosition.current;
+    // A partially visible inline button still owns the action. Only float after it leaves the top.
+    setShowFloatingComparison(comparisonIds.length >= 2 && panelY !== null && buttonBottom !== null
+      && scrollY >= spacing.md + panelY + buttonBottom);
+  }, [comparisonIds.length]);
+
+  useEffect(() => {
+    updateComparisonVisibility();
+  }, [updateComparisonVisibility]);
+
   const header = (
     <View>
       <View style={styles.searchRow}>
@@ -341,15 +362,6 @@ export default function CustomerSearchResultsScreen() {
         ) : null}
       </View>
 
-      {results.length ? (
-        <View style={styles.comparisonRow}>
-          <Text style={styles.comparisonCount}>{t('search.results.compareSelected', { selected: comparisonIds.length })}</Text>
-          <Pressable onPress={openComparison} style={styles.comparisonButton}>
-            <MaterialIcons color={colors.white} name="compare-arrows" size={18} />
-            <Text style={styles.comparisonButtonText}>{t('search.comparison.title')}</Text>
-          </Pressable>
-        </View>
-      ) : null}
       {comparisonMessage ? <Text accessibilityLiveRegion="polite" style={styles.comparisonMessage}>{t(comparisonMessage)}</Text> : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sortScroller}>
@@ -393,15 +405,36 @@ export default function CustomerSearchResultsScreen() {
           </View>
         </View>
       ) : null}
+      <ComparisonSelectionPanel
+        services={selectedComparisonServices()}
+        onClear={() => setComparisonSelection(paramsKey, [])}
+        onRemove={id => setComparisonSelection(paramsKey, comparisonIds.filter(selectedId => selectedId !== id))}
+        onStart={openComparison}
+        onLayout={event => {
+          comparisonPosition.current.panelY = event.nativeEvent.layout.y;
+          updateComparisonVisibility();
+        }}
+        onButtonLayout={event => {
+          const { y, height } = event.nativeEvent.layout;
+          comparisonPosition.current.buttonBottom = y + height;
+          updateComparisonVisibility();
+        }}
+      />
     </View>
   );
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
       <FlatList
-        contentContainerStyle={[styles.listContent, { paddingBottom: tabBarHeight + spacing.lg }]}
+        testID="search-results-list"
+        contentContainerStyle={[styles.listContent, { paddingBottom: navigationClearance + spacing.lg + (comparisonIds.length >= 2 ? floatingHeight + spacing.sm : 0) }]}
         data={status === 'success' ? results : []}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        onScroll={event => {
+          comparisonPosition.current.scrollY = event.nativeEvent.contentOffset.y;
+          updateComparisonVisibility();
+        }}
         keyExtractor={(item) => item.serviceId}
         ListHeaderComponent={header}
         ListEmptyComponent={
@@ -468,6 +501,13 @@ export default function CustomerSearchResultsScreen() {
         )}
         showsVerticalScrollIndicator={false}
       />
+
+      {showFloatingComparison ? <FloatingComparisonEntry
+        count={comparisonIds.length}
+        onStart={openComparison}
+        bottom={navigationClearance + spacing.sm}
+        onLayout={event => setFloatingHeight(event.nativeEvent.layout.height)}
+      /> : null}
 
       <SearchFiltersModal
         categories={categories}

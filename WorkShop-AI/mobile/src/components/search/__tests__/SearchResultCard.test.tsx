@@ -66,5 +66,12 @@ it('switches the visible card text to Turkish while keeping user data', async ()
   expect(screen.getByText('2,5 km uzaklıkta')).toBeTruthy();
   expect(screen.getByText(/Hizmet alanı içinde \(2,5 km uzaklıkta\)/)).toBeTruthy();
   expect(screen.getByText(/Custom server reason/)).toBeTruthy();
-  expect(screen.getByText('Karşılaştır')).toBeTruthy();
+  expect(screen.getByText('Karşılaştırmaya ekle')).toBeTruthy();
+});
+
+it('disables unselected additions at the limit and leaves removal enabled', async () => {
+ const view = await render(<I18nextProvider i18n={i18n}><SearchResultCard result={result} source="ai" onPress={jest.fn()} onToggleCompare={jest.fn()} compareDisabled /></I18nextProvider>);
+ expect(screen.getByLabelText(i18n.t('search.mobile.card.addToComparison', {title: result.title}))).toBeDisabled();
+ await view.rerender(<I18nextProvider i18n={i18n}><SearchResultCard result={result} source="ai" onPress={jest.fn()} onToggleCompare={jest.fn()} compareDisabled compared /></I18nextProvider>);
+ expect(screen.getByLabelText(i18n.t('search.mobile.card.removeFromComparison', {title: result.title}))).toBeEnabled();
 });

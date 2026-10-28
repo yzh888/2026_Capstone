@@ -234,5 +234,14 @@
       "semanticallyRelevant": "Açıklamanızla anlamsal olarak ilgili",
       "locationNotSelected": "Konum seçilmedi"
     }
+  },
+  "selection": {
+    "add": "Karşılaştırmaya ekle",
+    "remove": "Karşılaştırmadan çıkar",
+    "start": "Karşılaştırmayı başlat",
+    "removeLabel": "{{title}} hizmetini karşılaştırmadan çıkar",
+    "count": "Seçilen {{selected}}/3",
+    "hint": "Karşılaştırmayı başlatmak için en az 2 hizmet seçin.",
+    "clear": "Temizle"
   }
 }

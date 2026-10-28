@@ -234,5 +234,14 @@
       "semanticallyRelevant": "Semantically relevant to your description",
       "locationNotSelected": "Location has not been selected"
     }
+  },
+  "selection": {
+    "add": "Add to comparison",
+    "remove": "Remove from comparison",
+    "start": "Start comparison",
+    "removeLabel": "Remove {{title}} from comparison",
+    "count": "Selected {{selected}}/3",
+    "hint": "Select at least 2 services to start comparison.",
+    "clear": "Clear"
   }
 }

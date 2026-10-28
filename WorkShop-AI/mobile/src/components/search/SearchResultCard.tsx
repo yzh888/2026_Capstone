@@ -109,7 +109,7 @@ export function SearchResultCard({
           }}
           style={[styles.compareAction, compared && styles.compareActionSelected, compareDisabled && !compared && styles.compareActionDisabled]}>
           <MaterialIcons color={compared ? colors.white : colors.primary} name={compared ? 'check' : 'compare-arrows'} size={18} />
-          <Text style={[styles.compareActionText, compared && styles.compareActionTextSelected]}>{compared ? t('search.mobile.card.addedToComparison') : t('search.common.compare')}</Text>
+          <Text style={[styles.compareActionText, compared && styles.compareActionTextSelected]}>{compared ? t('search.selection.remove') : t('search.selection.add')}</Text>
         </Pressable>
       ) : null}
     </Pressable>

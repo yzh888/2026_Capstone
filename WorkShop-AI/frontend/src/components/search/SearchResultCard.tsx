@@ -117,7 +117,7 @@ export function SearchResultCard({ result, onViewDetails, compared = false, comp
         <div className="search-result-price"><span>{t('search.card.listedPrice')}</span><strong>{formatMinorCurrency(result.priceMinor, result.currency)}</strong></div>
         <div className="search-result-actions">
           <button type="button" onClick={(event) => onViewDetails(result, event.currentTarget)}>{t('search.card.viewDetails')}</button>
-          {onToggleCompare ? <button type="button" disabled={compareDisabled && !compared} onClick={() => onToggleCompare(result)}>{compared ? t('search.card.removeComparison') : t('search.common.compare')}</button> : null}
+          {onToggleCompare ? <button type="button" disabled={compareDisabled && !compared} onClick={() => onToggleCompare(result)}>{compared ? t('search.selection.remove') : t('search.selection.add')}</button> : null}
         </div>
       </div>
     </div>

@@ -315,5 +315,15 @@
       "selectedCount_other": "{{count}} services selected",
       "removeService": "Remove {{title}} from comparison"
     }
+  },
+  "selection": {
+    "add": "Add to comparison",
+    "remove": "Remove from comparison",
+    "start": "Start comparison",
+    "removeLabel": "Remove {{title}} from comparison",
+    "count": "Selected {{selected}}/3",
+    "hint": "Select at least 2 services to start comparison.",
+    "clear": "Clear",
+    "oneMore": "Select 1 more to compare"
   }
 }

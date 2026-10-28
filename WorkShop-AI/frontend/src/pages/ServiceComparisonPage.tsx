@@ -6,6 +6,7 @@ import { categoryLabel } from '../utils/category';
 import { formatMinorCurrency } from '../utils/currency';
 import {
   comparisonScroll,
+  subscribeComparison,
   selectedComparisonServices,
   setComparisonScroll,
   setComparisonSelection,
@@ -37,6 +38,7 @@ export function ServiceComparisonPage() {
   const navigate = useNavigate();
   const contextKey = location.search.replace(/^\?/, '');
   const [selectionRevision, setSelectionRevision] = useState(0);
+  useEffect(() => subscribeComparison(() => setSelectionRevision(revision => revision + 1)), []);
   const services = useMemo(
     () => selectedComparisonServices(contextKey),
     [contextKey, selectionRevision],
@@ -57,7 +59,7 @@ export function ServiceComparisonPage() {
   };
 
   if (services.length < 2) {
-    return <main className="comparison-page"><section className="comparison-empty"><h1>{t('search.comparison.emptyTitle')}</h1><p>{t('search.comparison.emptyBody')}</p><Link className="primary-action" to={searchPath}>{t('search.comparison.backToSearchResults')}</Link></section></main>;
+    return <main className="comparison-page"><section className="comparison-empty"><h1>{t('search.comparison.emptyTitle')}</h1><p>{t('search.comparison.emptyBody')}</p>{services.length ? <button type="button" onClick={() => setComparisonSelection(contextKey, [])}>{t('search.selection.clear')}</button> : null}<Link className="primary-action" to={searchPath}>{t('search.comparison.backToSearchResults')}</Link></section></main>;
   }
 
   const rows: { key: string; label: string; value: (service: typeof services[number]) => string }[] = [
@@ -77,6 +79,13 @@ export function ServiceComparisonPage() {
       <div><p className="search-eyebrow">{t('search.comparison.eyebrow')}</p><h1>{t('search.comparison.title')}</h1><p>{t('search.comparison.summary', { selected: services.length })}</p></div>
       <div className="comparison-header-actions"><Link to={searchPath}>{t('search.comparison.backToResults')}</Link><button type="button" onClick={() => { setComparisonSelection(contextKey, []); navigate(searchPath); }}>{t('search.comparison.clearSelection')}</button></div>
     </header>
-    <div className="comparison-scroll"><table className="comparison-table"><thead><tr><th scope="col">{t('search.common.compare')}</th>{services.map((service) => <th key={service.serviceId} scope="col"><strong>{service.businessName || t('search.comparison.notProvided')}</strong><span>{service.title || t('search.comparison.notProvided')}</span><button type="button" onClick={() => remove(service.serviceId)}>{t('search.comparison.remove')}</button></th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.key}><th scope="row">{row.label}</th>{services.map((service) => <td key={service.serviceId}>{row.value(service)}</td>)}</tr>)}<tr><th scope="row">{t('search.comparison.actions')}</th>{services.map((service) => <td className="comparison-actions" key={service.serviceId}><Link to={searchPath} state={{ compareAction: { serviceId: service.serviceId, step: 'detail' } }}>{t('search.comparison.viewFullDetails')}</Link><Link className="primary-action" to={searchPath} state={{ compareAction: { serviceId: service.serviceId, step: 'booking' } }}>{t('search.comparison.chooseService')}</Link></td>)}</tr></tbody></table></div>
+    <div className="comparison-scroll"><table className="comparison-table"><thead><tr><th scope="col">{t('search.common.compare')}</th>{services.map((service) => <th key={service.serviceId} scope="col"><strong>{service.businessName || t('search.comparison.notProvided')}</strong><span>{service.title || t('search.comparison.notProvided')}</span><button type="button" aria-label={t('search.selection.removeLabel', { title: `${service.title} — ${service.businessName}` })} onClick={() => remove(service.serviceId)}>{t('search.comparison.remove')}</button></th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.key}><th scope="row">{row.label}</th>{services.map((service) => <td key={service.serviceId}>{row.value(service)}</td>)}</tr>)}<tr><th scope="row">{t('search.comparison.actions')}</th>{services.map((service) => (
+      <td key={service.serviceId}>
+        <div className="comparison-actions">
+          <Link to={searchPath} state={{ compareAction: { serviceId: service.serviceId, step: 'detail' } }}>{t('search.comparison.viewFullDetails')}</Link>
+          <Link className="primary-action" to={searchPath} state={{ compareAction: { serviceId: service.serviceId, step: 'booking' } }}>{t('search.comparison.chooseService')}</Link>
+        </div>
+      </td>
+    ))}</tr></tbody></table></div>
   </div></main>;
 }
