@@ -50,7 +50,7 @@ export function CustomerRequestsPage() {
       <p>{t('requests.customerList.dualRoleBody')}</p>
       <Link to="/customer/search">{t('requests.customerList.findService')}</Link></section></div></main>;
   }
-  return <CustomerRequestList />;
+  return user ? <CustomerRequestList key={user.id} /> : null;
 }
 
 function CustomerRequestList() {
@@ -122,8 +122,9 @@ function CustomerRequestList() {
       </section> : null}
       {status === 'ready' && requests.length === 0 ? <section className="request-state">
         <span className="request-state-icon" aria-hidden="true">Q</span>
-        <h2>{t('requests.customerList.noMatchTitle')}</h2>
-        <p>{t('requests.customerList.noMatchBody')}</p>
+        <h2>{filterStatus ? t('requests.customerList.noMatchTitle') : pagination?.total === 0 ? t('requests.customerList.emptyTitle') : t('requests.customerList.emptyPageTitle')}</h2>
+        <p>{filterStatus ? t('requests.customerList.noMatchBody') : pagination?.total === 0 ? t('requests.customerList.emptyBody') : t('requests.customerList.emptyPageBody')}</p>
+        {!filterStatus && <Link className="primary-action" to="/customer/search">{t('requests.customerList.searchServices')}</Link>}
       </section> : null}
 
       {status === 'ready' && requests.length > 0 ? <>

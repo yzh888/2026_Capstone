@@ -8,6 +8,7 @@ import { RoleGuard } from '../routes/RoleGuard';
 import { supportApi } from '../api/support';
 import i18n from '../i18n';
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
+vi.mock('./onboarding/ProviderTour', () => ({ ProviderTour: () => null }));
 vi.mock('../api/support', () => ({ supportApi: { customerActivityNotifications: vi.fn(), providerUnreadMessageNotifications: vi.fn(), providerActivityNotifications: vi.fn(), unreadMessageNotifications: vi.fn() } }));
 beforeEach(() => {
   vi.mocked(supportApi.customerActivityNotifications).mockResolvedValue([]);

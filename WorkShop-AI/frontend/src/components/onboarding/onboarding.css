@@ -1,0 +1,38 @@
+.onboarding-card { background: #fffefa; color: #26312f; border: 1px solid #cbd3cf; border-radius: 18px; padding: 22px; margin: 20px 0; overflow-wrap: anywhere; }
+.onboarding-card h2 { font-size: 1.25rem; margin: 0 0 8px; }
+.onboarding-card p { margin: 6px 0 12px; line-height: 1.5; }
+.onboarding-card small { display: block; margin-top: 14px; color: #697470; line-height: 1.5; }
+.onboarding-actions, .onboarding-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.onboarding-heading { justify-content: space-between; }
+.onboarding-steps { padding-left: 24px; }
+.onboarding-steps li { padding: 12px 0; border-bottom: 1px solid #cbd3cf; }
+.onboarding-card a { color: #356c63; font-weight: 700; }
+.onboarding-card .primary-action { color: white; }
+.onboarding-card button, .onboarding-card a { min-height: 44px; }
+.onboarding-card button { cursor: pointer; }
+.onboarding-verification { margin-top: 16px; }
+@media(max-width:640px) { .onboarding-card { padding: 18px; } .onboarding-actions > * { flex: 1; text-align: center; } }
+.onboarding-steps li > a, .onboarding-verification > a { display: inline-flex; align-items: center; margin-right: 16px; }
+
+.provider-tour-replay { display: inline-flex; gap: 8px; align-items: center; margin: 14px 0; padding: 8px 0; border: 0; background: none; color: #356c63; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; }
+.provider-tour-scrim { position: fixed; inset: 0; z-index: 1500; background: rgba(24,42,37,.24); display: flex; align-items: flex-end; justify-content: flex-end; padding: 28px; }
+.provider-tour-dialog { position: relative; width: min(440px,100%); box-sizing: border-box; max-height: calc(100dvh - 56px); overflow-y: auto; border: 1px solid #dce5df; border-radius: 24px; background: #fffefa; padding: 26px 30px; box-shadow: 0 20px 70px rgba(22,45,35,.2); color: #26312f; outline: none; }
+.provider-tour-top { display: flex; justify-content: space-between; align-items: center; gap: 14px; color: #356c63; font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .14em; }
+.provider-tour-close { border: 0; background: transparent; color: #53665e; min-width: 44px; min-height: 44px; font-size: 27px; cursor: pointer; margin-right: -12px; }
+.provider-tour-number { width: 52px; height: 52px; background: #e3eee7; color: #356c63; border-radius: 16px; display: grid; place-items: center; font-size: 22px; font-weight: 700; margin: 14px 0 22px; }
+.provider-tour-location { margin: 0 0 6px; color: #64756d; font-size: 12px; }
+.provider-tour-dialog h2 { font-size: 27px; letter-spacing: -.04em; margin: 0 0 12px; line-height: 1.18; }
+#provider-tour-copy { font-size: 15px; line-height: 1.65; color: #58665f; margin: 0; }
+.provider-tour-position { display: flex; align-items: center; gap: 5px; margin: 24px 0 20px; }
+.provider-tour-position > span:not(.provider-tour-count) { width: 7px; height: 7px; border-radius: 50%; background: #dce5df; }
+.provider-tour-position > .is-current { width: 23px !important; border-radius: 8px !important; background: #356c63 !important; }
+.provider-tour-count { margin-left: auto; color: #64756d; font-size: 12px; }
+.provider-tour-dialog footer { border-top: 1px solid #e4e9e4; padding-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.provider-tour-dialog footer > div { display: flex; gap: 8px; }
+.provider-tour-dialog footer button { min-height: 44px; border-radius: 11px; padding: 10px 16px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.provider-tour-skip { border: 0; background: none; color: #64756d; padding-left: 0 !important; }
+.provider-tour-back { background: transparent; border: 1px solid #cbd8d0; color: #356c63; }
+.provider-tour-next { border: 1px solid #356c63; background: #356c63; color: white; }
+.provider-tour-next span { margin-left: 12px; }
+.provider-tour-dialog button:focus-visible { outline: 3px solid #a4c4b8; outline-offset: 3px; }
+@media(max-width:640px) { .provider-tour-scrim { padding: 12px; } .provider-tour-dialog { padding: 20px; border-radius: 20px; max-height: calc(100dvh - 24px); } }

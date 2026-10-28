@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/src/context/AuthContext';
 import { ApiError } from '@/src/api/client';
 import { marketplaceApi } from '@/src/api/marketplace';
 import { searchApi } from '@/src/api/search';
@@ -192,7 +193,11 @@ export function RequestCard({
   );
 }
 
-export default function CustomerRequestsScreen({
+export default function CustomerRequestsScreen(props: CustomerRequestsScreenProps) {
+  const { user } = useAuth();
+  return user ? <CustomerRequestList key={user.id} {...props} /> : null;
+}
+function CustomerRequestList({
   bottomContentInset = 0,
   header,
 }: CustomerRequestsScreenProps) {
@@ -225,6 +230,7 @@ export default function CustomerRequestsScreen({
           searchApi.categories(signal),
           marketplaceApi.locations(signal),
         ]);
+        if (signal?.aborted) return;
         setRequests(visibleRequests(requestResponse.serviceRequests));
         setPagination(requestResponse.pagination);
         setCategories(
@@ -372,14 +378,14 @@ export default function CustomerRequestsScreen({
               <View style={styles.emptyIcon}>
                 <MaterialIcons color={colors.primary} name="description" size={34} />
               </View>
-              <Text style={styles.stateTitle}>{t('requests.list.emptyTitle')}</Text>
-              <Text style={styles.stateCopy}>{t('requests.list.emptyBody')}</Text>
-              <Pressable
+              <Text style={styles.stateTitle}>{t(statusFilter ? 'requests.customerList.noMatchTitle' : pagination?.total === 0 ? 'requests.customerList.emptyTitle' : 'requests.customerList.emptyPageTitle')}</Text>
+              <Text style={styles.stateCopy}>{t(statusFilter ? 'requests.customerList.noMatchBody' : pagination?.total === 0 ? 'requests.customerList.emptyBody' : 'requests.customerList.emptyPageBody')}</Text>
+              {!statusFilter && <Pressable
                 accessibilityRole="button"
                 onPress={() => router.push('/search')}
                 style={styles.emptyButton}>
                 <Text style={styles.emptyButtonText}>{t('requests.list.findServices')}</Text>
-              </Pressable>
+              </Pressable>}
             </View>
           }
           ListFooterComponent={

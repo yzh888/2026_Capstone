@@ -8,6 +8,8 @@ import { focusFirstInvalid, invalidFieldProps, isEmail, type FieldErrors } from 
 import { FieldError } from '../components/FieldError';
 import { AuthLayout, AuthLogo, GoogleLoginButton } from '../components/AuthLayout';
 
+import { postLoginPath } from '../auth/role';
+
 type LoginField = 'email' | 'password';
 const LOGIN_FIELD_IDS: Record<LoginField, string> = { email: 'login-email', password: 'login-password' };
 
@@ -41,7 +43,9 @@ export function LoginPage() {
       ? `${from.pathname}${from.search || ''}${from.hash || ''}`
       : undefined;
 
-  if (!auth.isLoading && auth.user) return <Navigate to={requested || dashboardPath(auth.user)} replace />;
+  if (!auth.isLoading && auth.user) {
+    return <Navigate to={postLoginPath(auth.user, requested)} replace />;
+  }
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(null);
     const errors = validateLogin(email, password);
