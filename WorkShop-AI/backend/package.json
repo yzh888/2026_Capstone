@@ -12,6 +12,7 @@
     "db:status": "node database/scripts/status.js",
     "db:validate": "node database/scripts/validate.js",
     "db:encrypt-sensitive": "node scripts/encrypt-existing-sensitive-fields.js",
+    "db:demo-reset": "node scripts/reset-demo-data.js",
     "test": "jest --runInBand",
     "test:watch": "jest --watch",
     "test:pricing:offline": "jest --config tests/pricing/pricing-offline.config.cjs --runInBand"
