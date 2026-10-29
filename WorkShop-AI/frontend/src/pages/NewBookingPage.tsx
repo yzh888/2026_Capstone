@@ -50,16 +50,19 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
         ]);
         if (controller.signal.aborted) return;
         const request = requestResult.serviceRequest;
+        const confirmedLocation = request.location
+          ?? locations.find(item => item.id === request.locationId);
+        if (!confirmedLocation) throw new TranslatableError('bookings.validation.chooseLocation');
         if (request.customerId !== userId) throw new TranslatableError('bookings.newBooking.notYourQuote');
         setExisting(activeBooking(all, userId, request.id, quote.id));
-        setData({ quote, request, provider: providerResult.provider, locations });
+        setData({ quote, request, provider: providerResult.provider, locations: [confirmedLocation] });
         if (!initialized.current) {
           const timeLocked = quote.timeWindowConfirmed === true;
           const proposed = timeLocked || quote.proposedStartAt && quote.proposedEndAt;
           const saved = draft?.userId === userId && draft.quoteId === quoteId ? draft : undefined;
           setStart(timeLocked ? quoteTimeInput(quote.proposedStartAt) : saved?.start ?? localInput(proposed ? quote.proposedStartAt : request.preferredStartAt));
           setEnd(timeLocked ? quoteTimeInput(quote.proposedEndAt) : saved?.end ?? localInput(proposed ? quote.proposedEndAt : request.preferredEndAt));
-          setLocationId(saved?.locationId ?? request.locationId); initialized.current = true;
+          setLocationId(request.locationId); initialized.current = true;
         }
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error && !(e instanceof TypeError) && e.name !== 'ApiError' ? { error: e } : bookingError(e)); }
       finally { if (!controller.signal.aborted) setLoading(false); }
@@ -146,7 +149,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
   }
   return <BookingConfirmationModal busy={busy} onClose={close} canSubmit={!!data && !!eligible && !existing && !loading && !error} unresolved={unresolved} onSubmit={submit}
     timeLocked={data?.quote.timeWindowConfirmed === true}
-    start={start} end={end} locationId={locationId} setStart={setStart} setEnd={setEnd} setLocationId={setLocationId} locations={data?.locations || []} fieldErrors={fieldErrors}>
+    start={start} end={end} locationId={locationId} setStart={setStart} setEnd={setEnd} locations={data?.locations || []} fieldErrors={fieldErrors}>
     <BookingFailure message={error} retry={() => setRevision(n => n + 1)} />
     {loading && <p role="status">{t('bookings.newBooking.checking')}</p>}
     {!loading && !error && data && <>

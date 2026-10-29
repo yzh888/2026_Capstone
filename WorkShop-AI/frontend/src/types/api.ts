@@ -229,6 +229,27 @@ export interface ServicePayload {
   currency?: string;
   skills?: string[];
   status?: ServiceStatus;
+  pricing?: ServicePricingInput;
+}
+export interface ServicePricingInput {
+  priceKind: "fixed" | "rate" | "starting";
+  unit: "job" | "hour" | "item" | "square_metre";
+  inclusions: {
+    labor: boolean;
+    materials: boolean;
+    tax: boolean;
+    travel: boolean;
+  };
+}
+export interface PricingDeclarationDetails {
+  basis: {
+    price_kind: ServicePricingInput["priceKind"];
+    unit: ServicePricingInput["unit"];
+    quantity: string;
+  };
+  scope: {
+    inclusions: Record<keyof ServicePricingInput["inclusions"], "included" | "excluded" | "not_applicable">;
+  };
 }
 export interface ServiceDescriptionDraft {
   description: string;
@@ -400,6 +421,7 @@ export interface ServiceRequest {
   customerId?: string;
   categoryId: string | null;
   locationId: string;
+  location?: Location;
   providerId?: string | null;
   serviceId?: string | null;
   rawQuery: string;

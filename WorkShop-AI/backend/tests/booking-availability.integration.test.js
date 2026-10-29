@@ -630,6 +630,16 @@ describe('Provider operational suspension and bookings', () => {
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.booking.status).toBe('confirmed');
 
+    const payment = await request(app)
+      .post(`/api/v1/bookings/${bookingId}/payments`)
+      .set(authorization(actors.customer))
+      .send({});
+    expect(payment.status).toBe(201);
+    const paid = await request(app)
+      .post(`/api/v1/payments/${payment.body.payment.id}/confirm`)
+      .set(authorization(actors.customer));
+    expect(paid.status).toBe(200);
+
     const inProgress = await request(app)
       .patch(`/api/v1/bookings/${bookingId}`)
       .set(authorization(actors.providerTwo))
