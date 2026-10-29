@@ -1,0 +1,41 @@
+{
+  "requestTitle": "Request a refund",
+  "confirmTitle": "Confirm refund",
+  "failureTitle": "Refund could not be confirmed",
+  "statusTitle": "Refund status",
+  "loading": "Loading refund information…",
+  "amount": "Refund amount",
+  "reason": "Refund reason",
+  "unavailable": "Not provided by the backend",
+  "choose": "Choose a reason",
+  "reasons": {
+    "requested_by_customer": "Requested by customer",
+    "duplicate": "Duplicate payment",
+    "fraudulent": "Fraudulent payment"
+  },
+  "uncertain": "If the request was interrupted, its outcome may be unknown. Refresh or retry to check the latest payment before submitting again.",
+  "recorded": "Refund recorded",
+  "notRecorded": "No refund recorded",
+  "statusLimited": "The payment status does not confirm whether funds have arrived. Detailed refund progress is not available from the backend.",
+  "applicationTime": "Application time",
+  "history": "Refund records",
+  "historyLimited": "Detailed refund history is not available from the backend.",
+  "reference": "Refund reference",
+  "refresh": "Refresh status",
+  "cancelledNotice": "The booking is cancelled. The refund has not been confirmed; retry checks the latest payment first.",
+  "failedNotice": "The cancellation or refund could not be confirmed. Check your booking before retrying.",
+  "retry": "Check and retry",
+  "edit": "Return to edit",
+  "fullOnly": "Only a full refund to the original payment method is supported.",
+  "cancelWarning": "Confirming will cancel this booking first, then request a full refund. Cancellation is subject to backend rules. If the refund fails, the booking remains cancelled.",
+  "confirm": "Confirm cancellation and refund",
+  "submitting": "Submitting…",
+  "ineligible": "This booking has no eligible successful Stripe payment, or its current status does not allow a refund.",
+  "review": "Review refund",
+  "back": "Back to booking details",
+  "states": {
+    "pending": "The payment processor accepted the refund and reports it as pending. Arrival is not confirmed.",
+    "succeeded": "The payment processor reports a successful refund. Bank arrival time is not provided."
+  },
+  "retryWaiting": "Please wait before retrying…"
+}

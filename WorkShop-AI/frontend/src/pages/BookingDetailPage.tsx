@@ -185,6 +185,13 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
 
             <BookingFacts booking={booking} />
 
+            {role === 'customer' && !paymentLoading && !paymentUnavailable && currentPayment &&
+              (currentPayment.status === 'refunded' || (currentPayment.status === 'succeeded' && ['confirmed', 'cancelled'].includes(booking.status))) && (
+                <p><Link className="secondary-action" to={`/customer/bookings/${id}/refund${currentPayment.status === 'refunded' ? '/status' : ''}`}>
+                  {currentPayment.status === 'refunded' ? t('refund.statusTitle') : t('refund.requestTitle')}
+                </Link></p>
+              )}
+
             {role === 'customer' && (
               <>
                 <hr className="booking-divider" />

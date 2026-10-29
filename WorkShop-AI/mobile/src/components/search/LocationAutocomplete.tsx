@@ -1,6 +1,6 @@
 import { locationAutocompleteStyles as styles } from '@/src/styles';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -22,15 +22,18 @@ interface LocationAutocompleteProps {
   allowedResultTypes?: readonly string[];
   // Receives the full selected suggestion, including its selectionToken.
   onSelectSuggestion?(suggestion: LocationSuggestion): void;
+  preserveInputOnInvalidate?: boolean;
 }
 
-export function LocationAutocomplete({ value, onChange, placeholder, allowedResultTypes, onSelectSuggestion }: LocationAutocompleteProps) {
+export function LocationAutocomplete({ value, onChange, placeholder, allowedResultTypes, onSelectSuggestion, preserveInputOnInvalidate = false }: LocationAutocompleteProps) {
   const { t } = useTranslation();
+  const invalidatedByTyping = useRef(false);
   const [input, setInput] = useState(value?.label ?? '');
   const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
 
   useEffect(() => {
+    if (invalidatedByTyping.current && value === null) { invalidatedByTyping.current = false; return; }
     setInput(value?.label ?? '');
   }, [value?.label]);
 
@@ -72,7 +75,7 @@ export function LocationAutocomplete({ value, onChange, placeholder, allowedResu
     setInput(nextValue);
     setSuggestions([]);
     setStatus('idle');
-    if (value) onChange(null);
+    if (value) { invalidatedByTyping.current = preserveInputOnInvalidate; onChange(null); }
   };
 
   const chooseSuggestion = (suggestion: LocationSuggestion) => {

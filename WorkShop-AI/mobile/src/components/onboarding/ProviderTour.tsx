@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { DeviceEventEmitter, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -9,12 +10,7 @@ import { ProviderTourFrame } from './ProviderTourFrame';
 import { onboardingKey } from './useDismissed';
 
 const routes = ['/(provider)/profile', '/(provider)/services', '/(provider)/availability', '/(provider)'] as const;
-const steps = [
-  { title: 'Make yourself at home', location: 'Account / Profile', copy: 'This is your business profile. Add your details, photos and certificates whenever you are ready. There is nothing to fill in during this tour.' },
-  { title: 'Show what you offer', location: 'Services', copy: 'Create your services here, with a description and price so customers know how you can help. For now, just take a look around.' },
-  { title: 'Set your usual hours', location: 'Working hours', copy: 'Choose your regular working days and times here. You can set or change them later — no need to save anything now.' },
-  { title: 'Your workspace at a glance', location: 'Dashboard / Overview', copy: 'You are back at your dashboard. Keep an eye on your business overview, requests and bookings here. You are ready to explore.' },
-];
+const stepNames = ['profile', 'services', 'hours', 'overview'] as const;
 const memory = new Map<string, string>();
 async function read(key: string) {
   if (memory.has(key)) return memory.get(key);
@@ -33,6 +29,12 @@ export function ProviderTour({ children }: PropsWithChildren) {
   return <AccountTour key={user.id} userId={user.id}>{children}</AccountTour>;
 }
 function AccountTour({ userId, children }: PropsWithChildren<{ userId: string }>) {
+  const { t } = useTranslation();
+  const steps = stepNames.map(name => ({
+    title: t(`providerWorkspace.tour.${name}.title`),
+    location: t(`providerWorkspace.tour.${name}.location`),
+    copy: t(`providerWorkspace.tour.${name}.copy`),
+  }));
   const [step, setStep] = useState(-3);
   const segments = useSegments();
   const navigation = useRootNavigationState();
@@ -77,15 +79,15 @@ function AccountTour({ userId, children }: PropsWithChildren<{ userId: string }>
     <View style={[styles.scrim, { paddingBottom: Math.max(insets.bottom, 16), paddingTop: Math.max(insets.top, 16) }]}>
       <View accessibilityViewIsModal style={styles.panel}>
         <ScrollView bounces={false} contentContainerStyle={styles.content}>
-          <View style={styles.top}><Text style={styles.eyebrow}>YOUR PROVIDER WORKSPACE</Text><Pressable accessibilityRole="button" accessibilityLabel="Close provider tour" onPress={close} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable></View>
+          <View style={styles.top}><Text style={styles.eyebrow}>{t('providerWorkspace.tour.eyebrow')}</Text><Pressable accessibilityRole="button" accessibilityLabel={t('providerWorkspace.tour.close')} onPress={close} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable></View>
           <View style={styles.number}><Text style={styles.numberText}>0{step + 1}</Text></View>
           <Text style={styles.location}>{item.location}</Text>
           <Text accessibilityRole="header" style={styles.title}>{item.title}</Text>
           <Text style={styles.copy}>{item.copy}</Text>
-          <View style={styles.position}><View style={styles.dots}>{steps.map((_, index) => <View key={index} style={[styles.dot, step === index && styles.current]} />)}</View><Text accessibilityLabel={`Step ${step + 1} of 4`} style={styles.location}>{step + 1} / 4</Text></View>
-          <View style={styles.footer}><Pressable accessibilityRole="button" onPress={close} style={styles.button}><Text style={styles.location}>Skip tour</Text></Pressable><View style={styles.buttons}>
-            {step > 0 && <Pressable accessibilityRole="button" onPress={() => go(step - 1)} style={styles.button}><Text style={styles.back}>Back</Text></Pressable>}
-            <Pressable accessibilityRole="button" onPress={() => step === 3 ? close() : go(step + 1)} style={[styles.button, styles.next]}><Text style={styles.nextText}>{step === 3 ? 'Finish' : 'Next'} →</Text></Pressable>
+          <View style={styles.position}><View style={styles.dots}>{steps.map((_, index) => <View key={index} style={[styles.dot, step === index && styles.current]} />)}</View><Text accessibilityLabel={t('providerWorkspace.tour.position', { current: step + 1, total: 4 })} style={styles.location}>{step + 1} / 4</Text></View>
+          <View style={styles.footer}><Pressable accessibilityRole="button" onPress={close} style={styles.button}><Text style={styles.location}>{t('providerWorkspace.tour.skip')}</Text></Pressable><View style={styles.buttons}>
+            {step > 0 && <Pressable accessibilityRole="button" onPress={() => go(step - 1)} style={styles.button}><Text style={styles.back}>{t('providerWorkspace.tour.back')}</Text></Pressable>}
+            <Pressable accessibilityRole="button" onPress={() => step === 3 ? close() : go(step + 1)} style={[styles.button, styles.next]}><Text style={styles.nextText}>{t(step === 3 ? 'providerWorkspace.tour.finish' : 'providerWorkspace.tour.next')} →</Text></Pressable>
           </View></View>
         </ScrollView>
       </View>

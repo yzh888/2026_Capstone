@@ -1,0 +1,13 @@
+.refund-flow { max-width: 800px; min-width: 0; }
+.refund-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.refund-facts dt { color: #65736c; font-size: .9rem; }
+.refund-facts dd { margin: 8px 0 0; overflow-wrap: anywhere; }
+.refund-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.refund-flow select { min-height: 44px; width: 100%; box-sizing: border-box; }
+.refund-flow button, .refund-flow .secondary-action { min-height: 44px; }
+.refund-flow :is(button, select, a):focus-visible { outline: 3px solid #356c63; outline-offset: 3px; }
+@media (max-width: 640px) {
+  .refund-facts { grid-template-columns: minmax(0, 1fr); }
+  .refund-actions { flex-direction: column; }
+  .refund-actions > * { width: 100%; box-sizing: border-box; }
+}

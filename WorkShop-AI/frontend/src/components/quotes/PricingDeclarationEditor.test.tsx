@@ -1,12 +1,13 @@
-import { render,screen,cleanup,waitFor } from '@testing-library/react';
+import { act,render,screen,cleanup,waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach,beforeEach,expect,it,vi } from 'vitest';
 import { PricingDeclarationEditor } from './PricingDeclarationEditor';
 import { apiRequest } from '../../api/client';
+import i18n from '../../i18n';
 vi.mock('../../api/client',()=>({apiRequest:vi.fn()}));
 const source={source_revision:'2026-10-22T01:00:00.000000Z',amount_minor:'90071992547409930',currency:'TRY',review_status:'unknown',details:null};
 beforeEach(()=>vi.mocked(apiRequest).mockResolvedValue({pricing:source}));
-afterEach(()=>{cleanup();vi.clearAllMocks();});
+afterEach(async()=>{cleanup();vi.clearAllMocks();await i18n.changeLanguage('en');});
 it('keeps legacy basis and inclusions unknown rather than assigning defaults',async()=>{
  render(<PricingDeclarationEditor kind="service" id="synthetic-listing"/>);
  await screen.findByText(/Metadata status: unknown/);
@@ -29,4 +30,34 @@ it('submits explicit terms against the exact string amount and source revision',
 it('uses the provider quote collection endpoint for a quotation',async()=>{
  render(<PricingDeclarationEditor kind="quote" id="synthetic-quote"/>);
  await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/pricing-declarations/quote/synthetic-quote'));
+});
+
+it('preserves declaration input and payload through a language switch without another save',async()=>{
+ render(<PricingDeclarationEditor kind="service" id="synthetic-listing"/>);
+ await screen.findByText(/Metadata status: unknown/);
+ const user=userEvent.setup();
+ await user.selectOptions(screen.getByLabelText('Price type'),'fixed');
+ await user.selectOptions(screen.getByLabelText('Unit'),'square_metre');
+ for(const [name,value]of Object.entries({quantity:'2.5','scope key':'synthetic.floor','scope version':'v1',label:'My unchanged scope','terms key':'synthetic.terms','terms version':'v1','fraction digits':'2','registry version':'test-currencies-v1'}))await user.type(screen.getByLabelText(name),value);
+ for(const name of ['labor','materials','tax','travel'])await user.selectOptions(screen.getByLabelText(name),'included');
+ const beforeSwitch=vi.mocked(apiRequest).mock.calls.length;
+ await act(()=>i18n.changeLanguage('tr'));
+ expect(screen.getByLabelText('Fiyat türü')).toHaveValue('fixed');
+ expect(screen.getByLabelText('Birim')).toHaveValue('square_metre');
+ expect(screen.getByLabelText('etiket')).toHaveValue('My unchanged scope');
+ expect(screen.getByText(/90071992547409930 alt birim/)).toBeInTheDocument();
+ expect(apiRequest).toHaveBeenCalledTimes(beforeSwitch);
+ await user.click(screen.getByRole('button',{name:'Güncel fiyatı ve koşulları onayla'}));
+ await screen.findByText('Beyan, sağlayıcı beyanı olarak kaydedildi. Bağımsız inceleme bekleniyor.');
+ const writes=()=>vi.mocked(apiRequest).mock.calls.filter(c=>c[1]?.method==='PUT');
+ expect(writes()).toHaveLength(1);
+ const body=JSON.parse(writes()[0][1]!.body as string);
+ expect(body.expected_amount_minor).toBe(source.amount_minor);
+ expect(body.expected_revision).toBe(source.source_revision);
+ expect(body.details.basis).toEqual({price_kind:'fixed',unit:'square_metre',quantity:'2.5'});
+ expect(body.details.scope.label).toBe('My unchanged scope');
+ expect(body.details.scope.inclusions).toEqual({labor:'included',materials:'included',tax:'included',travel:'included'});
+ await act(()=>i18n.changeLanguage('en'));
+ expect(screen.getByText('Declaration saved as provider-declared. Independent review is pending.')).toBeInTheDocument();
+ expect(writes()).toHaveLength(1);
 });

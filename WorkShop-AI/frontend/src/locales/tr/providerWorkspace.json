@@ -125,7 +125,8 @@
     "proxyTitle": "Vekil veri uyarısı:",
     "resultTitle": "Beklenen talep hacmi",
     "range": "gözlenen aralık {{low}}–{{high}}",
-    "model": "{{name}} · {{date}} tarihine kadarki eğitim verisi"
+    "model": "{{name}} · {{date}} tarihine kadarki eğitim verisi",
+    "proxyNotice": "Yalnızca gösterim amaçlı tahmindir. Bu belediye verileri ticari pazar yeri talebini temsil etmez; WorkShop talepleri ve rezervasyonlarıyla yeniden kalibre edilmelidir."
   },
   "serviceForm": {
     "back": "← Hizmetlere dön",

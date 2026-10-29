@@ -1,7 +1,8 @@
 import { customerSearchStyles as styles } from '@/src/styles';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,6 +11,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -20,15 +22,15 @@ import { searchApi } from '@/src/api/search';
 import { LocationAutocomplete } from '@/src/components/search/LocationAutocomplete';
 import { colors, spacing } from '@/src/theme';
 import type { Category, SearchLocation, SearchRouteParams } from '@/src/types/search';
+import { useSearchConditions } from '@/src/utils/searchNavigation';
+import { cleanSearchValues, routeSearchParams, searchLocationFromParams, validSearchDate } from '@/src/utils/plainSearch';
 import { categoryLabel, initialsText, upperText } from '@/src/utils/searchText';
 
-// The label is translated, but a tapped prompt fills the search field with the English
-// query because the backend search parser only understands English.
 export const quickPrompts = [
-  { labelKey: 'search.home.prompts.plumberTomorrow', query: 'Affordable plumber tomorrow morning' },
-  { labelKey: 'search.home.prompts.washingMachine', query: 'Washing machine repair' },
-  { labelKey: 'search.mobile.prompts.electricianNearby', query: 'Verified electrician nearby' },
-  { labelKey: 'search.home.prompts.cleaningWeekend', query: 'Home cleaning this weekend' },
+  { labelKey: 'search.home.prompts.cleaning', query: 'House cleaning' },
+  { labelKey: 'search.home.prompts.plumbing', query: 'Plumbing' },
+  { labelKey: 'search.home.prompts.electrician', query: 'Electrician' },
+  { labelKey: 'search.home.prompts.appliance', query: 'Appliance repair' },
 ] as const;
 
 const popularCategorySlugs = [
@@ -40,66 +42,72 @@ const popularCategorySlugs = [
   'home-appliance-repair',
 ] as const;
 
-function resultParams(
-  query: string,
-  location: SearchLocation | null,
-  radiusKm: string,
-  categoryId?: string,
-): SearchRouteParams {
-  return {
-    q: query,
-    categoryId,
-    page: '1',
-    ...(location
-      ? {
-          location: location.label,
-          lat: String(location.latitude),
-          lng: String(location.longitude),
-          radiusKm,
-        }
-      : {}),
-  };
-}
-
 export default function CustomerSearchScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tabBarHeight = useBottomTabBarHeight();
-  const [query, setQuery] = useState('');
-  const [location, setLocation] = useState<SearchLocation | null>(null);
-  const [radiusKm, setRadiusKm] = useState('10');
+  const committed = useSearchConditions();
+  const rawParams = useLocalSearchParams();
+  const params = routeSearchParams(rawParams);
+  delete params.availableTime;
+  const paramsKey = JSON.stringify(params);
+  const [baseParams, setBaseParams] = useState<SearchRouteParams>(params);
+  const [query, setQuery] = useState(params.q ?? '');
+  const [location, setLocation] = useState<SearchLocation | null>(() => searchLocationFromParams(params));
+  const [radiusKm, setRadiusKm] = useState(params.radiusKm ?? '10');
+  const [availableOn, setAvailableOn] = useState(params.availableOn ?? '');
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const selectedDate = validSearchDate(availableOn)
+    ? new Date(`${availableOn}T00:00:00`) : today;
+  const dateValue = selectedDate < today ? today : selectedDate;
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesStatus, setCategoriesStatus] = useState<'loading' | 'success' | 'error'>('loading');
   // Holds a translation key so the message follows a language change.
   const [error, setError] = useState('');
 
   useEffect(() => {
+    setBaseParams(params); setQuery(params.q ?? ''); setLocation(searchLocationFromParams(params)); setRadiusKm(params.radiusKm ?? '10');
+    setAvailableOn(params.availableOn ?? ''); setError('');
+  }, [paramsKey]);
+
+  useEffect(() => {
+    if (!committed) return;
+    setBaseParams(committed); setQuery(committed.q ?? ''); setLocation(searchLocationFromParams(committed)); setRadiusKm(committed.radiusKm ?? '10');
+    setAvailableOn(committed.availableOn ?? ''); setError('');
+  }, [committed]);
+
+  useEffect(() => {
+    let active = true;
     const controller = new AbortController();
     searchApi
       .categories(controller.signal)
       .then(({ categories: nextCategories }) => {
+        if (!active) return;
         setCategories(nextCategories.filter((category) => category.isActive));
         setCategoriesStatus('success');
       })
       .catch((requestError: unknown) => {
+        if (!active) return;
         if (requestError instanceof Error && requestError.name === 'AbortError') return;
         setCategoriesStatus('error');
       });
-    return () => controller.abort();
+    return () => { active = false; controller.abort(); };
   }, []);
 
-  const openResults = (nextQuery: string, categoryId?: string) => {
-    router.push({ pathname: '/search-results', params: resultParams(nextQuery, location, radiusKm, categoryId) });
-  };
-
-  const submitSearch = () => {
-    const trimmedQuery = query.trim();
-    if (!trimmedQuery) {
-      setError('search.home.emptyQuery');
-      return;
-    }
+  const openResults = (categoryId = baseParams.categoryId, keyword = query) => {
+    if (availableOn && !validSearchDate(availableOn)) { setError('search.mobile.filters.dateInvalid'); return; }
+    const next: SearchRouteParams = {
+      ...baseParams, q: keyword, categoryId, page: '1', availableOn, availableTime: undefined,
+      location: location?.label, lat: location ? String(location.latitude) : undefined,
+      lng: location ? String(location.longitude) : undefined, radiusKm: location ? radiusKm : undefined,
+    };
     setError('');
-    openResults(trimmedQuery);
+    const clean = cleanSearchValues(next);
+    router.setParams({ ...Object.fromEntries(Object.keys(rawParams).map(key => [key, ''])), ...clean });
+    router.push({ pathname: '/search-results', params: clean });
   };
+  const submitSearch = () => openResults();
 
   const popularCategories = popularCategorySlugs
     .map((slug) => categories.find((category) => category.slug === slug))
@@ -117,7 +125,6 @@ export default function CustomerSearchScreen() {
           <View style={styles.header}>
             <Text style={styles.eyebrow}>{upperText(t('search.mobile.searchHome.eyebrow'))}</Text>
             <Text style={styles.title}>{t('search.mobile.searchHome.title')}</Text>
-            <Text style={styles.subtitle}>{t('search.mobile.searchHome.subtitle')}</Text>
           </View>
 
           <View style={styles.searchCard}>
@@ -126,7 +133,7 @@ export default function CustomerSearchScreen() {
               <MaterialIcons color={colors.primary} name="search" size={25} />
               <TextInput
                 accessibilityLabel={t('search.home.panelLabel')}
-                multiline
+                maxLength={200}
                 onChangeText={(value) => {
                   setQuery(value);
                   setError('');
@@ -147,7 +154,7 @@ export default function CustomerSearchScreen() {
             {error ? <Text style={styles.error}>{t(error)}</Text> : null}
 
             <Text style={[styles.label, styles.locationLabel]}>{t('search.common.location')}</Text>
-            <LocationAutocomplete onChange={setLocation} value={location} />
+            <LocationAutocomplete preserveInputOnInvalidate onChange={next => { setLocation(next); if (!next) setRadiusKm('10'); }} value={location} />
 
             {location ? (
               <View style={styles.radiusSection}>
@@ -169,6 +176,23 @@ export default function CustomerSearchScreen() {
               </View>
             ) : null}
 
+            <View style={styles.radiusSection}>
+              <View style={dateStyles.heading}><Text style={styles.label}>{t('search.filters.specificDate')}</Text><Text style={dateStyles.optional}>{t('search.home.dateOptional')}</Text></View>
+              <View style={dateStyles.field}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`${t('search.filters.specificDate')}: ${availableOn ? selectedDate.toLocaleDateString(i18n.language === 'tr' ? 'tr-TR' : 'en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : t('search.filters.anyDate')}`} onPress={() => setDatePickerOpen(open => !open)} style={dateStyles.trigger}>
+                  <MaterialIcons color={colors.primary} name="calendar-today" size={21} />
+                  <Text style={[dateStyles.value, !availableOn && dateStyles.placeholder]}>{availableOn ? selectedDate.toLocaleDateString(i18n.language === 'tr' ? 'tr-TR' : 'en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : t('search.filters.anyDate')}</Text>
+                </Pressable>
+                {availableOn ? <Pressable accessibilityRole="button" accessibilityLabel={t('search.home.clearDate')} hitSlop={8} onPress={() => { setAvailableOn(''); setDatePickerOpen(false); setError(''); }} style={dateStyles.clear}><MaterialIcons color={colors.muted} name="close" size={21} /></Pressable> : null}
+              </View>
+              {datePickerOpen ? <DateTimePicker value={dateValue} mode="date" minimumDate={today} display={Platform.OS === 'ios' ? 'inline' : 'default'} onChange={(event, date) => {
+                if (Platform.OS !== 'ios') setDatePickerOpen(false);
+                if (event.type !== 'set' || !date || date < today) return;
+                setAvailableOn(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`);
+                setError('');
+              }} /> : null}
+            </View>
+
             <Pressable
               accessibilityRole="button"
               onPress={submitSearch}
@@ -183,7 +207,7 @@ export default function CustomerSearchScreen() {
               <Text style={styles.eyebrow}>{upperText(t('search.home.browseEyebrow'))}</Text>
               <Text style={styles.sectionTitle}>{t('search.home.categoriesTitle')}</Text>
             </View>
-            <Pressable onPress={() => router.push({ pathname: '/search-results', params: { page: '1' } })}>
+            <Pressable onPress={() => openResults()}>
               <Text style={styles.link}>{t('search.mobile.viewAll')}</Text>
             </Pressable>
           </View>
@@ -197,7 +221,7 @@ export default function CustomerSearchScreen() {
               {popularCategories.map((category) => (
                 <Pressable
                   key={category.id}
-                  onPress={() => openResults(category.name, category.id)}
+                  onPress={() => openResults(category.id)}
                   style={({ pressed }) => [styles.categoryCard, pressed && styles.cardPressed]}>
                   <View style={styles.categoryIcon}>
                     <Text style={styles.categoryMark}>
@@ -239,3 +263,13 @@ export default function CustomerSearchScreen() {
     </SafeAreaView>
   );
 }
+
+const dateStyles = StyleSheet.create({
+  heading: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 6 },
+  optional: { color: colors.muted, fontSize: 11 },
+  field: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface, minHeight: 52 },
+  trigger: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 52 },
+  value: { flex: 1, color: colors.text, fontSize: 14 },
+  placeholder: { color: colors.muted },
+  clear: { padding: 14 },
+});

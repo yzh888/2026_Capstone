@@ -11,7 +11,7 @@ export function SearchResultsSkeleton() {
   </div>;
 }
 
-export function SearchEmptyState({ onClear }: { onClear: () => void }) {
+export function SearchEmptyState({ onClear, searchParams }: { onClear: () => void; searchParams?: URLSearchParams }) {
   const { t } = useTranslation();
   return <section className="search-results-empty">
     <span className="search-results-state-mark" aria-hidden="true">⌕</span>
@@ -20,7 +20,7 @@ export function SearchEmptyState({ onClear }: { onClear: () => void }) {
     <p>{t('search.states.emptyBody')}</p>
     <div className="search-results-state-actions">
       <button type="button" onClick={onClear}>{t('search.states.clearFilters')}</button>
-      <Link to="/customer/search">{t('search.states.backHome')}</Link>
+      <Link to={`/customer/search${searchParams?.size ? `?${searchParams}` : ''}`}>{t('search.states.backHome')}</Link>
     </div>
   </section>;
 }

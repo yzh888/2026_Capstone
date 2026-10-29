@@ -1,3 +1,4 @@
+import { clearComparisonSession } from '../utils/searchComparison';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authApi } from '../api/auth';
 import { clearApiCache, configureTokenStore, refreshSession } from '../api/client';
@@ -29,8 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sessionRevision = useRef(0);
   const currentUser = useRef<User | null>(null);
 
-  const clear = useCallback(() => { sessionRevision.current++; currentUser.current = null; clearApiCache(); clearTokens(); setTokens(null); setUser(null); }, []);
-  const applySession = useCallback((session: AuthSession) => { writeSession(session); currentUser.current = session.user; setTokens(session.tokens); setUser(session.user); }, []);
+  const clear = useCallback(() => { clearComparisonSession(); sessionRevision.current++; currentUser.current = null; clearApiCache(); clearTokens(); setTokens(null); setUser(null); }, []);
+  const applySession = useCallback((session: AuthSession) => { if (currentUser.current?.id !== session.user.id) clearComparisonSession(); writeSession(session); currentUser.current = session.user; setTokens(session.tokens); setUser(session.user); }, []);
 
   useEffect(() => {
     configureTokenStore({

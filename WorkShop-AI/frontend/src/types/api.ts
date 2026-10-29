@@ -585,6 +585,12 @@ export interface Booking {
 
 export type PaymentStatus = 'pending' | 'authorized' | 'succeeded' | 'failed' | 'refunded' | 'cancelled';
 
+export type RefundReason = 'requested_by_customer' | 'duplicate' | 'fraudulent';
+export interface RefundResponse {
+  payment: Payment;
+  refund: { id: string; status: 'pending' | 'succeeded'; amountMinor: number; currency: string; reason: RefundReason };
+}
+
 export type AdminReportDays = 7 | 30 | 90;
 
 export interface AdminReportPeriod {

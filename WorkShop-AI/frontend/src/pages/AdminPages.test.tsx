@@ -195,7 +195,7 @@ describe('admin credentials page', () => {
     expect(screen.getByText('Please select a provider from the provider list.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to provider list' })).toHaveAttribute('href', '/admin/providers');
     await switchTo('tr');
-    expect(screen.getByText('Please select a provider from the provider list.')).toBeInTheDocument();
+    expect(screen.getByText('Lütfen hizmet veren listesinden bir hizmet veren seçin.')).toBeInTheDocument();
     expect(adminCredentialsApi.credentials).not.toHaveBeenCalled();
   });
 

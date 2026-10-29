@@ -954,17 +954,48 @@
   font-weight: 800;
   cursor: pointer;
 }
-.comparison-actions {
+.comparison-page .comparison-actions {
   display: grid;
+  justify-items: start;
   gap: 10px;
+  min-width: 0;
 }
-.comparison-actions a {
-  color: #356c63;
+.comparison-page .comparison-actions a {
+  max-width: 100%;
+  color: var(--auth-primary);
   font-weight: 800;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
   text-decoration: none;
 }
-.comparison-actions .primary-action {
-  width: max-content;
+.comparison-page .comparison-actions a:not(.primary-action):hover {
+  color: var(--auth-primary-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.comparison-page .comparison-actions a:not(.primary-action):active {
+  color: var(--auth-primary-hover);
+}
+.comparison-page .comparison-actions .primary-action {
+  width: fit-content;
+  min-height: 44px;
+  background: var(--auth-primary);
+  color: #fff;
+  text-align: center;
+}
+.comparison-page .comparison-actions .primary-action:hover,
+.comparison-page .comparison-actions .primary-action:active {
+  background: var(--auth-primary-hover);
+  color: #fff;
+}
+.comparison-page .comparison-actions a:focus-visible {
+  outline: 2px solid var(--auth-primary);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.comparison-page .comparison-actions .primary-action:focus-visible {
+  color: #fff;
 }
 .comparison-empty {
   width: min(520px, 100%);

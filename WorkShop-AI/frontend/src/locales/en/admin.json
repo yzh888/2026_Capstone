@@ -439,7 +439,8 @@
     "missing": "The credential file is missing or no longer available.",
     "forbidden": "You do not have permission to access this file.",
     "expired": "Your session has expired. Please sign in again.",
-    "rateLimited": "Too many requests. Wait for the cooldown before trying again."
+    "rateLimited": "Too many requests. Wait for the cooldown before trying again.",
+    "loadFailed": "Unable to load this file. Check your connection and try again."
   },
   "verification": {
     "Admin_workspace": "Admin workspace",
