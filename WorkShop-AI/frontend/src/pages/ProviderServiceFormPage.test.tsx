@@ -8,7 +8,7 @@ import { regionCurrency } from '../utils/currencies';
 import { ProviderServiceFormPage } from './ProviderServiceFormPage';
 
 vi.mock('../api/provider', () => ({
-  providerApi: { listCategories: vi.fn(), getService: vi.fn(), createService: vi.fn(), updateService: vi.fn() },
+  providerApi: { listCategories: vi.fn(), getService: vi.fn(), createService: vi.fn(), updateService: vi.fn(), generateServiceDescription: vi.fn() },
 }));
 
 vi.mock('../components/quotes/PricingDeclarationEditor', () => ({ PricingDeclarationEditor: () => null }));
@@ -62,6 +62,32 @@ describe('ProviderServiceFormPage validation', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Hizmeti kaydet' }));
     expect(screen.getByLabelText(/^Fiyat \(TRY\)/)).toHaveAttribute('aria-invalid', 'true');
     expect(providerApi.createService).not.toHaveBeenCalled();
+  });
+
+  it('previews an AI description and only writes it after provider confirmation', async () => {
+    vi.mocked(providerApi.listCategories).mockResolvedValue({
+      categories: [{ id: 'category-1', name: 'Plumbing', slug: 'plumbing' }],
+    } as never);
+    vi.mocked(providerApi.generateServiceDescription).mockResolvedValue({
+      draft: { description: 'Professional blocked drain repair.', language: 'en', modelVersion: 'test', promptVersion: 'v1' },
+    });
+    render(<MemoryRouter><ProviderServiceFormPage /></MemoryRouter>);
+
+    await userEvent.selectOptions(await screen.findByLabelText('Kategori'), 'category-1');
+    await userEvent.type(screen.getByLabelText('Hizmet adı'), 'Blocked drain repair');
+    await userEvent.click(screen.getByRole('button', { name: 'Yapay zekâ ile açıklama oluştur' }));
+
+    expect(await screen.findByRole('heading', { name: 'Yapay zekâ açıklama taslağı' })).toBeInTheDocument();
+    expect(screen.getByText('Professional blocked drain repair.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Açıklama')).toHaveValue('');
+    expect(providerApi.generateServiceDescription).toHaveBeenCalledWith(expect.objectContaining({
+      categoryName: 'Plumbing', title: 'Blocked drain repair', language: 'tr',
+    }));
+    expect(providerApi.createService).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bu açıklamayı kullan' }));
+    expect(screen.getByLabelText('Açıklama')).toHaveValue('Professional blocked drain repair.');
+    expect(screen.queryByRole('heading', { name: 'Yapay zekâ açıklama taslağı' })).not.toBeInTheDocument();
   });
 });
 

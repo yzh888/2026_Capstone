@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 from providers import PROVIDERS
 # from embeddings import semantic_search
@@ -9,6 +9,8 @@ from embeddings import semantic_search, score_candidate_texts
 
 from schemas import IntegratedRecommendationRequest, RankingResult
 from v2_client import rank_with_v2
+from demand_forecasting.forecast import catalogue as demand_catalogue
+from demand_forecasting.forecast import forecast as build_demand_forecast
 
 app = FastAPI()
 
@@ -394,3 +396,21 @@ def integrated_recommendations(
             status_code=502,
             detail=str(exc),
         ) from exc
+
+
+@app.get("/ai/demand-forecast/catalogue")
+def get_demand_forecast_catalogue():
+    """Return categories and regions that the checked-in proxy can support."""
+    return demand_catalogue()
+
+
+@app.get("/ai/demand-forecast")
+def get_demand_forecast(
+    category: str = Query(min_length=1),
+    region: str | None = None,
+    days: int = Query(default=7, ge=1, le=30),
+):
+    try:
+        return build_demand_forecast(category, region, days)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

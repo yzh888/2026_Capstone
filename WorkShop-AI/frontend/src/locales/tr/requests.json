@@ -242,6 +242,10 @@
     "suggestTimeHelp": "Alternatif bir zaman önerirken iki alan da zorunludur.",
     "alternativeStart": "Alternatif başlangıç",
     "alternativeEnd": "Alternatif bitiş",
+    "outsideAvailabilityTitle": "Hizmet zamanının tamamını onaylayın",
+    "outsideAvailabilityWarning": "Hizmetin tam zaman aralığı {{start}} ile {{end}} arasındadır ({{timeZone}}). Bu aralığın bir bölümü yayımladığınız müsaitliğin dışındadır. Zamanı değiştirin veya aralığın tamamında hizmet verebileceğinizi onaylayın.",
+    "confirmWholeWindow": "Yayımladığım müsaitliğin dışında kalan bölüm dahil, bu zaman aralığının tamamında hizmet verebileceğimi onaylıyorum.",
+    "confirmWholeWindowHelp": "Bu zaman aralığıyla teklif göndermek için onay kutusunu seçin veya başka bir başlangıç ve bitiş zamanı girin.",
     "sending": "Teklif gönderiliyor…",
     "send": "Teklifi Gönder"
   },

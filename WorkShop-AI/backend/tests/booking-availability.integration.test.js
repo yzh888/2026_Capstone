@@ -319,7 +319,7 @@ describe('Quote proposed-window validation', () => {
       });
 
     expect(invalidUpdate.status).toBe(409);
-    expect(invalidUpdate.body.error.code).toBe('PROVIDER_UNAVAILABLE');
+    expect(invalidUpdate.body.error.code).toBe('QUOTE_TIME_CONFIRMATION_REQUIRED');
   });
 
   test.each([

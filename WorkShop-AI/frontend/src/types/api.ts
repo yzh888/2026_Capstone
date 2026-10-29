@@ -230,6 +230,12 @@ export interface ServicePayload {
   skills?: string[];
   status?: ServiceStatus;
 }
+export interface ServiceDescriptionDraft {
+  description: string;
+  language: "en" | "tr";
+  modelVersion: string;
+  promptVersion: string;
+}
 export interface Location {
   id: string;
   countryCode: string;
@@ -464,6 +470,8 @@ export interface Quote {
   message: string | null;
   proposedStartAt: string | null;
   proposedEndAt: string | null;
+  timeWindowConfirmed?: boolean;
+  outsideAvailabilityConfirmed?: boolean;
   status: "pending" | "accepted" | "rejected" | "withdrawn" | "expired";
   expiresAt: string | null;
   createdAt: string;
@@ -477,6 +485,7 @@ export interface CreateQuotePayload {
   message?: string | null;
   proposedStartAt?: string | null;
   proposedEndAt?: string | null;
+  confirmOutsideAvailability?: boolean;
   expiresAt?: string | null;
 }
 
@@ -553,7 +562,7 @@ export interface LocationsResponse {
   pagination: Pagination;
 }
 export interface ApiErrorBody {
-  error?: { code?: string; message?: string; details?: ApiErrorDetail[] };
+  error?: { code?: string; message?: string; details?: ApiErrorDetail[] | Record<string, unknown> };
 }
 
 export type BookingStatus = 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';

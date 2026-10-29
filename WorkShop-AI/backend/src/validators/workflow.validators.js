@@ -142,6 +142,7 @@ const quoteFields = {
   message: z.string().trim().min(1).max(3000).nullable().optional(),
   proposedStartAt: dateTimeSchema.nullable().optional(),
   proposedEndAt: dateTimeSchema.nullable().optional(),
+  confirmOutsideAvailability: z.boolean().optional(),
   expiresAt: dateTimeSchema.nullable().optional(),
 };
 const createQuoteBodySchema = z
@@ -163,6 +164,7 @@ const updateQuoteBodySchema = z
     message: quoteFields.message,
     proposedStartAt: quoteFields.proposedStartAt,
     proposedEndAt: quoteFields.proposedEndAt,
+    confirmOutsideAvailability: quoteFields.confirmOutsideAvailability,
     expiresAt: quoteFields.expiresAt,
     status: z.enum(['accepted', 'rejected', 'withdrawn']).optional(),
   })

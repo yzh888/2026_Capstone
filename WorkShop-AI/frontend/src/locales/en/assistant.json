@@ -224,5 +224,31 @@
       "tradeoff": "Consider this tradeoff for your need: {{need}}",
       "insufficient_evidence": "Evidence is insufficient to confirm this need: {{need}}"
     }
+  },
+  "workspace": {
+    "quoteNotReady": "Quote comparison is not ready. Wait for Pricing access, or start a new conversation to chat without this quote.",
+    "savedDetails": "Saved service details",
+    "savedNotice": "These values come from the last saved conversation read, not the form drafts.",
+    "savedLocation": "Saved service location",
+    "selectedPoint": "Selected service coordinates",
+    "notSaved": "Not saved",
+    "savedSchedule": "Saved schedule",
+    "locationPending": "Confirm the service location when asked before using provider actions.",
+    "unconfirmed": "Previously loaded history is unconfirmed. Reload saved state before sending another message.",
+    "reply": "Your next message",
+    "objective": "Service objective",
+    "currentObjective": "Current objective: {{description}}",
+    "objectiveHint": "Normal replies add details. To replace the objective, enter a complete service request of 500 characters or fewer, then review and confirm it.",
+    "reviewObjective": "Review objective replacement",
+    "confirmObjective": "Confirm objective replacement",
+    "replacePrompt": "Replace “{{previous}}” with “{{replacement}}”?",
+    "confirmSend": "Confirm replacement and send",
+    "keepObjective": "Keep current objective",
+    "editContext": "Edit location and schedule",
+    "draftNotice": "These controls are drafts. Editing includes that field with your next message. After admission it is no longer included unless you edit it or select Include again. Empty fields do not clear saved details.",
+    "includeLocation": "Include this location with the next message",
+    "includeSchedule": "Include this schedule with the next message",
+    "scheduleHint": "Use an explicit service timezone. A complete interval needs date, start, end and timezone. A timezone alone is allowed only before an interval has been saved.",
+    "failedDraft": "A turn containing these selections did not complete. The displayed values are drafts, not saved confirmation. Edit or explicitly include them to submit again."
   }
 }

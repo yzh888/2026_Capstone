@@ -1,0 +1,29 @@
+.workspace { min-width: 0; }
+.workspace :focus-visible { outline: 3px solid #356c63; outline-offset: 3px; }
+.workspace button { min-height: 44px; padding: 10px 16px; border: 1px solid #cbd3cf; border-radius: 12px; background: #fffefa; color: #26312f; font: inherit; }
+.composer { border-top: 1px solid #dae3dd; margin-top: 20px; padding-top: 20px; }
+.composer fieldset { min-width: 0; }
+.composer textarea { box-sizing: border-box; border: 1px solid #cbd3cf; border-radius: 12px; padding: 12px; color: #26312f; background: #fffefa; font: inherit; }
+.composer button[type=submit] { background: #356c63; color: #fff; border-color: #356c63; }
+.legend { font-weight: 700; margin-bottom: 12px; }
+.saved, .context { padding: 12px 0; }
+.saved summary, .context summary { cursor: pointer; min-height: 44px; display: list-item; align-content: center; }
+.saved dl { margin: 12px 0; overflow-wrap: anywhere; }
+.saved dt { color: #697470; }
+.saved dd { margin: 4px 0 12px; }
+.objective { background: #f1f5f2; border-radius: 12px; padding: 16px; overflow-wrap: anywhere; }
+.confirmation { border-left: 3px solid #356c63; padding-left: 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.fields { display: grid; gap: 12px; }
+.schedule { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.schedule label { display: grid; gap: 8px; min-width: 0; }
+.schedule input, .schedule select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid #cbd3cf; border-radius: 8px; font: inherit; background: #fffefa; color: #26312f; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.check input { width: 20px; height: 20px; accent-color: #356c63; }
+@media (max-width: 640px) { .schedule { grid-template-columns: 1fr; } .actions > button { width: 100%; } }
+
+@media (max-width: 640px) {
+  /* Let long recommendations participate in page scrolling on narrow screens. */
+  .workspace .history { max-height: none; min-height: 0; overflow: visible; padding: 0; }
+  .workspace :global(.assistant-bubble--assistant) { width: 100%; max-width: 100%; padding: 12px; }
+}
