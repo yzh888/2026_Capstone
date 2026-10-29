@@ -320,5 +320,59 @@
     "removeAreaMessage": "Bu işlem yalnızca seçilen bölgeyi kaldırır.",
     "signOutFailed": "Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
     "areaSearchPlaceholder": "ör. Parramatta veya Sydney"
+  },
+  "tour": {
+    "close": "Hizmet sağlayıcı turunu kapat",
+    "back": "Geri",
+    "next": "İleri",
+    "finish": "Bitir",
+    "skip": "Turu atla",
+    "entry": "Kısa bir tura çıkın",
+    "entryLabel": "Kısa hizmet sağlayıcı turuna çıkın",
+    "eyebrow": "HİZMET SAĞLAYICI ÇALIŞMA ALANINIZ",
+    "position": "Adım {{current}} / {{total}}",
+    "profile": {
+      "location": "Hesap / Profil",
+      "title": "Çalışma alanınıza hoş geldiniz",
+      "copy": "Bu sizin işletme profiliniz. Bilgilerinizi, fotoğraflarınızı ve belgelerinizi hazır olduğunuzda ekleyebilirsiniz. Bu tur sırasında herhangi bir alanı doldurmanız gerekmiyor."
+    },
+    "services": {
+      "location": "Hizmetler",
+      "title": "Sunduğunuz hizmetleri gösterin",
+      "copy": "Müşterilerin nasıl yardımcı olabileceğinizi anlaması için hizmetlerinizi açıklama ve fiyatlarıyla burada oluşturun. Şimdilik yalnızca etrafa göz atın."
+    },
+    "hours": {
+      "location": "Çalışma saatleri",
+      "title": "Düzenli çalışma saatlerinizi belirleyin",
+      "copy": "Düzenli çalıştığınız gün ve saatleri burada seçebilirsiniz. Bunları daha sonra ekleyip değiştirebilirsiniz; şimdi kaydetmeniz gerekmiyor."
+    },
+    "overview": {
+      "location": "Panel / Genel bakış",
+      "title": "Çalışma alanınıza genel bakış",
+      "copy": "Panelinize geri döndünüz. İşletmenizin genel durumunu, taleplerinizi ve rezervasyonlarınızı buradan takip edebilirsiniz. Artık keşfetmeye hazırsınız."
+    },
+    "native": {
+      "profile": {
+        "location": "Profil",
+        "title": "İşletme profiliniz",
+        "description": "İşletme bilgilerinizi, fotoğraflarınızı ve belgelerinizi burada bulabilirsiniz."
+      },
+      "services": {
+        "location": "Hizmetler",
+        "title": "Hizmetleriniz",
+        "description": "Müşterilerin bulabileceği hizmetleri oluşturup güncelleyin."
+      },
+      "hours": {
+        "location": "Profil → Müsaitlik",
+        "title": "Çalışma saatleriniz",
+        "description": "Hangi saatlerde hizmet verebileceğinizi belirleyin.",
+        "hint": "Müsaitlik bölümünü Profil içinde bulabilirsiniz."
+      },
+      "overview": {
+        "location": "Panel",
+        "title": "Çalışma alanınıza genel bakış",
+        "description": "İşletmenizin genel durumuna hızla göz atmak için buraya dönün."
+      }
+    }
   }
 }

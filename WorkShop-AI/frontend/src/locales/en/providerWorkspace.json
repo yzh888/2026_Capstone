@@ -125,7 +125,8 @@
     "proxyTitle": "Proxy-data notice:",
     "resultTitle": "Expected request volume",
     "range": "observed range {{low}}–{{high}}",
-    "model": "{{name}} · training data through {{date}}"
+    "model": "{{name}} · training data through {{date}}",
+    "proxyNotice": "Demo estimate only. This municipal proxy is not commercial marketplace demand and must be recalibrated with WorkShop requests and bookings."
   },
   "serviceForm": {
     "back": "← Back to services",

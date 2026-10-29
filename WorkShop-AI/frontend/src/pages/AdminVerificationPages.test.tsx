@@ -177,7 +177,18 @@ describe('decisions and request limits', () => {
   });
   it('uses one necessary read when a successful response lacks full detail', async () => { handler = (path, options) => { if (options.method === 'POST') { current.status = 'verified'; return json({ submission: { id, status: 'verified' } }); } return normal(path, options); }; await detail(); const dialog = await open('Approve'); await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm approval' })); await screen.findByText('This application has already been reviewed. The latest status has been loaded.'); expect(details()).toHaveLength(2); expect(requests('POST')).toHaveLength(1); });
   it('respects shared 429 cooldown without retry loops', async () => { handler = (path, options) => options.method === 'POST' ? json({ error: { code: 'RATE_LIMITED', message: 'Wait' } }, 429, { 'Retry-After': '60' }) : normal(path, options); await detail(); const dialog = await open('Approve'); await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm approval' })); await screen.findByText(/Wait for the cooldown/); await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm approval' })); expect(requests('POST')).toHaveLength(1); expect(details()).toHaveLength(1); });
-  it('keeps newly specified copy in the English catalogue even under another language setting', async () => { await i18n.changeLanguage('tr'); await detail(); const dialog = await open('Approve'); expect(within(dialog).getByRole('heading', { name: 'Approve verification?' })).toBeInTheDocument(); expect(screen.queryByText('Approve this provider’s verification application?')).not.toBeInTheDocument(); expect(screen.queryByLabelText('Review note (optional)')).not.toBeInTheDocument(); });
+  it('switches the open approval dialog without repeating reads or changing its fields', async () => {
+    await detail(); const dialog = await open('Approve'); const reads = fetchMock.mock.calls.length;
+    await act(() => i18n.changeLanguage('tr'));
+    expect(within(dialog).getByRole('heading', { name: 'Doğrulamayı onayla?' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Onayı doğrula' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(reads);
+    await act(() => i18n.changeLanguage('en'));
+    expect(within(dialog).getByRole('heading', { name: 'Approve verification?' })).toBeInTheDocument();
+    expect(screen.queryByText('Approve this provider’s verification application?')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Review note (optional)')).not.toBeInTheDocument();
+  });
   it('deduplicates strict remount reads', async () => { mount(`/admin/credentials?providerId=${providerId}&submissionId=${id}`, true); await screen.findByRole('region', { name: 'Verification application' }); await screen.findByRole('region', { name: 'Other certificate records' }); expect(details()).toHaveLength(1); expect(profiles()).toHaveLength(1); expect(certificates()).toHaveLength(1); });
   it('ignores stale submission responses after changing the selected application', async () => {
     const nextId = '44444444-4444-4444-8444-444444444444'; let resolve!: (value: Response) => void;
@@ -233,4 +244,34 @@ it('removes redundant decision explanations and leaves the normal approval form 
   dialog = await open('Reject');
   expect(within(dialog).queryByText('This will reject the selected verification application.')).not.toBeInTheDocument();
   expect(within(dialog).getByLabelText('Reason for rejection')).toBeInTheDocument();
+});
+
+
+it('keeps the rejection reason and request count when the language changes', async () => {
+  await detail(); const dialog = await open('Reject');
+  await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason for rejection' }), 'Please upload a clearer licence.');
+  const reads = fetchMock.mock.calls.length;
+  await act(() => i18n.changeLanguage('tr'));
+  expect(within(dialog).getByRole('textbox', { name: 'Reddetme nedeni' })).toHaveValue('Please upload a clearer licence.');
+  expect(within(dialog).getByRole('button', { name: 'Reddi doğrula' })).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(reads);
+  expect(requests('POST')).toHaveLength(0);
+});
+
+it('translates an existing application error without refetching', async () => {
+  handler = (path, options) => path === base + '/' + id ? responseError(404, 'NOT_FOUND') : normal(path, options);
+  mount('/admin/credentials?providerId=' + providerId + '&submissionId=' + id);
+  await screen.findByText('Verification application not found.'); const reads = fetchMock.mock.calls.length;
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByText('Doğrulama başvurusu bulunamadı.')).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledTimes(reads);
+});
+
+it('translates a completed decision without submitting it again', async () => {
+  await detail(); const dialog = await open('Approve');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm approval' }));
+  await screen.findByText('Verification approved.'); const count = fetchMock.mock.calls.length;
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByText('Doğrulama onaylandı.')).toBeInTheDocument();
+  expect(requests('POST')).toHaveLength(1); expect(fetchMock).toHaveBeenCalledTimes(count);
 });

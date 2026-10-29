@@ -320,5 +320,59 @@
     "removeAreaMessage": "This only removes the selected area.",
     "signOutFailed": "Could not sign out. Please check your connection and try again.",
     "areaSearchPlaceholder": "e.g. Parramatta or Sydney"
+  },
+  "tour": {
+    "close": "Close provider tour",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Finish",
+    "skip": "Skip tour",
+    "entry": "Take a quick tour",
+    "entryLabel": "Take a quick provider tour",
+    "eyebrow": "YOUR PROVIDER WORKSPACE",
+    "position": "Step {{current}} of {{total}}",
+    "profile": {
+      "location": "Account / Profile",
+      "title": "Make yourself at home",
+      "copy": "This is your business profile. Add your details, photos and certificates whenever you are ready. There is nothing to fill in during this tour."
+    },
+    "services": {
+      "location": "Services",
+      "title": "Show what you offer",
+      "copy": "Create your services here, with a description and price so customers know how you can help. For now, just take a look around."
+    },
+    "hours": {
+      "location": "Working hours",
+      "title": "Set your usual hours",
+      "copy": "Choose your regular working days and times here. You can set or change them later — no need to save anything now."
+    },
+    "overview": {
+      "location": "Dashboard / Overview",
+      "title": "Your workspace at a glance",
+      "copy": "You are back at your dashboard. Keep an eye on your business overview, requests and bookings here. You are ready to explore."
+    },
+    "native": {
+      "profile": {
+        "location": "Profile",
+        "title": "Your business profile",
+        "description": "Find your business details, photos and certificates here."
+      },
+      "services": {
+        "location": "Services",
+        "title": "Your services",
+        "description": "Create and update the services customers can discover."
+      },
+      "hours": {
+        "location": "Profile → Availability",
+        "title": "Your working hours",
+        "description": "Set when you are available to provide services.",
+        "hint": "Find Availability in Profile."
+      },
+      "overview": {
+        "location": "Dashboard",
+        "title": "Your workspace overview",
+        "description": "Return here for a quick view of your business."
+      }
+    }
   }
 }
