@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SearchResponse } from '../types/api';
 import {
+  clearComparisonSession,
+  comparisonSelectionIds,
+  subscribeComparison,
   cacheSearchResponse,
   cachedSearchResponse,
   selectedComparisonServices,
@@ -16,7 +19,8 @@ const response: SearchResponse = {
 };
 
 describe('search comparison session', () => {
-  it('uses the existing response and removes selections not present in it', () => {
+  beforeEach(clearComparisonSession);
+  it('keeps ordered valid selections independently of search context', () => {
     const context = 'comparison-test-context';
     cacheSearchResponse(context, response);
     setComparisonSelection(context, ['two', 'missing', 'one']);
@@ -24,4 +28,29 @@ describe('search comparison session', () => {
     expect(cachedSearchResponse(context)).toBe(response);
     expect(selectedComparisonServices(context).map((service) => service.serviceId)).toEqual(['two', 'one']);
   });
+});
+
+it('preserves snapshots across page, sort, filter, category and new query caches', () => {
+ clearComparisonSession();
+ cacheSearchResponse('page=1', response);
+ setComparisonSelection('page=1', ['two', 'two', 'one']);
+ for (const context of ['page=2', 'sort=price_asc', 'minRating=4', 'categoryId=other', 'q=new']) {
+   cacheSearchResponse(context, { ...response, results: [] });
+   expect(selectedComparisonServices(context).map(service => service.serviceId)).toEqual(['two', 'one']);
+ }
+ expect(selectedComparisonServices()[0].providerId).toBe('p2');
+});
+it('caps selection, deduplicates, notifies subscribers and clears account data', () => {
+ clearComparisonSession();
+ cacheSearchResponse('a', { ...response, results: Array.from({length: 5}, (_, i) => ({...response.results[0], serviceId: String(i)})) });
+ const notify = vi.fn(); const unsubscribe = subscribeComparison(notify);
+ setComparisonSelection('a', ['0','0','1','2','3']);
+ expect(comparisonSelectionIds()).toEqual(['0','1','2']);
+ setComparisonSelection('elsewhere', ['2','0']);
+ expect(comparisonSelectionIds()).toEqual(['2','0']);
+ clearComparisonSession();
+ expect(selectedComparisonServices()).toEqual([]);
+ expect(cachedSearchResponse('a')).toBeNull();
+ expect(notify).toHaveBeenCalledTimes(3);
+ unsubscribe();
 });

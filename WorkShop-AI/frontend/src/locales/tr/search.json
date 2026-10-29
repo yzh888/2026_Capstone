@@ -2,7 +2,7 @@
   "common": {
     "withinKm": "{{km}} km içinde",
     "searchRadius": "Arama yarıçapı",
-    "location": "Konum",
+    "location": "Hizmet konumu",
     "search": "Ara",
     "compare": "Karşılaştır",
     "verified": "Doğrulanmış",
@@ -11,21 +11,21 @@
   "home": {
     "eyebrow": "Yerel yardım, daha kolay",
     "title": "İşiniz için doğru hizmeti bulun.",
-    "intro": "Hizmet adıyla arayın ya da sorunu kendi cümlelerinizle anlatın. Genel başlayın; ayrıntıları sonra daraltabilirsiniz.",
-    "noteTitle": "Neye ihtiyacınız olduğunu söyleyin",
-    "noteBody": "Workshop AI aramayı sade tutar ve bir sonraki faydalı adıma odaklanır.",
+    "intro": "Anahtar kelimeyle arayın veya bir kategoriye göz atın.",
+    "noteTitle": "Yerel hizmetleri bulun",
+    "noteBody": "Anahtar kelime, konum veya kategoriye göre hizmetlere göz atın.",
     "panelLabel": "Hizmet arama",
-    "fieldLabel": "Size nasıl yardımcı olabiliriz?",
-    "placeholder": "Bir hizmet arayın veya neye ihtiyacınız olduğunu anlatın",
-    "hint": "Doğal bir dille yazın, örneğin “Yarın sabah bir tesisatçıya ihtiyacım var”.",
+    "fieldLabel": "Hizmet veya hizmet veren arayın",
+    "placeholder": "Hizmet veya hizmet veren arayın",
+    "hint": "Anahtar kelimeyle arayın veya bir kategoriye göz atın.",
     "emptyQuery": "Bir hizmet girin veya neye ihtiyacınız olduğunu anlatın.",
     "locationAria": "Arama konumu",
     "browseEyebrow": "Hizmetlere göz atın",
     "categoriesTitle": "Popüler kategoriler",
     "viewAll": "Tüm hizmetleri görüntüle →",
     "promptsEyebrow": "Nereden başlayacağınızı bilmiyor musunuz?",
-    "promptsTitle": "Hazır bir örnek deneyin",
-    "promptsIntro": "Bu örnekler arama alanını doldurur; göndermeden önce kontrol sizdedir.",
+    "promptsTitle": "Önerilen aramalar",
+    "promptsIntro": "Bir anahtar kelime seçin, ardından Ara düğmesine basın.",
     "categoryDescriptions": {
       "cleaning": "Ev, ofis ve düzenli bakım",
       "electrician": "Onarım, kurulum ve güvenlik kontrolleri",
@@ -38,14 +38,22 @@
       "plumberTomorrow": "Yarın sabah uygun fiyatlı tesisatçı",
       "washingMachine": "Çamaşır makinesi tamiri",
       "electricianIstanbul": "İstanbul'da doğrulanmış elektrikçi",
-      "cleaningWeekend": "Bu hafta sonu ev temizliği"
-    }
+      "cleaningWeekend": "Bu hafta sonu ev temizliği",
+      "cleaning": "Ev temizliği",
+      "plumbing": "Tesisat",
+      "electrician": "Elektrikçi",
+      "appliance": "Ev aletleri tamiri"
+    },
+    "optionalSchedule": "İsteğe bağlı müsaitlik",
+    "timeInvalid": "SS:dd biçiminde 24 saatlik zaman kullanın.",
+    "datePlaceholder": "YYYY-AA-GG",
+    "timePlaceholder": "SS:dd"
   },
   "results": {
     "backHome": "← Arama Ana Sayfası",
     "toolbarLabel": "Hizmet aramasını güncelle",
-    "queryLabel": "Hizmet arama",
-    "queryPlaceholder": "Bir hizmet arayın",
+    "queryLabel": "Hizmet veya hizmet veren arayın",
+    "queryPlaceholder": "Hizmet veya hizmet veren arayın",
     "near": "Yakınında",
     "eyebrow": "Yerel hizmet keşfi",
     "guidanceTitle": "Size nasıl yardımcı olabiliriz?",
@@ -75,15 +83,15 @@
     "ofTotal": "/ {{total}}"
   },
   "states": {
-    "loading": "Arama sonuçları yükleniyor",
+    "loading": "Hizmetler aranıyor…",
     "emptyEyebrow": "Bu sefer eşleşme yok",
-    "emptyTitle": "Filtrelerinize uyan hizmet yok",
-    "emptyBody": "Bir veya daha fazla filtreyi kaldırmayı deneyin.",
+    "emptyTitle": "Hizmet bulunamadı",
+    "emptyBody": "Hizmet bulunamadı. Başka bir anahtar kelime deneyin veya filtrelerinizi değiştirin.",
     "clearFilters": "Filtreleri temizle",
     "backHome": "Arama Ana Sayfasına dön",
     "errorEyebrow": "Bir sorun oluştu",
-    "errorTitle": "Arama sonuçları yüklenemedi",
-    "errorBody": "Lütfen bağlantınızı kontrol edip tekrar deneyin.",
+    "errorTitle": "Sonuçlar yüklenemedi",
+    "errorBody": "Sonuçlar yüklenemedi. Lütfen tekrar deneyin.",
     "retry": "Tekrar dene"
   },
   "filters": {
@@ -235,5 +243,14 @@
       "semanticallyRelevant": "Açıklamanızla anlamsal olarak ilgili",
       "locationNotSelected": "Konum seçilmedi"
     }
+  },
+  "selection": {
+    "add": "Karşılaştırmaya ekle",
+    "remove": "Karşılaştırmadan çıkar",
+    "start": "Karşılaştırmayı başlat",
+    "removeLabel": "{{title}} hizmetini karşılaştırmadan çıkar",
+    "count": "Seçilen {{selected}}/3",
+    "hint": "Karşılaştırmayı başlatmak için en az 2 hizmet seçin.",
+    "clear": "Temizle"
   }
 }
