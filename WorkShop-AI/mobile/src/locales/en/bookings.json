@@ -138,7 +138,7 @@
     "refreshStatus": "Refresh status",
     "keepStatus": "Keep current status",
     "saving": "Saving…",
-    "cancelWarning": "The cancelled booking will remain in your history. Booking again requires a new availability check and provider confirmation.",
+    "cancelWarning": "The cancelled booking will remain in your history. Booking again requires a new availability check.",
     "statusChangeWarning": "This changes the booking status for both participants.",
     "bookAgainTitle": "Book again",
     "bookAgainText": "Choose and confirm a new time and location. This creates a new booking; it is not a reschedule.",
@@ -181,7 +181,7 @@
     "startTime": "Start time",
     "endTime": "End time",
     "timeZone": "Times shown in your device time zone: {{timeZone}}",
-    "pendingNote": "After submitting, your booking will await provider confirmation.",
+    "pendingNote": "If you keep the time from the quote, your booking is confirmed straight away and you can pay. A different time needs the provider's confirmation.",
     "availabilityNote": "Availability is checked at submission and confirmation. Live availability calendar · Coming soon."
   },
   "modal": {

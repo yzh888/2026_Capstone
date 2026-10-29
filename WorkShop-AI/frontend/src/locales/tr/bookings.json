@@ -140,7 +140,7 @@
     "refreshStatus": "Durumu yenile",
     "keepStatus": "Mevcut durumu koru",
     "saving": "Kaydediliyor…",
-    "cancelWarning": "İptal edilen rezervasyon geçmişinizde kalır. Yeniden rezervasyon yapmak için yeni bir müsaitlik kontrolü ve sağlayıcı onayı gerekir.",
+    "cancelWarning": "İptal edilen rezervasyon geçmişinizde kalır. Yeniden rezervasyon yapmak için yeni bir müsaitlik kontrolü gerekir.",
     "statusChangeWarning": "Bu işlem rezervasyon durumunu her iki taraf için de değiştirir.",
     "bookAgainTitle": "Yeniden rezervasyon yap",
     "bookAgainText": "Yeni bir saat ve konum seçip onaylayın. Bu işlem yeni bir rezervasyon oluşturur; tarih değişikliği değildir.",
@@ -184,7 +184,7 @@
     "endTime": "Bitiş saati",
     "timeZone": "Saatler cihazınızın saat diliminde gösterilir: {{timeZone}}",
     "lockedTimeNote": "Bu zamanlar kabul ettiğiniz teklifle sabitlenmiştir ve bu rezervasyonda kullanılacaktır.",
-    "pendingNote": "Gönderdikten sonra rezervasyonunuz sağlayıcı onayını bekleyecek.",
+    "pendingNote": "Teklifteki zamanı korursanız rezervasyonunuz hemen onaylanır ve ödeme yapabilirsiniz. Farklı bir zaman sağlayıcının onayını gerektirir.",
     "availabilityNote": "Müsaitlik, gönderim ve onay sırasında kontrol edilir. Canlı müsaitlik takvimi · Yakında."
   },
   "modal": {
