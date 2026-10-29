@@ -23,6 +23,9 @@ function labelPlaces(label) {
     .map(part => part.replace(statePostcode, '')).filter(part => part && !/\d/u.test(part));
 }
 const clauses = body => body.split(/[.!?;\n]+/u).map(q => q.trim()).filter(Boolean);
+// A bounded indoor fixture relation is a repair detail, not city/address proof.
+// Strip only this terminal phrase: any earlier or appended geography stays checked.
+const localFixtureRelation = /\b(?:near|opposite) (?:the|my|our) (?:kitchen|bathroom) (?:window|door)$/iu;
 function placeLabels(value) {
   const parts = value.split(',').map(s => s.trim());
   if (parts.length > 3 || parts.some(s => !/^[\p{L}\p{M}][\p{L}\p{M} '\u2019-]*$/u.test(s))) return null;
@@ -38,6 +41,7 @@ function purpose(clause) {
 function boundedContinuation(quote) {
   // Full clauses only: trailing destinations/withdrawals must still fail closed.
   return /^(?:There is|There['’]s)(?: also)? (?:water(?: (?:dripping|leaking|pooling))?|a leak)(?: (?:under|underneath|below)(?: (?:the|my|our) (?:kitchen )?(?:sink|tap|faucet))?)?$/iu.test(quote)
+    || /^(?:The|My|Our) (?:pipe|tap|faucet|sink|drain) is leaking$/iu.test(quote.replace(localFixtureRelation, '').trim())
     || /^(?:Please )?keep (?:repairing|fixing) (?:the |my |our )?(?:kitchen )?(?:tap|faucet|sink|drain)(?: as my main task)?$/iu.test(quote)
     || /^What (?:other )?options do I have$/iu.test(quote)
     || /^How much would it cost$/iu.test(quote)
@@ -71,8 +75,11 @@ function unparsedDestination(quote) {
   // prefix of an already bounded continuation; never ignore arbitrary text.
   const destinationText = boundedContinuation(quote) ? quote.replace(/^There(?: is|['’]s)\s+/iu, '') : quote;
   const withoutTime = destinationText.replace(/\b(?:at (?:night|noon|midnight|dawn|dusk)|in the (?:morning|afternoon|evening))\b/giu, '');
+  // A job-request prefix cannot hide an unresolved relative service destination.
+  const withoutLocalDetail = withoutTime.replace(localFixtureRelation, '');
   return /\b(?:in|at)\s+|\b(?:here|there|abroad|upstairs|downstairs)\b/iu.test(withoutTime)
-    || toPlacePattern.test(withoutTime);
+    || toPlacePattern.test(withoutTime)
+    || /\b(?:near|opposite)\b/iu.test(withoutLocalDetail);
 }
 function language(body, activeScope = false) {
   const items = clauses(body), destinations = [], positions = [], continuations = [];
