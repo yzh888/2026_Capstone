@@ -60,6 +60,23 @@ def catalogue() -> dict[str, list[str]]:
     }
 
 
+def historical_weekday_samples(
+    daily: dict[date, int], target: date, training_end: date, sample_count: int = 4
+) -> list[int]:
+    """Return the latest observed same-weekday values before a forecast target.
+
+    For horizons longer than seven days, ``target - 7 days`` may itself be in
+    the future. Skip those unobserved dates instead of treating them as zero.
+    """
+    samples: list[int] = []
+    cursor = target - timedelta(days=7)
+    while len(samples) < sample_count:
+        if cursor <= training_end:
+            samples.append(daily.get(cursor, 0))
+        cursor -= timedelta(days=7)
+    return samples
+
+
 def forecast(category: str, region: str | None, days: int) -> dict:
     available = catalogue()
     if category not in available["categories"]:
@@ -82,10 +99,7 @@ def forecast(category: str, region: str | None, days: int) -> dict:
     points = []
     for offset in range(1, days + 1):
         target = last_day + timedelta(days=offset)
-        samples = [
-            daily.get(target - timedelta(days=7 * weeks), 0)
-            for weeks in range(1, 5)
-        ]
+        samples = historical_weekday_samples(daily, target, last_day)
         estimate = round(sum(samples) / len(samples), 2)
         points.append(
             {
