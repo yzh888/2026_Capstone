@@ -132,7 +132,7 @@
     "viewRequest": "View request",
     "retryExtras": "Retry additional information",
     "onlinePayments": "Online payments · Coming soon",
-    "paymentNote": "No payment is collected on this page. Refunds are not available yet.",
+    "paymentNote": "No payment is collected on this page. Eligible Stripe payments can be refunded from booking details.",
     "paymentNotConfirmed": "The payment entry is available for confirmed bookings. This booking is not currently confirmed.",
     "returnToDetails": "Return to booking details",
     "awaitingConfirmation": "Awaiting provider confirmation. Submitting a booking does not confirm it.",

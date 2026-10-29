@@ -1,0 +1,41 @@
+{
+  "requestTitle": "İade talep et",
+  "confirmTitle": "İadeyi onayla",
+  "failureTitle": "İade doğrulanamadı",
+  "statusTitle": "İade durumu",
+  "loading": "İade bilgileri yükleniyor…",
+  "amount": "İade tutarı",
+  "reason": "İade nedeni",
+  "unavailable": "Sunucu tarafından sağlanmıyor",
+  "choose": "Bir neden seçin",
+  "reasons": {
+    "requested_by_customer": "Müşteri talebi",
+    "duplicate": "Yinelenen ödeme",
+    "fraudulent": "Hileli ödeme"
+  },
+  "uncertain": "İstek kesildiyse sonucu bilinmeyebilir. Yeniden göndermeden önce güncel ödemeyi kontrol etmek için yenileyin veya tekrar deneyin.",
+  "recorded": "İade kaydedildi",
+  "notRecorded": "İade kaydı yok",
+  "statusLimited": "Ödeme durumu, paranın hesaba ulaştığını doğrulamaz. Sunucu ayrıntılı iade ilerlemesi sağlamıyor.",
+  "applicationTime": "Başvuru zamanı",
+  "history": "İade kayıtları",
+  "historyLimited": "Sunucu ayrıntılı iade geçmişi sağlamıyor.",
+  "reference": "İade referansı",
+  "refresh": "Durumu yenile",
+  "cancelledNotice": "Rezervasyon iptal edildi. İade doğrulanmadı; yeniden deneme önce güncel ödemeyi kontrol eder.",
+  "failedNotice": "İptal veya iade doğrulanamadı. Tekrar denemeden önce rezervasyonunuzu kontrol edin.",
+  "retry": "Kontrol et ve tekrar dene",
+  "edit": "Düzenlemeye dön",
+  "fullOnly": "Yalnızca orijinal ödeme yöntemine tam iade desteklenir.",
+  "cancelWarning": "Onay, önce rezervasyonu iptal eder ve ardından tam iade talep eder. İptal sunucu kurallarına bağlıdır. İade başarısız olursa rezervasyon iptal edilmiş olarak kalır.",
+  "confirm": "İptali ve iadeyi onayla",
+  "submitting": "Gönderiliyor…",
+  "ineligible": "Uygun başarılı Stripe ödemesi yok veya rezervasyonun mevcut durumu iadeye izin vermiyor.",
+  "review": "İadeyi incele",
+  "back": "Rezervasyon ayrıntılarına dön",
+  "states": {
+    "pending": "Ödeme sağlayıcısı iadeyi kabul etti ve beklemede olarak bildiriyor. Hesaba ulaşma doğrulanmadı.",
+    "succeeded": "Ödeme sağlayıcısı başarılı iade bildiriyor. Bankaya ulaşma süresi sağlanmıyor."
+  },
+  "retryWaiting": "Tekrar denemeden önce bekleyin…"
+}

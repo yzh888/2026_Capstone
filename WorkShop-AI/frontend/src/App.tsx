@@ -4,6 +4,7 @@ import { BookingsPage } from './pages/BookingsPage';
 import { NewBookingPage } from './pages/NewBookingPage';
 import { BookingDetailPage } from './pages/BookingDetailPage';
 import { StripePaymentPage } from './pages/StripePaymentPage';
+import { RefundPage } from './pages/RefundPage';
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "./auth/AuthContext";
@@ -104,6 +105,7 @@ export default function App() {
             <Route path="/customer/bookings" element={<BookingsPage role="customer" />} />
             <Route path="/customer/bookings/new" element={<NewBookingPage />} />
             <Route path="/customer/bookings/:id/payment" element={<StripePaymentPage />} />
+            <Route path="/customer/bookings/:id/refund/:step?" element={<RefundPage />} />
             <Route path="/customer/bookings/:id" element={<BookingDetailPage role="customer" />} />
             <Route path="/customer/bookings/*" element={<BookingNotFound />} />
             <Route path="/customer/messages" element={<MessagesPage />} />
