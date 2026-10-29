@@ -7,7 +7,7 @@ WorkShop AI project.
 
 - Rule-based extraction of service category, urgency, location, budget and time.
 - Rule-based provider filtering by category and location.
-- Semantic provider search using `all-MiniLM-L6-v2` sentence embeddings.
+- Semantic provider search using OpenAI embeddings without local model weights.
 - A unified hybrid recommendation endpoint with ranked Top-3 results.
 - Recommendation explanations and low-confidence clarification handling.
 - Evaluation scripts for request parsing, semantic search and hybrid ranking.
@@ -34,12 +34,28 @@ status and ranked provider results.
 
 ## Run locally
 
+Python 3.10 or newer is required.
+
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+export OPENAI_API_KEY="your-api-key"
 uvicorn main:app --reload
 ```
+
+Optional embedding configuration:
+
+```bash
+export OPENAI_EMBEDDING_MODEL="text-embedding-3-small"
+export OPENAI_BASE_URL="https://api.openai.com/v1"
+export OPENAI_EMBEDDING_TIMEOUT_SECONDS="10"
+```
+
+When `OPENAI_API_KEY` is absent, or the embeddings request is temporarily
+unavailable, semantic scoring uses a deterministic lexical fallback. This
+keeps local development and the recommendation endpoint available without
+downloading PyTorch or model weights.
 
 Open <http://127.0.0.1:8000/docs> to test the endpoints.
 
@@ -60,7 +76,8 @@ python test_hybrid_recommendation.py
 
 - Provider records are mock data from `providers.py`.
 - The prototype is not yet connected to the shared backend or database.
-- It uses a sentence-embedding model, not a generative LLM.
+- Embedding quality depends on the configured OpenAI model; the offline lexical
+  fallback is intentionally less accurate.
 - The current evaluation data is small and manually labelled, so its results
   must not be interpreted as production accuracy.
 
