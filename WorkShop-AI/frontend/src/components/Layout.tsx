@@ -192,7 +192,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               {activeRole === "provider" && (
                 <div className={`workspace-nav-group ${isProviderJobs ? "is-active" : ""}`}>
                   <div className="workspace-nav-group-label">
-                    <span aria-hidden="true" className="workspace-nav-group-chevron">▾</span>
+                    <span aria-hidden="true" className="workspace-nav-group-chevron" />
                     <span>{t("nav.myJobs")}</span>
                     {(hasUnreadProviderRequests || hasUnreadProviderBookings) && <span className="message-unread-dot" aria-hidden="true" />}
                   </div>

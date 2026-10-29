@@ -93,18 +93,33 @@ destination cannot hide inside ordinary requirement grammar. This check never
 reads private addresses or grants authorization.
 A pending state cannot be cleared by an old source/reference, null/no-op proposal,
 LLM assertion or historical recommendation. A current form confirmation may use
-`Use this service location`/`Confirm this service location`; the phrase alone
-without the selection grants nothing. Unsupported language is not claimed to be
+one of these whole-message phrases in the same turn as `context.location`:
+`Use this service location`, `Confirm this service location`,
+`Use the location I selected` (optionally prefixed by `Please`),
+`Use my selected location`, `Use the selected location`, or the Turkish UI phrases
+`Bu hizmet konumunu kullan` / `Seçtiğim konumu kullan`. The phrase alone
+without the selection grants nothing. Ordinary symptom descriptions (for example
+"My kitchen tap keeps dripping") do not block a current form selection, but any
+in/at/near destination or public catalogue place mention in the text still does. Unsupported language is not claimed to be
 general multilingual intent understanding; unresolved location instructions require
 clarification or a safe unavailable decision.
 
 The frontend keeps drafts separate, fetches actual saved state after admission,
-and does not automatically re-send acknowledged selections. Latest and historical
-card actions require matching active saved/response authority epochs, current task
-revision, confirmed location and unexpired grounding. Expiry closes a selected
-modal and disables the card; server marketplace eligibility checks and explicit
-customer quote/booking confirmation remain in place. No marketplace request is
-created by authority activation, replay, clarification or history reads.
+and does not automatically re-send acknowledged selections. AI-grounded provider
+actions require matching active saved/response authority epochs, current task
+revision, confirmed location and unexpired grounding. An expired or historical
+recommendation remains informational and does not regain AI authority.
+
+View details on a saved recommendation is a separate current-catalogue lookup.
+After the conversation read is confirmed, the client fetches the public Service,
+Provider and Category by their IDs and opens the ordinary service modal using
+only those current records. A missing, ineligible or unreadable public listing
+does not open an actionable modal. Expiry labels the AI match as out of date but
+does not close a modal already sourced from current catalogue records. The modal's
+message and quote actions follow ordinary marketplace eligibility checks and
+explicit customer quote/booking confirmation; they do not treat the historical
+AI recommendation as current evidence. No marketplace request is created by
+authority activation, replay, clarification or history reads.
 
 Rollout/rollback must retain strict optional description readers **and** this
 optional public authority block/internal authority enforcement. Older strict

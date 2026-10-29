@@ -33,12 +33,24 @@ export function useAssistantDraftContext(initialLocation: SearchLocation | null)
     if (include) { const version = ++scheduleVersion.current; setVersions(v => ({ ...v, schedule: version })); }
     setIncludeSchedule(include);
   };
-  const prepare = (hasSavedInterval: boolean) => {
+  /**
+   * `forceLocation` includes the current selection in this one request even if it is not
+   * marked for the next message (an explicit "Use this location" action). It is versioned
+   * exactly like re-including the selection, so admission clears it the same way.
+   */
+  const prepare = (hasSavedInterval: boolean, options: { forceLocation?: boolean } = {}) => {
+    const forced = Boolean(options.forceLocation && location);
+    let locationDraftVersion = versions.location;
+    if (forced) {
+      const version = ++locationVersion.current;
+      locationDraftVersion = version;
+      setVersions(v => ({ ...v, location: version }));
+    }
     const context: AiContext = {
-      ...aiSearchContext(includeLocation ? location : null, null),
+      ...aiSearchContext(includeLocation || forced ? location : null, null),
       ...(includeSchedule ? assistantSchedule(schedule.date, schedule.start, schedule.end, schedule.timezone, hasSavedInterval) : null),
     };
-    const sentLocation = context.location ? versions.location : null;
+    const sentLocation = context.location ? locationDraftVersion : null;
     const sentSchedule = context.timezone ? versions.schedule : null;
     return {
       context: Object.keys(context).length ? context : null,

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssistantPage } from '../../pages/AssistantPage';
 import { clearApiCache, configureTokenStore } from '../../api/client';
 import { conversation, conversationId, grounded, page, recommendation, turn, turnId } from '../../test/aiV3Fixtures';
-import type { AiContext, ConversationPage } from '../../types/aiV3';
+import type { AiContext, ConversationPage, PublicResponse } from '../../types/aiV3';
 import type { LocationSuggestion, SearchLocation } from '../../types/api';
 import { serviceRequestsApi } from '../../api/serviceRequests';
 import i18n from '../../i18n';
@@ -40,6 +40,18 @@ beforeEach(async () => {
   fetchMock.mockImplementation(async (url, init) => {
     const path = String(url);
     if (path.includes('/pricing-capabilities')) return new Response(JSON.stringify({ enabled: pricing, response_version: 'pricing-product-v2', environment: 'synthetic_development_only' }));
+    if (path.includes('/services/')) {
+      const serviceId = path.split('/').at(-1)!;
+      const rank = Number(serviceId.slice(-12));
+      const card = recommendation(rank === 2 ? 'Second provider' : 'Ada Plumbing', rank);
+      return new Response(JSON.stringify({ service: { id: serviceId, providerId: card.provider_id, categoryId: card.service.category.id,
+        title: 'Current sink repair listing', description: 'Current public listing', priceMinor: 15000, currency: 'AUD', skills: [], status: 'active', createdAt: '', updatedAt: '' } }));
+    }
+    if (path.includes('/providers/')) {
+      const providerId = path.split('/').at(-1)!;
+      return new Response(JSON.stringify({ provider: { id: providerId, businessName: 'Current plumbing provider', ratingAverage: 4.5, ratingCount: 2, verificationStatus: 'verified' } }));
+    }
+    if (path.includes('/categories/')) return new Response(JSON.stringify({ category: { id: recommendation().service.category.id, name: 'Plumbing', slug: 'plumbing', isActive: true } }));
     if (path.endsWith('/locations/resolve') && init?.method === 'POST') return new Response(JSON.stringify({ location: { id: 'location-1', city: 'Istanbul', district: 'Kadıköy', latitude: 40.99, longitude: 29.029 }, created: false }));
     if (path.includes('/locations')) return new Response(JSON.stringify({ locations: [{ id: 'location-1', city: 'Istanbul', district: 'Kadıköy', latitude: 40.99, longitude: 29.029 }], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 } }));
     if (path.endsWith('/messages') && init?.method === 'POST') return submit();
@@ -87,13 +99,24 @@ async function mount(route = `/customer/assistant/${conversationId}`, state?: ob
 function draft(text = 'I need someone who can repair a kitchen tap.') {
   fireEvent.change(screen.getByLabelText('Your service request or reply'), { target: { value: text } });
 }
+// The submit action reads "Find services" for a new request and "Send" for a follow-up.
+const SEND = /^(Send|Find services)$/;
 async function send(text = 'No special requirements.') {
   const count = posts().length;
-  draft(text); fireEvent.click(screen.getByRole('button', { name: 'Send to AI' }));
+  draft(text); fireEvent.click(screen.getByRole('button', { name: SEND }));
   await waitFor(() => expect(posts()).toHaveLength(count + 1));
   await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
 }
-function editContext() { fireEvent.click(screen.getByText('Edit location and schedule')); }
+// Location and schedule editors open on demand from the condition chips.
+function editContext() {
+  if (!screen.queryByRole('button', { name: 'Choose test location' })) fireEvent.click(screen.getByRole('button', { name: /^(Add location|Change location)$/ }));
+  if (!screen.queryByLabelText('Requested date (optional)')) fireEvent.click(screen.getByRole('button', { name: /^(Add a preferred time|Change time)$/ }));
+}
+const pendingLocation = () => screen.queryByRole('button', { name: "Don't send this location" });
+const pendingSchedule = () => screen.queryByRole('button', { name: "Don't send this time" });
+const openObjective = () => fireEvent.click(screen.getByRole('button', { name: 'Change request' }));
+const objectiveRegion = () => screen.queryByRole('region', { name: 'Confirm objective replacement' });
+const confirmObjective = () => fireEvent.click(within(objectiveRegion()!).getByRole('button', { name: 'Change request' }));
 function fillSchedule() {
   for (const [label, value] of [['Requested date (optional)', '2026-10-10'], ['Requested start time', '10:00'], ['Requested end time', '12:00'], ['Service timezone', 'Europe/Istanbul']]) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -103,11 +126,11 @@ function fillSchedule() {
 describe('independent Assistant using the real adapter and mocked HTTP', () => {
   it('requires explicit objective replacement and never adds the operation to later replies', async () => {
     await mount(); draft();
-    fireEvent.click(screen.getByRole('button', { name: 'Review objective replacement' }));
+    openObjective();
     expect(posts()).toHaveLength(0);
-    expect(screen.getByRole('region', { name: 'Confirm objective replacement' })).toHaveTextContent('Repair a sink');
-    expect(screen.getByRole('button', { name: 'Send to AI' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm replacement and send' }));
+    expect(objectiveRegion()).toHaveTextContent('Repair a sink');
+    expect(screen.getByRole('button', { name: SEND })).toBeDisabled();
+    confirmObjective();
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(payload().context.objective_change).toEqual({ action: 'replace', need_id: 'basic_service', description: payload().text });
     expect(payload().expected_revision).toBe(7);
@@ -116,20 +139,19 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     expect(posts()).toHaveLength(2); expect(payload().context).toBeNull();
   });
 
-  it('invalidates objective confirmation when the draft changes or saved state is reloaded', async () => {
-    await mount(); draft(); fireEvent.click(screen.getByRole('button', { name: 'Review objective replacement' }));
+  it('shows the current draft as the replacement and never submits until the user confirms', async () => {
+    await mount(); draft(); openObjective();
     draft('Repair the kitchen tap instead.');
-    expect(screen.queryByRole('button', { name: 'Confirm replacement and send' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Review objective replacement' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Reload saved conversation' }));
-    await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
-    expect(screen.queryByRole('button', { name: 'Confirm replacement and send' })).toBeNull();
+    expect(objectiveRegion()).toHaveTextContent('Change to: Repair the kitchen tap instead.');
+    expect(posts()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep current request' }));
+    expect(objectiveRegion()).toBeNull();
     expect(posts()).toHaveLength(0);
   });
 
   it('cancels replacement without submitting and sends normal replies without objective_change', async () => {
-    await mount(); draft(); fireEvent.click(screen.getByRole('button', { name: 'Review objective replacement' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Keep current objective' }));
+    await mount(); draft(); openObjective();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep current request' }));
     expect(posts()).toHaveLength(0);
     await send(); expect(payload().context).toBeNull();
   });
@@ -139,13 +161,14 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     expect(posts()).toHaveLength(0);
     await send();
     expect(payload().context).toMatchObject({ location: { latitude: 40.99, longitude: 29.029, precision: 'area_centre' }, starts_at: '2026-10-10T10:00:00+03:00', ends_at: '2026-10-10T12:00:00+03:00', timezone: 'Europe/Istanbul' });
-    expect(screen.getByLabelText('Include this location with the next message')).not.toBeChecked();
-    expect(screen.getByLabelText('Include this schedule with the next message')).not.toBeChecked();
+    expect(pendingLocation()).toBeNull();
+    expect(pendingSchedule()).toBeNull();
     await send('Continue please.'); expect(payload().context).toBeNull();
-    fireEvent.click(screen.getByLabelText('Include this location with the next message'));
+    // Picking a place closes the service-area popover; reopen it to re-include the same place.
+    editContext(); fireEvent.click(screen.getByRole('button', { name: 'Send with my next message' }));
     await send('Confirm this service location'); expect(payload().context.location).toBeDefined();
     expect(payload().context).not.toHaveProperty('starts_at');
-    fireEvent.click(screen.getByLabelText('Include this schedule with the next message'));
+    fireEvent.click(screen.getByRole('button', { name: 'Send this time with my next message' }));
     await send('Use this schedule again.'); expect(payload().context.starts_at).toBeDefined();
     expect(payload().context).not.toHaveProperty('location');
   });
@@ -154,15 +177,15 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     await mount('/customer/assistant'); editContext(); fireEvent.click(screen.getByRole('button', { name: 'Choose test location' })); fillSchedule();
     await send(); expect(posts()).toHaveLength(1);
     expect(screen.getByLabelText('Requested end time')).toHaveValue('12:00');
-    expect(screen.getByLabelText('Include this location with the next message')).not.toBeChecked();
+    expect(pendingLocation()).toBeNull();
     await send('Continue please.'); expect(payload().context).toBeNull();
   });
 
   it('retries the exact immutable context receipt after a lost response', async () => {
     let attempt = 0; submit = () => { if (++attempt === 1) throw new TypeError('Synthetic lost response'); return json(turn()); };
     await mount('/customer/assistant'); editContext(); fireEvent.click(screen.getByRole('button', { name: 'Choose test location' })); fillSchedule();
-    draft(); fireEvent.click(screen.getByRole('button', { name: 'Send to AI' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry same request' }));
+    draft(); fireEvent.click(screen.getByRole('button', { name: SEND }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(posts()).toHaveLength(2)); expect(payload(1)).toEqual(payload(0));
     await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
     await send('Continue please.'); expect(payload().context).toBeNull();
@@ -170,16 +193,16 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
 
   it('requires saved-state recovery and fresh objective confirmation after a non-admitted 409', async () => {
     submit = () => new Response(JSON.stringify({ error: { code: 'STATE_CONFLICT', message: 'Changed' } }), { status: 409 });
-    await mount(); draft(); fireEvent.click(screen.getByRole('button', { name: 'Review objective replacement' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm replacement and send' }));
+    await mount(); draft(); openObjective();
+    confirmObjective();
     await screen.findByRole('alert'); expect(screen.getByLabelText('Your service request or reply')).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Confirm replacement and send' })).toBeNull();
+    expect(objectiveRegion()).toBeNull();
     saved = { ...saved, state_revision: 8, task_state: { ...saved.task_state, metadata: { ...saved.task_state.metadata, revision: 8 } } };
-    fireEvent.click(screen.getByRole('button', { name: 'Reload saved conversation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
     submit = () => json(turn());
-    fireEvent.click(screen.getByRole('button', { name: 'Review objective replacement' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm replacement and send' }));
+    openObjective();
+    confirmObjective();
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(payload().expected_revision).toBe(8); expect(payload().client_request_id).not.toBe(payload(0).client_request_id);
   });
@@ -188,9 +211,9 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     let attempt = 0;
     submit = () => { if (++attempt === 1) throw new TypeError('Synthetic lost response'); return json(turn()); };
     await mount(); draft();
-    fireEvent.click(screen.getByRole('button', { name: 'Review objective replacement' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm replacement and send' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry same request' }));
+    openObjective();
+    confirmObjective();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(payload(1)).toEqual(payload(0));
     expect(payload().context.objective_change.description).toBe(payload().text);
@@ -201,60 +224,83 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
   it('blocks incomplete saved-interval corrections before HTTP and allows text-only follow-ups', async () => {
     saved.task_state.starts_at = '2026-10-10T10:00:00+03:00'; saved.task_state.ends_at = '2026-10-10T12:00:00+03:00'; saved.task_state.timezone = 'Europe/Istanbul';
     await mount(); editContext(); fireEvent.change(screen.getByLabelText('Service timezone'), { target: { value: 'Europe/Istanbul' } });
-    draft(); fireEvent.click(screen.getByRole('button', { name: 'Send to AI' }));
+    draft(); fireEvent.click(screen.getByRole('button', { name: SEND }));
     expect(screen.getByRole('alert')).toBeInTheDocument(); expect(posts()).toHaveLength(0);
-    fireEvent.click(screen.getByLabelText('Include this schedule with the next message'));
+    fireEvent.click(pendingSchedule()!);
     await send(); expect(payload().context).toBeNull();
   });
 
   it('distinguishes admitted failed drafts and does not silently resubmit them', async () => {
     submit = () => { saved = page(undefined, 'failed'); return json({ ...turn(), status: 'failed', response: null, error_code: 'AI_V3_TIMEOUT' }); };
     await mount(); editContext(); fireEvent.click(screen.getByRole('button', { name: 'Choose test location' }));
-    await send(); expect(screen.getByText(/A turn containing these selections did not complete/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Include this location with the next message')).not.toBeChecked();
+    await send(); expect(screen.getByText(/Your last message with these details didn't go through/)).toBeInTheDocument();
+    expect(pendingLocation()).toBeNull();
     await send(); expect(payload().context).toBeNull();
+  });
+
+  it('confirms a selected location with the fixed phrase without losing the typed draft or showing it as saved', async () => {
+    const question: PublicResponse = { status: 'clarification', clarification: { question: 'Which city or district is this service needed in?', missing_fields: ['location_ref'], options: [] },
+      message: 'Please answer the task question to continue.', next_action: 'answer_clarification', task_revision: 7, metadata: { schema_version: 'ai-v3-phase3-decision-v1', prompt_version: null } };
+    saved = page(question);
+    saved.task_state = { ...saved.task_state, location_ref: null, metadata: { ...saved.task_state.metadata, location: null,
+      location_authority: { status: 'pending', revision: 1 }, field_status: { ...saved.task_state.metadata.field_status, location_ref: 'unknown' } } };
+    await mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose test location' }));
+    draft('Please also check the shower.');
+    fireEvent.click(screen.getByRole('button', { name: 'Use Kadıköy, Istanbul' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    // The backend only accepts this fixed phrase together with the selection sent in the same turn.
+    expect(payload().text).toBe('Use this service location');
+    expect(payload().context.location).toMatchObject({ latitude: 40.99, longitude: 29.029, precision: 'area_centre' });
+    await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toHaveValue('Please also check the shower.'));
+    // Sent but not confirmed by the server: never shown as a saved location.
+    expect(await screen.findByText('Kadıköy, Istanbul · not confirmed yet')).toBeInTheDocument();
+    expect(screen.queryByText('Not set yet')).toBeNull();
+    expect(screen.getByText(/We couldn't confirm the area from your message/)).toBeInTheDocument();
   });
 
   it('clears context and confirmation on new-conversation and recent-conversation navigation', async () => {
     await mount(); editContext(); fireEvent.click(screen.getByRole('button', { name: 'Choose test location' })); fillSchedule();
-    draft(); fireEvent.click(screen.getByRole('button', { name: 'Review objective replacement' }));
-    fireEvent.click(screen.getByRole('link', { name: 'New AI conversation' }));
-    expect(screen.queryByRole('button', { name: 'Confirm replacement and send' })).toBeNull();
+    draft(); openObjective();
+    fireEvent.click(screen.getByRole('link', { name: /Start new request/ }));
+    expect(objectiveRegion()).toBeNull();
     editContext(); expect(screen.getByLabelText('Requested date (optional)')).toHaveValue('');
-    expect(screen.getByLabelText('Include this location with the next message')).not.toBeChecked();
-    fireEvent.click(screen.getByText('Recent conversations on this device'));
-    fireEvent.click(screen.getByRole('link', { name: 'Conversation 11111111' }));
+    expect(pendingLocation()).toBeNull();
+    // Recent requests are listed by their saved first message, not by a raw ID.
+    fireEvent.click(screen.getByRole('link', { name: 'The sink leaks' }));
     await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
     editContext(); expect(screen.getByLabelText('Requested date (optional)')).toHaveValue('');
     expect(posts()).toHaveLength(0);
   });
 
-  it('renders server card order and closes the quote draft when evidence expires', async () => {
+  it('renders server card order and keeps current service details open when AI evidence expires', async () => {
     const card = recommendation(); card.expires_at = new Date(Date.now() + 3000).toISOString();
     saved = page(grounded([card, recommendation('Second provider', 2)]));
     await mount();
     expect(screen.getAllByRole('article', { name: /provider:|Ada Plumbing:/ })[0]).toHaveAccessibleName('Ada Plumbing: Ada Plumbing sink repair');
-    fireEvent.click(screen.getAllByRole('button', { name: 'View details' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'View current service' })[0]);
     fireEvent.click(await screen.findByRole('button', { name: 'Request a Quote' }));
     expect(screen.getByLabelText('Preferred date')).toBeInTheDocument(); expect(serviceRequestsApi.create).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 4500 });
-    expect(screen.getAllByRole('button', { name: 'View details' })[0]).toBeDisabled();
+    await waitFor(() => expect(screen.getByText(/AI match out of date/)).toBeInTheDocument(), { timeout: 4500 });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'View current service' })[0]).toBeEnabled();
     expect(serviceRequestsApi.create).not.toHaveBeenCalled();
   });
 
-  it('closes an open provider detail when saved location authority changes', async () => {
-    saved = page(grounded()); await mount(); fireEvent.click(screen.getByRole('button', { name: 'View details' }));
+  it('keeps independently loaded current service details open when AI location authority changes', async () => {
+    saved = page(grounded()); await mount(); fireEvent.click(screen.getByRole('button', { name: 'View current service' }));
     await screen.findByRole('dialog');
+    // A healthy page has no manual reload; the next admitted turn reads the changed saved authority.
     saved = { ...saved, task_state: { ...saved.task_state, metadata: { ...saved.task_state.metadata, location_authority: { status: 'pending', revision: 2 } } } };
-    fireEvent.click(screen.getByRole('button', { name: 'Reload saved conversation' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
-    expect(screen.getByRole('button', { name: 'View details' })).toBeDisabled();
+    submit = () => json(turn(grounded()));
+    await send('Is this provider still available?');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'View current service' }).every(button => !(button as HTMLButtonElement).disabled)).toBe(true);
   });
 
-  it('keeps historical cards visible but disables their actions after a new user turn', async () => {
+  it('keeps historical AI cards visible with access to their current public listings after a new user turn', async () => {
     saved = page(grounded()); await mount();
-    expect(screen.getByRole('button', { name: 'View details' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'View current service' })).toBeEnabled();
     submit = () => {
       const previous = saved.messages;
       const next = page();
@@ -264,13 +310,15 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     };
     await send('What else should I clarify?');
     expect(screen.getByText('Ada Plumbing')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'View details' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'View current service' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'View current service' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Current sink repair listing');
   });
 
   it('submits an explicitly reviewed quote with the original provider/service identity', async () => {
     vi.mocked(serviceRequestsApi.create).mockResolvedValue({ serviceRequest: { id: turnId } } as Awaited<ReturnType<typeof serviceRequestsApi.create>>);
     const card = recommendation(); saved = page(grounded([card])); await mount();
-    fireEvent.click(screen.getByRole('button', { name: 'View details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View current service' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Request a Quote' }));
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Preferred date'), '2035-01-10');
@@ -305,7 +353,7 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     expect(await screen.findByText(/Quote comparison is not ready/)).toBeInTheDocument();
     expect(screen.getByLabelText('Your service request or reply')).toBeDisabled();
     expect(posts()).toHaveLength(0);
-    fireEvent.click(screen.getByRole('link', { name: 'New AI conversation' }));
+    fireEvent.click(screen.getByRole('link', { name: /Start new request/ }));
     await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
     await send(); expect(payload()).not.toHaveProperty('pricing_selection');
   });
@@ -372,8 +420,8 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
       }
     });
     draft('Compare this quote.');
-    fireEvent.click(screen.getByRole('button', { name: 'Send to AI' }));
-    const retry = await screen.findByRole('button', { name: 'Retry same request' });
+    fireEvent.click(screen.getByRole('button', { name: SEND }));
+    const retry = await screen.findByRole('button', { name: 'Try again' });
     await waitFor(() => {
       expect(routeSnapshot().pathname).toBe(
         `/customer/assistant/${conversationId}`,
@@ -424,7 +472,7 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     await waitFor(() => expect(routeSnapshot().state).toEqual({ returnTo: '/customer/requests/original' }));
     expect(screen.getByLabelText('Your service request or reply')).toHaveValue('');
     editContext();
-    expect(screen.getByLabelText('Include this location with the next message')).not.toBeChecked();
+    expect(pendingLocation()).toBeNull();
     await send('An ordinary follow-up after restoring the conversation.');
     expect(payload().context).toBeNull();
     expect(payload()).not.toHaveProperty('pricing_selection');

@@ -24,18 +24,19 @@ afterEach(() => cleanup());
 beforeEach(() => { vi.resetAllMocks(); vi.mocked(aiV3Api.pricingCapabilities).mockResolvedValue(null); localStorage.clear(); auth.user = { id: 'account-a' }; vi.mocked(aiV3Api.create).mockResolvedValue(conversation); vi.mocked(aiV3Api.submit).mockResolvedValue({ ...result, response }); vi.mocked(aiV3Api.get).mockResolvedValue(saved()); });
 describe('AI Assistant customer page', () => {
   it('opens empty without creating a conversation or fetching detail locations', () => {
-    render(<App />); expect(screen.getByText('What can we help you with?')).toBeInTheDocument(); expect(aiV3Api.create).not.toHaveBeenCalled(); expect(locations.list).not.toHaveBeenCalled();
+    render(<App />); expect(screen.getByRole('heading', { name: 'What do you need help with?' })).toBeInTheDocument(); expect(aiV3Api.create).not.toHaveBeenCalled(); expect(locations.list).not.toHaveBeenCalled();
   });
   it('sends once, restores saved messages, and selecting a clarification only edits the draft', async () => {
     const user = userEvent.setup(); render(<App />);
-    await user.type(screen.getByLabelText('Your service request or reply'), 'Need cleaning'); await user.click(screen.getByRole('button', { name: 'Send to AI' }));
+    await user.type(screen.getByLabelText('Your service request or reply'), 'Need cleaning'); await user.click(screen.getByRole('button', { name: 'Find services' }));
     await screen.findByRole('button', { name: 'High' }); await user.click(screen.getByRole('button', { name: 'High' }));
     expect(screen.getByLabelText('Your service request or reply')).toHaveValue('High'); expect(aiV3Api.create).toHaveBeenCalledTimes(1); expect(aiV3Api.submit).toHaveBeenCalledTimes(1); expect(aiV3Api.get).toHaveBeenCalledTimes(1);
   });
   it('restores a direct URL and removes all private UI after account logout', async () => {
-    const ui = render(<App route={`/customer/assistant/${id}`} />); await screen.findByText('Need cleaning');
+    // The first request also titles the conversation, so it can appear more than once.
+    const ui = render(<App route={`/customer/assistant/${id}`} />); await screen.findAllByText('Need cleaning');
     auth.user = null; ui.rerender(<App route={`/customer/assistant/${id}`} />);
-    expect(screen.queryByText('Need cleaning')).not.toBeInTheDocument(); expect(screen.queryByText('How urgent is the work?')).not.toBeInTheDocument();
+    expect(screen.queryAllByText('Need cleaning')).toHaveLength(0); expect(screen.queryByText('How urgent is the work?')).not.toBeInTheDocument();
   });
   it('ignores an old account response after switching accounts', async () => {
     let finish!: (value: ReturnType<typeof saved>) => void;
@@ -43,13 +44,13 @@ describe('AI Assistant customer page', () => {
     const ui = render(<App route={`/customer/assistant/${id}`} />);
     auth.user = { id: 'account-b' }; vi.mocked(aiV3Api.get).mockResolvedValue(page([])); ui.rerender(<App route={`/customer/assistant/${id}`} />);
     await act(async () => finish(saved())); await waitFor(() => expect(aiV3Api.get).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText('Need cleaning')).not.toBeInTheDocument();
+    expect(screen.queryAllByText('Need cleaning')).toHaveLength(0);
   });
   it('shows no-match guidance and keeps manual search available', async () => {
     const noMatch: PublicResponse = { status: 'no_match', clarification: null, recommendations: [], message: 'No eligible match was found under the current confirmed constraints.', next_action: 'manual_search', task_revision: 1, coverage: { basis: 'eligible_database_subset', search_complete: false }, caveats: [], metadata: { prompt_version: null, schema_version: 'ai-v3-phase4-decision-v1' } };
     vi.mocked(aiV3Api.get).mockResolvedValue(page([{ ...origin, id, role: 'assistant', sequence_no: '2', turn_id: origin.id, response: noMatch }]));
     render(<App route={`/customer/assistant/${id}`} />); await screen.findByText(noMatch.message);
-    expect(screen.getByText(/Candidate coverage is incomplete/)).toBeInTheDocument(); expect(screen.getByRole('link', { name: 'Browse services manually' })).toHaveAttribute('href', '/customer/search');
+    expect(screen.getByText(/Not every listing could be checked/)).toBeInTheDocument(); expect(screen.getByRole('link', { name: 'Browse services manually' })).toHaveAttribute('href', '/customer/search');
   });
 });
 it('keeps recommendation order, reference price precision and no-rating labels', async () => {
@@ -79,22 +80,22 @@ describe('AI Assistant in Turkish', () => {
     await i18n.changeLanguage('tr');
     rememberConversation('account-a', id);
     render(<App route={`/customer/assistant/${id}`} />);
-    await screen.findByText('Need cleaning');
+    await screen.findAllByText('Need cleaning');
     expect(screen.getByRole('heading', { name: 'Yapay Zekâ Asistanı' })).toBeInTheDocument();
-    expect(screen.getByText('Bu cihazdaki son konuşmalar')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Konuşma 11111111' })).toHaveAttribute('href', `/customer/assistant/${id}`);
-    expect(screen.getByRole('link', { name: 'Hizmetlere kendiniz göz atın' })).toHaveAttribute('href', '/customer/search');
+    expect(screen.getByText('Son talepler')).toBeInTheDocument();
+    // Recent requests are titled by the saved first request instead of a raw ID.
+    expect(await screen.findByRole('link', { name: 'Need cleaning' })).toHaveAttribute('href', `/customer/assistant/${id}`);
     expect(screen.getByText('İş ne kadar acil?')).toBeInTheDocument();
   });
 
   it('switches language without resending turns, refetching history or losing the draft', async () => {
     const user = userEvent.setup(); render(<App />);
-    await user.type(screen.getByLabelText('Your service request or reply'), 'Need cleaning'); await user.click(screen.getByRole('button', { name: 'Send to AI' }));
+    await user.type(screen.getByLabelText('Your service request or reply'), 'Need cleaning'); await user.click(screen.getByRole('button', { name: 'Find services' }));
     await screen.findByRole('button', { name: 'High' }); await user.click(screen.getByRole('button', { name: 'High' }));
     await act(async () => { await i18n.changeLanguage('tr'); });
     expect(screen.getByLabelText('Hizmet talebiniz veya yanıtınız')).toHaveValue('High');
-    expect(screen.getByRole('button', { name: 'Yapay zekâya gönder' })).toBeInTheDocument();
-    expect(screen.getByText('Bu cihazdaki son konuşmalar')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gönder' })).toBeInTheDocument();
+    expect(screen.getByText('Son talepler')).toBeInTheDocument();
     expect(aiV3Api.create).toHaveBeenCalledTimes(1); expect(aiV3Api.submit).toHaveBeenCalledTimes(1); expect(aiV3Api.get).toHaveBeenCalledTimes(1);
   });
 
