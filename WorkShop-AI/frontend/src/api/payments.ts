@@ -2,6 +2,10 @@ import { apiRequest } from './client';
 import type { AdminFinancialSummary, AdminFinancialTrend, AdminReportDays, CreateStripePaymentResponse, Pagination, Payment, SyncStripePaymentResponse } from '../types/api';
 
 export const paymentsApi = {
+  refundStripe: (paymentId: string, reason: import('../types/api').RefundReason) =>
+    apiRequest<import('../types/api').RefundResponse>(`/payments/${encodeURIComponent(paymentId)}/stripe/refund`, {
+      method: 'POST', body: JSON.stringify({ reason }),
+    }),
   list: ({
     page = 1,
     limit = 20,
