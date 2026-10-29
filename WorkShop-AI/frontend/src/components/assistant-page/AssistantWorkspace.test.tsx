@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,14 +6,20 @@ import { AssistantPage } from '../../pages/AssistantPage';
 import { clearApiCache, configureTokenStore } from '../../api/client';
 import { conversation, conversationId, grounded, page, recommendation, turn, turnId } from '../../test/aiV3Fixtures';
 import type { AiContext, ConversationPage } from '../../types/aiV3';
-import type { SearchLocation } from '../../types/api';
+import type { LocationSuggestion, SearchLocation } from '../../types/api';
 import { serviceRequestsApi } from '../../api/serviceRequests';
 import i18n from '../../i18n';
 
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 'customer', roles: ['customer'] } }) }));
 vi.mock('../../api/serviceRequests', () => ({ serviceRequestsApi: { create: vi.fn(), uploadAttachment: vi.fn() } }));
-vi.mock('../search/LocationAutocomplete', () => ({ LocationAutocomplete: ({ onChange }: { onChange(location: SearchLocation): void }) =>
-  <button type="button" onClick={() => onChange({ latitude: 40.99, longitude: 29.029, label: 'Kadıköy, Istanbul' })}>Choose test location</button> }));
+vi.mock('../search/LocationAutocomplete', () => ({ LocationAutocomplete: ({ onChange, onSelectSuggestion }: {
+  onChange(location: SearchLocation): void;
+  onSelectSuggestion?: (suggestion: LocationSuggestion) => void;
+}) => <button type="button" onClick={() => {
+  const location = { latitude: 40.99, longitude: 29.029, label: 'Kadıköy, Istanbul' };
+  onChange(location);
+  onSelectSuggestion?.({ ...location, placeId: 'place-1', mainText: 'Kadıköy', secondaryText: 'Istanbul', resultType: 'district', selectionToken: 'selection-1' });
+}}>Choose test location</button> }));
 
 const fetchMock = vi.fn<typeof fetch>();
 const json = (data: unknown, status = 200) => new Response(JSON.stringify({ data }), { status });
@@ -32,6 +38,7 @@ beforeEach(async () => {
   fetchMock.mockImplementation(async (url, init) => {
     const path = String(url);
     if (path.includes('/pricing-capabilities')) return new Response(JSON.stringify({ enabled: pricing, response_version: 'pricing-product-v2', environment: 'synthetic_development_only' }));
+    if (path.endsWith('/locations/resolve') && init?.method === 'POST') return new Response(JSON.stringify({ location: { id: 'location-1', city: 'Istanbul', district: 'Kadıköy', latitude: 40.99, longitude: 29.029 }, created: false }));
     if (path.includes('/locations')) return new Response(JSON.stringify({ locations: [{ id: 'location-1', city: 'Istanbul', district: 'Kadıköy', latitude: 40.99, longitude: 29.029 }], pagination: { page: 1, limit: 100, total: 1, totalPages: 1 } }));
     if (path.endsWith('/messages') && init?.method === 'POST') return submit();
     if (init?.method === 'POST') return json(conversation, 201);
@@ -240,7 +247,7 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Preferred date'), '2035-01-10');
     await user.click(screen.getByRole('radio', { name: '09:00–12:00' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Service location' }), 'location-1');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Choose test location' }));
     await user.click(screen.getByRole('button', { name: 'Continue to Review' }));
     expect(serviceRequestsApi.create).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Submit Request' }));
