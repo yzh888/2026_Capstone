@@ -197,6 +197,19 @@ async function updateBookingStatus(
   return response.body.booking;
 }
 
+async function payBooking(bookingId, customerKey) {
+  const created = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/payments`)
+    .set(authorization(actors[customerKey]))
+    .send({});
+  expect(created.status).toBe(201);
+
+  const confirmed = await request(app)
+    .post(`/api/v1/payments/${created.body.payment.id}/confirm`)
+    .set(authorization(actors[customerKey]));
+  expect(confirmed.status).toBe(200);
+}
+
 async function createHistoricalBooking(
   customerKey,
   providerKey,
@@ -243,6 +256,8 @@ async function createHistoricalBooking(
   if (finalStatus === 'confirmed') {
     return booking;
   }
+
+  await payBooking(booking.id, customerKey);
 
   booking = await updateBookingStatus(
     booking.id,

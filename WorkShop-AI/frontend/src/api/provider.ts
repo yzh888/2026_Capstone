@@ -15,6 +15,7 @@ import type {
   Review,
   Service,
   ServiceDescriptionDraft,
+  PricingDeclarationDetails,
   ServiceArea,
   ServicePayload,
   UpdateAdminProviderStatusRequest,
@@ -136,6 +137,11 @@ export const providerApi = {
   },
   getService: (id: string, signal?: AbortSignal) =>
     apiRequest<{ service: Service }>(`/services/${encodeURIComponent(id)}`, { signal }),
+  getServicePricing: (id: string, signal?: AbortSignal) =>
+    apiRequest<{ pricing: { details: PricingDeclarationDetails | null } }>(
+      `/pricing-declarations/service/${encodeURIComponent(id)}`,
+      { signal },
+    ),
   createService: (payload: ServicePayload) =>
     apiRequest<{ service: Service }>("/services", {
       method: "POST",

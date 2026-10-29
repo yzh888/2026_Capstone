@@ -19,7 +19,7 @@ vi.mock('../api/provider', () => ({ providerApi: { getPublic: async () => ({ pro
 vi.mock('../api/serviceRequests', () => ({ serviceRequestsApi: { get: vi.fn(), listQuotes: vi.fn(), acceptQuote: vi.fn(), rejectQuote: vi.fn() } }));
 vi.mock('../api/support', () => ({ supportApi: { listAll: vi.fn(), createConversation: vi.fn() } }));
 vi.mock('../api/bookings', () => ({ bookingsApi: { quote: vi.fn(), request: vi.fn(), provider: vi.fn(), locations: vi.fn(), all: vi.fn(), create: vi.fn() } }));
-const request = { id: 'r', customerId: 'c', rawQuery: 'Electrical work', status: 'quoted', locationId: 'l', preferredStartAt: '2035-01-10T00:00:00Z', preferredEndAt: '2035-01-10T01:00:00Z' } as ServiceRequest;
+const request = { id: 'r', customerId: 'c', rawQuery: 'Electrical work', status: 'quoted', locationId: 'l', location: { id: 'l', city: 'Sydney', district: 'Burwood', address: '1 Test Street, Burwood NSW' }, preferredStartAt: '2035-01-10T00:00:00Z', preferredEndAt: '2035-01-10T01:00:00Z' } as ServiceRequest;
 const pending = { id: 'q', serviceRequestId: 'r', providerId: 'p', amountMinor: 18000, currency: 'AUD', status: 'pending', expiresAt: null } as Quote;
 const accepted = { ...pending, status: 'accepted' } as Quote;
 beforeEach(() => {
@@ -141,7 +141,15 @@ it('ignores a draft belonging to a different account', async () => {
   mount('/customer/bookings/new?quoteId=q', { bookingDraft: { userId: 'other', quoteId: 'q', start: '2040-01-01T12:00', end: '', locationId: 'private' } });
   await screen.findByRole('button', { name: 'Submit Booking' });
   expect(screen.getByLabelText('Start time')).not.toHaveValue('2040-01-01T12:00');
-  expect(screen.getByLabelText('Service location')).toHaveValue('l');
+  expect(screen.getByLabelText('Service location')).toHaveValue('1 Test Street, Burwood NSW');
+  expect(screen.getByLabelText('Service location')).toHaveAttribute('readonly');
+});
+it('keeps the confirmed request location when restoring this account booking draft', async () => {
+  vi.mocked(bookingsApi.locations).mockResolvedValue([]);
+  mount('/customer/bookings/new?quoteId=q', { bookingDraft: { userId: 'c', quoteId: 'q', start: '2040-01-01T12:00', end: '2040-01-01T13:00', locationId: 'private' } });
+  await screen.findByRole('button', { name: 'Submit Booking' });
+  expect(screen.getByLabelText('Service location')).toHaveValue('1 Test Street, Burwood NSW');
+  expect(screen.getByLabelText('Service location')).toHaveAttribute('readonly');
 });
 it('locks a confirmed quote window, ignores saved draft times and sends the original quote ISO values', async () => {
   const startsAt = '2035-01-10T15:00:37.123+11:00', endsAt = '2035-01-10T18:00:52.456+11:00';

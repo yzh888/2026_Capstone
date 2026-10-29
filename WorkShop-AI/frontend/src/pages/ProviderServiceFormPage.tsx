@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { providerApi } from "../api/provider";
-import type { Category, ServiceDescriptionDraft, ServiceStatus } from "../types/api";
+import type { Category, ServiceDescriptionDraft, ServicePricingInput, ServiceStatus } from "../types/api";
 import { categoryLabel } from "../utils/category";
 import { userMessageText, type UserMessage } from "../utils/errors";
 import { focusFirstInvalid, invalidFieldProps, type FieldErrors } from "../utils/formValidation";
@@ -42,7 +42,24 @@ function validateService(form: Record<ServiceField | "currency", string>): Field
   return errors;
 }
 
-import { PricingDeclarationEditor } from "../components/quotes/PricingDeclarationEditor";
+const DEFAULT_PRICING: ServicePricingInput = {
+  priceKind: "fixed",
+  unit: "job",
+  inclusions: { labor: true, materials: false, tax: true, travel: true },
+};
+
+const PRICE_BASIS_OPTIONS = [
+  { value: "fixed-job", priceKind: "fixed", unit: "job" },
+  { value: "rate-hour", priceKind: "rate", unit: "hour" },
+  { value: "rate-item", priceKind: "rate", unit: "item" },
+  { value: "rate-square-metre", priceKind: "rate", unit: "square_metre" },
+  { value: "starting-job", priceKind: "starting", unit: "job" },
+] as const satisfies ReadonlyArray<{
+  value: string;
+  priceKind: ServicePricingInput["priceKind"];
+  unit: ServicePricingInput["unit"];
+}>;
+
 export function ProviderServiceFormPage() {
   const { t, i18n } = useTranslation();
   const { id } = useParams();
@@ -58,10 +75,12 @@ export function ProviderServiceFormPage() {
     status: "active" as ServiceStatus,
   });
   const [busy, setBusy] = useState(false),
+    [pricingLoading, setPricingLoading] = useState(Boolean(id)),
     [generating, setGenerating] = useState(false),
     [descriptionDraft, setDescriptionDraft] = useState<ServiceDescriptionDraft | null>(null),
     [error, setError] = useState<UserMessage | null>(null),
     [fieldErrors, setFieldErrors] = useState<FieldErrors<ServiceField>>({});
+  const [pricing, setPricing] = useState<ServicePricingInput>(() => structuredClone(DEFAULT_PRICING));
   const change = (field: ServiceField, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
@@ -76,10 +95,9 @@ export function ProviderServiceFormPage() {
       .listCategories()
       .then((r) => setCategories(r.categories))
       .catch((e) => setError({ error: e }));
-    if (id)
-      providerApi
-        .getService(id)
-        .then(({ service: s }) =>
+    if (id) {
+      Promise.all([providerApi.getService(id), providerApi.getServicePricing(id)])
+        .then(([{ service: s }, { pricing: declaration }]) => {
           setForm({
             categoryId: s.categoryId,
             title: s.title,
@@ -88,9 +106,21 @@ export function ProviderServiceFormPage() {
             currency: s.currency,
             skills: s.skills.join(", "),
             status: s.status,
-          }),
-        )
-        .catch((e) => setError({ error: e }));
+          });
+          if (declaration.details) {
+            setPricing({
+              priceKind: declaration.details.basis.price_kind,
+              unit: declaration.details.basis.unit,
+              inclusions: Object.fromEntries(
+                Object.entries(declaration.details.scope.inclusions)
+                  .map(([key, value]) => [key, value === "included"]),
+              ) as ServicePricingInput["inclusions"],
+            });
+          }
+        })
+        .catch((e) => setError({ error: e }))
+        .finally(() => setPricingLoading(false));
+    }
   }, [id]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -115,6 +145,7 @@ export function ProviderServiceFormPage() {
         currency: form.currency,
         skills,
         status: form.status,
+        pricing,
       };
       if (id) await providerApi.updateService(id, payload);
       else await providerApi.createService(payload);
@@ -268,6 +299,42 @@ export function ProviderServiceFormPage() {
               <span className="hint">{t("providerWorkspace.serviceForm.priceHint")}</span>
             </label>
             <FieldError inputId={SERVICE_FIELD_IDS.price} error={fieldErrors.price} />
+            <details className="service-pricing-details">
+              <summary>{t("providerWorkspace.serviceForm.priceDetails")}</summary>
+              <p className="hint">{t("providerWorkspace.serviceForm.priceDetailsHint")}</p>
+              <label>
+                {t("providerWorkspace.serviceForm.priceBasis")}
+                <select
+                  value={`${pricing.priceKind}-${pricing.unit}`}
+                  onChange={(event) => {
+                    const selected = PRICE_BASIS_OPTIONS.find((option) => option.value === event.target.value)!;
+                    setPricing((current) => ({ ...current, priceKind: selected.priceKind, unit: selected.unit }));
+                  }}
+                >
+                  {PRICE_BASIS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {t(`providerWorkspace.serviceForm.priceBasisOptions.${option.value}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <fieldset>
+                <legend>{t("providerWorkspace.serviceForm.priceIncludes")}</legend>
+                {(["labor", "materials", "tax", "travel"] as const).map((item) => (
+                  <label className="service-pricing-inclusion" key={item}>
+                    <input
+                      type="checkbox"
+                      checked={pricing.inclusions[item]}
+                      onChange={(event) => setPricing((current) => ({
+                        ...current,
+                        inclusions: { ...current.inclusions, [item]: event.target.checked },
+                      }))}
+                    />
+                    {t(`providerWorkspace.serviceForm.inclusions.${item}`)}
+                  </label>
+                ))}
+              </fieldset>
+            </details>
             <label>
               {t("providerWorkspace.serviceForm.skills")} <span className="hint">{t("providerWorkspace.serviceForm.skillsHint")}</span>
               <input
@@ -294,13 +361,12 @@ export function ProviderServiceFormPage() {
               <Link className="secondary-action" to="/provider/services">
                 {t("providerWorkspace.serviceForm.cancel")}
               </Link>
-              <button className="primary" disabled={busy}>
+              <button className="primary" disabled={busy || pricingLoading}>
                 {busy ? t("providerWorkspace.common.saving") : t("providerWorkspace.serviceForm.save")}
               </button>
             </div>
           </form>
         </section>
-        {id && <PricingDeclarationEditor kind="service" id={id} />}
       </div>
     </main>
   );

@@ -151,6 +151,23 @@
     "discardDraft": "Discard draft",
     "pricePlaceholder": "e.g. 1500",
     "priceHint": "Customers see this price in the currency you choose.",
+    "priceDetails": "Price details (optional)",
+    "priceDetailsHint": "Defaults are already selected. Open this only when your price works differently.",
+    "priceBasis": "How is this price charged?",
+    "priceBasisOptions": {
+      "fixed-job": "Fixed price for the whole job",
+      "rate-hour": "Per hour",
+      "rate-item": "Per item",
+      "rate-square-metre": "Per square metre",
+      "starting-job": "Starting price for the whole job"
+    },
+    "priceIncludes": "This price includes",
+    "inclusions": {
+      "labor": "Labour",
+      "materials": "Materials",
+      "tax": "Tax",
+      "travel": "Travel / call-out"
+    },
     "skills": "Skills",
     "skillsHint": "Separate with commas",
     "skillsPlaceholder": "Repairs, Installation",

@@ -8,6 +8,7 @@ const {
   timeSchema,
   uuidSchema,
 } = require('./common.validators');
+const { servicePricingInputSchema } = require('../pricing/service-pricing');
 
 const serviceStatuses = ['draft', 'active', 'inactive', 'archived'];
 const timezoneSchema = z
@@ -37,6 +38,7 @@ const serviceFields = {
   currency: supportedCurrencySchema.optional(),
   skills: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
   status: z.enum(serviceStatuses).optional(),
+  pricing: servicePricingInputSchema.optional(),
 };
 const createServiceBodySchema = z.object(serviceFields).strict();
 const generateServiceDescriptionBodySchema = z

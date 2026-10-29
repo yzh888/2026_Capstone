@@ -8,10 +8,8 @@ import { regionCurrency } from '../utils/currencies';
 import { ProviderServiceFormPage } from './ProviderServiceFormPage';
 
 vi.mock('../api/provider', () => ({
-  providerApi: { listCategories: vi.fn(), getService: vi.fn(), createService: vi.fn(), updateService: vi.fn(), generateServiceDescription: vi.fn() },
+  providerApi: { listCategories: vi.fn(), getService: vi.fn(), getServicePricing: vi.fn(), createService: vi.fn(), updateService: vi.fn(), generateServiceDescription: vi.fn() },
 }));
-
-vi.mock('../components/quotes/PricingDeclarationEditor', () => ({ PricingDeclarationEditor: () => null }));
 
 // The default currency follows the device region; tests pin it so they do not depend on the machine.
 vi.mock('../utils/currencies', async (importOriginal) => ({
@@ -25,6 +23,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('tr');
   vi.mocked(regionCurrency).mockReturnValue('TRY');
   vi.mocked(providerApi.listCategories).mockResolvedValue({ categories: [] } as never);
+  vi.mocked(providerApi.getServicePricing).mockResolvedValue({ pricing: { details: null } });
 });
 
 afterEach(async () => {
@@ -119,7 +118,34 @@ describe('ProviderServiceFormPage currency', () => {
     await userEvent.type(screen.getByLabelText(/^Price \(TRY\)/), '1800.5');
     await userEvent.click(screen.getByRole('button', { name: 'Save service' }));
 
-    expect(providerApi.createService).toHaveBeenCalledWith(expect.objectContaining({ priceMinor: 180050, currency: 'TRY' }));
+    expect(providerApi.createService).toHaveBeenCalledWith(expect.objectContaining({
+      priceMinor: 180050,
+      currency: 'TRY',
+      pricing: {
+        priceKind: 'fixed', unit: 'job',
+        inclusions: { labor: true, materials: false, tax: true, travel: true },
+      },
+    }));
+  });
+
+  it('keeps price details optional and submits a changed choice only when the provider edits it', async () => {
+    render(<MemoryRouter><ProviderServiceFormPage /></MemoryRouter>);
+    await fillRequiredFields();
+    await userEvent.type(screen.getByLabelText(/^Price \(TRY\)/), '100');
+
+    const summary = screen.getByText('Price details (optional)');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    await userEvent.click(summary);
+    await userEvent.selectOptions(screen.getByLabelText('How is this price charged?'), 'rate-hour');
+    await userEvent.click(screen.getByLabelText('Materials'));
+    await userEvent.click(screen.getByRole('button', { name: 'Save service' }));
+
+    expect(providerApi.createService).toHaveBeenCalledWith(expect.objectContaining({
+      pricing: {
+        priceKind: 'rate', unit: 'hour',
+        inclusions: { labor: true, materials: true, tax: true, travel: true },
+      },
+    }));
   });
 
   it('uses whole units for a zero-decimal currency', async () => {
@@ -146,6 +172,10 @@ describe('ProviderServiceFormPage currency', () => {
         priceMinor: 12345, currency: 'AUD', skills: [], status: 'active',
       },
     } as never);
+    vi.mocked(providerApi.getServicePricing).mockResolvedValue({ pricing: { details: {
+      basis: { price_kind: 'rate', unit: 'hour', quantity: '1' },
+      scope: { inclusions: { labor: 'included', materials: 'included', tax: 'excluded', travel: 'excluded' } },
+    } } });
     render(
       <MemoryRouter initialEntries={['/provider/services/service-1/edit']}>
         <Routes><Route path="/provider/services/:id/edit" element={<ProviderServiceFormPage />} /></Routes>
@@ -156,6 +186,12 @@ describe('ProviderServiceFormPage currency', () => {
     expect(screen.getByLabelText('Currency')).toHaveValue('AUD');
     await userEvent.click(screen.getByRole('button', { name: 'Save service' }));
 
-    expect(providerApi.updateService).toHaveBeenCalledWith('service-1', expect.objectContaining({ priceMinor: 12345, currency: 'AUD' }));
+    expect(providerApi.updateService).toHaveBeenCalledWith('service-1', expect.objectContaining({
+      priceMinor: 12345, currency: 'AUD',
+      pricing: {
+        priceKind: 'rate', unit: 'hour',
+        inclusions: { labor: true, materials: true, tax: false, travel: false },
+      },
+    }));
   });
 });

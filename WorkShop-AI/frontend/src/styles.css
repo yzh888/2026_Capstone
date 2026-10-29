@@ -1356,6 +1356,28 @@ select {
   background: #fff;
   color: #17212b;
 }
+.service-pricing-details fieldset {
+  border: 1px solid #356c63;
+  border-radius: 9px;
+  padding: 16px 20px;
+}
+
+.service-pricing-details legend {
+  padding: 0 8px;
+  color: #356c63;
+  font-weight: 700;
+}
+
+.service-pricing-inclusion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.service-pricing-inclusion input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
 .ai-description-draft {
   margin-top: 12px;
   padding: 18px;

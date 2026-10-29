@@ -4,8 +4,10 @@ const { serverConfig } = require('../config/env');
 const marketplaceRepository = require('../repositories/marketplace.repository');
 const providerRepository = require('../repositories/provider.repository');
 const supportRepository = require('../repositories/support.repository');
+const stripePaymentRepository = require('../repositories/stripe-payment.repository');
 const workflowRepository = require('../repositories/workflow.repository');
 const { AppError } = require('../utils/app-error');
+const pricingDeclarationRepository = require('../pricing/declaration.repository');
 const { assertProviderSlot } = require('./booking-availability.service');
 const { paginationMeta } = require('../validators/common.validators');
 const { recordInteraction } = require('./interaction.service');
@@ -709,6 +711,19 @@ async function createQuote(requestId, userId, quote) {
       }
 
       const window = await validateQuoteWindow(provider.id, quote, serviceRequest, client);
+      const inheritedServiceId = quote.serviceId || serviceRequest.serviceId;
+      let inheritedPricing = null;
+      if (inheritedServiceId) {
+        const source = await pricingDeclarationRepository.readSource(
+          'service', inheritedServiceId, userId, client, { provider: true, lock: true },
+        );
+        const details = pricingDeclarationRepository.currentDeclaration(source);
+        if (details && source.review_status !== 'rejected'
+          && source.category_id === serviceRequest.categoryId
+          && details.currency.code === (quote.currency || serviceRequest.currency)) {
+          inheritedPricing = details;
+        }
+      }
       const result = await workflowRepository.createQuote(
         requestId,
         provider.id,
@@ -720,6 +735,15 @@ async function createQuote(requestId, userId, quote) {
         },
         client,
       );
+
+      if (inheritedPricing) {
+        await pricingDeclarationRepository.declare('quote', {
+          id: result.id,
+          category_id: serviceRequest.categoryId,
+          amount_minor: String(result.amountMinor),
+          currency: result.currency,
+        }, userId, inheritedPricing, client);
+      }
 
       if (serviceRequest.providerResponseStatus === 'needs_information') {
         await workflowRepository.resetProviderResponseToPending(
@@ -1566,6 +1590,14 @@ async function updateBooking(id, userId, roles, { status }) {
 
   // The booking, its request and its quotes change together or not at all.
   const updated = await withTransaction(async (client) => {
+    if (status === 'in_progress'
+      && !(await stripePaymentRepository.hasSucceededPayment(booking.id, client))) {
+      throw new AppError(
+        409,
+        'BOOKING_PAYMENT_REQUIRED',
+        'The booking must be paid before the service can start.',
+      );
+    }
     const result = await workflowRepository.updateBookingStatus(id, status, client);
     if (status === 'cancelled') {
       await workflowRepository.setServiceRequestStatus(
