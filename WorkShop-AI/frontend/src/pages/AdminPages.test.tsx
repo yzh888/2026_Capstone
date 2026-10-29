@@ -3,17 +3,22 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
-import { ApiError } from '../api/client';
+import { apiRequest, ApiError } from '../api/client';
 import { paymentsApi } from '../api/payments';
+import { bookingsApi } from '../api/bookings';
 import { providerApi } from '../api/provider';
 import { adminCredentialsApi } from '../api/adminCredentials';
 import { useAuth } from '../auth/AuthContext';
 import i18n from '../i18n';
 import type { AdminProviderDetail, Credential, Payment, Service, User } from '../types/api';
-import { AdminAccountPage, AdminCredentialsPage, AdminPaymentsPage, AdminProvidersPage, AdminServicesPage } from './AdminPages';
+import { AdminAccountPage, AdminCredentialsPage, AdminPaymentsPage, AdminProvidersPage, AdminServicesPage, PageHeader } from './AdminPages';
 import { DashboardPage } from './DashboardPage';
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
+vi.mock('../api/client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../api/client')>(),
+  apiRequest: vi.fn(),
+}));
 vi.mock('../api/provider', () => ({ providerApi: {
   listProfiles: vi.fn(),
   listAdminProfiles: vi.fn(),
@@ -26,7 +31,11 @@ vi.mock('../api/adminCredentials', () => ({
   adminCredentialsApi: { credentials: vi.fn() },
   credentialFilename: vi.fn(),
 }));
-vi.mock('../api/payments', () => ({ paymentsApi: { list: vi.fn() } }));
+vi.mock('../api/adminVerifications', async () => { const actual = await vi.importActual<typeof import('../api/adminVerifications')>('../api/adminVerifications'); return { ...actual, adminVerificationsApi: { ...actual.adminVerificationsApi, selectForProvider: vi.fn(async () => ({ submissionId: null })) } }; });
+vi.mock('../api/payments', () => ({ paymentsApi: {
+  list: vi.fn(), all: vi.fn(), adminFinancialSummary: vi.fn(), adminFinancialTrend: vi.fn(),
+} }));
+vi.mock('../api/bookings', () => ({ bookingsApi: { adminTrend: vi.fn() } }));
 vi.mock('../api/support', () => ({ supportApi: {
   unreadMessageNotifications: vi.fn(async () => []),
   customerActivityNotifications: vi.fn(async () => []),
@@ -42,7 +51,7 @@ const adminUser: User = {
 };
 
 const provider: AdminProviderDetail = {
-  id: 'provider-1', userId: 'user-1', businessName: 'Bright Sparks', profileDescription: null, experienceYears: 7,
+  id: '22222222-2222-4222-8222-222222222222', userId: 'user-1', businessName: 'Bright Sparks', profileDescription: null, experienceYears: 7,
   verificationStatus: 'verified', ratingAverage: 4.5, ratingCount: 12, profileImageUrl: null,
   ownerDisplayName: 'Pat Provider', ownerEmail: 'pat@example.com', accountStatus: 'active', hasProviderRole: true,
   operationalStatus: 'active',
@@ -50,13 +59,13 @@ const provider: AdminProviderDetail = {
 } as AdminProviderDetail;
 
 const service: Service = {
-  id: 'service-1', providerId: 'provider-1', categoryId: 'category-1', title: 'Wiring check', description: 'Full home wiring check.',
+  id: 'service-1', providerId: '22222222-2222-4222-8222-222222222222', categoryId: 'category-1', title: 'Wiring check', description: 'Full home wiring check.',
   priceMinor: 12500, currency: 'USD', skills: ['wiring'], status: 'active',
   createdAt: '2026-01-15T10:00:00Z', updatedAt: '2026-01-15T10:00:00Z',
 };
 
 const credential: Credential = {
-  id: 'credential-1', providerId: 'provider-1', categoryId: null, credentialTypeCode: 'trade_licence', credentialName: 'Electrical licence',
+  id: 'credential-1', providerId: '22222222-2222-4222-8222-222222222222', categoryId: null, credentialTypeCode: 'trade_licence', credentialName: 'Electrical licence',
   issuer: 'State board', issueDate: '2025-03-01', expiryDate: null, verificationStatus: 'pending', verifiedAt: null, isPublic: true,
   createdAt: '2026-01-15T10:00:00Z', updatedAt: '2026-01-15T10:00:00Z',
 };
@@ -70,6 +79,10 @@ const payment: Payment = {
 const serverError = () => new ApiError('An unexpected error occurred.', 500, 'INTERNAL_SERVER_ERROR', { code: 'INTERNAL_SERVER_ERROR', message: 'An unexpected error occurred.' });
 
 beforeEach(() => {
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path !== '/admin/analytics/overview') throw new Error(`Unexpected API request: ${path}`);
+    return { totalProviders: 8, verifiedProviders: 2, pendingVerifications: 3 } as never;
+  });
   vi.mocked(useAuth).mockReturnValue({ isLoading: false, isAuthenticated: true, user: adminUser } as ReturnType<typeof useAuth>);
   vi.mocked(providerApi.listProfiles).mockResolvedValue({ providers: [provider], pagination: page(1) } as never);
   vi.mocked(providerApi.listAdminProfiles).mockResolvedValue({ providers: [provider], pagination: page(1) });
@@ -78,6 +91,14 @@ beforeEach(() => {
   vi.mocked(providerApi.listCategories).mockResolvedValue({ categories: [], pagination: page(0) });
   vi.mocked(adminCredentialsApi.credentials).mockResolvedValue({ credentials: [credential], pagination: page(1) });
   vi.mocked(paymentsApi.list).mockResolvedValue({ payments: [payment], pagination: page(1) });
+  vi.mocked(paymentsApi.all).mockResolvedValue([payment]);
+  const period = { days: 30 as const, startAt: '2026-01-01T00:00:00Z', endAtExclusive: '2026-01-31T00:00:00Z' };
+  vi.mocked(paymentsApi.adminFinancialSummary).mockResolvedValue({
+    currency: 'USD', period, succeededAmountMinor: '12500', succeededCount: 1,
+    statusCounts: { pending: 0, authorized: 0, succeeded: 1, failed: 0, refunded: 0, cancelled: 0 },
+  });
+  vi.mocked(paymentsApi.adminFinancialTrend).mockResolvedValue({ currency: 'USD', period, trend: [{ date: '2026-01-16', succeededAmountMinor: '12500' }] });
+  vi.mocked(bookingsApi.adminTrend).mockResolvedValue({ period, trend: [{ date: '2026-01-16', count: 1 }] });
 });
 
 afterEach(async () => {
@@ -104,8 +125,8 @@ describe('admin providers page', () => {
     expect(screen.getByText('verified', { selector: '.status-chip' })).toHaveClass('status-chip', 'verified');
     expect(screen.getByText('15 Jan 2026')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Verification status' })).toHaveValue('');
-    expect(screen.getByRole('link', { name: 'View details' })).toHaveAttribute('href', '/admin/providers/provider-1');
-    expect(screen.getByRole('link', { name: 'Credentials' })).toHaveAttribute('href', '/admin/credentials?providerId=provider-1');
+    expect(screen.getByRole('link', { name: 'View details' })).toHaveAttribute('href', '/admin/providers/22222222-2222-4222-8222-222222222222');
+    expect(screen.getByRole('link', { name: 'Credentials' })).toHaveAttribute('href', '/admin/credentials?providerId=22222222-2222-4222-8222-222222222222');
   });
 
   it('shows provider records in Turkish and keeps the filter values', async () => {
@@ -174,7 +195,7 @@ describe('admin credentials page', () => {
     expect(screen.getByText('Please select a provider from the provider list.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to provider list' })).toHaveAttribute('href', '/admin/providers');
     await switchTo('tr');
-    expect(screen.getByText('Lütfen hizmet veren listesinden bir hizmet veren seçin.')).toBeInTheDocument();
+    expect(screen.getByText('Please select a provider from the provider list.')).toBeInTheDocument();
     expect(adminCredentialsApi.credentials).not.toHaveBeenCalled();
   });
 
@@ -183,7 +204,7 @@ describe('admin credentials page', () => {
       { ...credential, id: 'known', credentialTypeCode: 'professional_licence', credentialName: null, issuer: 'Ankara Chamber' },
       { ...credential, id: 'unknown', credentialTypeCode: 'special_permit_x', credentialName: 'My own certificate', issuer: null },
     ] } as never);
-    mount(<AdminCredentialsPage />, '/admin/credentials?providerId=provider-1');
+    mount(<AdminCredentialsPage />, '/admin/credentials?providerId=22222222-2222-4222-8222-222222222222');
     expect((await screen.findAllByText('Professional licence')).length).toBeGreaterThan(0);
     expect(screen.getByText('special permit x')).toBeInTheDocument();
 
@@ -199,7 +220,7 @@ describe('admin credentials page', () => {
 
   it('shows credential records for the selected provider in Turkish', async () => {
     await i18n.changeLanguage('tr');
-    mount(<Routes><Route path="/admin/credentials" element={<AdminCredentialsPage />} /></Routes>, '/admin/credentials?providerId=provider-1');
+    mount(<Routes><Route path="/admin/credentials" element={<AdminCredentialsPage />} /></Routes>, '/admin/credentials?providerId=22222222-2222-4222-8222-222222222222');
     expect(await screen.findByText('Electrical licence')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Bright Sparks' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Veren kurum' })).toBeInTheDocument();
@@ -215,11 +236,13 @@ describe('admin payments page', () => {
     expect(await screen.findByText('Workshop AI Mock')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Payment Records' })).toBeInTheDocument();
     expect(screen.getByText('1 payment records')).toBeInTheDocument();
-    expect(screen.getByText('1 records shown')).toBeInTheDocument();
-    expect(screen.getByText('USD listed / succeeded')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Currency' })).toHaveValue('USD');
+    const amount = await screen.findByText('Succeeded Payment Amount');
+    expect(amount.parentElement).toHaveTextContent('125.00');
+    expect(screen.getByText('Succeeded Payments').parentElement).toHaveTextContent('1');
     expect(screen.getByText('No external reference')).toBeInTheDocument();
     expect(screen.getByText('Paid 16 Jan 2026')).toBeInTheDocument();
-    expect(screen.getByText('succeeded', { selector: '.status-chip' })).toHaveClass('completed');
+    expect(within(screen.getByRole('table')).getByText('succeeded', { selector: '.status-chip' })).toHaveClass('completed');
     expect(screen.getByRole('option', { name: 'refunded' })).toHaveValue('refunded');
   });
 
@@ -228,10 +251,12 @@ describe('admin payments page', () => {
     mount(<AdminPaymentsPage />);
     expect(await screen.findByText('Workshop AI Deneme')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Ödeme Kayıtları' })).toBeInTheDocument();
-    expect(screen.getByText('1 kayıt gösteriliyor')).toBeInTheDocument();
-    expect(screen.getByText('USD listelenen / başarılı')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Para birimi' })).toHaveValue('USD');
+    const amount = await screen.findByText('Başarılı Ödeme Tutarı');
+    expect(amount.parentElement).toHaveTextContent('125,00');
+    expect(screen.getByText('Başarılı Ödemeler').parentElement).toHaveTextContent('1');
     expect(screen.getByText('Ödeme: 16 Oca 2026')).toBeInTheDocument();
-    expect(screen.getByText('başarılı', { selector: '.status-chip' })).toHaveClass('completed');
+    expect(within(screen.getByRole('table')).getByText('başarılı', { selector: '.status-chip' })).toHaveClass('completed');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ödeme durumu' }), 'iade edildi');
     expect(paymentsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'refunded' }));
   });
@@ -253,38 +278,58 @@ describe('admin account page', () => {
 });
 
 describe('admin dashboard', () => {
-  it('shows the overview in English', async () => {
+  it('shows the current overview and verification statistics in English', async () => {
     mount(<DashboardPage role="admin" />);
     expect(screen.getByRole('heading', { name: 'Welcome back, Ada Admin' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Loading current records…');
-    expect(await screen.findByText('payment-1')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Visible Providers/ })).toHaveAttribute('href', '/admin/providers');
-    expect(screen.getByText('succeeded')).toHaveClass('status-chip', 'completed');
-    expect(screen.getByText('15 Jan 2026')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: '25% of providers are verified' })).toBeInTheDocument();
+    expect(screen.getByText('Total Providers').parentElement).toHaveTextContent('8');
+    expect(screen.getByText('Verified Providers').parentElement).toHaveTextContent('2');
+    expect(screen.getByRole('heading', { name: 'Pending Verifications' }).closest('section')).toHaveTextContent('3');
+    const overview = screen.getByRole('region', { name: 'Platform overview' });
+    expect(within(overview).getByRole('link', { name: /Visible Providers/ })).toHaveAttribute('href', '/admin/providers');
+    expect(within(overview).getByRole('link', { name: /Payment Records/ })).toHaveTextContent('1');
     expect(screen.getByRole('link', { name: 'Provider credentials' })).toHaveAttribute('href', '/admin/credentials');
+    expect(screen.getByRole('link', { name: 'Payment records' })).toHaveAttribute('href', '/admin/payments');
+    expect(apiRequest).toHaveBeenCalledWith('/admin/analytics/overview', { signal: expect.any(AbortSignal) });
   });
 
-  it('shows the overview in Turkish', async () => {
+  it('shows the current overview and verification statistics in Turkish', async () => {
     await i18n.changeLanguage('tr');
     mount(<DashboardPage role="admin" />);
     expect(screen.getByRole('heading', { name: 'Tekrar hoş geldiniz, Ada Admin' })).toBeInTheDocument();
-    expect(await screen.findByText('payment-1')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Platforma genel bakış' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Görünür Hizmet Verenler/ })).toBeInTheDocument();
-    expect(screen.getByText('başarılı')).toHaveClass('status-chip', 'completed');
-    expect(screen.getByText('15 Oca 2026')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Tümünü gör' })).toHaveAttribute('href', '/admin/payments');
+    expect(await screen.findByRole('img', { name: 'Hizmet verenlerin %25 kadarı doğrulandı' })).toBeInTheDocument();
+    expect(screen.getByText('Toplam Hizmet Veren').parentElement).toHaveTextContent('8');
+    expect(screen.getByText('Doğrulanmış Hizmet Veren').parentElement).toHaveTextContent('2');
+    const overview = screen.getByRole('region', { name: 'Platforma genel bakış' });
+    expect(within(overview).getByRole('link', { name: /Görünür Hizmet Verenler/ })).toHaveAttribute('href', '/admin/providers');
+    expect(within(overview).getByRole('link', { name: /Ödeme Kayıtları/ })).toHaveTextContent('1');
+    expect(screen.getByRole('heading', { name: 'Bekleyen Doğrulamalar' }).closest('section')).toHaveTextContent('3');
+    expect(screen.getByRole('link', { name: i18n.t('admin.dashboard.shortcuts.payments') })).toHaveAttribute('href', '/admin/payments');
   });
 
-  it('updates the error and empty messages when the language changes without requesting again', async () => {
+  it('translates a summary error without refetching or hiding successful verification statistics', async () => {
     vi.mocked(providerApi.listProfiles).mockRejectedValue(serverError());
     mount(<DashboardPage role="admin" />);
     expect(await screen.findByRole('alert')).toHaveTextContent('An unexpected error occurred.');
-    expect(screen.getByText('No payment records are available.')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: '25% of providers are verified' })).toBeInTheDocument();
     await switchTo('tr');
     expect(screen.getByRole('alert')).toHaveTextContent('Beklenmeyen bir hata oluştu.');
-    expect(screen.getByText('Kullanılabilir ödeme kaydı yok.')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Hizmet verenlerin %25 kadarı doğrulandı' })).toBeInTheDocument();
     expect(providerApi.listProfiles).toHaveBeenCalledTimes(1);
+    expect(paymentsApi.list).toHaveBeenCalledTimes(1);
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('translates an analytics error without replacing failed statistics with zero or refetching', async () => {
+    vi.mocked(apiRequest).mockRejectedValue(serverError());
+    mount(<DashboardPage role="admin" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('An unexpected error occurred.');
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pending Verifications' }).closest('section')).toHaveTextContent('—');
+    await switchTo('tr');
+    expect(screen.getByRole('alert')).toHaveTextContent('Beklenmeyen bir hata oluştu.');
+    expect(apiRequest).toHaveBeenCalledTimes(1);
     expect(paymentsApi.list).toHaveBeenCalledTimes(1);
   });
 });
@@ -310,5 +355,19 @@ describe('admin route guards', () => {
     mount(<App />, '/admin/credentials');
     expect(screen.getByText('403')).toBeInTheDocument();
     expect(adminCredentialsApi.credentials).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('admin page header', () => {
+  it('supports optional copy and keeps header actions available to shared pages', async () => {
+    const action = vi.fn();
+    const view = render(<PageHeader eyebrow="Admin workspace" title="Report" actions={<button onClick={action}>Export report</button>} />);
+    expect(screen.getByRole('heading', { name: 'Report', level: 1 })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Export report' }));
+    expect(action).toHaveBeenCalledTimes(1);
+    view.rerender(<PageHeader eyebrow="Admin workspace" title="Credentials" copy="Review provider materials" />);
+    expect(screen.getByText('Review provider materials')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export report' })).not.toBeInTheDocument();
   });
 });

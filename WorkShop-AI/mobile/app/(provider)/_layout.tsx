@@ -1,30 +1,36 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Tabs } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { Platform, useWindowDimensions } from 'react-native';
+import { ProviderTourBarBoundary, ProviderTourTabButton } from '@/src/components/onboarding/ProviderTourFrame';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HapticTab } from '@/components/haptic-tab';
 import { providerNavigationStyles as styles } from '@/src/styles/provider/navigation';
 import { colors, spacing } from '@/src/theme';
 import { useSupport } from '@/src/context/SupportContext';
+import { ProviderTour } from '@/src/components/onboarding/ProviderTour';
 
 export default function ProviderTabLayout() {
   const { unreadActivityCount, unreadMessageCount } = useSupport();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, spacing.xs);
-  const tabBarHeight = 58 + bottomInset;
+  const { fontScale } = useWindowDimensions();
+  const labelSpace = Platform.OS === 'web' ? 0 : Math.max(0, fontScale - 1) * 24;
+  const tabBarHeight = 58 + bottomInset + labelSpace;
   const tabBarBottomOffset = Math.max(insets.bottom, spacing.sm);
 
   return (
-    <Tabs
+    <ProviderTour><Tabs
       screenOptions={{
         headerShown: false,
         sceneStyle: styles.scene,
         tabBarActiveBackgroundColor: colors.primarySoft,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
-        tabBarButton: HapticTab,
+        tabBarButton: Platform.OS === 'web' ? HapticTab : ProviderTourTabButton,
+        tabBarBackground: Platform.OS === 'web' ? undefined : () => <ProviderTourBarBoundary />,
         tabBarBadgeStyle: { backgroundColor: colors.accent, color: colors.white, fontSize: 9 },
         tabBarHideOnKeyboard: true,
         tabBarItemStyle: styles.item,
@@ -102,6 +108,6 @@ export default function ProviderTabLayout() {
       />
       <Tabs.Screen name="availability" options={{ href: null }} />
       <Tabs.Screen name="notifications" options={{ href: null }} />
-    </Tabs>
+    </Tabs></ProviderTour>
   );
 }

@@ -365,3 +365,6 @@ export async function restoreSession(tokens: AuthTokens): Promise<AuthSession> {
     return authApi.refresh(tokens.refreshToken);
   }
 }
+
+// Used by the provider workspace cache to isolate retained data by account.
+export function currentApiAccountId() { return tokenStore?.getAccountId() ?? null; }

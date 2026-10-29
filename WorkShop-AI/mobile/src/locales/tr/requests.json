@@ -75,8 +75,10 @@
     "loadError": "Talepleriniz yüklenemedi",
     "noMatchTitle": "Bu durumla eşleşen talep yok",
     "noMatchBody": "Taleplerinizi görmek için başka bir durum seçin.",
-    "emptyTitle": "Henüz teklif talebi yok",
-    "emptyBody": "Bir hizmet arayın ve ilk talebinizi gönderin.",
+    "emptyPageTitle": "Bu sayfada talep yok",
+    "emptyPageBody": "Taleplerinizi görmek için listeyi yenileyin.",
+    "emptyTitle": "Bu görünümde hizmet talebi yok",
+    "emptyBody": "Bir hizmet bulun ve teklif isteyin veya rezervasyon yapılmış talepler için Rezervasyonlar bölümüne bakın.",
     "searchServices": "Hizmet ara",
     "viewRequest": "Talebi görüntüle →"
   },

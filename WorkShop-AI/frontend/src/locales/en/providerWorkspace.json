@@ -133,5 +133,35 @@
     "listingStatus": "Listing status",
     "cancel": "Cancel",
     "save": "Save service"
+  },
+  "tour": {
+    "replay": "Take a quick tour",
+    "eyebrow": "Your provider workspace",
+    "close": "Close provider tour",
+    "skip": "Skip tour",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Finish",
+    "position": "Step {{current}} of 4",
+    "profile": {
+      "location": "Account / Profile",
+      "title": "Make yourself at home",
+      "copy": "This is your business profile. Add your details, photos and certificates here whenever you are ready. There is nothing to fill in during this tour."
+    },
+    "services": {
+      "location": "Account / Services",
+      "title": "Show what you offer",
+      "copy": "Create your services here, with a description and price so customers know how you can help. For now, just take a look around."
+    },
+    "hours": {
+      "location": "Account / Working hours",
+      "title": "Set your usual hours",
+      "copy": "This is where you choose your regular working days and times. You can set or change them later — no need to save anything now."
+    },
+    "overview": {
+      "location": "Dashboard / Overview",
+      "title": "Your workspace at a glance",
+      "copy": "You are back at your dashboard. Keep an eye on your business overview, requests and bookings here. You are ready to explore."
+    }
   }
 }

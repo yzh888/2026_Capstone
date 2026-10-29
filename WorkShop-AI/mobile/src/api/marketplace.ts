@@ -55,6 +55,11 @@ export const marketplaceApi = {
       `/providers/${providerId}/reviews?limit=10`,
       signal,
     ),
+  resolveLocation: (selectionToken: string, signal?: AbortSignal) =>
+    apiClient.post<{ location: Location; created: boolean }>('/locations/resolve', {
+      body: { selectionToken },
+      signal,
+    }),
   locations: (signal?: AbortSignal) =>
     publicGet<{ locations: Location[]; pagination: Pagination }>(
       '/locations?limit=100',

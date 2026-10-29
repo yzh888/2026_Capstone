@@ -4,18 +4,18 @@ import i18n from '../i18n';
 import { adminCredentialsApi, credentialFilename, type AdminCredential } from '../api/adminCredentials';
 import { ApiError } from '../api/client';
 import { Modal } from '../components/Modal';
-import { messageForError } from '../utils/errors';
 
 function fileError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 404) return i18n.t('admin.credentialFile.missing');
     if (error.status === 403) return i18n.t('admin.credentialFile.forbidden');
     if (error.status === 401) return i18n.t('admin.credentialFile.expired');
+    if (error.status === 429) return i18n.t('admin.credentialFile.rateLimited');
   }
-  return messageForError(error);
+  return 'Unable to load this file. Check your connection and try again.';
 }
 
-export function AdminCredentialFile({ providerId, credential }: { providerId: string; credential: AdminCredential }) {
+export function AdminCredentialFile({ providerId, credential }: { providerId: string; credential: Pick<AdminCredential, 'id' | 'credentialName' | 'credentialTypeCode' | 'originalFilename'> }) {
   const { t } = useTranslation();
   const credentialName = credential.credentialName || credential.credentialTypeCode;
   const [open, setOpen] = useState(false);
