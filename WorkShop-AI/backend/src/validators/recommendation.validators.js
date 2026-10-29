@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { supportedCurrencySchema } = require('./common.validators');
 
 const dateSchema = z
   .string()
@@ -51,6 +52,9 @@ const recommendationBodySchema = z
 
     budgetMinMinor: optionalMoneySchema,
     budgetMaxMinor: optionalMoneySchema,
+    // Currency of the budget. Only services in this currency are ranked when a
+    // budget is given; defaults to TRY.
+    currency: supportedCurrencySchema.optional(),
 
     preferredDate: dateSchema.optional().nullable(),
     preferredTime: preferredTimeSchema.optional().nullable(),

@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { isSupportedCurrency } = require('../utils/currency');
 
 const uuidSchema = z.string().uuid();
 const moneyMinorSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -8,6 +9,8 @@ const currencySchema = z
   .trim()
   .regex(/^[A-Za-z]{3}$/, 'Use a three-letter currency code.')
   .transform((value) => value.toUpperCase());
+// Service prices and price comparisons are limited to the Stripe-supported list in utils/currency.js.
+const supportedCurrencySchema = currencySchema.refine(isSupportedCurrency, 'Use a supported currency code.');
 const dateTimeSchema = z.string().datetime({ offset: true });
 const dateSchema = z
   .string()
@@ -51,6 +54,7 @@ module.exports = {
   paginatedQuery,
   paginationMeta,
   positiveMoneyMinorSchema,
+  supportedCurrencySchema,
   timeSchema,
   uuidSchema,
 };

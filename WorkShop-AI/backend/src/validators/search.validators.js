@@ -1,8 +1,8 @@
 const { z } = require('zod');
 const {
   dateSchema,
-  moneyMinorSchema,
   paginatedQuery,
+  supportedCurrencySchema,
   timeSchema,
   uuidSchema,
 } = require('./common.validators');
@@ -15,14 +15,21 @@ const sortOptions = ['newest', 'price_asc', 'price_desc', 'rating_desc', 'distan
 
 // GET /api/v1/search query contract.
 // Kept intentionally simple for the MVP: plain filters + one combined sort, no relevance scoring yet.
+// Query-string values arrive as text, so the minor-unit amounts are coerced
+// the same way lat/lng/minRating are.
+const queryMoneyMinorSchema = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+
 const searchQuerySchema = paginatedQuery({
   q: z.string().trim().min(1).max(200).optional(), // free-text input for the NL search prototype
   categoryId: uuidSchema.optional(),
   lat: z.coerce.number().min(-90).max(90).optional(),
   lng: z.coerce.number().min(-180).max(180).optional(),
   radiusKm: z.coerce.number().positive().max(10_000).optional(),
-  minPrice: moneyMinorSchema.optional(),
-  maxPrice: moneyMinorSchema.optional(),
+  minPrice: queryMoneyMinorSchema.optional(),
+  maxPrice: queryMoneyMinorSchema.optional(),
+  // Amounts are only compared within one currency: minPrice/maxPrice apply to
+  // services in this currency, and price sorts list it first. Defaults to TRY.
+  currency: supportedCurrencySchema.optional(),
   minRating: z.coerce.number().min(0).max(5).optional(),
   availableOn: dateSchema.optional(),
   availableTime: timeSchema.optional(),

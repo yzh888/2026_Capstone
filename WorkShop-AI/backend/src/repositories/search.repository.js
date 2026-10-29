@@ -1,5 +1,6 @@
 const { getPool } = require('../config/database');
 const { publicServiceEligibilitySql } = require('./marketplace.repository');
+const { DEFAULT_CURRENCY } = require('../utils/currency');
 
 function escapeLikePattern(value) {
   return value.replace(/[\\%_]/g, '\\$&');
@@ -146,6 +147,12 @@ async function search(filters, client) {
 
   if (filters.categoryId) conditions.push(`s.category_id = ${param(filters.categoryId)}`);
   if (filters.categorySlug) conditions.push(`c.slug = ${param(filters.categorySlug)}`);
+  // Prices in different currencies are never compared, so a price range only
+  // matches services listed in the requested currency.
+  const currency = filters.currency || DEFAULT_CURRENCY;
+  if (filters.minPrice !== undefined || filters.maxPrice !== undefined) {
+    conditions.push(`s.currency = ${param(currency)}`);
+  }
   if (filters.minPrice !== undefined) conditions.push(`s.price_minor >= ${param(filters.minPrice)}`);
   if (filters.maxPrice !== undefined) conditions.push(`s.price_minor <= ${param(filters.maxPrice)}`);
   if (filters.minRating !== undefined) conditions.push(`p.rating_average >= ${param(filters.minRating)}`);
@@ -186,7 +193,12 @@ async function search(filters, client) {
       provider_distance.longitude,`
     : 'NULL::numeric AS distance_km,';
 
-  const orderBy = sortColumns[filters.sort] || sortColumns.newest;
+  let orderBy = sortColumns[filters.sort] || sortColumns.newest;
+  if (filters.sort === 'price_asc' || filters.sort === 'price_desc') {
+    // The requested currency comes first, then every other currency as its own
+    // block, so amounts are only ordered against amounts in the same currency.
+    orderBy = `(s.currency = ${param(currency)}) DESC, s.currency ASC, ${orderBy}`;
+  }
   const limit = param(filters.limit);
   const offset = param((filters.page - 1) * filters.limit);
 

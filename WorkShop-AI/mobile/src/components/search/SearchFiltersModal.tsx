@@ -19,6 +19,8 @@ import { LocationAutocomplete } from '@/src/components/search/LocationAutocomple
 import { colors } from '@/src/theme';
 import type { Category, SearchLocation, SearchRouteParams } from '@/src/types/search';
 import { categoryLabel, formatRating, upperText } from '@/src/utils/searchText';
+import { SUPPORTED_CURRENCIES, parseSupportedCurrency, regionCurrency } from '@/src/utils/currencies';
+import { currencyFractionDigits, majorToMinorUnits } from '@/src/components/provider/quoteValidation';
 
 // Option values are sent to the API unchanged; only the labels are translated.
 const RATING_OPTIONS = ['', '4.5', '4', '3'];
@@ -37,17 +39,24 @@ interface SearchFiltersModalProps {
   onClose(): void;
 }
 
-function majorValue(minor?: string) {
-  if (!minor) return '';
-  const number = Number(minor);
-  return Number.isFinite(number) ? String(number / 100) : '';
+// Price filters only compare amounts in one currency. Without an explicit
+// choice, that is the currency of the user's region.
+function selectedCurrency(params: SearchRouteParams) {
+  return parseSupportedCurrency(params.currency) ?? regionCurrency();
 }
 
-function toMinor(value: string) {
+function majorValue(minor: string | undefined, currency: string) {
+  if (!minor) return '';
+  const number = Number(minor);
+  return Number.isFinite(number) ? String(number / 10 ** currencyFractionDigits(currency)) : '';
+}
+
+/** undefined for an empty field, null for an amount the currency cannot represent. */
+function toMinor(value: string, currency: string) {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
-  return String(Math.round(Number(trimmed) * 100));
+  const minor = majorToMinorUnits(trimmed, currencyFractionDigits(currency));
+  return minor === null ? null : String(minor);
 }
 
 function locationFromParams(params: SearchRouteParams): SearchLocation | null {
@@ -62,8 +71,9 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
   const [categoryId, setCategoryId] = useState(params.categoryId ?? '');
   const [location, setLocation] = useState<SearchLocation | null>(() => locationFromParams(params));
   const [radiusKm, setRadiusKm] = useState(params.radiusKm ?? '10');
-  const [minPrice, setMinPrice] = useState(() => majorValue(params.minPrice));
-  const [maxPrice, setMaxPrice] = useState(() => majorValue(params.maxPrice));
+  const [currency, setCurrency] = useState<string>(() => selectedCurrency(params));
+  const [minPrice, setMinPrice] = useState(() => majorValue(params.minPrice, selectedCurrency(params)));
+  const [maxPrice, setMaxPrice] = useState(() => majorValue(params.maxPrice, selectedCurrency(params)));
   const [minRating, setMinRating] = useState(params.minRating ?? '');
   const [availableOn, setAvailableOn] = useState(params.availableOn ?? '');
   const [availableTime, setAvailableTime] = useState(params.availableTime ?? '');
@@ -76,8 +86,10 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
     setCategoryId(params.categoryId ?? '');
     setLocation(locationFromParams(params));
     setRadiusKm(params.radiusKm ?? '10');
-    setMinPrice(majorValue(params.minPrice));
-    setMaxPrice(majorValue(params.maxPrice));
+    const currentCurrency = selectedCurrency(params);
+    setCurrency(currentCurrency);
+    setMinPrice(majorValue(params.minPrice, currentCurrency));
+    setMaxPrice(majorValue(params.maxPrice, currentCurrency));
     setMinRating(params.minRating ?? '');
     setAvailableOn(params.availableOn ?? '');
     setAvailableTime(params.availableTime ?? '');
@@ -86,8 +98,8 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
   }, [params, visible]);
 
   const apply = () => {
-    const minPriceMinor = toMinor(minPrice);
-    const maxPriceMinor = toMinor(maxPrice);
+    const minPriceMinor = toMinor(minPrice, currency);
+    const maxPriceMinor = toMinor(maxPrice, currency);
     if (minPriceMinor === null || maxPriceMinor === null) {
       setError('search.filters.priceInvalid');
       return;
@@ -110,6 +122,7 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
       radiusKm: location ? radiusKm : undefined,
       minPrice: minPriceMinor,
       maxPrice: maxPriceMinor,
+      currency,
       minRating: minRating || undefined,
       availableOn: availableOn || undefined,
       availableTime: availableOn && availableTime ? availableTime : undefined,
@@ -123,6 +136,7 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
     setCategoryId('');
     setLocation(null);
     setRadiusKm('10');
+    setCurrency(regionCurrency());
     setMinPrice('');
     setMaxPrice('');
     setMinRating('');
@@ -170,6 +184,13 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
             ) : null}
 
             <Text style={styles.sectionTitle}>{t('search.mobile.filters.price')}</Text>
+            <ScrollView accessibilityLabel={t('search.filters.currency')} horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.chipRow}>
+                {SUPPORTED_CURRENCIES.map((code) => (
+                  <FilterChip key={code} label={code} onPress={() => setCurrency(code)} selected={currency === code} />
+                ))}
+              </View>
+            </ScrollView>
             <View style={styles.twoColumns}>
               <Field label={t('search.filters.minPrice')} onChangeText={setMinPrice} placeholder="0" value={minPrice} />
               <Field label={t('search.filters.maxPrice')} onChangeText={setMaxPrice} placeholder={t('search.filters.maxPlaceholder')} value={maxPrice} />

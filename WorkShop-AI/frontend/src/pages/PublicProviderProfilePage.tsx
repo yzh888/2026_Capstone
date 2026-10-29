@@ -15,6 +15,7 @@ import type {
 } from "../types/api";
 import { userMessageText, type UserMessage } from "../utils/errors";
 import { formatMinorCurrency } from "../utils/currency";
+import { regionCurrency } from "../utils/currencies";
 import { formatLocale } from "../i18n";
 
 function formatRating(value: number) {
@@ -83,9 +84,18 @@ export function PublicProviderProfilePage() {
     })
     .filter(Boolean);
   const activeServices = services.filter((service) => service.status === "active");
-  const startingPrice = activeServices.length
-    ? Math.min(...activeServices.map((service) => service.priceMinor))
-    : null;
+  // Amounts in different currencies cannot be compared, so the starting price is
+  // the lowest one in a single currency: the viewer's own when the provider lists
+  // in it, otherwise the currency of the first active service.
+  const viewerCurrency = regionCurrency();
+  const startingCurrency = activeServices.some((service) => service.currency === viewerCurrency)
+    ? viewerCurrency
+    : activeServices[0]?.currency ?? null;
+  const startingPrice = startingCurrency === null
+    ? null
+    : Math.min(...activeServices
+      .filter((service) => service.currency === startingCurrency)
+      .map((service) => service.priceMinor));
   const scheduleTimezone = availabilityTimezone(availability);
   const viewingTimezone = deviceTimezone();
   const providerDateParts = new Intl.DateTimeFormat("en-CA", {
@@ -217,7 +227,7 @@ export function PublicProviderProfilePage() {
             <strong>
               {startingPrice === null
                 ? t("profile.public.notListed")
-                : formatMinorCurrency(startingPrice, activeServices[0]?.currency || "TRY")}
+                : formatMinorCurrency(startingPrice, startingCurrency ?? "TRY")}
             </strong>
             <small>{t("profile.public.seeServices")}</small>
           </article>

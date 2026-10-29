@@ -1,4 +1,5 @@
 const supportRepository = require('../repositories/support.repository');
+const { formatMinorAmount } = require('../utils/currency');
 
 /**
  * All notification types used by the platform.
@@ -43,7 +44,7 @@ function formatWhen(value) {
 
 function formatMoney(minor, currency) {
     if (minor === undefined || minor === null) return '';
-    return `${(Number(minor) / 100).toFixed(2)} ${currency || 'TRY'}`;
+    return formatMinorAmount(minor, currency);
 }
 
 /**

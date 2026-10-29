@@ -167,6 +167,45 @@ describe('AI request-parsing fallback', () => {
     );
   });
 
+  test('a budget only ranks services in the budget currency', async () => {
+    await recommend({
+      ...baseRequest,
+      budgetMaxMinor: 20000,
+      currency: 'AUD',
+    });
+
+    expect(
+      recommendationRepository.findRecommendationCandidates
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: 'AUD' }),
+    );
+  });
+
+  test('a budget without a currency is read as TRY', async () => {
+    await recommend({ ...baseRequest, budgetMinMinor: 5000 });
+
+    expect(
+      recommendationRepository.findRecommendationCandidates
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: 'TRY' }),
+    );
+  });
+
+  test('without a budget, services in every currency are ranked', async () => {
+    await recommend({
+      ...baseRequest,
+      budgetMinMinor: null,
+      budgetMaxMinor: null,
+      currency: 'AUD',
+    });
+
+    expect(
+      recommendationRepository.findRecommendationCandidates
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({ currency: null }),
+    );
+  });
+
   test('also falls back globally if category parsing is temporarily unavailable', async () => {
     parseRequestWithAi.mockRejectedValue(
       new Error('AI parser unavailable')
