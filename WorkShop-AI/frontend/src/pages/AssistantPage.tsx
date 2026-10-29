@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useAiConversation } from '../hooks/useAiConversation';
 import { recentConversations } from '../storage/aiRecent';
-import { ConversationAssistant } from '../components/assistant/ConversationAssistant';
+import { AssistantWorkspace as AssistantConversationWorkspace } from '../components/assistant-page/AssistantWorkspace';
+import { canUseAiRecommendation, useRecommendationExpiry } from '../utils/locationAuthority';
 import { toServicePresentation } from '../components/assistant/AiV3RecommendationCard';
 import { ServiceDetailModal } from '../components/search/ServiceDetailModal';
 import type { AiRecommendation, AiContext, PricingSelection } from '../types/aiV3';
@@ -26,20 +27,33 @@ function AssistantWorkspace({ owner }: { owner: string }) {
   const { state } = useLocation();
   const initial = state as { assistantDraft?: string; assistantLocation?: SearchLocation | null;pricingSelection?:PricingSelection;pricingContext?:AiContext } | null;
   const pricingCapability=usePricingCapability();
+  const createdId = useRef<string | undefined>(undefined);
+  const [workspaceEpoch, setWorkspaceEpoch] = useState(0);
   const c = useAiConversation(conversationId, id => {
+    createdId.current = id;
     if (!conversationId) navigate(`/customer/assistant/${encodeURIComponent(id)}`, { replace: true,...(initial?.pricingSelection?{state:initial}:{}) });
   });
   const [selected, setSelected] = useState<{ conversationId: string; recommendation: AiRecommendation } | null>(null);
+  const latestResponse = c.messages.at(-1)?.role === 'assistant' ? c.messages.at(-1)?.response : null;
+  useRecommendationExpiry(latestResponse);
+  const selectionActive = Boolean(selected && c.canSend && c.freshness === 'confirmed'
+    && selected.conversationId === c.conversation?.id && canUseAiRecommendation(c.conversation, latestResponse)
+    && latestResponse?.status === 'recommendations' && latestResponse.recommendations.includes(selected.recommendation));
+  const closeDetails = useCallback(() => setSelected(null), []);
+  useEffect(() => { if (!selectionActive) setSelected(null); }, [selectionActive]);
   const recents = recentConversations(owner);
   useEffect(() => { if (!conversationId && initial?.assistantDraft) c.setDraft(initial.assistantDraft.slice(0, 2000)); }, [conversationId, initial?.assistantDraft, c.setDraft]);
   useEffect(() => { setSelected(previous => previous && previous.conversationId !== c.conversation?.id ? null : previous); }, [c.conversation?.id]);
   return <main className="assistant-page"><header className="assistant-header"><div><p className="search-eyebrow">{t('assistant.page.eyebrow')}</p><h1>{t('assistant.page.title')}</h1></div>
-    <Link to="/customer/assistant" onClick={() => c.startNew()}>{t('assistant.page.newConversation')}</Link>
-    {c.conversation && <button type="button" disabled={['sending', 'processing', 'loading', 'uncertain'].includes(c.phase)} onClick={async () => { if (await c.remove()) navigate('/customer/assistant', { replace: true }); }}>{t('assistant.page.deleteConversation')}</button>}
+    <Link to="/customer/assistant" onClick={() => { c.startNew(); createdId.current = undefined; setWorkspaceEpoch(n => n + 1); setSelected(null); }}>{t('assistant.page.newConversation')}</Link>
+    {c.conversation && <button type="button" disabled={['sending', 'processing', 'loading', 'uncertain'].includes(c.phase)} onClick={async () => { if (await c.remove()) { createdId.current = undefined; setWorkspaceEpoch(n => n + 1); navigate('/customer/assistant', { replace: true }); } }}>{t('assistant.page.deleteConversation')}</button>}
   </header>
     {recents.length > 0 && <details className="assistant-recents"><summary>{t('assistant.recents.title')}</summary><p>{t('assistant.recents.notice')}</p><ul>{recents.map(id => <li key={id}><Link to={`/customer/assistant/${id}`}>{t('assistant.recents.conversation', { id: id.slice(0, 8) })}</Link></li>)}</ul></details>}
-    <ConversationAssistant key={c.conversation?.id ?? 'new'} controller={c} onDetails={r => { if (c.conversation) setSelected({ conversationId: c.conversation.id, recommendation: r }); }} initialLocation={initial?.assistantLocation ?? null} pricingCapability={pricingCapability} initialPricingSelection={initial?.pricingSelection} initialPricingContext={initial?.pricingContext}/>
-    {selected && selected.conversationId === c.conversation?.id && <AssistantDetails recommendation={selected.recommendation} onClose={() => setSelected(null)} />}
+    <AssistantConversationWorkspace key={`${workspaceEpoch}:${conversationId === createdId.current ? 'new' : conversationId ?? 'new'}`} controller={c} onDetails={r => {
+      if (c.canSend && c.freshness === 'confirmed' && c.conversation && canUseAiRecommendation(c.conversation, latestResponse)
+        && latestResponse?.status === 'recommendations' && latestResponse.recommendations.includes(r)) setSelected({ conversationId: c.conversation.id, recommendation: r });
+    }} initialLocation={initial?.assistantLocation ?? null} pricingCapability={pricingCapability} initialPricingSelection={initial?.pricingSelection} initialPricingContext={initial?.pricingContext}/>
+    {selected && selectionActive && <AssistantDetails recommendation={selected.recommendation} onClose={closeDetails} />}
   </main>;
 }
 export function AssistantPage() {
