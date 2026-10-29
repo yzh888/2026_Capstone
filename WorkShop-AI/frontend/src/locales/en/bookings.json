@@ -24,9 +24,11 @@
   },
   "errors": {
     "QUOTE_NOT_ACCEPTED": "This quote is no longer accepted. Review your request before booking.",
+    "QUOTE_TIME_MISMATCH": "The booking time must match your accepted quote. Reload the quote before trying again.",
     "BOOKING_EXISTS": "This request or quote already has a booking. Check your bookings before continuing.",
     "PROVIDER_UNAVAILABLE": "The provider is unavailable at this time. Choose another time.",
     "BOOKING_CONFLICT": "This time is no longer available. Choose another time.",
+    "fixedTimeUnavailable": "The time in your accepted quote is no longer available. Contact the provider or create a new service request to agree another time.",
     "INVALID_STATUS_TRANSITION": "The booking status changed or this action is no longer available. The latest status will be loaded.",
     "FORBIDDEN": "You do not have permission to access this booking in this workspace.",
     "BOOKING_NOT_FOUND": "This booking could not be found.",
@@ -181,6 +183,7 @@
     "startTime": "Start time",
     "endTime": "End time",
     "timeZone": "Times shown in your device time zone: {{timeZone}}",
+    "lockedTimeNote": "These times are fixed by your accepted quote and will be used for this booking.",
     "pendingNote": "After submitting, your booking will await provider confirmation.",
     "availabilityNote": "Availability is checked at submission and confirmation. Live availability calendar · Coming soon."
   },

@@ -11,6 +11,8 @@ WorkShop AI project.
 - A unified hybrid recommendation endpoint with ranked Top-3 results.
 - Recommendation explanations and low-confidence clarification handling.
 - Evaluation scripts for request parsing, semantic search and hybrid ranking.
+- A transparent seasonal demand-forecasting demo using the privacy-safe
+  Gaziantep GİKOM aggregate proxy dataset.
 
 ## Main endpoint
 
@@ -40,6 +42,11 @@ uvicorn main:app --reload
 ```
 
 Open <http://127.0.0.1:8000/docs> to test the endpoints.
+
+Demand forecasting is available at
+`GET /ai/demand-forecast?category=plumbing&region=Gaziantep&days=7`.
+`GET /ai/demand-forecast/catalogue` lists supported inputs. The response marks
+the data as a proxy and must not be presented as real WorkShop customer demand.
 
 ## Run evaluations
 

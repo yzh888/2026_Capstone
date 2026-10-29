@@ -36,6 +36,13 @@ describe('messageForError', () => {
     expect(messageForError(error)).toBe('Network unavailable');
   });
 
+  it('handles structured scheduling details in both languages', async () => {
+    const error = new ApiError('Choose a different service time.', 409, 'QUOTE_TIME_CONFIRMATION_REQUIRED', { details: { proposedStartAt: '2035-01-10T00:00:00Z', availability: { status: 'partial' } } });
+    expect(messageForError(error)).toBe(i18n.t('errors.QUOTE_TIME_CONFIRMATION_REQUIRED'));
+    await i18n.changeLanguage('en');
+    expect(messageForError(error)).toBe('Choose a different service time.');
+  });
+
   it('follows the current language', async () => {
     await i18n.changeLanguage('en');
     expect(messageForError('NAME_TOO_SHORT')).toBe('Name must contain at least 2 characters.');

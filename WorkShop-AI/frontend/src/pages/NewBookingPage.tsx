@@ -10,6 +10,12 @@ import { formatMinorCurrency } from '../utils/currency';
 import { TranslatableError, userMessageText, type UserMessage } from '../utils/errors';
 import { BookingConfirmationModal, type BookingDraft } from '../components/bookings/BookingConfirmationModal';
 
+function quoteTimeInput(iso: string | null) {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return '';
+  const date = new Date(iso);
+  return `${localInput(iso)}:${String(date.getSeconds()).padStart(2, '0')}.${String(date.getMilliseconds()).padStart(3, '0')}`;
+}
+
 export function NewBookingPage() {
   const { user } = useAuth(); const [params] = useSearchParams();
   return <NewBooking key={`${user?.id}:${params.get('quoteId')}`} userId={user?.id || ''} quoteId={params.get('quoteId') || ''} />;
@@ -48,10 +54,11 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
         setExisting(activeBooking(all, userId, request.id, quote.id));
         setData({ quote, request, provider: providerResult.provider, locations });
         if (!initialized.current) {
-          const proposed = quote.proposedStartAt && quote.proposedEndAt;
+          const timeLocked = quote.timeWindowConfirmed === true;
+          const proposed = timeLocked || quote.proposedStartAt && quote.proposedEndAt;
           const saved = draft?.userId === userId && draft.quoteId === quoteId ? draft : undefined;
-          setStart(saved?.start ?? localInput(proposed ? quote.proposedStartAt : request.preferredStartAt));
-          setEnd(saved?.end ?? localInput(proposed ? quote.proposedEndAt : request.preferredEndAt));
+          setStart(timeLocked ? quoteTimeInput(quote.proposedStartAt) : saved?.start ?? localInput(proposed ? quote.proposedStartAt : request.preferredStartAt));
+          setEnd(timeLocked ? quoteTimeInput(quote.proposedEndAt) : saved?.end ?? localInput(proposed ? quote.proposedEndAt : request.preferredEndAt));
           setLocationId(saved?.locationId ?? request.locationId); initialized.current = true;
         }
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error && !(e instanceof TypeError) && e.name !== 'ApiError' ? { error: e } : bookingError(e)); }
@@ -59,6 +66,14 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
     })();
     return () => controller.abort();
   }, [quoteId, userId, revision]);
+  function selectedTimes(quote: Quote) {
+    if (quote.timeWindowConfirmed !== true) return bookingTimes(start, end);
+    const startsAt = quote.proposedStartAt, endsAt = quote.proposedEndAt;
+    if (!startsAt || !endsAt || !Number.isFinite(Date.parse(startsAt)) || !Number.isFinite(Date.parse(endsAt))) throw new BookingTimeError('invalid', 'bookings.validation.invalidTimes');
+    if (Date.parse(startsAt) <= Date.now()) throw new BookingTimeError('past', 'bookings.validation.startInPast');
+    if (Date.parse(endsAt) <= Date.parse(startsAt)) throw new BookingTimeError('order', 'bookings.validation.endBeforeStart');
+    return { startsAt, endsAt };
+  }
   async function reconcile() {
     if (locked.current || !data) return;
     locked.current = true; setBusy(true); setFormError(null);
@@ -77,7 +92,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
     let times: { startsAt: string; endsAt: string };
     try {
       setFieldErrors({});
-      times = bookingTimes(start, end);
+      times = selectedTimes(data.quote);
       if (!data.locations.some(l => l.id === locationId)) throw new TranslatableError('bookings.validation.chooseLocation');
     } catch (e) {
       const validStart = !!start && Number.isFinite(new Date(start).getTime()) && localInput(new Date(start).toISOString()) === start;
@@ -98,7 +113,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
         setData({ ...data, quote: q.quote, request: r.serviceRequest });
         setFormError({ key: 'bookings.newBooking.notEligible' }); return;
       }
-      times = bookingTimes(start, end);
+      times = selectedTimes(q.quote);
       attemptPending(true); sent = true;
       const result = await bookingsApi.create({ quoteId, locationId, ...times });
       if (!alive.current) return;
@@ -115,7 +130,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
         } catch { /* Leave the pending marker and require an explicit check. */ }
       } else {
         if (sent) attemptPending(false);
-        setFormError(e instanceof Error && e.name === 'Error' ? { error: e } : bookingError(e));
+        setFormError(e instanceof Error && e.name === 'Error' ? { error: e } : bookingError(e, { timeWindowConfirmed: data.quote.timeWindowConfirmed === true }));
         if (e && typeof e === 'object' && 'code' in e && e.code === 'INVALID_LOCATION') setFieldErrors({ location: bookingError(e) });
         setRevision(n => n + 1);
       }
@@ -130,6 +145,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
     });
   }
   return <BookingConfirmationModal busy={busy} onClose={close} canSubmit={!!data && !!eligible && !existing && !loading && !error} unresolved={unresolved} onSubmit={submit}
+    timeLocked={data?.quote.timeWindowConfirmed === true}
     start={start} end={end} locationId={locationId} setStart={setStart} setEnd={setEnd} setLocationId={setLocationId} locations={data?.locations || []} fieldErrors={fieldErrors}>
     <BookingFailure message={error} retry={() => setRevision(n => n + 1)} />
     {loading && <p role="status">{t('bookings.newBooking.checking')}</p>}

@@ -224,5 +224,31 @@
       "tradeoff": "İhtiyacınız için bu ödünleşimi göz önünde bulundurun: {{need}}",
       "insufficient_evidence": "Bu ihtiyacı doğrulamak için kanıt yetersiz: {{need}}"
     }
+  },
+  "workspace": {
+    "quoteNotReady": "Teklif karşılaştırması hazır değil. Fiyatlandırma erişimini bekleyin veya bu teklif olmadan sohbet etmek için yeni bir konuşma başlatın.",
+    "savedDetails": "Kaydedilen hizmet ayrıntıları",
+    "savedNotice": "Bu değerler form taslaklarından değil, son kaydedilen konuşmadan alınmıştır.",
+    "savedLocation": "Kaydedilen hizmet konumu",
+    "selectedPoint": "Seçilen hizmet koordinatları",
+    "notSaved": "Kaydedilmedi",
+    "savedSchedule": "Kaydedilen zaman aralığı",
+    "locationPending": "Sağlayıcı işlemlerini kullanmadan önce sorulduğunda hizmet konumunu onaylayın.",
+    "unconfirmed": "Önceden yüklenen geçmiş doğrulanmadı. Yeni mesaj göndermeden önce kayıtlı durumu yeniden yükleyin.",
+    "reply": "Sonraki mesajınız",
+    "objective": "Hizmet amacı",
+    "currentObjective": "Mevcut amaç: {{description}}",
+    "objectiveHint": "Normal yanıtlar ayrıntı ekler. Amacı değiştirmek için en fazla 500 karakterlik tam bir hizmet talebi yazın, ardından inceleyip onaylayın.",
+    "reviewObjective": "Amaç değişikliğini incele",
+    "confirmObjective": "Amaç değişikliğini onayla",
+    "replacePrompt": "“{{previous}}” yerine “{{replacement}}” kullanılsın mı?",
+    "confirmSend": "Değişikliği onayla ve gönder",
+    "keepObjective": "Mevcut amacı koru",
+    "editContext": "Konumu ve zamanı düzenle",
+    "draftNotice": "Bu alanlar taslaktır. Düzenlenen alan sonraki mesaja eklenir. İstek kabul edildikten sonra yeniden düzenlemedikçe veya Ekle seçeneğini seçmedikçe tekrar gönderilmez. Boş alanlar kayıtlı bilgileri silmez.",
+    "includeLocation": "Bu konumu sonraki mesaja ekle",
+    "includeSchedule": "Bu zaman aralığını sonraki mesaja ekle",
+    "scheduleHint": "Hizmet saat dilimini açıkça seçin. Tam aralık için tarih, başlangıç, bitiş ve saat dilimi gerekir. Yalnızca saat dilimi, kayıtlı bir aralık yoksa kullanılabilir.",
+    "failedDraft": "Bu seçimleri içeren işlem tamamlanmadı. Görünen değerler taslaktır, kaydedilmiş onay değildir. Yeniden göndermek için düzenleyin veya açıkça ekleyin."
   }
 }

@@ -39,6 +39,16 @@ const serviceFields = {
   status: z.enum(serviceStatuses).optional(),
 };
 const createServiceBodySchema = z.object(serviceFields).strict();
+const generateServiceDescriptionBodySchema = z
+  .object({
+    categoryName: z.string().trim().min(2).max(120),
+    title: z.string().trim().min(2).max(160),
+    skills: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+    serviceDetails: z.string().trim().max(1500).optional(),
+    tone: z.enum(['professional', 'friendly', 'concise']).default('professional'),
+    language: z.enum(['en', 'tr']).default('en'),
+  })
+  .strict();
 const updateServiceBodySchema = z
   .object(Object.fromEntries(Object.entries(serviceFields).map(([key, schema]) => [key, schema.optional()])))
   .strict()
@@ -167,6 +177,7 @@ module.exports = {
   createLocationBodySchema,
   createServiceAreaBodySchema,
   createServiceBodySchema,
+  generateServiceDescriptionBodySchema,
   locationListQuerySchema,
   locationParamsSchema,
   resolveLocationSelectionBodySchema,

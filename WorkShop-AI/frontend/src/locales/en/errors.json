@@ -90,6 +90,8 @@
   "QUOTE_EXPIRED": "Expired quotes cannot be accepted.",
   "QUOTE_NOT_PENDING": "Only pending quotes can be changed.",
   "QUOTE_NOT_ACCEPTED": "A booking requires an accepted quote.",
+  "QUOTE_TIME_CONFIRMATION_REQUIRED": "Change the service time or explicitly confirm the entire window outside your published availability.",
+  "QUOTE_TIME_MISMATCH": "Booking time must match the accepted quote.",
   "REFERENCE_REQUEST_NOT_FOUND": "Reference request was not found.",
   "REFERENCE_REQUEST_EXISTS": "This previous customer has already been requested for this service request.",
   "REFERENCE_REQUEST_LIMIT_REACHED": "This service request has reached its reference request limit.",

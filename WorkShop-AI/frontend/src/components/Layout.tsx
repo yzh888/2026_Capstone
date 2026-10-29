@@ -186,6 +186,10 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               )}
 
               {activeRole === "provider" && (
+                <NavLink to="/provider/demand-forecast">{t("nav.demandForecast")}</NavLink>
+              )}
+
+              {activeRole === "provider" && (
                 <div className={`workspace-nav-group ${isProviderJobs ? "is-active" : ""}`}>
                   <div className="workspace-nav-group-label">
                     <span aria-hidden="true" className="workspace-nav-group-chevron">▾</span>
