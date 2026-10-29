@@ -651,7 +651,6 @@ async function createQuote(requestId, userId, quote) {
     await requireAvailableService(quote.serviceId, provider.id);
   }
 
-  await validateQuoteWindow(provider.id, quote);
   if (quote.expiresAt && new Date(quote.expiresAt) <= new Date()) {
     throw new AppError(
       400,
@@ -709,11 +708,13 @@ async function createQuote(requestId, userId, quote) {
         );
       }
 
+      const window = await validateQuoteWindow(provider.id, quote, serviceRequest, client);
       const result = await workflowRepository.createQuote(
         requestId,
         provider.id,
         {
           ...quote,
+          ...window,
           currency:
             quote.currency || serviceRequest.currency,
         },
@@ -829,7 +830,8 @@ async function getQuote(id, userId, roles) {
   return (await getQuoteAccess(id, userId, roles)).quote;
 }
 
-async function validateQuoteWindow(providerId, quote) {
+async function validateQuoteWindow(providerId, quote, serviceRequest, client) {
+  let { proposedStartAt, proposedEndAt } = quote;
   const hasStart = quote.proposedStartAt != null;
   const hasEnd = quote.proposedEndAt != null;
 
@@ -841,9 +843,20 @@ async function validateQuoteWindow(providerId, quote) {
     );
   }
 
-  if (!hasStart) return;
+  if (!hasStart) {
+    proposedStartAt = serviceRequest.preferredStartAt;
+    proposedEndAt = serviceRequest.preferredEndAt;
+    if (!proposedStartAt || !proposedEndAt) {
+      return {
+        proposedStartAt: null,
+        proposedEndAt: null,
+        timeWindowConfirmed: false,
+        outsideAvailabilityConfirmed: false,
+      };
+    }
+  }
 
-  if (new Date(quote.proposedEndAt) <= new Date(quote.proposedStartAt)) {
+  if (new Date(proposedEndAt) <= new Date(proposedStartAt)) {
     throw new AppError(
       400,
       'INVALID_TIME_WINDOW',
@@ -851,11 +864,37 @@ async function validateQuoteWindow(providerId, quote) {
     );
   }
 
-  await assertProviderSlot(
+  const availability = await assertProviderSlot(
     providerId,
-    quote.proposedStartAt,
-    quote.proposedEndAt,
+    proposedStartAt,
+    proposedEndAt,
+    { client, allowPartialAvailability: true },
   );
+  if (availability.status === 'partial' && quote.confirmOutsideAvailability !== true) {
+    throw new AppError(
+      409,
+      'QUOTE_TIME_CONFIRMATION_REQUIRED',
+      'This time partly extends outside your availability. Change it or confirm the entire window.',
+      { proposedStartAt, proposedEndAt, availability },
+    );
+  }
+  return {
+    proposedStartAt,
+    proposedEndAt,
+    timeWindowConfirmed: true,
+    outsideAvailabilityConfirmed: availability.status === 'partial',
+  };
+}
+
+function quoteWindowMatches(quote, startsAt, endsAt) {
+  return quote.proposedStartAt != null && quote.proposedEndAt != null
+    && normalizeTimestamp(quote.proposedStartAt) === normalizeTimestamp(startsAt)
+    && normalizeTimestamp(quote.proposedEndAt) === normalizeTimestamp(endsAt);
+}
+
+function quoteAllowsPartialAvailability(quote, startsAt, endsAt) {
+  return quote.timeWindowConfirmed && quote.outsideAvailabilityConfirmed
+    && quoteWindowMatches(quote, startsAt, endsAt);
 }
 
 async function validateQuoteService(serviceId, providerId) {
@@ -875,6 +914,10 @@ async function updateQuote(id, userId, roles, changes) {
   }
 
   const contentFields = Object.keys(changes).filter((field) => field !== 'status');
+
+  if (changes.confirmOutsideAvailability !== undefined && !access.isProviderOwner) {
+    throw new AppError(403, 'FORBIDDEN', 'Only the quoting provider may confirm availability.');
+  }
 
   if (access.isCustomerOwner) {
     if (contentFields.length || !['accepted', 'rejected'].includes(changes.status,)) {
@@ -920,15 +963,23 @@ async function updateQuote(id, userId, roles, changes) {
       'proposedEndAt',
     );
 
-  if (proposedWindowChanged) {
-    await validateQuoteWindow(
-      access.quote.providerId,
-      {
-        ...access.quote,
-        ...changes,
-      },
+  const { confirmOutsideAvailability, ...storedChanges } = changes;
+  const applyContentChanges = async (locked, client) => {
+    const merged = { ...locked, ...storedChanges };
+    const windowChanged = proposedWindowChanged && !quoteWindowMatches(
+      locked, merged.proposedStartAt, merged.proposedEndAt,
     );
-  }
+    if (!windowChanged && confirmOutsideAvailability === undefined) return storedChanges;
+    const serviceRequest = await workflowRepository.findServiceRequestById(
+      locked.serviceRequestId, client, true,
+    );
+    if (!serviceRequest) throw serviceRequestNotFound();
+    const window = await validateQuoteWindow(locked.providerId, {
+      ...merged,
+      confirmOutsideAvailability,
+    }, serviceRequest, client);
+    return { ...storedChanges, ...window };
+  };
 
   if (changes.status === 'accepted') {
     const accepted = await withEligibleProvider(
@@ -1071,7 +1122,7 @@ async function updateQuote(id, userId, roles, changes) {
 
       const updated = await workflowRepository.updateQuote(
         id,
-        changes,
+        await applyContentChanges(locked, client),
         client,
       );
 
@@ -1138,7 +1189,7 @@ async function updateQuote(id, userId, roles, changes) {
 
       const updated = await workflowRepository.updateQuote(
         id,
-        changes,
+        await applyContentChanges(locked, client),
         client,
       );
 
@@ -1181,7 +1232,7 @@ async function updateQuote(id, userId, roles, changes) {
         );
       }
 
-      return workflowRepository.updateQuote(id, changes, client);
+      return workflowRepository.updateQuote(id, await applyContentChanges(locked, client), client);
     },
   );
 }
@@ -1281,13 +1332,21 @@ async function createBooking(userId, bookingInput) {
           );
         }
 
-        // Keep the existing availability and overlap checks. This locks the
-        // same Provider row again inside this transaction.
+        if (quote.timeWindowConfirmed && !quoteWindowMatches(
+          quote, bookingInput.startsAt, bookingInput.endsAt,
+        )) {
+          throw new AppError(409, 'QUOTE_TIME_MISMATCH', 'Booking time must match the accepted quote.');
+        }
         await assertProviderSlot(
           quote.providerId,
           bookingInput.startsAt,
           bookingInput.endsAt,
-          { client },
+          {
+            client,
+            allowPartialAvailability: quoteAllowsPartialAvailability(
+              quote, bookingInput.startsAt, bookingInput.endsAt,
+            ),
+          },
         );
 
         const created = await workflowRepository.createBooking(
@@ -1471,8 +1530,12 @@ async function updateBooking(id, userId, roles, { status }) {
   // Another booking may have taken the slot while this one was pending, so
   // the provider's confirmation re-checks the window against everything else.
   if (status === 'confirmed') {
+    const quote = await workflowRepository.findQuoteById(booking.quoteId);
     await assertProviderSlot(booking.providerId, booking.startsAt, booking.endsAt, {
       excludeBookingId: booking.id,
+      allowPartialAvailability: quote && quoteAllowsPartialAvailability(
+        quote, booking.startsAt, booking.endsAt,
+      ),
     });
   }
 

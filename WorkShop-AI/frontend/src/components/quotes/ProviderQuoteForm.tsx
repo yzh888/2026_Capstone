@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '../../api/client';
 import { serviceRequestsApi } from '../../api/serviceRequests';
+import { formatLocale } from '../../i18n';
 import type { CreateQuotePayload, Quote, ServiceRequest } from '../../types/api';
 import { userMessageText, type UserMessage } from '../../utils/errors';
 import { focusFirstInvalid, invalidFieldProps } from '../../utils/formValidation';
@@ -20,6 +22,23 @@ interface QuoteDraft {
 }
 
 type QuoteErrors = Partial<Record<keyof QuoteDraft, UserMessage>>;
+interface TimeWarning { startsAt: string; endsAt: string; timezones: string[] }
+
+function partialWindow(error: unknown): TimeWarning | null {
+  if (!(error instanceof ApiError) || error.code !== 'QUOTE_TIME_CONFIRMATION_REQUIRED') return null;
+  const detail = error.details?.details as unknown;
+  if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return null;
+  const { proposedStartAt, proposedEndAt, availability } = detail as Record<string, unknown>;
+  if (typeof proposedStartAt !== 'string' || typeof proposedEndAt !== 'string'
+    || !Number.isFinite(Date.parse(proposedStartAt)) || !Number.isFinite(Date.parse(proposedEndAt))
+    || Date.parse(proposedEndAt) <= Date.parse(proposedStartAt)) return null;
+  const zones = availability && typeof availability === 'object' && 'timezones' in availability ? availability.timezones : [];
+  const timezones = Array.isArray(zones) ? zones.filter((zone): zone is string => {
+    if (typeof zone !== 'string') return false;
+    try { new Intl.DateTimeFormat('en', { timeZone: zone }).format(); return true; } catch { return false; }
+  }) : [];
+  return { startsAt: proposedStartAt, endsAt: proposedEndAt, timezones };
+}
 
 const QUOTE_FIELD_IDS: Record<keyof QuoteDraft, string> = {
   price: 'quote-price',
@@ -46,11 +65,21 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
   const [errors, setErrors] = useState<QuoteErrors>({});
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'submitting' | 'error'>('idle');
   const [submitError, setSubmitError] = useState<UserMessage | null>(null);
+  const [timeWarning, setTimeWarning] = useState<TimeWarning | null>(null);
+  const [outsideConfirmed, setOutsideConfirmed] = useState(false);
+  useEffect(() => {
+    setTimeWarning(null);
+    setOutsideConfirmed(false);
+  }, [request.id, request.preferredStartAt, request.preferredEndAt]);
 
   const update = (field: keyof QuoteDraft, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
     setSubmitError(null);
+    if (field === 'proposedStartAt' || field === 'proposedEndAt') {
+      setTimeWarning(null);
+      setOutsideConfirmed(false);
+    }
   };
 
   const validate = () => {
@@ -81,6 +110,7 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitStatus === 'submitting') return;
+    if (timeWarning && !outsideConfirmed) return;
     const { next, amountMinor, expiresAt } = validate();
     setErrors(next);
     if (Object.keys(next).length || amountMinor == null) {
@@ -92,9 +122,10 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
       amountMinor,
       currency: request.currency,
       message: draft.message.trim() || null,
-      proposedStartAt: localDateTimeValueToIso(draft.proposedStartAt),
-      proposedEndAt: localDateTimeValueToIso(draft.proposedEndAt),
+      proposedStartAt: timeWarning && outsideConfirmed ? timeWarning.startsAt : localDateTimeValueToIso(draft.proposedStartAt),
+      proposedEndAt: timeWarning && outsideConfirmed ? timeWarning.endsAt : localDateTimeValueToIso(draft.proposedEndAt),
       expiresAt,
+      ...(outsideConfirmed ? { confirmOutsideAvailability: true } : {}),
     };
     setSubmitStatus('submitting');
     setSubmitError(null);
@@ -103,7 +134,10 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
       onSubmitted(quote);
     } catch (caught) {
       setSubmitStatus('error');
-      setSubmitError({ error: caught });
+      const warning = partialWindow(caught);
+      setTimeWarning(warning);
+      setOutsideConfirmed(false);
+      setSubmitError(warning ? null : { error: caught });
     }
   };
 
@@ -116,7 +150,15 @@ export function ProviderQuoteForm({ request, onSubmitted }: ProviderQuoteFormPro
       <label className="quote-field" htmlFor="quote-proposed-start"><span>{t('requests.quoteForm.alternativeStart')}</span><input {...invalidFieldProps(QUOTE_FIELD_IDS.proposedStartAt, errors.proposedStartAt)} type="datetime-local" value={draft.proposedStartAt} onChange={(event) => update('proposedStartAt', event.target.value)} />{errors.proposedStartAt ? <small id="quote-proposed-start-error" className="error-copy">{userMessageText(errors.proposedStartAt)}</small> : null}</label>
       <label className="quote-field" htmlFor="quote-proposed-end"><span>{t('requests.quoteForm.alternativeEnd')}</span><input {...invalidFieldProps(QUOTE_FIELD_IDS.proposedEndAt, errors.proposedEndAt)} type="datetime-local" value={draft.proposedEndAt} onChange={(event) => update('proposedEndAt', event.target.value)} />{errors.proposedEndAt ? <small id="quote-proposed-end-error" className="error-copy">{userMessageText(errors.proposedEndAt)}</small> : null}</label>
     </div></fieldset>
+    {timeWarning && <fieldset className="quote-time-fieldset" role="alert"><legend>{t('requests.quoteForm.outsideAvailabilityTitle')}</legend>
+      {(timeWarning.timezones.length ? timeWarning.timezones : [Intl.DateTimeFormat().resolvedOptions().timeZone]).map(timeZone => <p key={timeZone}>{t('requests.quoteForm.outsideAvailabilityWarning', {
+        start: new Date(timeWarning.startsAt).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'long', timeZone }),
+        end: new Date(timeWarning.endsAt).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'long', timeZone }), timeZone,
+      })}</p>)}
+      <label><input type="checkbox" checked={outsideConfirmed} onChange={event => setOutsideConfirmed(event.target.checked)} />{t('requests.quoteForm.confirmWholeWindow')}</label>
+      {!outsideConfirmed && <p>{t('requests.quoteForm.confirmWholeWindowHelp')}</p>}
+    </fieldset>}
     {submitError ? <p className="error" role="alert">{userMessageText(submitError)}</p> : null}
-    <div className="quote-form-actions"><button className="primary-action" type="submit" disabled={submitStatus === 'submitting'}>{submitStatus === 'submitting' ? t('requests.quoteForm.sending') : t('requests.quoteForm.send')}</button></div>
+    <div className="quote-form-actions"><button className="primary-action" type="submit" disabled={submitStatus === 'submitting' || !!timeWarning && !outsideConfirmed}>{submitStatus === 'submitting' ? t('requests.quoteForm.sending') : t('requests.quoteForm.send')}</button></div>
   </form>;
 }

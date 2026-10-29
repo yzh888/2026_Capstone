@@ -24,9 +24,11 @@
   },
   "errors": {
     "QUOTE_NOT_ACCEPTED": "Bu teklif artık kabul edilmiş durumda değil. Rezervasyon yapmadan önce talebinizi gözden geçirin.",
+    "QUOTE_TIME_MISMATCH": "Rezervasyon zamanı kabul ettiğiniz teklifle aynı olmalıdır. Tekrar denemeden önce teklifi yeniden yükleyin.",
     "BOOKING_EXISTS": "Bu talep veya teklif için zaten bir rezervasyon var. Devam etmeden önce rezervasyonlarınızı kontrol edin.",
     "PROVIDER_UNAVAILABLE": "Sağlayıcı bu saatte müsait değil. Başka bir saat seçin.",
     "BOOKING_CONFLICT": "Bu saat artık müsait değil. Başka bir saat seçin.",
+    "fixedTimeUnavailable": "Kabul ettiğiniz teklifteki sabit zaman artık müsait değil. Hizmet sağlayıcıyla iletişime geçin veya başka bir zaman üzerinde anlaşmak için yeni bir hizmet talebi oluşturun.",
     "INVALID_STATUS_TRANSITION": "Rezervasyon durumu değişti veya bu işlem artık kullanılamıyor. En güncel durum yüklenecek.",
     "FORBIDDEN": "Bu çalışma alanında bu rezervasyona erişim izniniz yok.",
     "BOOKING_NOT_FOUND": "Bu rezervasyon bulunamadı.",
@@ -181,6 +183,7 @@
     "startTime": "Başlangıç saati",
     "endTime": "Bitiş saati",
     "timeZone": "Saatler cihazınızın saat diliminde gösterilir: {{timeZone}}",
+    "lockedTimeNote": "Bu zamanlar kabul ettiğiniz teklifle sabitlenmiştir ve bu rezervasyonda kullanılacaktır.",
     "pendingNote": "Gönderdikten sonra rezervasyonunuz sağlayıcı onayını bekleyecek.",
     "availabilityNote": "Müsaitlik, gönderim ve onay sırasında kontrol edilir. Canlı müsaitlik takvimi · Yakında."
   },

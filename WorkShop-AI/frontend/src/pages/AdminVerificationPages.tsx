@@ -24,7 +24,7 @@ function reviewError(error: unknown) {
     if (error.status === 403) return v('You do not have permission to review verification applications.');
     if (error.status === 401) return v('Your session has expired. Please sign in again.');
     if (error.status === 429) return v('Too many requests. Wait for the cooldown before trying again.');
-    if (['VALIDATION_ERROR', 'PROVIDER_SUSPENDED', 'BUSINESS_DETAILS_INCOMPLETE', 'VERIFICATION_INCOMPLETE', 'CREDENTIAL_EXPIRED', 'CREDENTIAL_FILE_UNAVAILABLE', 'CREDENTIAL_NOT_PENDING', 'CREDENTIAL_STATE_CHANGED', 'PROVIDER_STATE_CHANGED', 'VERIFICATION_SNAPSHOT_REQUIRED', 'BUSINESS_DETAILS_CHANGED', 'CREDENTIAL_ALREADY_REPLACED', 'CREDENTIAL_NOT_AVAILABLE', 'INVALID_CREDENTIAL_REPLACEMENT'].includes(error.code)) return error.details?.details?.map(item => item.message).join(' ') || error.message;
+    if (['VALIDATION_ERROR', 'PROVIDER_SUSPENDED', 'BUSINESS_DETAILS_INCOMPLETE', 'VERIFICATION_INCOMPLETE', 'CREDENTIAL_EXPIRED', 'CREDENTIAL_FILE_UNAVAILABLE', 'CREDENTIAL_NOT_PENDING', 'CREDENTIAL_STATE_CHANGED', 'PROVIDER_STATE_CHANGED', 'VERIFICATION_SNAPSHOT_REQUIRED', 'BUSINESS_DETAILS_CHANGED', 'CREDENTIAL_ALREADY_REPLACED', 'CREDENTIAL_NOT_AVAILABLE', 'INVALID_CREDENTIAL_REPLACEMENT'].includes(error.code)) return (Array.isArray(error.details?.details) ? error.details.details.map(item => item.message).join(' ') : '') || error.message;
   }
   return v('Unable to complete this request. Check your connection and try again.');
 }

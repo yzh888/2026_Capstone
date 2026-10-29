@@ -9,7 +9,7 @@ function statusFallback(status: number | null) {
 }
 
 function translatedApiError(error: ApiError) {
-  const fields = error.details?.details ?? [];
+  const fields = Array.isArray(error.details?.details) ? error.details.details : [];
   if (fields.length) {
     // Nested fields arrive as paths such as "credentials.0.credentialId"; the last name is translated.
     const fieldName = (path: string) => path.split('.').filter((part) => !/^\d+$/.test(part)).at(-1) ?? path;
@@ -32,7 +32,7 @@ export function messageForError(error: unknown): string {
   if (typeof error === 'string') return i18n.t(`errors.${error}`, { defaultValue: i18n.t('errors.generic') });
   if (error instanceof ApiError) {
     if (i18n.language !== API_MESSAGE_LANGUAGE) return translatedApiError(error);
-    const detail = error.details?.details?.map((item) => item.message).join(' ');
+    const detail = Array.isArray(error.details?.details) ? error.details.details.map((item) => item.message).join(' ') : '';
     return detail || error.message;
   }
   return error instanceof Error ? error.message : i18n.t('errors.generic');

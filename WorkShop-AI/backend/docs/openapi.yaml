@@ -108,12 +108,16 @@ components:
             code: { type: string, example: VALIDATION_ERROR }
             message: { type: string }
             details:
-              type: array
-              items:
-                type: object
-                properties:
-                  field: { type: string }
-                  message: { type: string }
+              oneOf:
+                - type: array
+                  items:
+                    type: object
+                    properties:
+                      field: { type: string }
+                      message: { type: string }
+                - type: object
+                  additionalProperties: true
+                  description: Business error context. Quote time confirmation includes proposedStartAt, proposedEndAt and availability (status, timezones, overlapWindows).
 
     Pagination:
       type: object
@@ -968,6 +972,8 @@ components:
         message: { type: string, nullable: true }
         proposedStartAt: { type: string, format: date-time, nullable: true }
         proposedEndAt: { type: string, format: date-time, nullable: true }
+        timeWindowConfirmed: { type: boolean, readOnly: true }
+        outsideAvailabilityConfirmed: { type: boolean, readOnly: true }
         status: { type: string, enum: [pending, accepted, rejected, withdrawn, expired] }
         expiresAt: { type: string, format: date-time, nullable: true }
 
@@ -5283,11 +5289,19 @@ paths:
         request (403 CANNOT_QUOTE_OWN_REQUEST). A pre-targeting request remains
         quotable by any provider.
 
-        proposedStartAt and proposedEndAt must be supplied together. When they
-        are present, the proposed window must fall inside the provider's
-        published availability and must not overlap an active booking. A
-        provider without published availability is still allowed to quote,
-        subject to booking-conflict checks.
+        proposedStartAt and proposedEndAt must be supplied together. If omitted,
+        a complete request preferred window becomes the final quote window.
+        The final window is stored with timeWindowConfirmed=true. A fully
+        covered window is allowed. Partial overlap returns
+        QUOTE_TIME_CONFIRMATION_REQUIRED with the final times and availability
+        details; the provider must change the time or explicitly resubmit
+        confirmOutsideAvailability=true to serve the entire window. No overlap,
+        including touching endpoints, returns PROVIDER_UNAVAILABLE even with
+        confirmation. Published rows use their own provider timezone and
+        validity dates; adjacent or overlapping rows are combined. A provider
+        without published availability is still allowed to quote. Active
+        booking conflicts are always rejected. Requests without a complete
+        preferred or proposed interval remain flexible.
 
         An operationally suspended Provider cannot submit a new Quote, even
         for a request received before suspension. The check runs in the same
@@ -5309,6 +5323,9 @@ paths:
                 message: { type: string, nullable: true }
                 proposedStartAt: { type: string, format: date-time }
                 proposedEndAt: { type: string, format: date-time }
+                confirmOutsideAvailability:
+                  type: boolean
+                  description: Explicit provider agreement to serve the entire partially overlapping final window.
                 expiresAt: { type: string, format: date-time }
       responses:
         '201':
@@ -5325,6 +5342,7 @@ paths:
             PROVIDER_SUSPENDED or PROVIDER_NOT_ELIGIBLE when the Provider
             cannot take new business; QUOTE_EXISTS when already quoted;
             REQUEST_NOT_QUOTABLE when the request no longer accepts quotes;
+            QUOTE_TIME_CONFIRMATION_REQUIRED for unconfirmed partial overlap;
             or an existing availability or Booking conflict.
     get:
       tags: [Quotes]
@@ -5694,7 +5712,12 @@ paths:
 
         Accepting a Quote automatically rejects other pending Quotes on the
         request and creates the existing decision notifications. Editing Quote
-        content does not create a decision notification.
+        content does not create a decision notification. Changing a time
+        revalidates the combined window and requires fresh explicit confirmation
+        for partial overlap; prior confirmation is never reused for a new
+        interval. Only the quoting provider may supply
+        confirmOutsideAvailability. Price-only edits preserve the existing
+        confirmed interval and its confirmation.
       security: [{ bearerAuth: [] }]
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -5710,6 +5733,9 @@ paths:
                 message: { type: string, nullable: true }
                 proposedStartAt: { type: string, format: date-time }
                 proposedEndAt: { type: string, format: date-time }
+                confirmOutsideAvailability:
+                  type: boolean
+                  description: Explicit provider agreement to serve the entire partially overlapping final window.
                 expiresAt: { type: string, format: date-time }
       responses:
         '200':
@@ -5732,10 +5758,14 @@ paths:
         the accepted quote and re-checked by Database V1 triggers.
 
         The requested window is validated against the provider before the
-        booking is written. If the provider has published weekly availability,
-        [startsAt, endsAt] must fall entirely inside one availability row for
-        that weekday, evaluated in the row's own IANA time zone and within its
-        validFrom/validUntil range (PROVIDER_UNAVAILABLE otherwise). A provider
+        booking is written. A quote with timeWindowConfirmed=true requires
+        exactly its stored proposed interval (QUOTE_TIME_MISMATCH otherwise).
+        Published availability is evaluated in each row's IANA timezone and
+        validFrom/validUntil range, combining adjacent or overlapping rows.
+        Partial overlap is allowed only for the exact quote interval with the
+        provider's saved outsideAvailabilityConfirmed=true. No overlap always
+        returns PROVIDER_UNAVAILABLE. The same checks apply when confirming
+        a pending booking. Historical quotes retain their previous rules. A provider
         who has not published any availability can still be booked. The window
         must also not overlap any pending, confirmed or in_progress booking of
         the same provider (BOOKING_CONFLICT); ranges are half-open, so a

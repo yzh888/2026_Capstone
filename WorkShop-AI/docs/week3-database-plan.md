@@ -180,3 +180,7 @@ Do not install pgvector or generate embeddings in Week 3. A later migration can 
 - Verify deletion behavior and uniqueness for provider profiles, reviews, favorites, auth identities, and accepted quotes.
 - Verify a genuine-booking review path transactionally.
 - Run backend unit/integration tests and record the exact PostgreSQL and Node.js versions used.
+
+## Quote time confirmation
+
+Migration 033 adds two booleans to `quotes`. `time_window_confirmed` binds a new scheduled quote to its stored proposed interval. `outside_availability_confirmed` records the provider’s explicit agreement to a partly overlapping interval; it requires a confirmed, complete interval. Quote creation copies a complete request interval when no alternative is given. Flexible requests and historical quotes retain their previous booking rules. New confirmed intervals cannot be changed by customer booking input, and every booking still checks current availability and active booking conflicts. Weekly availability is evaluated in each published row’s timezone, using strictly positive overlaps and the union of adjacent rows.
