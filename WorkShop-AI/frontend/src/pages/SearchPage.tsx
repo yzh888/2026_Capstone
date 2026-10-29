@@ -101,12 +101,15 @@ function SearchWorkspace() {
   const { locations, status: locationsStatus } = useLocations();
   const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get('category') ?? '');
   const previousId = useRef(rawId);
+  // Bumped by New search or a switch to another conversation; older async work then stops touching the form.
+  const searchGeneration = useRef(0);
   useEffect(() => { if (!rawId) c.setDraft((initial?.assistantDraft ?? searchParams.get('q') ?? '').slice(0, 2000)); }, []);
   useEffect(() => {
     if (previousId.current === rawId) return;
     const canonicalHandoff = !previousId.current && rawId === createdId.current;
     previousId.current = rawId;
     if (!canonicalHandoff) {
+      searchGeneration.current++;
       setSelectedLocation(null); setSchedule(emptySearchSchedule());
       setInputReceipts({});
       setInputVersions({ location: 0, schedule: 0, admittedLocation: 0, admittedSchedule: 0 }); setError(''); setSelected(null);
@@ -117,6 +120,14 @@ function SearchWorkspace() {
   useEffect(() => { if (!selected) detailTrigger.current?.focus({ preventScroll: true }); }, [selected]);
   const latestResponse = c.messages.at(-1)?.role === 'assistant' ? c.messages.at(-1)?.response : null;
   useRecommendationExpiry(latestResponse);
+  // Selected (form only) -> sent (admitted with a message) -> saved (server confirmed it).
+  // Admission alone never means saved; only an active authority on the same point does.
+  const locationSaved = Boolean(selectedLocation && savedTask?.metadata.location_authority?.status === 'active'
+    && savedLocation?.latitude === selectedLocation.latitude && savedLocation?.longitude === selectedLocation.longitude);
+  const locationStage = !selectedLocation ? 'none' : locationDirty ? 'selected' : locationSaved ? 'saved' : inputReceipts.location ? 'sent' : 'notIncluded';
+  const askingLocation = latestResponse?.status === 'clarification'
+    && Boolean(latestResponse.clarification?.missing_fields.includes('location_ref'))
+    && savedTask?.metadata.location_authority?.status !== 'active';
   const currentRecommendations = latestResponse?.status === 'recommendations' && canUseAiRecommendation(c.conversation, latestResponse) ? latestResponse.recommendations : [];
   const currentSelection = selected && currentRecommendations.includes(selected.recommendation);
   useEffect(() => {
@@ -128,12 +139,13 @@ function SearchWorkspace() {
     setSelected({ conversationId: c.conversation.id, recommendation });
   };
   const reset = () => {
+    searchGeneration.current++;
     c.startNew(); createdId.current = undefined; setSearchParams({}, { replace: true });
     setSelected(null); setSelectedLocation(null); setSchedule(emptySearchSchedule());
     setInputReceipts({});
     setInputVersions({ location: 0, schedule: 0, admittedLocation: 0, admittedSchedule: 0 }); setError('');
   };
-  const send = (text: string, replacement?: ObjectiveConfirmation, pricingSelection?: PricingSelection) => {
+  const send = (text: string, replacement?: ObjectiveConfirmation, pricingSelection?: PricingSelection, includeLocation = false) => {
     if (invalidId || !c.canSend || !pricingReadiness.ready) return;
     if (!text.trim()) { setError('Enter a service or describe what you need.'); return; }
     if (text.trim().length > 2000) { setError('Use 2,000 characters or fewer.'); return; }
@@ -141,7 +153,7 @@ function SearchWorkspace() {
       // A quotation handoff is an explicit draft for the first submission only.
       // Subsequent selections/context are inherited and revalidated by Backend.
       const quoteHandoff = pricingCapability?.enabled && !rawId && !c.messages.length ? initial : null;
-      const suppliedForm = aiSearchContext(locationDirty ? selectedLocation : null, scheduleDirty ? schedule : null);
+      const suppliedForm = aiSearchContext(locationDirty || includeLocation ? selectedLocation : null, scheduleDirty ? schedule : null);
       const form = quoteHandoff?.pricingContext ? { ...quoteHandoff.pricingContext, ...suppliedForm } : suppliedForm;
       if (replacement && (!confirmationCurrent || replacement !== objectiveConfirmation)) {
         setObjectiveConfirmation(null); setError('Review the current objective and replacement again.'); return;
@@ -155,7 +167,7 @@ function SearchWorkspace() {
       // Acknowledging an older field version cannot consume a newer edit. It
       // records admission only; committed task values/authority remain server-owned.
       const submitted = { location: context?.location ? inputVersions.location : null, schedule: context?.starts_at ? inputVersions.schedule : null };
-      void c.send(text, context, turnId => {
+      return c.send(text, context, turnId => {
         setInputVersions(current => ({ ...current,
           admittedLocation: Math.max(current.admittedLocation, submitted.location ?? 0),
           admittedSchedule: Math.max(current.admittedSchedule, submitted.schedule ?? 0),
@@ -169,6 +181,13 @@ function SearchWorkspace() {
       }, pricingCapability?.enabled ? { version: pricingCapability.response_version,
         selection: pricingSelection ?? quoteHandoff?.pricingSelection } : undefined);
     } catch (caught) { setError((caught as Error).message); }
+  };
+  const confirmSelectedLocation = async () => {
+    // The fixed confirmation text must not wipe what the user is still typing,
+    // but only while the same search still owns the reply box.
+    const generation = searchGeneration.current, unsent = c.draft;
+    await send('Use this service location', undefined, undefined, true);
+    if (unsent.trim() && generation === searchGeneration.current) c.setDraft(unsent);
   };
   const updateSchedule = (field: keyof SearchSchedule, value: string) => {
     setSchedule(current => ({ ...current, [field]: value }));
@@ -317,7 +336,18 @@ function SearchWorkspace() {
               </select>
             </label>
           </div>
-          <p className="search-natural-hint">{locationDirty && selectedLocation ? 'The selected location will accompany your next AI message.' : 'Reselect a suggestion to include a location in your next AI message.'} Locations use approximate area-centre precision; radius applies to manual browsing. Describe any change to your saved service destination in your reply.</p>
+          <p className="search-natural-hint" role="status">{{
+            none: 'Choose a service location from the suggestions.',
+            selected: 'The selected location will accompany your next AI message.',
+            notIncluded: 'Reselect a suggestion to include a location in your next AI message.',
+            sent: 'The selected location was sent but is not saved yet. Use it again or choose another suggestion.',
+            saved: 'The selected location is saved for this conversation.',
+          }[locationStage]} Locations use approximate area-centre precision; radius applies to manual browsing. Describe any change to your saved service destination in your reply.</p>
+          {askingLocation && <section aria-label="Location needed">
+            <p>The assistant still needs the service location.{selectedLocation ? '' : ' Choose a location above, then send your reply.'}</p>
+            {selectedLocation && <button type="button" className="secondary-action" disabled={!c.canSend}
+              onClick={() => { void confirmSelectedLocation(); }}>Use selected location: {selectedLocation.label}</button>}
+          </section>}
           <details className="search-schedule">
             <summary>Optional service schedule</summary>
             <div className="search-schedule-fields">
@@ -336,7 +366,7 @@ function SearchWorkspace() {
             <p role="status">The turn that received {failedLocationDraft && failedScheduleDraft ? 'these location and schedule selections' : failedLocationDraft ? 'this location selection' : 'this schedule selection'} did not complete. These form values are drafts, not confirmation of your saved service details.</p>
           </section>}
           <div className="search-inline-actions">
-            {selectedLocation && !locationDirty && inputReceipts.location && <button type="button" className="secondary-action" disabled={!c.canSend} onClick={() => setInputVersions(current => ({ ...current, location: current.location + 1 }))}>Include selected location in next message</button>}
+            {selectedLocation && !locationDirty && !locationSaved && inputReceipts.location && <button type="button" className="secondary-action" disabled={!c.canSend} onClick={() => setInputVersions(current => ({ ...current, location: current.location + 1 }))}>Include selected location in next message</button>}
             {schedule.date && schedule.start && schedule.end && schedule.timezone && !scheduleDirty && inputReceipts.schedule && <button type="button" className="secondary-action" disabled={!c.canSend} onClick={() => setInputVersions(current => ({ ...current, schedule: current.schedule + 1 }))}>Include displayed schedule in next message</button>}
           </div>
           {savedTask && <section aria-label="Saved service details">
