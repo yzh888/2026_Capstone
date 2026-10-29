@@ -14,17 +14,40 @@ import { serviceRequestsApi } from '../api/serviceRequests';
 import { conversation, conversationId, grounded, page, recommendation, turn, turnId } from '../test/aiV3Fixtures';
 import type { ConversationPage, TurnResult } from '../types/aiV3';
 import { syntheticExtendedPricingResponse } from '../test/pricingFunctionalFixture';
+import { locationsApi } from '../api/locations';
+
+
+const bookingLocation = {
+  id: 'place-db',
+  countryCode: 'TR',
+  city: 'Istanbul',
+  district: 'Kadikoy',
+  address: null,
+  latitude: 41,
+  longitude: 29,
+};
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/aiV3', () => ({ aiV3Api: { create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn(), pricingCapabilities: vi.fn(), verifyPricingAcceptance: vi.fn() } }));
 vi.mock('../api/categories', () => ({ categoriesApi: { list: vi.fn() } }));
-vi.mock('../api/locations', () => ({ locationsApi: { list: async () => ({ locations: [{ id: 'place-db', countryCode: 'TR', city: 'Istanbul', district: 'Kadikoy', address: null, latitude: 41, longitude: 29 }] }) } }));
+vi.mock('../api/locations', () => ({
+  locationsApi: {
+    list: vi.fn(),
+    resolve: vi.fn(),
+  },
+}));
+
 vi.mock('../api/locationSuggestions', () => ({ locationSuggestionsApi: { list: vi.fn() } }));
 vi.mock('../api/serviceRequests', () => ({ serviceRequestsApi: { create: vi.fn(), uploadAttachment: vi.fn() } }));
-vi.mock('../api/support', () => ({ supportApi: {
-  unreadMessageNotifications: async () => [], customerActivityNotifications: async () => [],
-  providerUnreadMessageNotifications: async () => [], providerActivityNotifications: async () => ({ requests: [], bookings: [] }),
-} }));
+vi.mock('../api/support', () => ({
+  supportApi: {
+    unreadMessageNotifications: async () => [], customerActivityNotifications: async () => [],
+    providerUnreadMessageNotifications: async () => [], providerActivityNotifications: async () => ({ requests: [], bookings: [] }),
+  }
+}));
+
+
+
 vi.mock('../api/recommendations', () => ({ recommendationApi: { recommend: vi.fn(), guide: vi.fn(), preview: vi.fn() } }));
 import { recommendationApi } from '../api/recommendations';
 
@@ -46,45 +69,90 @@ async function first(text = 'The sink leaks') {
 }
 beforeEach(() => {
   localStorage.clear();
-  vi.resetAllMocks(); vi.mocked(useAuth).mockReturnValue(auth());
-  vi.mocked(categoriesApi.list).mockResolvedValue({ categories: [{ id: 'category-cleaning', name: 'Cleaning', slug: 'cleaning' }] } as Awaited<ReturnType<typeof categoriesApi.list>>);
+  vi.resetAllMocks();
+
+  vi.mocked(useAuth).mockReturnValue(auth());
+
+  vi.mocked(categoriesApi.list).mockResolvedValue({
+    categories: [{
+      id: 'category-cleaning',
+      name: 'Cleaning',
+      slug: 'cleaning',
+    }],
+  } as Awaited<ReturnType<typeof categoriesApi.list>>);
+
+  vi.mocked(locationsApi.list).mockResolvedValue({
+    locations: [bookingLocation],
+    pagination: {
+      page: 1,
+      limit: 100,
+      total: 1,
+      totalPages: 1,
+    },
+  });
+
+  vi.mocked(locationsApi.resolve).mockResolvedValue({
+    location: bookingLocation,
+    created: false,
+  });
+
   vi.mocked(aiV3Api.pricingCapabilities).mockResolvedValue(null);
   vi.mocked(aiV3Api.create).mockResolvedValue(conversation);
-  vi.mocked(aiV3Api.submit).mockResolvedValue(turn()); vi.mocked(aiV3Api.get).mockResolvedValue(page());
-  vi.mocked(locationSuggestionsApi.list).mockResolvedValue({ suggestions: [{ placeId: 'external-place-123', label: 'Kadikoy, Istanbul', mainText: 'Kadikoy', secondaryText: 'Istanbul', latitude: 41, longitude: 29, resultType: 'suburb', selectionToken: 'token-kadikoy' }] });
-  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:synthetic-photo'), revokeObjectURL: vi.fn() }));
+  vi.mocked(aiV3Api.submit).mockResolvedValue(turn());
+  vi.mocked(aiV3Api.get).mockResolvedValue(page());
+
+  vi.mocked(locationSuggestionsApi.list).mockResolvedValue({
+    suggestions: [{
+      placeId: 'external-place-123',
+      label: 'Kadikoy, Istanbul',
+      mainText: 'Kadikoy',
+      secondaryText: 'Istanbul',
+      latitude: 41,
+      longitude: 29,
+      resultType: 'suburb',
+      selectionToken: 'token-kadikoy',
+    }],
+  });
+
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => 'blob:synthetic-photo'),
+      revokeObjectURL: vi.fn(),
+    }),
+  );
 });
 afterEach(async () => { cleanup(); document.querySelector('meta[name="workshop-ai-pricing-acceptance"]')?.remove(); vi.unstubAllGlobals(); vi.useRealTimers(); await i18n.changeLanguage('en'); });
 
-function acceptanceRuntime(){const meta=document.createElement('meta');meta.name='workshop-ai-pricing-acceptance';meta.content='pricing-product-v2';document.head.append(meta);}
-it('keeps original Search disabled until current acceptance identity is verified without a tab marker',async()=>{
- acceptanceRuntime();const ready=deferred<{customer_id:string;response_version:'pricing-product-v2'}>();
- vi.mocked(aiV3Api.verifyPricingAcceptance).mockReturnValue(ready.promise);
- mount();await user().type(screen.getByLabelText('What can we help with?'),'Price?');
- expect(screen.getByRole('button',{name:'Search'})).toBeDisabled();
- fireEvent.submit(screen.getByRole('button',{name:'Search'}).closest('form')!);
- expect(aiV3Api.create).not.toHaveBeenCalled();expect(aiV3Api.submit).not.toHaveBeenCalled();
- await act(async()=>ready.resolve({customer_id:'customer-a',response_version:'pricing-product-v2'}));
- await waitFor(()=>expect(screen.getByRole('button',{name:'Search'})).toBeEnabled());
+function acceptanceRuntime() { const meta = document.createElement('meta'); meta.name = 'workshop-ai-pricing-acceptance'; meta.content = 'pricing-product-v2'; document.head.append(meta); }
+it('keeps original Search disabled until current acceptance identity is verified without a tab marker', async () => {
+  acceptanceRuntime(); const ready = deferred<{ customer_id: string; response_version: 'pricing-product-v2' }>();
+  vi.mocked(aiV3Api.verifyPricingAcceptance).mockReturnValue(ready.promise);
+  mount(); await user().type(screen.getByLabelText('What can we help with?'), 'Price?');
+  expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+  fireEvent.submit(screen.getByRole('button', { name: 'Search' }).closest('form')!);
+  expect(aiV3Api.create).not.toHaveBeenCalled(); expect(aiV3Api.submit).not.toHaveBeenCalled();
+  await act(async () => ready.resolve({ customer_id: 'customer-a', response_version: 'pricing-product-v2' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeEnabled());
 });
-it('shows a small actionable acceptance error and blocks submission for another account',async()=>{
- acceptanceRuntime();vi.mocked(aiV3Api.verifyPricingAcceptance).mockRejectedValue(new Error('Wrong account'));
- mount();expect(await screen.findByRole('link',{name:'Open test session'})).toHaveAttribute('href','/acceptance');
- expect(screen.getByRole('button',{name:'Search'})).toBeDisabled();
- fireEvent.submit(screen.getByRole('button',{name:'Search'}).closest('form')!);
- expect(aiV3Api.create).not.toHaveBeenCalled();expect(aiV3Api.submit).not.toHaveBeenCalled();
+it('shows a small actionable acceptance error and blocks submission for another account', async () => {
+  acceptanceRuntime(); vi.mocked(aiV3Api.verifyPricingAcceptance).mockRejectedValue(new Error('Wrong account'));
+  mount(); expect(await screen.findByRole('link', { name: 'Open test session' })).toHaveAttribute('href', '/acceptance');
+  expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+  fireEvent.submit(screen.getByRole('button', { name: 'Search' }).closest('form')!);
+  expect(aiV3Api.create).not.toHaveBeenCalled(); expect(aiV3Api.submit).not.toHaveBeenCalled();
 });
-it('verifies again for resumed conversations, remounts and window focus',async()=>{
- acceptanceRuntime();vi.mocked(aiV3Api.verifyPricingAcceptance).mockResolvedValue({customer_id:'customer-a',response_version:'pricing-product-v2'});
- mount('/customer/search?aiConversationId='+conversationId);
- await waitFor(()=>expect(aiV3Api.verifyPricingAcceptance).toHaveBeenCalledTimes(1));
- await waitFor(()=>expect(screen.getByRole('button',{name:'Send reply'})).toBeEnabled());
- vi.mocked(aiV3Api.verifyPricingAcceptance).mockRejectedValue(new Error('No longer enrolled'));
- fireEvent(window,new Event('focus'));
- expect(await screen.findByRole('link',{name:'Open test session'})).toBeVisible();
- expect(screen.getByRole('button',{name:'Send reply'})).toBeDisabled();
- cleanup();mount();await waitFor(()=>expect(aiV3Api.verifyPricingAcceptance).toHaveBeenCalledTimes(3));
- expect(aiV3Api.submit).not.toHaveBeenCalled();
+it('verifies again for resumed conversations, remounts and window focus', async () => {
+  acceptanceRuntime(); vi.mocked(aiV3Api.verifyPricingAcceptance).mockResolvedValue({ customer_id: 'customer-a', response_version: 'pricing-product-v2' });
+  mount('/customer/search?aiConversationId=' + conversationId);
+  await waitFor(() => expect(aiV3Api.verifyPricingAcceptance).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send reply' })).toBeEnabled());
+  vi.mocked(aiV3Api.verifyPricingAcceptance).mockRejectedValue(new Error('No longer enrolled'));
+  fireEvent(window, new Event('focus'));
+  expect(await screen.findByRole('link', { name: 'Open test session' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Send reply' })).toBeDisabled();
+  cleanup(); mount(); await waitFor(() => expect(aiV3Api.verifyPricingAcceptance).toHaveBeenCalledTimes(3));
+  expect(aiV3Api.submit).not.toHaveBeenCalled();
 });
 
 function objectivePage() {
@@ -104,8 +172,8 @@ it('uses the original Search composer for authorized Pricing and package confirm
   pricing.pricing.expires_at = new Date(Date.now() + 300000).toISOString();
   pricing.scope_choice = { status: 'required', question: 'Which defined package?', options: [{ id: 'synthetic.standard-job', label: 'Synthetic standard job' }] };
   vi.mocked(aiV3Api.submit).mockResolvedValue(turn(pricing));
-  const saved=page(pricing);
-  saved.task_state.category_ids=(pricing.pricing.context as {categories:{id:string}[]}).categories.map(c=>c.id);
+  const saved = page(pricing);
+  saved.task_state.category_ids = (pricing.pricing.context as { categories: { id: string }[] }).categories.map(c => c.id);
   vi.mocked(aiV3Api.get).mockResolvedValue(saved);
   mount();
   await screen.findByText(/Synthetic Pricing available in this V3 conversation/);
@@ -140,8 +208,10 @@ it('requires explicit bound objective confirmation in the existing single compos
   expect(aiV3Api.submit).not.toHaveBeenCalled(); expect(tree.container.querySelectorAll('#service-search')).toHaveLength(1);
   await u.click(within(dialog).getByRole('button', { name: 'Confirm replacement and send' }));
   await waitFor(() => expect(aiV3Api.submit).toHaveBeenCalledTimes(1));
-  expect(vi.mocked(aiV3Api.submit).mock.calls[0][1]).toMatchObject({ expected_revision: 7, text: 'repair a kitchen tap',
-    context: { objective_change: { action: 'replace', need_id: 'basic_service', description: 'repair a kitchen tap' } } });
+  expect(vi.mocked(aiV3Api.submit).mock.calls[0][1]).toMatchObject({
+    expected_revision: 7, text: 'repair a kitchen tap',
+    context: { objective_change: { action: 'replace', need_id: 'basic_service', description: 'repair a kitchen tap' } }
+  });
   expect(serviceRequestsApi.create).not.toHaveBeenCalled();
 });
 it('cancelled or edited objective confirmation grants no permission to a normal reply or generic yes', async () => {
@@ -185,7 +255,7 @@ it('409 recovery requires fresh confirmation bound to the recovered revision and
   await u.type(screen.getByLabelText('Your service request or reply'), 'repair a kitchen tap');
   await u.click(screen.getByRole('button', { name: 'Review objective replacement' }));
   await u.click(screen.getByRole('button', { name: 'Confirm replacement and send' }));
-  await screen.findByRole('alert'); await u.click(screen.getByRole('button',{name:'Reload saved conversation'}));
+  await screen.findByRole('alert'); await u.click(screen.getByRole('button', { name: 'Reload saved conversation' }));
   await screen.findByText('Current objective: repair a garden tap');
   expect(aiV3Api.submit).toHaveBeenCalledTimes(1); expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   await u.click(screen.getByRole('button', { name: 'Review objective replacement' }));
@@ -199,9 +269,11 @@ it('409 recovery requires fresh confirmation bound to the recovered revision and
 it('keeps one Search composer/navigation and completes first message, clarification and grounded follow-up in place', async () => {
   const secondId = '88888888-8888-4888-8888-888888888888';
   const p = page(); const r = grounded([recommendation('Second supplied', 1), recommendation('First supplied', 2)]);
-  const p2: ConversationPage = { ...p, state_revision: 8, messages: [...p.messages,
+  const p2: ConversationPage = {
+    ...p, state_revision: 8, messages: [...p.messages,
     { ...p.messages[0], id: secondId, turn_id: secondId, sequence_no: '3', text: 'Tap' },
-    { ...p.messages[1], id: '99999999-9999-4999-8999-999999999999', turn_id: secondId, sequence_no: '4', response: r }], task_state: { ...p.task_state, metadata: { ...p.task_state.metadata, revision: 8 } } };
+    { ...p.messages[1], id: '99999999-9999-4999-8999-999999999999', turn_id: secondId, sequence_no: '4', response: r }], task_state: { ...p.task_state, metadata: { ...p.task_state.metadata, revision: 8 } }
+  };
   vi.mocked(aiV3Api.submit).mockResolvedValueOnce(turn()).mockResolvedValueOnce({ ...turn(r), turn_id: secondId });
   vi.mocked(aiV3Api.get).mockResolvedValueOnce(p).mockResolvedValue(p2);
   const tree = mount(); expect(aiV3Api.create).not.toHaveBeenCalled();
@@ -268,8 +340,8 @@ it('blocks sends after a conflict recovery failure until a full fresh GET succee
   vi.mocked(aiV3Api.get).mockRejectedValueOnce(new TypeError('Offline'));
   await user().click(screen.getByRole('button', { name: 'Tap' }));
   await screen.findByRole('alert');
-  await user().click(screen.getByRole('button',{name:'Reload saved conversation'}));
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Reload saved conversation'})).toBeEnabled());
+  await user().click(screen.getByRole('button', { name: 'Reload saved conversation' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Reload saved conversation' })).toBeEnabled());
   expect(screen.getByRole('button', { name: 'Send reply' })).toBeDisabled(); expect(aiV3Api.submit).toHaveBeenCalledTimes(1);
   await user().click(screen.getByRole('button', { name: 'Reload saved conversation' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Send reply' })).toBeEnabled());
@@ -347,8 +419,27 @@ it('preserves explicit detail/quote review and Main attachment retry without dup
   expect(serviceRequestsApi.create).not.toHaveBeenCalled(); await u.keyboard('{Escape}'); await waitFor(() => expect(trigger).toHaveFocus()); await u.click(trigger);
   await u.click(screen.getByRole('button', { name: 'Request a Quote' }));
   fireEvent.change(screen.getByLabelText('Preferred date'), { target: { value: '2035-01-10' } });
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('radio',{name:/09:00/}));
-  await u.selectOptions(within(screen.getByRole('dialog')).getByRole('combobox', { name: /Service location/ }), 'place-db');
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('radio', { name: /09:00/ }));
+  const dialog = screen.getByRole('dialog');
+  const locationInput = within(dialog).getByRole('combobox', {
+    name: /Service location/,
+  });
+
+  await u.type(locationInput, 'Kadikoy');
+
+  await u.click(
+    await within(dialog).findByRole('button', {
+      name: 'Kadikoy Istanbul',
+    }),
+  );
+
+  await waitFor(() => {
+    expect(locationsApi.resolve).toHaveBeenCalledWith(
+      'token-kadikoy',
+      expect.any(AbortSignal),
+    );
+  });
+
   await u.upload(screen.getByLabelText('Choose site photos or video'), [new File(['a'], 'one.png', { type: 'image/png' }), new File(['b'], 'two.png', { type: 'image/png' })]);
   await u.click(screen.getByRole('button', { name: 'Continue to Review' })); expect(serviceRequestsApi.create).not.toHaveBeenCalled();
   await u.click(screen.getByRole('button', { name: 'Submit Request' }));
@@ -365,7 +456,8 @@ it('keeps old cards inactive after a completed superseding clarification at the 
   const details = await screen.findByRole('button', { name: 'View details' });
   await u.click(details); expect(screen.getByRole('dialog')).toBeInTheDocument(); await u.keyboard('{Escape}');
   const clarification = { status: 'clarification' as const, clarification: { question: 'What specific requirements do you have?', missing_fields: ['needs' as const], options: [] }, message: 'Please answer the task question to continue.', next_action: 'answer_clarification' as const, task_revision: 7, metadata: { prompt_version: null, schema_version: 'ai-v3-phase3-decision-v1' as const } };
-  const newer = { ...old, messages: [...old.messages,
+  const newer = {
+    ...old, messages: [...old.messages,
     { ...old.messages[0], id: nextId, turn_id: nextId, sequence_no: '3', text: 'The faucet only leaks when I turn it off.' },
     { ...old.messages[1], id: '99999999-9999-4999-8999-999999999999', turn_id: nextId, sequence_no: '4', response: clarification }],
   };
@@ -414,8 +506,8 @@ it.each(['location', 'schedule', 'both'])('retains rejected %s edits through STA
   vi.mocked(aiV3Api.submit).mockRejectedValueOnce(new ApiError('Conflict', 409, 'STATE_CONFLICT', undefined));
   vi.mocked(aiV3Api.get).mockResolvedValue(savedRevision(8));
   sendVisible(); await screen.findByRole('alert');
-  await u.click(screen.getByRole('button',{name:'Reload saved conversation'}));
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Send reply'})).toBeEnabled());
+  await u.click(screen.getByRole('button', { name: 'Reload saved conversation' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send reply' })).toBeEnabled());
   expect(aiV3Api.submit).toHaveBeenCalledTimes(1);
   const firstReceipt = structuredClone(vi.mocked(aiV3Api.submit).mock.calls[0][1]);
   const expected = { ...(fields !== 'schedule' ? { location: originalLocation } : {}), ...(fields !== 'location' ? originalInterval : {}) };
@@ -451,7 +543,7 @@ it.each(['admitted', 'rejected'])('preserves newer form edits when an older pend
   sendVisible(); await waitFor(() => expect(aiV3Api.submit).toHaveBeenCalledTimes(1));
   await selectDestination(u, true); editInterval('2035-01-11');
   await act(async () => { if (outcome === 'admitted') resolve(turn()); else reject(new ApiError('Conflict', 409, 'STATE_CONFLICT', undefined)); });
-  if(outcome==='rejected')await u.click(screen.getByRole('button',{name:'Reload saved conversation'}));
+  if (outcome === 'rejected') await u.click(screen.getByRole('button', { name: 'Reload saved conversation' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Send reply' })).toBeEnabled());
   expect(screen.getByRole('combobox', { name: 'Search location' })).toHaveValue('Besiktas, Istanbul');
   expect(screen.getByLabelText('Requested date')).toHaveValue('2035-01-11');
@@ -483,8 +575,8 @@ it.each(['STATE_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'TURN_IN_PROGRESS'])('fails c
   vi.mocked(aiV3Api.get).mockRejectedValueOnce(new TypeError('Recovery offline'));
   // Also exercise the parent guard against a stale background event/modal handoff.
   sendVisible(); await screen.findByRole('alert');
-  await user().click(screen.getByRole('button',{name:'Reload saved conversation'}));
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Reload saved conversation'})).toBeEnabled());
+  await user().click(screen.getByRole('button', { name: 'Reload saved conversation' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Reload saved conversation' })).toBeEnabled());
   expect(screen.getByRole('button', { name: 'Send reply' })).toBeDisabled();
   expect(screen.getByLabelText('Your service request or reply')).toBeDisabled(); expect(staleDetails).toBeDisabled();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

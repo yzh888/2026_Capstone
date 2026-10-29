@@ -12,14 +12,16 @@ import i18n from '../../i18n';
 
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 'customer', roles: ['customer'] } }) }));
 vi.mock('../../api/serviceRequests', () => ({ serviceRequestsApi: { create: vi.fn(), uploadAttachment: vi.fn() } }));
-vi.mock('../search/LocationAutocomplete', () => ({ LocationAutocomplete: ({ onChange, onSelectSuggestion }: {
-  onChange(location: SearchLocation): void;
-  onSelectSuggestion?: (suggestion: LocationSuggestion) => void;
-}) => <button type="button" onClick={() => {
-  const location = { latitude: 40.99, longitude: 29.029, label: 'Kadıköy, Istanbul' };
-  onChange(location);
-  onSelectSuggestion?.({ ...location, placeId: 'place-1', mainText: 'Kadıköy', secondaryText: 'Istanbul', resultType: 'district', selectionToken: 'selection-1' });
-}}>Choose test location</button> }));
+vi.mock('../search/LocationAutocomplete', () => ({
+  LocationAutocomplete: ({ onChange, onSelectSuggestion }: {
+    onChange(location: SearchLocation): void;
+    onSelectSuggestion?: (suggestion: LocationSuggestion) => void;
+  }) => <button type="button" onClick={() => {
+    const location = { latitude: 40.99, longitude: 29.029, label: 'Kadıköy, Istanbul' };
+    onChange(location);
+    onSelectSuggestion?.({ ...location, placeId: 'place-1', mainText: 'Kadıköy', secondaryText: 'Istanbul', resultType: 'district', selectionToken: 'selection-1' });
+  }}>Choose test location</button>
+}));
 
 const fetchMock = vi.fn<typeof fetch>();
 const json = (data: unknown, status = 200) => new Response(JSON.stringify({ data }), { status });
@@ -285,8 +287,10 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
 
   it('consumes the existing Pricing quote handoff once, including when routing a newly created conversation', async () => {
     pricing = true;
-    const context: AiContext = { category_id: recommendation().service.category.id,
-      objective_change: { action: 'replace', need_id: 'basic_service', description: 'Compare this quote.' } };
+    const context: AiContext = {
+      category_id: recommendation().service.category.id,
+      objective_change: { action: 'replace', need_id: 'basic_service', description: 'Compare this quote.' }
+    };
     await mount('/customer/assistant', { pricingSelection: { quote_id: turnId }, pricingContext: context });
     await screen.findByRole('region', { name: 'Synthetic Pricing development' });
     await send('Compare this quote.');
@@ -308,8 +312,10 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
 
   it('does not replay an admitted quote/location handoff after canonical page remount', async () => {
     pricing = true;
-    const context: AiContext = { category_id: recommendation().service.category.id,
-      location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' } };
+    const context: AiContext = {
+      category_id: recommendation().service.category.id,
+      location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' }
+    };
     const view = await mount('/customer/assistant', {
       pricingSelection: { quote_id: turnId }, pricingContext: context,
       assistantDraft: 'Compare this quote.',
@@ -320,10 +326,12 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     expect(payload().pricing_selection).toEqual({ quote_id: turnId });
     expect(payload().context).toHaveProperty('category_id', context.category_id);
     expect(payload().context).toHaveProperty('location');
+    await waitFor(() => {
+      expect(routeSnapshot().pathname).toBe(`/customer/assistant/${conversationId}`);
+      expect(routeSnapshot().state).toEqual({ returnTo: '/customer/requests/original' });
+    });
     const canonical = routeSnapshot();
-    expect(canonical.pathname).toBe(`/customer/assistant/${conversationId}`);
     // Keep unrelated navigation state while removing every one-time input.
-    expect(canonical.state).toEqual({ returnTo: '/customer/requests/original' });
     view.unmount();
     await mount(canonical.pathname, canonical.state);
     expect(posts()).toHaveLength(1);
@@ -334,9 +342,13 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
 
   it('does not replay an admitted handoff when restoring browser history', async () => {
     pricing = true;
-    await mount('/customer/assistant', { pricingSelection: { quote_id: turnId },
-      pricingContext: { category_id: recommendation().service.category.id,
-        location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' } } });
+    await mount('/customer/assistant', {
+      pricingSelection: { quote_id: turnId },
+      pricingContext: {
+        category_id: recommendation().service.category.id,
+        location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' }
+      }
+    });
     await send('Compare this quote.');
     fireEvent.click(screen.getByRole('button', { name: 'Leave Assistant for history test' }));
     expect(screen.queryByLabelText('Your service request or reply')).toBeNull();
@@ -352,14 +364,22 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     pricing = true;
     let attempt = 0;
     submit = () => { if (++attempt === 1) throw new TypeError('Synthetic lost response'); return json(turn()); };
-    await mount('/customer/assistant', { pricingSelection: { quote_id: turnId },
-      pricingContext: { category_id: recommendation().service.category.id,
-        location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' } } });
+    await mount('/customer/assistant', {
+      pricingSelection: { quote_id: turnId },
+      pricingContext: {
+        category_id: recommendation().service.category.id,
+        location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' }
+      }
+    });
     draft('Compare this quote.');
     fireEvent.click(screen.getByRole('button', { name: 'Send to AI' }));
     const retry = await screen.findByRole('button', { name: 'Retry same request' });
-    expect(routeSnapshot().pathname).toBe(`/customer/assistant/${conversationId}`);
-    expect(routeSnapshot().state).toBeNull();
+    await waitFor(() => {
+      expect(routeSnapshot().pathname).toBe(
+        `/customer/assistant/${conversationId}`,
+      );
+      expect(routeSnapshot().state).toBeNull();
+    });
     expect(payload().pricing_selection).toEqual({ quote_id: turnId });
     expect(payload().context.location).toHaveProperty('location_id');
     fireEvent.click(retry);
@@ -373,12 +393,14 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
 
   it('clears one-time state for a handoff submitted to an existing canonical conversation', async () => {
     pricing = true;
-    const view = await mount(`/customer/assistant/${conversationId}`, { pricingSelection: { quote_id: turnId },
-      pricingContext: { category_id: recommendation().service.category.id } });
+    const view = await mount(`/customer/assistant/${conversationId}`, {
+      pricingSelection: { quote_id: turnId },
+      pricingContext: { category_id: recommendation().service.category.id }
+    });
     await send('Compare this quote.');
     expect(payload().pricing_selection).toEqual({ quote_id: turnId });
+    await waitFor(() => expect(routeSnapshot().state).toBeNull());
     const canonical = routeSnapshot();
-    expect(canonical.state).toBeNull();
     view.unmount();
     await mount(canonical.pathname, canonical.state);
     await send('Ordinary follow-up.');
@@ -391,13 +413,15 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     mockDocumentNavigation(type);
     await mount(`/customer/assistant/${conversationId}`, {
       pricingSelection: { quote_id: turnId },
-      pricingContext: { category_id: recommendation().service.category.id,
-        location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' } },
+      pricingContext: {
+        category_id: recommendation().service.category.id,
+        location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' }
+      },
       assistantLocation: { latitude: 40.99, longitude: 29.029, label: 'Old location' },
       assistantDraft: 'Old quote question', returnTo: '/customer/requests/original',
     });
     expect(posts()).toHaveLength(0);
-    expect(routeSnapshot().state).toEqual({ returnTo: '/customer/requests/original' });
+    await waitFor(() => expect(routeSnapshot().state).toEqual({ returnTo: '/customer/requests/original' }));
     expect(screen.getByLabelText('Your service request or reply')).toHaveValue('');
     editContext();
     expect(screen.getByLabelText('Include this location with the next message')).not.toBeChecked();
@@ -417,6 +441,6 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     await send('Compare my newly selected quote.');
     expect(payload().pricing_selection).toEqual({ quote_id: turnId });
     expect(payload().context).toEqual({ category_id: recommendation().service.category.id });
-    expect(routeSnapshot().state).toBeNull();
+    await waitFor(() => expect(routeSnapshot().state).toBeNull());
   });
 });

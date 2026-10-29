@@ -285,6 +285,7 @@
       "reference_response_received": "Önceki bir müşteri referans talebinizi yanıtladı.",
       "service_request_received": "Bir müşteri size yeni bir hizmet talebi gönderdi.",
       "booking_created_from_quote": "Bir müşteri kabul edilen teklifinizden bir rezervasyon oluşturdu.",
+      "booking_created_from_quote_confirmed": "Bir müşteri kabul edilen teklifinizi teklif ettiğiniz zamanda rezerve etti. Rezervasyon onaylandı.",
       "booking_confirmed_with_id": "{{bookingId}} numaralı rezervasyon onaylandı.",
       "booking_in_progress_with_id": "{{bookingId}} numaralı rezervasyon şu anda devam ediyor.",
       "booking_completed_with_id": "{{bookingId}} numaralı rezervasyon tamamlandı.",

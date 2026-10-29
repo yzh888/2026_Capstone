@@ -290,6 +290,7 @@
     "referenceFailed": "Unable to request a reference.",
     "conversationFailed": "Unable to open this conversation.",
     "bookingCreated": "Booking created successfully.",
+    "bookingConfirmed": "Booking confirmed. You can pay for it now.",
     "noExistingBooking": "No existing booking was found. Review the quote before trying again.",
     "bookingAlreadyExists": "A booking already exists for this accepted quote.",
     "notEligible": "This request is no longer eligible for booking.",

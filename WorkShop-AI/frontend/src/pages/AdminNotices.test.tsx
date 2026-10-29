@@ -9,15 +9,37 @@ import { providerApi } from '../api/provider';
 import i18n from '../i18n';
 import type { AdminProviderDetail, Service } from '../types/api';
 import { AdminCredentialsPage, AdminCustomersPage, AdminServiceDetailPage } from './AdminPages';
+import { useAuth } from '../auth/AuthContext';
+import { adminVerificationsApi } from '../api/adminVerifications';
 
 vi.mock('../api/adminCustomer', () => ({ adminCustomerApi: { list: vi.fn(), get: vi.fn(), updateStatus: vi.fn() } }));
 vi.mock('../api/adminCredentials', () => ({ adminCredentialsApi: { credentials: vi.fn() }, credentialFilename: vi.fn() }));
-vi.mock('../api/provider', () => ({ providerApi: {
-  getAdminProfile: vi.fn(), getService: vi.fn(), listCategories: vi.fn(), updateService: vi.fn(), deactivateService: vi.fn(),
-} }));
+vi.mock('../api/provider', () => ({
+  providerApi: {
+    getAdminProfile: vi.fn(), getService: vi.fn(), listCategories: vi.fn(), updateService: vi.fn(), deactivateService: vi.fn(),
+  }
+}));
+vi.mock('../auth/AuthContext', () => ({
+  useAuth: vi.fn(),
+}));
+vi.mock('../api/adminVerifications', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../api/adminVerifications')>();
 
+  return {
+    ...actual,
+    adminVerificationsApi: {
+      ...actual.adminVerificationsApi,
+      selectForProvider: vi.fn(),
+      detail: vi.fn(),
+      decide: vi.fn(),
+    },
+  };
+});
+
+const providerId = '22222222-2222-4222-8222-222222222222'
 const service: Service = {
-  id: 'service-1', providerId: 'provider-1', categoryId: 'category-1', title: 'Wiring check', description: 'Full home wiring check.',
+  id: 'service-1', providerId, categoryId: 'category-1', title: 'Wiring check', description: 'Full home wiring check.',
   priceMinor: 12500, currency: 'USD', skills: ['wiring'], status: 'active',
   createdAt: '2026-01-15T10:00:00Z', updatedAt: '2026-01-15T10:00:00Z',
 };
@@ -29,7 +51,28 @@ beforeEach(() => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   vi.mocked(providerApi.getService).mockResolvedValue({ service });
   vi.mocked(providerApi.listCategories).mockResolvedValue({ categories: [], pagination: page });
-  vi.mocked(providerApi.getAdminProfile).mockResolvedValue({ provider: { id: 'provider-1', businessName: 'Bright Sparks' } as AdminProviderDetail });
+  vi.mocked(providerApi.getAdminProfile).mockResolvedValue({
+    provider: {
+      id: providerId,
+      businessName: 'Bright Sparks',
+    } as AdminProviderDetail,
+  });
+  vi.mocked(useAuth).mockReturnValue({
+    user: {
+      id: 'admin-user',
+      roles: ['admin'],
+      displayName: 'Ada Admin',
+    },
+    isLoading: false,
+    isAuthenticated: true,
+    signOut: vi.fn(),
+  } as unknown as ReturnType<typeof useAuth>);
+
+  vi.mocked(
+    adminVerificationsApi.selectForProvider,
+  ).mockResolvedValue({
+    submissionId: null,
+  });
 });
 
 afterEach(async () => {
@@ -40,7 +83,15 @@ afterEach(async () => {
 });
 
 function mountCredentials() {
-  return render(<MemoryRouter initialEntries={['/admin/credentials?providerId=provider-1']}><AdminCredentialsPage /></MemoryRouter>);
+  return render(
+    <MemoryRouter
+      initialEntries={[
+        `/admin/credentials?providerId=${providerId}`,
+      ]}
+    >
+      <AdminCredentialsPage />
+    </MemoryRouter>,
+  );
 }
 
 function mountServiceDetail() {
@@ -58,27 +109,27 @@ it('shows an admin loading error in the language selected after the request fail
   expect(adminCustomerApi.list).toHaveBeenCalledTimes(1);
 });
 
-it('translates profile and credential-record 404 errors again after a language switch', async () => {
+it('ranslates profile and credential-record 404 errors again after a language switch', async () => {
   vi.mocked(providerApi.getAdminProfile).mockRejectedValue(notFound());
   vi.mocked(adminCredentialsApi.credentials).mockRejectedValue(notFound());
   mountCredentials();
-  expect(await screen.findByText('Provider profile was not found or is unavailable through this endpoint.')).toBeInTheDocument();
+  expect(await screen.findByText('Verification application not found.')).toBeInTheDocument();
   expect(await screen.findByText('Credential records were not found or are unavailable through this endpoint.')).toBeInTheDocument();
 
   await act(() => i18n.changeLanguage('tr'));
 
-  expect(screen.getByText('Hizmet veren profili bulunamadı veya bu uç nokta üzerinden kullanılamıyor.')).toBeInTheDocument();
+  expect(screen.getByText('Verification application not found.')).toBeInTheDocument();
   expect(screen.getByText('Belge kayıtları bulunamadı veya bu uç nokta üzerinden kullanılamıyor.')).toBeInTheDocument();
   expect(providerApi.getAdminProfile).toHaveBeenCalledTimes(1);
   expect(adminCredentialsApi.credentials).toHaveBeenCalledTimes(1);
 });
 
-it('shows profile and credential-record 403 errors in Turkish', async () => {
+it('keeps review 403 errors in English while showing credential-record errors in Turkish', async () => {
   await i18n.changeLanguage('tr');
   vi.mocked(providerApi.getAdminProfile).mockRejectedValue(forbidden());
   vi.mocked(adminCredentialsApi.credentials).mockRejectedValue(forbidden());
   mountCredentials();
-  expect(await screen.findByText('Hizmet veren profilini görüntüleme izniniz yok.')).toBeInTheDocument();
+  expect(await screen.findByText('You do not have permission to review verification applications.')).toBeInTheDocument();
   expect(await screen.findByText('Belge kayıtlarını görüntüleme izniniz yok.')).toBeInTheDocument();
 });
 

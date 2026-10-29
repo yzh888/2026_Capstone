@@ -24,6 +24,7 @@ const BODY_RULES: Record<string, BodyRule[]> = {
   request_information_requested: [{ key: 'request_information_requested', needs: ['providerName'] }],
   request_declined: [{ key: 'request_declined', needs: ['providerName'] }],
   booking_created: [
+    { key: 'booking_created_from_quote_confirmed', needs: ['origin'], equals: { origin: 'accepted_quote_confirmed' } },
     { key: 'booking_created_from_quote', needs: ['origin'], equals: { origin: 'accepted_quote' } },
     { key: 'booking_created', needs: ['startsAt'] },
   ],

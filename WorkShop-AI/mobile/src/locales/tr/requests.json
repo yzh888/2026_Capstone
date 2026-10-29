@@ -290,6 +290,7 @@
     "referenceFailed": "Referans istenemedi.",
     "conversationFailed": "Bu konuşma açılamadı.",
     "bookingCreated": "Rezervasyon başarıyla oluşturuldu.",
+    "bookingConfirmed": "Rezervasyon onaylandı. Şimdi ödeme yapabilirsiniz.",
     "noExistingBooking": "Mevcut bir rezervasyon bulunamadı. Tekrar denemeden önce teklifi gözden geçirin.",
     "bookingAlreadyExists": "Bu kabul edilen teklif için zaten bir rezervasyon var.",
     "notEligible": "Bu talep artık rezervasyon için uygun değil.",

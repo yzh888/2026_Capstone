@@ -21,7 +21,19 @@ let business:web.BusinessDetails|null,latest:web.ApplicationSummary|null;const o
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
 const bad=(code:string,status=409,details?:unknown)=>json({error:{code,message:'Internal business error',details}},status);
 let handler:(path:string,options:RequestInit)=>Response|Promise<Response>;
-const fetchMock=vi.fn((path:RequestInfo|URL,options:RequestInit={})=>handler(String(path),options));
+
+function requestPath(input: RequestInfo | URL) {
+  const url = new URL(String(input), 'http://test');
+  return `${url.pathname}${url.search}`;
+}
+
+const fetchMock = vi.fn(
+  (
+    input: RequestInfo | URL,
+    options: RequestInit = {},
+  ) => handler(requestPath(input), options),
+);
+
 function normal(path:string,options:RequestInit){
  if(path==='/api/v1/providers/me/business-details'){
   if(options.method==='PUT'){business=JSON.parse(options.body as string);return json({businessDetails:business});}return json({businessDetails:business});

@@ -94,5 +94,86 @@ describe('booking created notification', () => {
       },
       expect.anything(),
     );
+    // Without a quoted time the provider still has to confirm the booking.
+    expect(workflowRepository.createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'pending' }),
+      expect.anything(),
+    );
+  });
+
+  test('confirms a booking at the quoted time straight away and says so', async () => {
+    const quote = {
+      id: 'quote-1', status: 'accepted', providerId: PROVIDER.id, serviceRequestId: 'request-1', serviceId: 'service-1',
+      amountMinor: 1000, currency: 'TRY', timeWindowConfirmed: true,
+      proposedStartAt: '2030-01-01T09:00:00Z', proposedEndAt: '2030-01-01T10:00:00Z',
+    };
+    workflowRepository.findQuoteById.mockResolvedValue(quote);
+    workflowRepository.findServiceRequestById.mockResolvedValue({ id: 'request-1', customerId: 'customer-user' });
+    providerRepository.lockProviderById.mockResolvedValue(PROVIDER);
+    providerRepository.findPublicProviderById.mockResolvedValue(PROVIDER);
+    marketplaceRepository.findLocationForUser.mockResolvedValue({ id: 'location-1' });
+    marketplaceRepository.lockServiceById.mockResolvedValue({ id: 'service-1', adminRemovedAt: null });
+    workflowRepository.createBooking.mockResolvedValue({ id: BOOKING_ID, providerId: PROVIDER.id, status: 'confirmed' });
+
+    await workflowService.createBooking('customer-user', {
+      quoteId: 'quote-1', locationId: 'location-1',
+      // The same instants as the quote, written with an offset.
+      startsAt: '2030-01-01T20:00:00+11:00', endsAt: '2030-01-01T21:00:00+11:00',
+    });
+
+    expect(workflowRepository.createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'confirmed' }),
+      expect.anything(),
+    );
+    expect(supportRepository.createNotification).toHaveBeenCalledWith(
+      'provider-user',
+      {
+        type: 'booking_created',
+        title: 'New booking',
+        body: 'A customer booked your accepted quote at the quoted time. The booking is confirmed.',
+        metadata: { bookingId: BOOKING_ID, params: { origin: 'accepted_quote_confirmed' } },
+      },
+      expect.anything(),
+    );
+  });
+});
+
+describe('customer cancellation grace period', () => {
+  const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60 * 1000).toISOString();
+
+  function confirmedBooking(createdAt) {
+    // Starts in two hours, well inside the 24 hour cutoff.
+    const startsAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    return {
+      id: BOOKING_ID, status: 'confirmed', customerId: 'customer-user', providerId: PROVIDER.id, serviceRequestId: 'request-1',
+      startsAt: startsAt.toISOString(), endsAt: new Date(startsAt.getTime() + 60 * 60 * 1000).toISOString(), createdAt,
+    };
+  }
+
+  test('lets the customer cancel a confirmed booking inside the cutoff soon after booking', async () => {
+    const booking = confirmedBooking(minutesAgo(10));
+    workflowRepository.findBookingById.mockResolvedValue(booking);
+    workflowRepository.updateBookingStatus.mockResolvedValue({ ...booking, status: 'cancelled' });
+
+    const result = await workflowService.updateBooking(BOOKING_ID, 'customer-user', ['customer'], { status: 'cancelled' });
+
+    expect(result.status).toBe('cancelled');
+    expect(workflowRepository.updateBookingStatus).toHaveBeenCalledWith(BOOKING_ID, 'cancelled', expect.anything());
+  });
+
+  test('holds the customer to the cutoff once the grace period has ended', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(confirmedBooking(minutesAgo(61)));
+
+    await expect(workflowService.updateBooking(BOOKING_ID, 'customer-user', ['customer'], { status: 'cancelled' }))
+      .rejects.toMatchObject({ code: 'CANCELLATION_WINDOW_PASSED' });
+    expect(workflowRepository.updateBookingStatus).not.toHaveBeenCalled();
+  });
+
+  test('gives the provider no grace period', async () => {
+    workflowRepository.findBookingById.mockResolvedValue(confirmedBooking(minutesAgo(10)));
+
+    await expect(workflowService.updateBooking(BOOKING_ID, 'provider-user', ['provider'], { status: 'cancelled' }))
+      .rejects.toMatchObject({ code: 'CANCELLATION_WINDOW_PASSED' });
+    expect(workflowRepository.updateBookingStatus).not.toHaveBeenCalled();
   });
 });
