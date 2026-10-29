@@ -62,7 +62,9 @@ function ordinaryRequirement(quote, activeScope) {
       || /^Is the (?:quotation I received reasonable compared with comparable local listings|quote I received higher than comparable local listings)$/iu.test(quote)
     || /^(?:Please )?find (?:a |an |some )?(?:local )?(?:service )?providers?$/iu.test(quote)
     || jobRequestPattern.test(quote)
-    || /^(?:Actually,\s*)?(?:The|My|Our|It)\b.*\b(?:leaks?|drips?|clogged|broken|damaged|noisy|blocked|working|works|pressure|temperature|stops?|starts?)\b/iu.test(quote)
+    // Symptom wording only (including progressive forms such as "keeps dripping");
+    // in/at/near destinations and catalogue place names are still checked separately.
+    || /^(?:Actually,\s*)?(?:The|My|Our|It)\b.*\b(?:leak(?:s|ing)?|drip(?:s|ping)?|running|overflowing|flooding|clogg(?:ed|ing)|broken|burst|cracked|damaged|noisy|block(?:ed|ing)|stuck|jammed|loose|frozen|flicker(?:s|ing)?|trip(?:s|ping)|spark(?:s|ing)|buzz(?:es|ing)|rattl(?:es|ing)|cooling|heating|draining|flushing|working|works|pressure|temperature|stops?|starts?)\b/iu.test(quote)
     || /^(?:Please )?(?:update|reconsider|explain|compare|describe|show|tell)\b.*\b(?:requirements?|needs?|provider|service|price|cost|repair|details?|recommendation)\b/iu.test(quote)
     || /^(?:What|How|Can you|Could you)\b.*\b(?:price|cost|requirements?|provider|service|repair|details?|recommendation)\b/iu.test(quote)
     || /^(?:Please )?(?:reconsider|continue)(?: now| again)?$/iu.test(quote)
@@ -162,7 +164,9 @@ async function prepareLocationAuthority(original, turn, { catalog, client, conve
   if (!parsed.uncertain && parsed.ordinary.length
     && await catalog.publicPlaceMentionExists(parsed.ordinary.join(' '), client)) parsed.uncertain = true;
   const selected = turn.structured_content?.context?.location;
-  if (selected && /^(?:Selected service destination|Selected service point|Use this service location|Confirm this service location)[.!?]?$/iu.test(turn.body.trim())) parsed.uncertain = false;
+  // Fixed whole-message confirmations of the form selection sent in this same turn.
+  // The phrase alone (without a selection) grants nothing; see docs/ai-v3-api.md.
+  if (selected && formConfirmation.test(turn.body.trim())) parsed.uncertain = false;
   const currentId = state.metadata.location?.source_id;
   const sameSelected = selected && (currentId ? selected.location_id === currentId
     : selected.latitude === state.metadata.location?.latitude && selected.longitude === state.metadata.location?.longitude);
@@ -242,6 +246,8 @@ async function prepareLocationAuthority(original, turn, { catalog, client, conve
   }
   return { state, changed: requestHash(state) !== requestHash(taskStateSchema.parse(original)), revoke };
 }
+// English plus the Turkish UI wording. Keep in sync with frontend/src/api/aiV3Protocol.ts.
+const formConfirmation = /^(?:Selected service destination|Selected service point|Use this service location|Confirm this service location|(?:Please )?use (?:the location I selected|my selected location|the selected location)|Bu hizmet konumunu kullan|Seçtiğim konumu kullan)[.!?]?$/iu;
 function hasActiveLocationAuthority(state) {
   const a = state.metadata.location_authority;
   return Boolean(a?.status === 'active' && a.active_ref && a.active_ref === state.location_ref

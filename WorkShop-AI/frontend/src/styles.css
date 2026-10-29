@@ -12,6 +12,35 @@
   --auth-border: #cbd3cf;
   --auth-error: #984b50;
   --auth-radius: 12px;
+  --disclosure-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* Use a thin chevron for native disclosure controls across the frontend:
+   it points right while collapsed and down while expanded. */
+details:not(.assistant-menu) > summary {
+  list-style: none;
+}
+details:not(.assistant-menu) > summary::-webkit-details-marker {
+  display: none;
+}
+details:not(.assistant-menu) > summary::after {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-left: .5em;
+  vertical-align: -2px;
+  background: currentColor;
+  -webkit-mask: var(--disclosure-chevron) center / contain no-repeat;
+  mask: var(--disclosure-chevron) center / contain no-repeat;
+  transform: rotate(-90deg);
+  transition: transform .15s ease;
+}
+details:not(.assistant-menu)[open] > summary::after {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  details:not(.assistant-menu) > summary::after { transition: none; }
 }
 
 /* Customer quote request tracking */
@@ -4952,8 +4981,13 @@ button:disabled {
   font-weight: 800;
 }
 .workspace-nav-group-chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
   color: #7f928c;
-  font-size: 0.72rem;
+  -webkit-mask: var(--disclosure-chevron) center / contain no-repeat;
+  mask: var(--disclosure-chevron) center / contain no-repeat;
   transition: color 0.15s ease;
 }
 .workspace-nav-group.is-active .workspace-nav-group-label,

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -52,7 +52,8 @@ describe('AI V3 server texts', () => {
   it('shows the clarification reply, question and options in English', async () => {
     render(<App route={`/customer/assistant/${id}`} />);
     expect(await screen.findByText('How urgent is the work?')).toBeInTheDocument();
-    expect(screen.getByText('Please answer the task question to continue.')).toBeInTheDocument();
+    // The fixed preface only repeats "answer the question", so the question itself is shown instead.
+    expect(screen.queryByText('Please answer the task question to continue.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'High' })).toBeInTheDocument();
   });
 
@@ -60,22 +61,31 @@ describe('AI V3 server texts', () => {
     await i18n.changeLanguage('tr');
     const user = userEvent.setup(); render(<App />);
     await user.type(screen.getByLabelText('Hizmet talebiniz veya yanıtınız'), 'Lavabo sızdırıyor');
-    await user.click(screen.getByRole('button', { name: 'Yapay zekâya gönder' }));
+    await user.click(screen.getByRole('button', { name: 'Hizmet bul' }));
     expect(await screen.findByText('İş ne kadar acil?')).toBeInTheDocument();
-    expect(screen.getByText('Devam etmek için lütfen iş ile ilgili soruyu yanıtlayın.')).toBeInTheDocument();
+    expect(screen.queryByText('Devam etmek için lütfen iş ile ilgili soruyu yanıtlayın.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'High' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Yüksek' }));
     expect(screen.getByLabelText('Hizmet talebiniz veya yanıtınız')).toHaveValue('High');
-    await user.click(screen.getByRole('button', { name: 'Yapay zekâya gönder' }));
+    await user.click(screen.getByRole('button', { name: 'Gönder' }));
     await waitFor(() => expect(aiV3Api.submit).toHaveBeenCalledTimes(2));
     expect(vi.mocked(aiV3Api.submit).mock.calls[1][1].text).toBe('High');
   });
 
-  it('shows the recommendation reply, rationale and caveats exactly as the server wrote them in English', async () => {
+  it('shows concise match guidance while retaining the rationale and material caveats in English', async () => {
     vi.mocked(aiV3Api.get).mockResolvedValue(saved(grounded));
     render(<App route={`/customer/assistant/${id}`} />);
     expect(await screen.findByText(serverRationale)).toBeInTheDocument();
-    expect(screen.getByText(grounded.message)).toBeInTheDocument();
+    const about = screen.getByRole('button', { name: 'About these matches' });
+    expect(about).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(about);
+    expect(about).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Reference only; request a provider quote.')).toBeInTheDocument();
+    expect(screen.getByText('AI matches use listing data; service quality is not guaranteed.')).toBeInTheDocument();
+    expect(screen.queryByText(grounded.message)).not.toBeInTheDocument();
+    // Card-level caveats sit under the match explanation's evidence disclosure.
+    fireEvent.click(screen.getByRole('button', { name: 'Why this match?' }));
+    fireEvent.click(screen.getByText('Evidence and limitations'));
     expect(screen.getByText('No ratings yet; review text or sentiment was not inspected.')).toBeInTheDocument();
     expect(screen.getByText('These options use a bounded eligible database subset, not all possible providers.')).toBeInTheDocument();
   });
@@ -84,9 +94,13 @@ describe('AI V3 server texts', () => {
     vi.mocked(aiV3Api.get).mockResolvedValue(saved(grounded));
     render(<App route={`/customer/assistant/${id}`} />);
     await screen.findByText(serverRationale);
+    fireEvent.click(screen.getByText('About these matches'));
+    fireEvent.click(screen.getByRole('button', { name: 'Why this match?' }));
+    fireEvent.click(screen.getByText('Evidence and limitations'));
     await act(async () => { await i18n.changeLanguage('tr'); });
-    expect(screen.getByText('İlan başlığı: "Sink repair"; Alt birim cinsinden referans ilan fiyatı 150000 TRY; teklif isteyin. Bu, belirttiğiniz ihtiyaca uygun olabilir: lavabo sızdırıyor')).toBeInTheDocument();
-    expect(screen.getByText('İşiniz için kayıtlara dayalı hizmet sağlayıcı seçenekleri. Referans fiyatlar için teklif gerekir.')).toBeInTheDocument();
+    expect(screen.getAllByText('İlan başlığı: "Sink repair"; Alt birim cinsinden referans ilan fiyatı 150000 TRY; teklif isteyin. Bu, belirttiğiniz ihtiyaca uygun olabilir: lavabo sızdırıyor')).toHaveLength(1);
+    expect(screen.getByText('Yalnızca referans tutardır; sağlayıcıdan teklif isteyin.')).toBeInTheDocument();
+    expect(screen.getByText('Yapay zekâ eşleşmeleri ilan bilgilerine dayanır; hizmet kalitesi garanti edilmez.')).toBeInTheDocument();
     expect(screen.getByText('Henüz puan yok; yorum metinleri veya genel izlenim incelenmedi.')).toBeInTheDocument();
     expect(screen.getByText('Bu seçenekler tüm olası sağlayıcıları değil, uygun kayıtların sınırlı bir alt kümesini kapsar.')).toBeInTheDocument();
     expect(screen.getByText('Usta Ltd')).toBeInTheDocument();
@@ -114,12 +128,17 @@ describe('AI V3 server text fallbacks', () => {
     const legacy = { ...recommendation.rationales[0], facts: undefined, need_description: undefined };
     const unknown = { ...recommendation.rationales[0], facts: [{ path: '/provider/new_fact', value: '1' }] };
     const view = card({ ...recommendation, rationales: [legacy, unknown] });
+    // The lead reason appears once; the other saved reason remains in the evidence disclosure.
+    fireEvent.click(within(view).getByRole('button', { name: 'Bu eşleşme neden?' }));
+    fireEvent.click(within(view).getByText('Kanıt ve sınırlamalar'));
     expect(within(view).getAllByText(serverRationale)).toHaveLength(2);
   });
 
   it('keeps the server message for an unknown caveat code', async () => {
     await i18n.changeLanguage('tr');
     const view = card({ ...recommendation, caveats: [{ code: 'new_code' as CaveatCode, message: 'Server caveat text.' }] });
+    fireEvent.click(within(view).getByRole('button', { name: 'Bu eşleşme neden?' }));
+    fireEvent.click(within(view).getByText('Kanıt ve sınırlamalar'));
     expect(within(view).getByText('Server caveat text.')).toBeInTheDocument();
   });
 

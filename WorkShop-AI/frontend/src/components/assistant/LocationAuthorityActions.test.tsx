@@ -17,7 +17,7 @@ it.each(['pending', 'unconfirmed', 'missing', 'superseded', 'revisionMismatch', 
     canSend: true, canRetry: false, recoveryAvailable: false, notice: null } as unknown as AiConversationController;
   const details = vi.fn();
   render(<AiConversationHistory controller={controller} onDetails={details} onAnswer={vi.fn()} browseAction={<></>} />);
-  const button = screen.getByRole('button', { name: /details/i });
+  const button = screen.getByRole('button', { name: 'View current service' });
   if (mode === 'current') expect(button).toBeEnabled(); else expect(button).toBeDisabled();
   fireEvent.click(button); expect(details).toHaveBeenCalledTimes(mode === 'current' ? 1 : 0);
 });
@@ -30,7 +30,7 @@ it('expires a latest card without waiting for another server message', () => {
   const controller = { conversation: saved, messages: saved.messages, turn: null, phase: 'idle', freshness: 'confirmed',
     canSend: true, canRetry: false, recoveryAvailable: false, notice: null } as unknown as AiConversationController;
   render(<AiConversationHistory controller={controller} onDetails={vi.fn()} onAnswer={vi.fn()} browseAction={<></>} />);
-  expect(screen.getByRole('button', { name: /details/i })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'View current service' })).toBeEnabled();
   act(() => vi.advanceTimersByTime(20));
-  expect(screen.getByRole('button', { name: /details/i })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'View current service' })).toBeDisabled();
 });
