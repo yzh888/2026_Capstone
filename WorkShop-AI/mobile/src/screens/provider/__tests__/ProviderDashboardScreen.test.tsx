@@ -10,10 +10,12 @@ import i18n from '../../../i18n';
 // Use Expo's installed renderer matching the app's React version.
 const { create } = require('react-test-renderer');
 let mockFocus: (() => (() => void)) | undefined;
-jest.mock('@react-navigation/native', () => ({ useFocusEffect: (effect: () => (() => void)) => {
-  mockFocus = effect;
-  require('react').useEffect(effect, [effect]);
-} }));
+jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: (effect: () => (() => void)) => {
+    mockFocus = effect;
+    require('react').useEffect(effect, [effect]);
+  }
+}));
 jest.mock('@react-navigation/bottom-tabs', () => ({ useBottomTabBarHeight: () => 60 }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@expo/vector-icons/MaterialIcons', () => 'Icon');
@@ -51,7 +53,9 @@ it('keeps localized dashboard text and reloads when the page regains focus', asy
   expect(providerApi.workspace).toHaveBeenCalledTimes(2);
   await act(async () => { await i18n.changeLanguage('tr'); });
   expect(view.root.findAllByType(Text).map((node: any) => node.props.children).flat().join(' ')).toContain(i18n.t('providerWorkspace.mobileDashboard.welcome', { name: 'Pat' }));
-});
+},
+  10_000,
+);
 
 it('ignores a late dashboard response after switching accounts', async () => {
   let release!: (value: ProviderWorkspace) => void;

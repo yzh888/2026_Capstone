@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { supportApi } from '../../api/support';
 import { ApiError } from '../../api/client';
 import { serviceRequestsApi } from '../../api/serviceRequests';
+import { locationsApi } from '../../api/locations';
+import { locationSuggestionsApi } from '../../api/locationSuggestions';
+
 import i18n from '../../i18n';
 import type { Location, SearchResult } from '../../types/api';
 import { ServiceDetailModal } from './ServiceDetailModal';
@@ -14,6 +17,18 @@ vi.mock('../../api/support', () => ({
   supportApi: {
     createConversation: vi.fn(),
     sendMessage: vi.fn(),
+  },
+}));
+vi.mock('../../api/locations', () => ({
+  locationsApi: {
+    list: vi.fn(),
+    resolve: vi.fn(),
+  },
+}));
+
+vi.mock('../../api/locationSuggestions', () => ({
+  locationSuggestionsApi: {
+    list: vi.fn(),
   },
 }));
 
@@ -79,13 +94,57 @@ describe('ServiceDetailModal', () => {
 
   it('shows a failed submission in the current language without sending it again', async () => {
     const user = userEvent.setup();
-    const locations = [{ id: 'location-1', city: 'Istanbul', district: 'Kadıköy' } as Location];
+    const locations: Location[] = [{
+      id: 'location-1',
+      countryCode: 'TR',
+      city: 'Istanbul',
+      district: 'Kadıköy',
+      address: null,
+      latitude: 41,
+      longitude: 29,
+    }];
+
+    vi.mocked(locationSuggestionsApi.list).mockResolvedValue({
+      suggestions: [{
+        placeId: 'external-location-1',
+        label: 'Kadıköy, Istanbul',
+        mainText: 'Kadıköy',
+        secondaryText: 'Istanbul',
+        latitude: 41,
+        longitude: 29,
+        resultType: 'suburb',
+        selectionToken: 'selection-token-1',
+      }],
+    });
+
+    vi.mocked(locationsApi.resolve).mockResolvedValue({
+      location: locations[0],
+      created: false,
+    });
+
     vi.mocked(serviceRequestsApi.create).mockRejectedValue(new ApiError('Service request creation failed.', 500, 'INTERNAL_SERVER_ERROR', undefined));
     render(<MemoryRouter><ServiceDetailModal service={service} locations={locations} locationsStatus="success" onClose={vi.fn()} initialStep="booking" /></MemoryRouter>);
 
     await user.type(screen.getByLabelText('Preferred date'), '2035-01-10');
     await user.click(screen.getByRole('radio', { name: '09:00–12:00' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Service location' }), 'location-1');
+    const locationInput = screen.getByRole('combobox', {
+      name: 'Service location',
+    });
+
+    await user.type(locationInput, 'Kadıköy');
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Kadıköy Istanbul',
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(locationsApi.resolve).toHaveBeenCalledWith(
+        'selection-token-1',
+        expect.any(AbortSignal),
+      );
+    });
     await user.click(screen.getByRole('button', { name: 'Continue to Review' }));
     await user.click(screen.getByRole('button', { name: 'Submit Request' }));
 
@@ -95,5 +154,10 @@ describe('ServiceDetailModal', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/^Beklenmeyen bir hata oluştu\. Oluşturma sonucu doğrulanamadı\./);
     expect(screen.queryByText(/Service request creation failed/)).not.toBeInTheDocument();
     expect(serviceRequestsApi.create).toHaveBeenCalledTimes(1);
+    expect(serviceRequestsApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        locationId: 'location-1',
+      }),
+    );
   });
 });

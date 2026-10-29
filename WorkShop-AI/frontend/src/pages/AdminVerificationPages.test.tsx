@@ -22,7 +22,18 @@ const json = (value: unknown, status = 200, headers = {}) => new Response(JSON.s
 const responseError = (status: number, code: string, message = 'Review could not be completed.') => json({ error: { code, message } }, status);
 let current: VerificationSubmission, queue: boolean, pages: number;
 let handler: (path: string, options: RequestInit) => Promise<Response> | Response;
-const fetchMock = vi.fn((input: RequestInfo | URL, options: RequestInit = {}) => handler(String(input), options));
+function requestPath(input: RequestInfo | URL) {
+  const url = new URL(String(input), 'http://test');
+  return `${url.pathname}${url.search}`;
+}
+
+const fetchMock = vi.fn(
+  (
+    input: RequestInfo | URL,
+    options: RequestInit = {},
+  ) => handler(requestPath(input), options),
+);
+
 function normal(path: string, options: RequestInit) {
   if (options.method === 'POST') {
     const body = JSON.parse(options.body as string); const status = body.decision === 'approve' ? 'verified' : 'rejected';
@@ -40,7 +51,14 @@ function normal(path: string, options: RequestInit) {
   if (path === `${base}/${id}`) return json({ submission: current });
   throw new Error(`Unexpected mock request: ${path}`);
 }
-const requests = (method = 'GET') => fetchMock.mock.calls.map(([path, options]) => [String(path), options || {}] as const).filter(([, options]) => (options.method || 'GET') === method);
+const requests = (method = 'GET') =>
+  fetchMock.mock.calls
+    .map(([path, options]) => [
+      requestPath(path),
+      options || {},
+    ] as const)
+    .filter(([, options]) =>
+      (options.method || 'GET') === method);
 const lists = () => requests().filter(([path]) => path.startsWith(base + '?'));
 const details = () => requests().filter(([path]) => path === `${base}/${id}`);
 const files = () => requests().filter(([path]) => path.endsWith('/file'));
@@ -62,36 +80,36 @@ beforeEach(() => {
 afterEach(async () => { cleanup(); clearApiCache(); vi.unstubAllGlobals(); await i18n.changeLanguage('en'); });
 
 describe('entry points and application selection', () => {
- it('retains credential sidebar and removes all review queue navigation', async () => {
-   mount('/admin/credentials'); await screen.findByText('Please select a provider from the provider list.');
-   const nav = screen.getByRole('navigation', { name: 'Admin navigation' }); expect(within(nav).getByRole('link', { name: 'Provider Credentials' })).toBeInTheDocument(); expect(within(nav).getByRole('link', { name: 'Providers' })).toBeInTheDocument(); expect(screen.queryByRole('link', { name: 'Verification reviews' })).not.toBeInTheDocument(); expect(fetchMock).not.toHaveBeenCalled();
- });
- it.each(['customer', 'provider'])('blocks %s from credentials before reads', async role => {
-   vi.mocked(useAuth).mockReturnValue({ user: { id: 'other', roles: [role] }, isLoading: false, isAuthenticated: true } as ReturnType<typeof useAuth>);
-   mount(`/admin/credentials?providerId=${providerId}`); expect(await screen.findByRole('heading', { name: /access|permission|restricted/i })).toBeInTheDocument(); expect(fetchMock).not.toHaveBeenCalled();
- });
- it('redirects a legacy link with provider to credentials, never a queue', async () => {
-   await detail(`/admin/provider-verifications/${id}?providerId=${providerId}`); expect(screen.getByTestId('location')).toHaveTextContent(`/admin/credentials?providerId=${providerId}&submissionId=${id}`); expect(lists()).toHaveLength(0);
- });
- it.each(['/admin/provider-verifications', `/admin/provider-verifications/${id}`])('returns a legacy link without provider to Providers: %s', async path => {
-   handler = (path, options) => path.startsWith('/api/v1/providers?') ? json({ providers: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }) : normal(path, options);
-   mount(path); await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/admin/providers')); expect(lists()).toHaveLength(0); expect(details()).toHaveLength(0); expect(screen.queryByRole('heading', { name: 'Verification reviews' })).not.toBeInTheDocument();
- });
- it('selects exactly one pending application and then reads detail once', async () => {
-   await detail(`/admin/credentials?providerId=${providerId}`); expect(lists()).toHaveLength(1); expect(lists()[0][0]).toBe(`${base}?page=1&limit=1&status=pending&providerId=${providerId}`); expect(details()).toHaveLength(1); expect(profiles()).toHaveLength(1);
- });
- it('shows certificates with no pending application and does not query history', async () => {
-   queue=false; mount(`/admin/credentials?providerId=${providerId}`); await screen.findByText('No pending verification application.'); expect(await screen.findByText('Electrical licence')).toBeInTheDocument(); expect(lists()).toHaveLength(1); expect(details()).toHaveLength(0); expect(screen.queryByRole('button',{name:'Approve'})).not.toBeInTheDocument();
- });
- it('blocks ambiguous pending selection', async () => {
-   pages=2; mount(`/admin/credentials?providerId=${providerId}`); await screen.findByText('Unable to load the verification application.'); expect(details()).toHaveLength(0); expect(screen.queryByRole('button',{name:'Approve'})).not.toBeInTheDocument();
- });
- it('returns to the same provider details when entered from details', async () => {
-   await detail(`/admin/credentials?providerId=${providerId}&submissionId=${id}&from=provider-details&listPage=2`); expect(screen.getByRole('link',{name:'Back to provider details'})).toHaveAttribute('href',`/admin/providers/${providerId}?page=2`);
- });
- it('blocks a provider mismatch', async () => {
-   current.providerId='55555555-5555-4555-8555-555555555555'; mount(`/admin/credentials?providerId=${providerId}&submissionId=${id}`); expect(await screen.findByRole('alert')).toHaveTextContent('does not belong'); expect(screen.queryByRole('button',{name:'Approve'})).not.toBeInTheDocument(); expect(files()).toHaveLength(0);
- });
+  it('retains credential sidebar and removes all review queue navigation', async () => {
+    mount('/admin/credentials'); await screen.findByText('Please select a provider from the provider list.');
+    const nav = screen.getByRole('navigation', { name: 'Admin navigation' }); expect(within(nav).getByRole('link', { name: 'Provider Credentials' })).toBeInTheDocument(); expect(within(nav).getByRole('link', { name: 'Providers' })).toBeInTheDocument(); expect(screen.queryByRole('link', { name: 'Verification reviews' })).not.toBeInTheDocument(); expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it.each(['customer', 'provider'])('blocks %s from credentials before reads', async role => {
+    vi.mocked(useAuth).mockReturnValue({ user: { id: 'other', roles: [role] }, isLoading: false, isAuthenticated: true } as ReturnType<typeof useAuth>);
+    mount(`/admin/credentials?providerId=${providerId}`); expect(await screen.findByRole('heading', { name: /access|permission|restricted/i })).toBeInTheDocument(); expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('redirects a legacy link with provider to credentials, never a queue', async () => {
+    await detail(`/admin/provider-verifications/${id}?providerId=${providerId}`); expect(screen.getByTestId('location')).toHaveTextContent(`/admin/credentials?providerId=${providerId}&submissionId=${id}`); expect(lists()).toHaveLength(0);
+  });
+  it.each(['/admin/provider-verifications', `/admin/provider-verifications/${id}`])('returns a legacy link without provider to Providers: %s', async path => {
+    handler = (path, options) => path.startsWith('/api/v1/providers?') ? json({ providers: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }) : normal(path, options);
+    mount(path); await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/admin/providers')); expect(lists()).toHaveLength(0); expect(details()).toHaveLength(0); expect(screen.queryByRole('heading', { name: 'Verification reviews' })).not.toBeInTheDocument();
+  });
+  it('selects exactly one pending application and then reads detail once', async () => {
+    await detail(`/admin/credentials?providerId=${providerId}`); expect(lists()).toHaveLength(1); expect(lists()[0][0]).toBe(`${base}?page=1&limit=1&status=pending&providerId=${providerId}`); expect(details()).toHaveLength(1); expect(profiles()).toHaveLength(1);
+  });
+  it('shows certificates with no pending application and does not query history', async () => {
+    queue = false; mount(`/admin/credentials?providerId=${providerId}`); await screen.findByText('No pending verification application.'); expect(await screen.findByText('Electrical licence')).toBeInTheDocument(); expect(lists()).toHaveLength(1); expect(details()).toHaveLength(0); expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+  });
+  it('blocks ambiguous pending selection', async () => {
+    pages = 2; mount(`/admin/credentials?providerId=${providerId}`); await screen.findByText('Unable to load the verification application.'); expect(details()).toHaveLength(0); expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+  });
+  it('returns to the same provider details when entered from details', async () => {
+    await detail(`/admin/credentials?providerId=${providerId}&submissionId=${id}&from=provider-details&listPage=2`); expect(screen.getByRole('link', { name: 'Back to provider details' })).toHaveAttribute('href', `/admin/providers/${providerId}?page=2`);
+  });
+  it('blocks a provider mismatch', async () => {
+    current.providerId = '55555555-5555-4555-8555-555555555555'; mount(`/admin/credentials?providerId=${providerId}&submissionId=${id}`); expect(await screen.findByRole('alert')).toHaveTextContent('does not belong'); expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument(); expect(files()).toHaveLength(0);
+  });
 });
 
 describe('information, files and loading errors', () => {
@@ -187,32 +205,32 @@ it('keeps existing provider certificates accessible when the application fails, 
 });
 
 it('validates whitespace and length locally, preserves real reason and never sends notes', async () => {
- await detail(); const dialog=await open('Reject'), input=screen.getByLabelText('Reason for rejection'), button=within(dialog).getByRole('button',{name:'Confirm rejection'});
- expect(input).toHaveAttribute('placeholder','Explain why this application is being rejected.'); expect(screen.queryByLabelText('Review note (optional)')).not.toBeInTheDocument();
- fireEvent.change(input,{target:{value:'   '}}); await userEvent.click(button); expect(screen.getByText('Enter a reason for rejection.')).toBeInTheDocument(); expect(requests('POST')).toHaveLength(0);
- fireEvent.change(input,{target:{value:'x'.repeat(2001)}}); await userEvent.click(button); expect(screen.getByText('The reason must be 2,000 characters or fewer.')).toBeInTheDocument(); expect(requests('POST')).toHaveLength(0);
- fireEvent.change(input,{target:{value:'  '+ 'x'.repeat(2000)+'  '}}); await userEvent.click(button); await screen.findByText('Verification rejected.'); expect(JSON.parse(requests('POST')[0][1].body as string)).toEqual({decision:'reject',rejectionReason:'x'.repeat(2000)});
+  await detail(); const dialog = await open('Reject'), input = screen.getByLabelText('Reason for rejection'), button = within(dialog).getByRole('button', { name: 'Confirm rejection' });
+  expect(input).toHaveAttribute('placeholder', 'Explain why this application is being rejected.'); expect(screen.queryByLabelText('Review note (optional)')).not.toBeInTheDocument();
+  fireEvent.change(input, { target: { value: '   ' } }); await userEvent.click(button); expect(screen.getByText('Enter a reason for rejection.')).toBeInTheDocument(); expect(requests('POST')).toHaveLength(0);
+  fireEvent.change(input, { target: { value: 'x'.repeat(2001) } }); await userEvent.click(button); expect(screen.getByText('The reason must be 2,000 characters or fewer.')).toBeInTheDocument(); expect(requests('POST')).toHaveLength(0);
+  fireEvent.change(input, { target: { value: '  ' + 'x'.repeat(2000) + '  ' } }); await userEvent.click(button); await screen.findByText('Verification rejected.'); expect(JSON.parse(requests('POST')[0][1].body as string)).toEqual({ decision: 'reject', rejectionReason: 'x'.repeat(2000) });
 });
-it('keeps already reviewed explicit applications read-only', async()=>{
- current.status='rejected';current.rejectionReason='Earlier decision'; await detail(); expect(screen.getByText('Earlier decision')).toBeInTheDocument();expect(screen.queryByRole('button',{name:'Approve'})).not.toBeInTheDocument();expect(screen.queryByRole('button',{name:'Reject'})).not.toBeInTheDocument();expect(lists()).toHaveLength(0);
+it('keeps already reviewed explicit applications read-only', async () => {
+  current.status = 'rejected'; current.rejectionReason = 'Earlier decision'; await detail(); expect(screen.getByText('Earlier decision')).toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument(); expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument(); expect(lists()).toHaveLength(0);
 });
 
-it('clears previous application and reason when switching providers', async()=>{
- const next='66666666-6666-4666-8666-666666666666';
- handler=(path,options)=>path===`/api/v1/admin/providers/${next}`?json({provider:{...current.provider,id:next,businessName:'Different provider'}}):path.includes(`/providers/${next}/credentials?`)?json({credentials:[],pagination:{page:1,limit:20,total:0,totalPages:0}}):path.startsWith(base+'?')&&path.includes(next)?json({submissions:[],pagination:{page:1,limit:1,total:0,totalPages:0}}):normal(path,options);
- function Switch(){const go=useNavigate();return <button onClick={()=>go(`/admin/credentials?providerId=${next}`)}>Switch provider</button>;}
- render(<MemoryRouter initialEntries={[`/admin/credentials?providerId=${providerId}&submissionId=${id}`]}><Switch/><App/></MemoryRouter>);
- await screen.findByRole('region',{name:'Verification application'}); await open('Reject'); fireEvent.change(screen.getByLabelText('Reason for rejection'),{target:{value:'Previous provider reason'}});await userEvent.click(screen.getByRole('button',{name:'Cancel'}));await userEvent.click(screen.getByRole('button',{name:'Switch provider'}));await screen.findByText('No pending verification application.');expect(screen.queryByRole('button',{name:'Approve'})).not.toBeInTheDocument();expect(screen.queryByText('Previous provider reason')).not.toBeInTheDocument();expect(requests('POST')).toHaveLength(0);
+it('clears previous application and reason when switching providers', async () => {
+  const next = '66666666-6666-4666-8666-666666666666';
+  handler = (path, options) => path === `/api/v1/admin/providers/${next}` ? json({ provider: { ...current.provider, id: next, businessName: 'Different provider' } }) : path.includes(`/providers/${next}/credentials?`) ? json({ credentials: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }) : path.startsWith(base + '?') && path.includes(next) ? json({ submissions: [], pagination: { page: 1, limit: 1, total: 0, totalPages: 0 } }) : normal(path, options);
+  function Switch() { const go = useNavigate(); return <button onClick={() => go(`/admin/credentials?providerId=${next}`)}>Switch provider</button>; }
+  render(<MemoryRouter initialEntries={[`/admin/credentials?providerId=${providerId}&submissionId=${id}`]}><Switch /><App /></MemoryRouter>);
+  await screen.findByRole('region', { name: 'Verification application' }); await open('Reject'); fireEvent.change(screen.getByLabelText('Reason for rejection'), { target: { value: 'Previous provider reason' } }); await userEvent.click(screen.getByRole('button', { name: 'Cancel' })); await userEvent.click(screen.getByRole('button', { name: 'Switch provider' })); await screen.findByText('No pending verification application.'); expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument(); expect(screen.queryByText('Previous provider reason')).not.toBeInTheDocument(); expect(requests('POST')).toHaveLength(0);
 });
 
 
 it('removes redundant decision explanations and leaves the normal approval form empty', async () => {
- await detail();
- let dialog = await open('Approve');
- expect(within(dialog).queryByText('Approve this provider’s verification application?')).not.toBeInTheDocument();
- expect(dialog.querySelector('#verification-decision')).toBeEmptyDOMElement();
- await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
- dialog = await open('Reject');
- expect(within(dialog).queryByText('This will reject the selected verification application.')).not.toBeInTheDocument();
- expect(within(dialog).getByLabelText('Reason for rejection')).toBeInTheDocument();
+  await detail();
+  let dialog = await open('Approve');
+  expect(within(dialog).queryByText('Approve this provider’s verification application?')).not.toBeInTheDocument();
+  expect(dialog.querySelector('#verification-decision')).toBeEmptyDOMElement();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  dialog = await open('Reject');
+  expect(within(dialog).queryByText('This will reject the selected verification application.')).not.toBeInTheDocument();
+  expect(within(dialog).getByLabelText('Reason for rejection')).toBeInTheDocument();
 });
