@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssistantPage } from '../../pages/AssistantPage';
 import { clearApiCache, configureTokenStore } from '../../api/client';
@@ -42,12 +42,38 @@ beforeEach(async () => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+function RouteProbe() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return <>
+    <output data-testid="route-snapshot" hidden>{JSON.stringify({ pathname: location.pathname, state: location.state })}</output>
+    <button type="button" onClick={() => navigate('/history-away')}>Leave Assistant for history test</button>
+    <button type="button" onClick={() => navigate(-1)}>Restore previous history entry</button>
+    <button type="button" onClick={() => navigate(`/customer/assistant/${conversationId}`, {
+      state: { pricingSelection: { quote_id: turnId }, pricingContext: { category_id: recommendation().service.category.id } },
+    })}>Open a fresh Pricing handoff</button>
+  </>;
+}
+const routeSnapshot = () => JSON.parse(screen.getByTestId('route-snapshot').textContent!);
+
+function mockDocumentNavigation(type: string) {
+  vi.stubGlobal('performance', new Proxy(performance, {
+    get(target, key) {
+      if (key === 'getEntriesByType') return () => [{ entryType: 'navigation', type }];
+      const value = Reflect.get(target, key, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }));
+}
+
 async function mount(route = `/customer/assistant/${conversationId}`, state?: object) {
-  render(<MemoryRouter initialEntries={[{ pathname: route, state }]}><Routes>
+  const view = render(<MemoryRouter initialEntries={[{ pathname: route, state }]}><RouteProbe /><Routes>
     <Route path="/customer/assistant/:conversationId?" element={<AssistantPage />} />
     <Route path="/customer/requests/:id" element={<p>Quote request submitted</p>} />
+    <Route path="/history-away" element={<p>Other page for history test</p>} />
   </Routes></MemoryRouter>);
   await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
+  return view;
 }
 function draft(text = 'I need someone who can repair a kitchen tap.') {
   fireEvent.change(screen.getByLabelText('Your service request or reply'), { target: { value: text } });
@@ -271,5 +297,119 @@ describe('independent Assistant using the real adapter and mocked HTTP', () => {
     fireEvent.click(screen.getByRole('link', { name: 'New AI conversation' }));
     await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
     await send(); expect(payload()).not.toHaveProperty('pricing_selection');
+  });
+
+  it('does not replay an admitted quote/location handoff after canonical page remount', async () => {
+    pricing = true;
+    const context: AiContext = { category_id: recommendation().service.category.id,
+      location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' } };
+    const view = await mount('/customer/assistant', {
+      pricingSelection: { quote_id: turnId }, pricingContext: context,
+      assistantDraft: 'Compare this quote.',
+      assistantLocation: { latitude: 40.99, longitude: 29.029, label: 'Kadıköy, Istanbul' },
+      returnTo: '/customer/requests/original',
+    });
+    await send('Compare this quote.');
+    expect(payload().pricing_selection).toEqual({ quote_id: turnId });
+    expect(payload().context).toHaveProperty('category_id', context.category_id);
+    expect(payload().context).toHaveProperty('location');
+    const canonical = routeSnapshot();
+    expect(canonical.pathname).toBe(`/customer/assistant/${conversationId}`);
+    // Keep unrelated navigation state while removing every one-time input.
+    expect(canonical.state).toEqual({ returnTo: '/customer/requests/original' });
+    view.unmount();
+    await mount(canonical.pathname, canonical.state);
+    expect(posts()).toHaveLength(1);
+    await send('Tell me more about the service.');
+    expect(payload().context).toBeNull();
+    expect(payload()).not.toHaveProperty('pricing_selection');
+  });
+
+  it('does not replay an admitted handoff when restoring browser history', async () => {
+    pricing = true;
+    await mount('/customer/assistant', { pricingSelection: { quote_id: turnId },
+      pricingContext: { category_id: recommendation().service.category.id,
+        location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' } } });
+    await send('Compare this quote.');
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Assistant for history test' }));
+    expect(screen.queryByLabelText('Your service request or reply')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore previous history entry' }));
+    await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
+    expect(posts()).toHaveLength(1);
+    await send('Continue this conversation.');
+    expect(payload().context).toBeNull();
+    expect(payload()).not.toHaveProperty('pricing_selection');
+  });
+
+  it('preserves the exact handoff receipt on uncertain delivery while clearing restorable route drafts', async () => {
+    pricing = true;
+    let attempt = 0;
+    submit = () => { if (++attempt === 1) throw new TypeError('Synthetic lost response'); return json(turn()); };
+    await mount('/customer/assistant', { pricingSelection: { quote_id: turnId },
+      pricingContext: { category_id: recommendation().service.category.id,
+        location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' } } });
+    draft('Compare this quote.');
+    fireEvent.click(screen.getByRole('button', { name: 'Send to AI' }));
+    const retry = await screen.findByRole('button', { name: 'Retry same request' });
+    expect(routeSnapshot().pathname).toBe(`/customer/assistant/${conversationId}`);
+    expect(routeSnapshot().state).toBeNull();
+    expect(payload().pricing_selection).toEqual({ quote_id: turnId });
+    expect(payload().context.location).toHaveProperty('location_id');
+    fireEvent.click(retry);
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(payload(1)).toEqual(payload(0));
+    await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
+    await send('Continue please.');
+    expect(payload().context).toBeNull();
+    expect(payload()).not.toHaveProperty('pricing_selection');
+  });
+
+  it('clears one-time state for a handoff submitted to an existing canonical conversation', async () => {
+    pricing = true;
+    const view = await mount(`/customer/assistant/${conversationId}`, { pricingSelection: { quote_id: turnId },
+      pricingContext: { category_id: recommendation().service.category.id } });
+    await send('Compare this quote.');
+    expect(payload().pricing_selection).toEqual({ quote_id: turnId });
+    const canonical = routeSnapshot();
+    expect(canonical.state).toBeNull();
+    view.unmount();
+    await mount(canonical.pathname, canonical.state);
+    await send('Ordinary follow-up.');
+    expect(payload().context).toBeNull();
+    expect(payload()).not.toHaveProperty('pricing_selection');
+  });
+
+  it.each(['reload', 'back_forward'])('ignores legacy raw canonical route drafts on document %s', async type => {
+    pricing = true;
+    mockDocumentNavigation(type);
+    await mount(`/customer/assistant/${conversationId}`, {
+      pricingSelection: { quote_id: turnId },
+      pricingContext: { category_id: recommendation().service.category.id,
+        location: { location_id: '88888888-8888-4888-8888-888888888888', precision: 'area_centre' } },
+      assistantLocation: { latitude: 40.99, longitude: 29.029, label: 'Old location' },
+      assistantDraft: 'Old quote question', returnTo: '/customer/requests/original',
+    });
+    expect(posts()).toHaveLength(0);
+    expect(routeSnapshot().state).toEqual({ returnTo: '/customer/requests/original' });
+    expect(screen.getByLabelText('Your service request or reply')).toHaveValue('');
+    editContext();
+    expect(screen.getByLabelText('Include this location with the next message')).not.toBeChecked();
+    await send('An ordinary follow-up after restoring the conversation.');
+    expect(payload().context).toBeNull();
+    expect(payload()).not.toHaveProperty('pricing_selection');
+  });
+
+  it('accepts a fresh Pricing navigation even when the document was previously reloaded', async () => {
+    pricing = true;
+    mockDocumentNavigation('reload');
+    await mount('/customer/assistant');
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Assistant for history test' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open a fresh Pricing handoff' }));
+    await screen.findByRole('region', { name: 'Synthetic Pricing development' });
+    await waitFor(() => expect(screen.getByLabelText('Your service request or reply')).toBeEnabled());
+    await send('Compare my newly selected quote.');
+    expect(payload().pricing_selection).toEqual({ quote_id: turnId });
+    expect(payload().context).toEqual({ category_id: recommendation().service.category.id });
+    expect(routeSnapshot().state).toBeNull();
   });
 });
