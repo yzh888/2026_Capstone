@@ -21,6 +21,7 @@ import { ProviderAvailabilityPage } from "./pages/ProviderAvailabilityPage";
 import { ProviderDashboardPage } from "./pages/ProviderDashboardPage";
 import { ProviderRegistrationPage } from "./pages/ProviderRegistrationPage";
 import { ProviderServiceFormPage } from "./pages/ProviderServiceFormPage";
+import { ProviderDemandForecastPage } from "./pages/ProviderDemandForecastPage";
 import { ProviderServicesPage } from "./pages/ProviderServicesPage";
 import { PublicProviderProfilePage } from "./pages/PublicProviderProfilePage";
 import { RegisterPage } from "./pages/RegisterPage";
@@ -129,6 +130,7 @@ export default function App() {
             <Route path="/provider/services/new" element={<ProviderServiceFormPage />} />
             <Route path="/provider/services/:id/edit" element={<ProviderServiceFormPage />} />
             <Route path="/provider/availability" element={<Navigate to="/provider/account#availability" replace />} />
+            <Route path="/provider/demand-forecast" element={<ProviderDemandForecastPage />} />
             <Route path="/provider/requests" element={<ProviderRequestsPage />} />
             <Route path="/provider/requests/:id" element={<ProviderRequestDetailPage />} />
           </Route>

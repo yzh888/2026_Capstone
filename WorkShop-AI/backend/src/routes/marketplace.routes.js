@@ -13,6 +13,7 @@ const {
   createLocationBodySchema,
   createServiceAreaBodySchema,
   createServiceBodySchema,
+  generateServiceDescriptionBodySchema,
   locationListQuerySchema,
   locationParamsSchema,
   resolveLocationSelectionBodySchema,
@@ -40,6 +41,13 @@ categoryRouter.get(
 );
 
 const serviceRouter = express.Router();
+serviceRouter.post(
+  '/generate-description',
+  authenticate,
+  requireRole('provider'),
+  validateRequest({ body: generateServiceDescriptionBodySchema }),
+  asyncHandler(marketplaceController.generateServiceDescription),
+);
 serviceRouter.post(
   '/',
   authenticate,

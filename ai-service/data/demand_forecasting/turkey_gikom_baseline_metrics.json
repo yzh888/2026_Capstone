@@ -1,0 +1,56 @@
+{
+  "baseline": {
+    "categories": {
+      "air-conditioner-maintenance": {
+        "mae": 0.04,
+        "rmse": 0.177,
+        "status": "evaluated",
+        "testPoints": 810,
+        "wape": 1.7105
+      },
+      "cleaning": {
+        "mae": 14.394,
+        "rmse": 66.649,
+        "status": "evaluated",
+        "testPoints": 810,
+        "wape": 1.2835
+      },
+      "electrician": {
+        "mae": 0.165,
+        "rmse": 0.471,
+        "status": "evaluated",
+        "testPoints": 810,
+        "wape": 1.3113
+      },
+      "home-appliance-repair": {
+        "mae": 0.0,
+        "rmse": 0.0,
+        "status": "no_source_observations",
+        "testPoints": 810,
+        "wape": null
+      },
+      "locksmith": {
+        "mae": 0.0,
+        "rmse": 0.0,
+        "status": "no_source_observations",
+        "testPoints": 810,
+        "wape": null
+      },
+      "plumbing": {
+        "mae": 0.447,
+        "rmse": 1.093,
+        "status": "evaluated",
+        "testPoints": 810,
+        "wape": 0.9972
+      }
+    },
+    "holdoutDays": 90,
+    "method": "mean of the same weekday over the previous four weeks"
+  },
+  "validation": {
+    "dateEnd": "2025-12-31",
+    "dateStart": "2024-01-01",
+    "rows": 39474,
+    "status": "passed"
+  }
+}
