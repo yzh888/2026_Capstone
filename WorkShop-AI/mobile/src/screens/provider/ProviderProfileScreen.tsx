@@ -6,8 +6,8 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -93,6 +93,15 @@ function ProviderProfile() {
     }).catch((nextError) => active && setError(errorText(nextError))).finally(() => active && setLoading(false));
     return () => { active = false; };
   }, [loadAttempt, user?.id]);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    providerApi.workspace().then((workspace) => {
+      if (!active || workspace.provider.userId !== user?.id) return;
+      setData((current) => current ? { ...current, services: workspace.services, servicesPagination: workspace.servicesPagination } : current);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [user?.id]));
 
   const activeServices = data?.services.filter((service) => service.status === 'active').length ?? 0;
   const hasAvailability = data?.availability.some((item) => item.isAvailable) ?? false;
