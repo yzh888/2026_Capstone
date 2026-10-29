@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import i18n from '@/src/i18n';
 import CustomerSearchResultsScreen from '../CustomerSearchResultsScreen';
 import { cacheSearchResult, clearComparisonSession, setComparisonSelection } from '@/src/utils/searchComparison';
-import { searchWithWebBehavior } from '@/src/api/search';
+import { searchApi } from '@/src/api/search';
 import type { SearchResult } from '@/src/types/search';
 
 jest.mock('expo-secure-store', () => ({getItemAsync: jest.fn(), setItemAsync: jest.fn(), deleteItemAsync: jest.fn()}));
@@ -13,7 +13,7 @@ jest.mock('react-native-safe-area-context', () => jest.requireActual('react-nati
 jest.mock('@react-navigation/bottom-tabs', () => ({useBottomTabBarHeight: () => 80}));
 jest.mock('expo-router', () => ({router: {push: jest.fn(), replace: jest.fn(), back: jest.fn()}, useLocalSearchParams: () => ({})}));
 jest.mock('@/src/components/search/SearchFiltersModal', () => ({SearchFiltersModal: () => null}));
-jest.mock('@/src/api/search', () => ({ searchApi: {categories: jest.fn(async () => ({categories: []}))}, searchWithWebBehavior: jest.fn() }));
+jest.mock('@/src/api/search', () => ({ searchApi: {categories: jest.fn(async () => ({categories: []})), search: jest.fn()} }));
 const services = [0, 1, 2].map(i => ({
  serviceId: `s${i}`, providerId: `p${i}`, title: `Service ${i} with a very long service name for small screens`, businessName: `Business ${i}`,
  description: '', categoryName: 'Cleaning', categoryId: 'c', priceMinor: 100, currency: 'AUD', ratingCount: 0, ratingAverage: 0,
@@ -22,7 +22,7 @@ const services = [0, 1, 2].map(i => ({
 const result = {source: 'database' as const, response: {results: services, pagination: {page: 1, totalPages: 1, total: 3, limit: 10}}};
 beforeEach(async () => {
  clearComparisonSession(); jest.clearAllMocks(); await i18n.changeLanguage('en');
- (searchWithWebBehavior as jest.Mock).mockResolvedValue(result);
+ (searchApi.search as jest.Mock).mockResolvedValue(result.response);
  cacheSearchResult('seed', result);
 });
 async function show(count: number) {

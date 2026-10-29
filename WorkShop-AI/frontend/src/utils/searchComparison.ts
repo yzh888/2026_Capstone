@@ -11,10 +11,10 @@ export function subscribeComparison(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 export function cacheSearchResponse(contextKey: string, response: SearchResponse) {
-  sessions.set(contextKey, response);
+  if (!('recommendationMethod' in response) && !('intent' in response)) sessions.set(`ordinary:v1:${contextKey}`, response);
   for (const service of response.results) knownServices.set(service.serviceId, service);
 }
-export function cachedSearchResponse(contextKey: string) { return sessions.get(contextKey) ?? null; }
+export function cachedSearchResponse(contextKey: string) { return sessions.get(`ordinary:v1:${contextKey}`) ?? null; }
 export function selectedComparisonServices(_contextKey?: string): SearchResult[] { return selection; }
 export function comparisonSelectionIds(_contextKey?: string) { return selection.map(service => service.serviceId); }
 export function setComparisonSelection(_contextKey: string, ids: string[]) {

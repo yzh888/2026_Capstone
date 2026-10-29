@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 
 import { colors } from '@/src/theme';
-import type { SearchResult, SearchSource } from '@/src/types/search';
+import type { SearchResult } from '@/src/types/search';
 import { formatMoney } from '@/src/utils/format';
-import { categoryLabel, formatRating, initialsText, rankingReasonText, upperText } from '@/src/utils/searchText';
+import { categoryLabel, formatRating, initialsText, upperText } from '@/src/utils/searchText';
 
 export function SearchResultCard({
   onPress,
@@ -14,18 +14,15 @@ export function SearchResultCard({
   compared = false,
   compareDisabled = false,
   result,
-  source,
 }: {
   onPress: () => void;
   onToggleCompare?: () => void;
   compared?: boolean;
   compareDisabled?: boolean;
   result: SearchResult;
-  source: SearchSource;
 }) {
   const { t } = useTranslation();
   const categoryName = categoryLabel(result.categoryName, result.categorySlug);
-  const aiRank = source === 'ai' && result.rank && result.rank <= 3 ? result.rank : null;
 
   return (
     <Pressable
@@ -45,12 +42,6 @@ export function SearchResultCard({
       </View>
 
       <View style={styles.badges}>
-        {aiRank ? (
-          <View style={styles.aiBadge}>
-            <MaterialIcons color={colors.accent} name="auto-awesome" size={15} />
-            <Text style={styles.aiBadgeText}>{t('search.card.aiBadge', { rank: aiRank })}</Text>
-          </View>
-        ) : null}
         {result.verificationStatus === 'verified' ? (
           <View style={styles.verifiedBadge}>
             <MaterialIcons color={colors.primary} name="verified" size={16} />
@@ -77,17 +68,6 @@ export function SearchResultCard({
       </View>
 
       {result.description ? <Text numberOfLines={3} style={styles.description}>{result.description}</Text> : null}
-
-      {source === 'ai' && result.rankingReasons?.length ? (
-        <View style={styles.reasons}>
-          <Text style={styles.reasonsTitle}>{t('search.card.whyAi')}</Text>
-          {result.rankingReasons.slice(0, 2).map((reason, index) => (
-            <Text key={`${reason}-${index}`} style={styles.reason}>
-              • {rankingReasonText(reason, result.rankingReasonCodes?.[index])}
-            </Text>
-          ))}
-        </View>
-      ) : null}
 
       <View style={styles.footer}>
         <View>

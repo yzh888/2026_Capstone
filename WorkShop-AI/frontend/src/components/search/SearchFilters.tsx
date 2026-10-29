@@ -114,7 +114,7 @@ export function SearchFiltersSidebar({
       <label className="search-filter-select-label" htmlFor="results-search-location">
         {t('search.filters.serviceArea')}
       </label>
-      <LocationAutocomplete id="results-search-location" ariaLabel={t('search.filters.locationAria')} value={location} onChange={onLocationChange}/>
+      <LocationAutocomplete preserveInputOnInvalidate id="results-search-location" ariaLabel={t('search.filters.locationAria')} value={location} onChange={onLocationChange}/>
     </fieldset>
 
     <fieldset className="search-filter-section search-filter-distance" disabled={!hasCoordinates}>

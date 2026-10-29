@@ -18,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LocationAutocomplete } from '@/src/components/search/LocationAutocomplete';
 import { colors } from '@/src/theme';
 import type { Category, SearchLocation, SearchRouteParams } from '@/src/types/search';
+import { searchLocationFromParams as locationFromParams, validSearchDate } from '@/src/utils/plainSearch';
 import { categoryLabel, formatRating, upperText } from '@/src/utils/searchText';
 
 // Option values are sent to the API unchanged; only the labels are translated.
@@ -48,13 +49,6 @@ function toMinor(value: string) {
   if (!trimmed) return undefined;
   if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
   return String(Math.round(Number(trimmed) * 100));
-}
-
-function locationFromParams(params: SearchRouteParams): SearchLocation | null {
-  const latitude = Number(params.lat);
-  const longitude = Number(params.lng);
-  if (!params.location || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  return { label: params.location, latitude, longitude };
 }
 
 export function SearchFiltersModal({ categories, params, visible, onApply, onClose }: SearchFiltersModalProps) {
@@ -96,7 +90,7 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
       setError('search.filters.priceOrder');
       return;
     }
-    if (availableOn && !/^\d{4}-\d{2}-\d{2}$/.test(availableOn)) {
+    if (availableOn && !validSearchDate(availableOn)) {
       setError('search.mobile.filters.dateInvalid');
       return;
     }
@@ -158,7 +152,7 @@ export function SearchFiltersModal({ categories, params, visible, onApply, onClo
             </ScrollView>
 
             <Text style={styles.sectionTitle}>{t('search.common.location')}</Text>
-            <LocationAutocomplete onChange={setLocation} value={location} />
+            <LocationAutocomplete preserveInputOnInvalidate onChange={setLocation} value={location} />
             {location ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.radiusRow}>
                 <View style={styles.chipRow}>

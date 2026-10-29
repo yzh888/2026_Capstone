@@ -36,7 +36,7 @@ const result: SearchResult = {
 async function renderCard() {
   await render(
     <I18nextProvider i18n={i18n}>
-      <SearchResultCard onPress={jest.fn()} onToggleCompare={jest.fn()} result={result} source="ai" />
+      <SearchResultCard onPress={jest.fn()} onToggleCompare={jest.fn()} result={result} />
     </I18nextProvider>,
   );
 }
@@ -49,9 +49,9 @@ afterEach(async () => {
 
 it('shows server reasons in English as sent', async () => {
   await renderCard();
-  expect(screen.getByText('Why AI recommends this service')).toBeTruthy();
-  expect(screen.getByText(/Within service area \(2\.5 km away\)/)).toBeTruthy();
-  expect(screen.getByText('AI recommendation #1')).toBeTruthy();
+  expect(screen.queryByText('Why AI recommends this service')).toBeNull();
+  expect(screen.queryByText(/Within service area/)).toBeNull();
+  expect(screen.queryByText('AI recommendation #1')).toBeNull();
 });
 
 it('switches the visible card text to Turkish while keeping user data', async () => {
@@ -64,14 +64,14 @@ it('switches the visible card text to Turkish while keeping user data', async ()
   expect(screen.getByText('Usta Su')).toBeTruthy();
   expect(screen.getByText('Doğrulanmış')).toBeTruthy();
   expect(screen.getByText('2,5 km uzaklıkta')).toBeTruthy();
-  expect(screen.getByText(/Hizmet alanı içinde \(2,5 km uzaklıkta\)/)).toBeTruthy();
-  expect(screen.getByText(/Custom server reason/)).toBeTruthy();
+  expect(screen.queryByText(/Hizmet alanı içinde/)).toBeNull();
+  expect(screen.queryByText(/Custom server reason/)).toBeNull();
   expect(screen.getByText('Karşılaştırmaya ekle')).toBeTruthy();
 });
 
 it('disables unselected additions at the limit and leaves removal enabled', async () => {
- const view = await render(<I18nextProvider i18n={i18n}><SearchResultCard result={result} source="ai" onPress={jest.fn()} onToggleCompare={jest.fn()} compareDisabled /></I18nextProvider>);
+ const view = await render(<I18nextProvider i18n={i18n}><SearchResultCard result={result} onPress={jest.fn()} onToggleCompare={jest.fn()} compareDisabled /></I18nextProvider>);
  expect(screen.getByLabelText(i18n.t('search.mobile.card.addToComparison', {title: result.title}))).toBeDisabled();
- await view.rerender(<I18nextProvider i18n={i18n}><SearchResultCard result={result} source="ai" onPress={jest.fn()} onToggleCompare={jest.fn()} compareDisabled compared /></I18nextProvider>);
+ await view.rerender(<I18nextProvider i18n={i18n}><SearchResultCard result={result} onPress={jest.fn()} onToggleCompare={jest.fn()} compareDisabled compared /></I18nextProvider>);
  expect(screen.getByLabelText(i18n.t('search.mobile.card.removeFromComparison', {title: result.title}))).toBeEnabled();
 });

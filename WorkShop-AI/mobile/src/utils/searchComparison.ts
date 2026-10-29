@@ -1,3 +1,4 @@
+import { clearSearchConditions } from './searchNavigation';
 import type { SearchLoadResult } from '@/src/api/search';
 import type { SearchResult } from '@/src/types/search';
 
@@ -12,10 +13,10 @@ export function subscribeComparison(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 export function cacheSearchResult(contextKey: string, response: SearchLoadResult) {
-  sessions.set(contextKey, response);
+  if (response.source === 'database' && !('recommendationMethod' in response.response)) sessions.set(`ordinary:v1:${contextKey}`, response);
   for (const service of response.response.results) knownServices.set(service.serviceId, service);
 }
-export function cachedSearchResult(contextKey: string) { return sessions.get(contextKey) ?? null; }
+export function cachedSearchResult(contextKey: string) { return sessions.get(`ordinary:v1:${contextKey}`) ?? null; }
 export function selectedComparisonServices(_contextKey?: string): SearchResult[] { return selection; }
 export function comparisonSelectionIds(_contextKey?: string) { return selection.map(service => service.serviceId); }
 export function setComparisonSelection(_contextKey: string, ids: string[]) {
@@ -24,6 +25,7 @@ export function setComparisonSelection(_contextKey: string, ids: string[]) {
   listeners.forEach(listener => listener());
 }
 export function clearComparisonSession() {
+  clearSearchConditions();
   selection = []; knownServices.clear(); sessions.clear(); scrollPositions.clear();
   listeners.forEach(listener => listener());
 }

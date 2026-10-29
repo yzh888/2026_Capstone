@@ -21,20 +21,20 @@ describe('search comparison session', () => {
   beforeEach(clearComparisonSession);
   it('keeps ordered valid selections independently of search context', () => {
     const context = 'comparison-test-context';
-    cacheSearchResult(context, { response } as any);
+    cacheSearchResult(context, { response, source: 'database' } as any);
     setComparisonSelection(context, ['two', 'missing', 'one']);
 
-    expect(cachedSearchResult(context)).toEqual({ response });
+    expect(cachedSearchResult(context)).toEqual({ response, source: 'database' });
     expect(selectedComparisonServices(context).map((service) => service.serviceId)).toEqual(['two', 'one']);
   });
 });
 
 it('preserves snapshots across page, sort, filter, category and new query caches', () => {
  clearComparisonSession();
- cacheSearchResult('page=1', { response } as any);
+ cacheSearchResult('page=1', { response, source: 'database' } as any);
  setComparisonSelection('page=1', ['two', 'two', 'one']);
  for (const context of ['page=2', 'sort=price_asc', 'minRating=4', 'categoryId=other', 'q=new']) {
-   cacheSearchResult(context, { response: { ...response, results: [] } } as any);
+   cacheSearchResult(context, { response: { ...response, results: [] }, source: 'database' } as any);
    expect(selectedComparisonServices(context).map(service => service.serviceId)).toEqual(['two', 'one']);
  }
  expect(selectedComparisonServices()[0].providerId).toBe('p2');
