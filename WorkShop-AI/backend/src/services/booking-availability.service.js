@@ -19,23 +19,21 @@ async function assertProviderSlot(
   providerId,
   startsAt,
   endsAt,
-  { client, excludeBookingId = null, allowUnpublishedSchedule = true } = {},
+  { client, excludeBookingId = null, allowUnpublishedSchedule = true, allowPartialAvailability = false } = {},
 ) {
   if (client) await bookingAvailabilityRepository.lockProvider(providerId, client);
 
-  const publishedRows = await bookingAvailabilityRepository.countAvailabilityRows(providerId, client);
-  if (publishedRows === 0 && !allowUnpublishedSchedule) {
-    throw new AppError(409, 'PROVIDER_UNAVAILABLE', 'The provider has not published availability.');
+  const availability = await getProviderWindowAvailability(providerId, startsAt, endsAt, client);
+  if (availability.status === 'unpublished' && !allowUnpublishedSchedule) {
+    throw new AppError(409, 'PROVIDER_UNAVAILABLE', 'The provider has not published availability.', availability);
   }
-  if (publishedRows > 0) {
-    const covered = await bookingAvailabilityRepository.isWindowCovered(providerId, startsAt, endsAt, client);
-    if (!covered) {
-      throw new AppError(
-        409,
-        'PROVIDER_UNAVAILABLE',
-        'The requested time is outside the provider\'s availability.',
-      );
-    }
+  if (availability.status === 'none' || availability.status === 'partial' && !allowPartialAvailability) {
+    throw new AppError(
+      409,
+      'PROVIDER_UNAVAILABLE',
+      'The requested time is outside the provider\'s availability.',
+      availability,
+    );
   }
 
   const conflictId = await bookingAvailabilityRepository.findConflictingBooking(
@@ -50,6 +48,11 @@ async function assertProviderSlot(
       conflictingBookingId: conflictId,
     });
   }
+  return availability;
 }
 
-module.exports = { assertProviderSlot };
+async function getProviderWindowAvailability(providerId, startsAt, endsAt, client) {
+  return bookingAvailabilityRepository.getProviderWindowAvailability(providerId, startsAt, endsAt, client);
+}
+
+module.exports = { assertProviderSlot, getProviderWindowAvailability };

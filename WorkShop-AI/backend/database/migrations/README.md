@@ -51,6 +51,8 @@ Migration order:
 29. `029_pricing_observations_and_authority.sql`
 30. `030_service_request_decline_reason.sql`
 31. `031_pricing_foreign_key_indexes.sql`
+32. `032_sensitive_field_encryption.sql`
+33. `033_quote_time_confirmation.sql`
 
 Migration `023` adds `providers.operational_status` with an `active` default, an `active`/`suspended` check, and an index for management queries. It marks Providers whose existing `verification_status` is `suspended` as operationally suspended, while leaving their verification status unchanged. The earlier verification result is not inferred.
 
@@ -78,3 +80,5 @@ Migration `031` belongs to the Pricing team (`d622460` on `integrate/pricing-int
 Static check (`npm run db:validate`, `tests/database-static.test.js`): the checker reads unnamed table `CHECK`/`PRIMARY KEY` constraints, inline `REFERENCES`, `ALTER TABLE ... ADD CONSTRAINT` foreign keys, `CREATE FUNCTION`, and indexes written as `ON table(columns)`. With 001–031 it parses 51 tables, 107 foreign keys, 118 explicit indexes, 17 functions and 44 triggers, matching the PostgreSQL catalog of a schema built from the same files. Every foreign key has a leading index.
 
 Database V1 is forward-only. No automated destructive rollback/reset command is provided. During local development, recreating the Docker volume is possible but permanently deletes its data and must be an explicit manual decision.
+
+Migration `033` stores quote time confirmation without changing existing rows. New quotes with a complete time window freeze that window in `proposed_start_at` / `proposed_end_at` and set `time_window_confirmed`. A provider may set `outside_availability_confirmed` only after explicitly agreeing to the entire partially overlapping window. No overlap cannot be overridden. Booking creation and confirmation preserve conflict checks. Existing quotes keep both flags false and retain the previous scheduling behaviour. Migration `032` is unchanged.

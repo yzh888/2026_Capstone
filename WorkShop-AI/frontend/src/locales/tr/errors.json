@@ -90,6 +90,8 @@
   "QUOTE_EXPIRED": "Süresi dolmuş teklifler kabul edilemez.",
   "QUOTE_NOT_PENDING": "Yalnızca bekleyen teklifler değiştirilebilir.",
   "QUOTE_NOT_ACCEPTED": "Rezervasyon için kabul edilmiş bir teklif gereklidir.",
+  "QUOTE_TIME_CONFIRMATION_REQUIRED": "Hizmet zamanını değiştirin veya yayımladığınız müsaitliğin dışındaki bölüm dahil zaman aralığının tamamını açıkça onaylayın.",
+  "QUOTE_TIME_MISMATCH": "Rezervasyon zamanı kabul edilen teklifle aynı olmalıdır.",
   "REFERENCE_REQUEST_NOT_FOUND": "Referans talebi bulunamadı.",
   "REFERENCE_REQUEST_EXISTS": "Bu önceki müşteriden bu hizmet talebi için zaten referans istendi.",
   "REFERENCE_REQUEST_LIMIT_REACHED": "Bu hizmet talebi referans talebi sınırına ulaştı.",
