@@ -23,6 +23,7 @@ import { colors, spacing } from '@/src/theme';
 import { userMessageText, type UserMessage } from '@/src/utils/errors';
 import { formatNumber } from '@/src/utils/format';
 import { serverText, SORT_OPTIONS, upperText } from '@/src/utils/searchText';
+import { parseSupportedCurrency, regionCurrency } from '@/src/utils/currencies';
 import {
   cacheSearchResult,
   cachedSearchResult,
@@ -46,6 +47,7 @@ const paramKeys: (keyof SearchRouteParams)[] = [
   'radiusKm',
   'minPrice',
   'maxPrice',
+  'currency',
   'minRating',
   'availableOn',
   'availableTime',
@@ -90,6 +92,8 @@ function queryFromParams(params: SearchRouteParams): SearchQuery {
     radiusKm: hasCoordinates ? optionalNumber(params.radiusKm) : undefined,
     minPrice,
     maxPrice,
+    // Without an explicit choice, prices are compared in the currency of the user's region.
+    currency: parseSupportedCurrency(params.currency) ?? regionCurrency(),
     minRating: optionalNumber(params.minRating),
     availableOn: /^\d{4}-\d{2}-\d{2}$/.test(params.availableOn ?? '') ? params.availableOn : undefined,
     availableTime: params.availableOn ? params.availableTime : undefined,
@@ -137,6 +141,7 @@ export default function CustomerSearchResultsScreen() {
     radiusKm: params.radiusKm,
     minPrice: params.minPrice,
     maxPrice: params.maxPrice,
+    currency: params.currency,
     minRating: params.minRating,
     availableOn: params.availableOn,
     availableTime: params.availableTime,
@@ -148,6 +153,7 @@ export default function CustomerSearchResultsScreen() {
     params.availableOn,
     params.availableTime,
     params.categoryId,
+    params.currency,
     params.lat,
     params.limit,
     params.lng,

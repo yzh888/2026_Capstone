@@ -242,6 +242,10 @@
     "suggestTimeHelp": "Both fields are required when proposing an alternative time.",
     "alternativeStart": "Alternative start",
     "alternativeEnd": "Alternative end",
+    "outsideAvailabilityTitle": "Confirm the complete service time",
+    "outsideAvailabilityWarning": "The full service window is {{start}} to {{end}} ({{timeZone}}). Part of this window is outside your published availability. Change the time or confirm that you can serve the entire window.",
+    "confirmWholeWindow": "I confirm that I can provide the service for this entire time window, including the part outside my published availability.",
+    "confirmWholeWindowHelp": "Select the confirmation to send this time window, or enter another start and end time.",
     "sending": "Sending quote…",
     "send": "Send Quote"
   },

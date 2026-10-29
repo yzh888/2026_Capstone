@@ -51,6 +51,7 @@ export const searchApi = {
         radiusKm: query.radiusKm,
         budgetMinMinor: query.minPrice,
         budgetMaxMinor: query.maxPrice,
+        currency: query.currency,
         preferredDate: query.availableOn,
         preferredTime: query.availableTime,
         urgency: 'normal',

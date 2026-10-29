@@ -4,6 +4,9 @@ import type { Category, SearchLocation } from '../../types/api';
 import { LocationAutocomplete } from './LocationAutocomplete';
 import { categoryLabel } from '../../utils/category';
 import { userMessageText, type UserMessage } from '../../utils/errors';
+import { formatMinorCurrency } from '../../utils/currency';
+import { SUPPORTED_CURRENCIES, parseSupportedCurrency, regionCurrency } from '../../utils/currencies';
+import { currencyFractionDigits, majorToMinorUnits } from '../../utils/quoteRequest';
 
 export type SearchFilterUpdates = Record<string, string | null>;
 
@@ -27,18 +30,27 @@ function localIsoDate(offsetDays = 0) {
   return `${year}-${month}-${day}`;
 }
 
-function priceInputValue(value: string | null) {
-  if (!value) return '';
-  const minor = Number(value);
-  return Number.isFinite(minor) ? String(minor / 100) : '';
+// Price filters only compare amounts in one currency. Without an explicit
+// choice in the URL, that is the currency of the user's region.
+function selectedCurrency(params: URLSearchParams) {
+  return parseSupportedCurrency(params.get('currency')) ?? regionCurrency();
 }
 
-function priceToMinor(value: string) {
+function currencyDigits(currency: string) {
+  return currencyFractionDigits(currency) ?? 2;
+}
+
+function priceInputValue(value: string | null, currency: string) {
+  if (!value) return '';
+  const minor = Number(value);
+  return Number.isFinite(minor) ? String(minor / 10 ** currencyDigits(currency)) : '';
+}
+
+/** null for an empty field, undefined for an amount the currency cannot represent. */
+function priceToMinor(value: string, currency: string) {
   const trimmed = value.trim();
   if (!trimmed) return null;
-  if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return undefined;
-  const major = Number(trimmed);
-  return Number.isFinite(major) ? Math.round(major * 100) : undefined;
+  return majorToMinorUnits(trimmed, currencyDigits(currency)) ?? undefined;
 }
 
 export function SearchFiltersSidebar({
@@ -53,23 +65,26 @@ export function SearchFiltersSidebar({
 }: SearchFiltersProps) {
   const { t } = useTranslation();
   const serializedParams = params.toString();
-  const [minPrice, setMinPrice] = useState(() => priceInputValue(params.get('minPrice')));
-  const [maxPrice, setMaxPrice] = useState(() => priceInputValue(params.get('maxPrice')));
+  const [currency, setCurrency] = useState<string>(() => selectedCurrency(params));
+  const [minPrice, setMinPrice] = useState(() => priceInputValue(params.get('minPrice'), selectedCurrency(params)));
+  const [maxPrice, setMaxPrice] = useState(() => priceInputValue(params.get('maxPrice'), selectedCurrency(params)));
   const [priceError, setPriceError] = useState<UserMessage | null>(null);
   const availableOn = params.get('availableOn') ?? '';
   const availableTime = availableOn ? params.get('availableTime') ?? '' : '';
 
   useEffect(() => {
     const current = new URLSearchParams(serializedParams);
-    setMinPrice(priceInputValue(current.get('minPrice')));
-    setMaxPrice(priceInputValue(current.get('maxPrice')));
+    const currentCurrency = selectedCurrency(current);
+    setCurrency(currentCurrency);
+    setMinPrice(priceInputValue(current.get('minPrice'), currentCurrency));
+    setMaxPrice(priceInputValue(current.get('maxPrice'), currentCurrency));
     setPriceError(null);
   }, [serializedParams]);
 
   const applyPrice = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const minMinor = priceToMinor(minPrice);
-    const maxMinor = priceToMinor(maxPrice);
+    const minMinor = priceToMinor(minPrice, currency);
+    const maxMinor = priceToMinor(maxPrice, currency);
 
     if (minMinor === undefined || maxMinor === undefined) {
       setPriceError({ key: 'search.filters.priceInvalid' });
@@ -84,6 +99,7 @@ export function SearchFiltersSidebar({
     onChange({
       minPrice: minMinor === null ? null : String(minMinor),
       maxPrice: maxMinor === null ? null : String(maxMinor),
+      currency,
     });
   };
 
@@ -132,6 +148,10 @@ export function SearchFiltersSidebar({
 
     <form className="search-filter-section search-filter-price" onSubmit={applyPrice} noValidate>
       <h3 className="search-filter-title">{t('search.filters.price')}</h3>
+      <label className="search-filter-select-label" htmlFor="search-price-currency">{t('search.filters.currency')}</label>
+      <select id="search-price-currency" value={currency} onChange={(event) => setCurrency(event.target.value)}>
+        {SUPPORTED_CURRENCIES.map((code) => <option key={code} value={code}>{code}</option>)}
+      </select>
       <div className="search-filter-price-fields">
         <label htmlFor="search-min-price"><span>{t('search.filters.minPrice')}</span><input id="search-min-price" inputMode="decimal" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} placeholder="0" /></label>
         <span aria-hidden="true">–</span>
@@ -195,6 +215,8 @@ export function SearchActiveFilters({ params, categories, hasCoordinates, onChan
   const categoryId = params.get('categoryId');
   const minPrice = params.get('minPrice');
   const maxPrice = params.get('maxPrice');
+  const priceCurrency = selectedCurrency(params);
+  const priceLabel = (minor: string) => formatMinorCurrency(Number(minor), priceCurrency);
   const minRating = params.get('minRating');
   const availableOn = params.get('availableOn');
   const availableTime = availableOn ? params.get('availableTime') : null;
@@ -219,8 +241,8 @@ export function SearchActiveFilters({ params, categories, hasCoordinates, onChan
   if (hasCoordinates && params.get('radiusKm')) filters.push({ key: 'radius', label: t('search.common.withinKm', { km: params.get('radiusKm') }), updates: { radiusKm: null } });
   if (minPrice || maxPrice) {
     const range = minPrice && maxPrice
-      ? t('search.activeFilters.priceRange', { min: Number(minPrice) / 100, max: Number(maxPrice) / 100 })
-      : minPrice ? t('search.activeFilters.priceFrom', { min: Number(minPrice) / 100 }) : t('search.activeFilters.priceUpTo', { max: Number(maxPrice) / 100 });
+      ? t('search.activeFilters.priceRange', { min: priceLabel(minPrice), max: priceLabel(maxPrice) })
+      : minPrice ? t('search.activeFilters.priceFrom', { min: priceLabel(minPrice) }) : t('search.activeFilters.priceUpTo', { max: priceLabel(maxPrice!) });
     filters.push({ key: 'price', label: range, updates: { minPrice: null, maxPrice: null } });
   }
   if (minRating) filters.push({ key: 'rating', label: t('search.activeFilters.ratingStars', { rating: minRating }), updates: { minRating: null } });

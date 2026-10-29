@@ -6,5 +6,6 @@ module.exports = {
   testEnvironment: 'node',
   clearMocks: true,
   testMatch: [...pricing, ...regressions, ...characterization].map(p => '<rootDir>/' + p),
+  setupFiles: ['<rootDir>/tests/helpers/field-encryption-env.cjs'],
   setupFilesAfterEnv: ['<rootDir>/tests/pricing/pricing-default-guard.setup.cjs', '<rootDir>/tests/pricing/v3-offline.setup.js'],
 };

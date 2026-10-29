@@ -44,6 +44,8 @@ function mapQuote(row) {
     message: row.message,
     proposedStartAt: row.proposed_start_at,
     proposedEndAt: row.proposed_end_at,
+    timeWindowConfirmed: row.time_window_confirmed ?? false,
+    outsideAvailabilityConfirmed: row.outside_availability_confirmed ?? false,
     status: row.status,
     expiresAt: row.expires_at,
     createdAt: row.created_at,
@@ -233,8 +235,9 @@ async function createQuote(requestId, providerId, quote, client) {
     `
       INSERT INTO quotes
         (service_request_id, provider_id, service_id, amount_minor, currency,
-         message, proposed_start_at, proposed_end_at, expires_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         message, proposed_start_at, proposed_end_at, expires_at,
+         time_window_confirmed, outside_availability_confirmed)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING *
     `,
     [
@@ -247,6 +250,8 @@ async function createQuote(requestId, providerId, quote, client) {
       quote.proposedStartAt ?? null,
       quote.proposedEndAt ?? null,
       quote.expiresAt ?? null,
+      quote.timeWindowConfirmed ?? false,
+      quote.outsideAvailabilityConfirmed ?? false,
     ],
   );
   return mapQuote(result.rows[0]);
@@ -338,6 +343,8 @@ async function updateQuote(id, changes, client) {
     message: 'message',
     proposedStartAt: 'proposed_start_at',
     proposedEndAt: 'proposed_end_at',
+    timeWindowConfirmed: 'time_window_confirmed',
+    outsideAvailabilityConfirmed: 'outside_availability_confirmed',
     expiresAt: 'expires_at',
     status: 'status',
   };

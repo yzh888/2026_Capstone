@@ -3,7 +3,29 @@ const { taskStateSchema } = require('../schemas/task-state.schema');
 const { requestHash } = require('../orchestration/conversation-state');
 const { decisionSchema, questionFields } = require('../schemas/decision.schema');
 
+// Job verbs: "to fix/unblock ..." describes the work, never a destination.
+// Every "to ..." rule below uses this one list.
+const jobVerbs = 'repair|fix|install|replace|clean|paint|unblock|unclog|service|check';
+const placeWord = String.raw`(?:in|at|to(?! (?:${jobVerbs})\b))`;
+const directPattern = new RegExp(String.raw`^(?:Actually,\s*)?(?:I|We) (?:need|want|would like) (.+?) ${placeWord} (.+)$`, 'iu');
+const sendPattern = new RegExp(String.raw`^(?:Please\s+)?(?:send|arrange|find|book|schedule) (.+?) ${placeWord} (.+)$`, 'iu');
+const movePattern = new RegExp(String.raw`\b(?:send|arrange|come|move|relocate|change)\b.*\b${placeWord}\b`, 'iu');
+const jobRequestPattern = new RegExp(String.raw`^(?:Please |Can you |Could you )?(?:send|arrange|find|book|schedule) (?:me )?(?:a |an )?(?:plumber|electrician|cleaner|painter|handyman|technician|someone) to (?:${jobVerbs})\b`, 'iu');
+const toPlacePattern = new RegExp(String.raw`\bto\s+(?!(?:${jobVerbs}|continue|confirm|explain|update|reconsider|know|see|turn)\b)`, 'iu');
+// Place names in a picked label, e.g. "Burwood, Sydney NSW 2134" -> burwood, sydney.
+// Street and house-number parts ("Kadikoy Street", "Kadikoy St 2150", "12 Darcy St")
+// are not place evidence. Streets are dropped before the state/postcode cleanup.
+const states = 'nsw|vic|qld|wa|sa|tas|act|nt';
+const streetPart = new RegExp(String.raw` (?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|way|place|pl|court|ct|crescent|cres|parade|pde|highway|hwy|boulevard|blvd|terrace|tce|close|circuit|square|sq|sokak|sokagi|sk|cadde|caddesi|cd|bulvar|bulvari)(?: (?:${states}))?(?: \d{3,5})?$`, 'u');
+const statePostcode = new RegExp(String.raw`(?: (?:${states}))? \d{4}$`, 'u');
+function labelPlaces(label) {
+  return (label || '').split(',').map(part => normalizePlaceLabel(part)).filter(part => !streetPart.test(part))
+    .map(part => part.replace(statePostcode, '')).filter(part => part && !/\d/u.test(part));
+}
 const clauses = body => body.split(/[.!?;\n]+/u).map(q => q.trim()).filter(Boolean);
+// A bounded indoor fixture relation is a repair detail, not city/address proof.
+// Strip only this terminal phrase: any earlier or appended geography stays checked.
+const localFixtureRelation = /\b(?:near|opposite) (?:the|my|our) (?:kitchen|bathroom) (?:window|door)$/iu;
 function placeLabels(value) {
   const parts = value.split(',').map(s => s.trim());
   if (parts.length > 3 || parts.some(s => !/^[\p{L}\p{M}][\p{L}\p{M} '\u2019-]*$/u.test(s))) return null;
@@ -11,14 +33,24 @@ function placeLabels(value) {
 }
 function purpose(clause) {
   return /^(?:Actually,\s*)?(?:I|We) (?:need|want|would like)\b/iu.test(clause)
-    && /\b(?:repairs?|repairing|fix(?:ing)?|install(?:ation|ing)?|replac(?:e|ement|ing)|clean(?:ing|er)?|paint(?:ing|er)?|plumb(?:ing|er)?|electrician|handyman|maintenance|service|provider|technician)\b/iu.test(clause)
+    && /\b(?:repairs?|repairing|fix(?:ing)?|unblock(?:ing)?|unclog(?:ging)?|install(?:ation|ing)?|replac(?:e|ement|ing)|clean(?:ing|er)?|paint(?:ing|er)?|plumb(?:ing|er)?|electrician|handyman|maintenance|service|provider|technician)\b/iu.test(clause)
     && !/\b(?:not|don't|cannot|can't|no longer|cancel)\b/iu.test(clause);
 }
 // Bounded English declarations. Unrecognized location instructions are never
 // interpreted as authorization; unrelated requirements are not a revocation.
+function boundedContinuation(quote) {
+  // Full clauses only: trailing destinations/withdrawals must still fail closed.
+  return /^(?:There is|There['’]s)(?: also)? (?:water(?: (?:dripping|leaking|pooling))?|a leak)(?: (?:under|underneath|below)(?: (?:the|my|our) (?:kitchen )?(?:sink|tap|faucet))?)?$/iu.test(quote)
+    || /^(?:The|My|Our) (?:pipe|tap|faucet|sink|drain) is leaking$/iu.test(quote.replace(localFixtureRelation, '').trim())
+    || /^(?:Please )?keep (?:repairing|fixing) (?:the |my |our )?(?:kitchen )?(?:tap|faucet|sink|drain)(?: as my main task)?$/iu.test(quote)
+    || /^What (?:other )?options do I have$/iu.test(quote)
+    || /^How much would it cost$/iu.test(quote)
+    || /^(?:Can|Could) (?:someone|(?:a|the) provider|they) come tomorrow(?: (?:morning|afternoon|evening))?$/iu.test(quote);
+}
 function ordinaryRequirement(quote, activeScope) {
   // These clauses preserve existing authority only. They never authorize a
   // location, and unparsed public place mentions are checked separately.
+  if (boundedContinuation(quote)) return activeScope;
   return purpose(quote)
     // Scope-only answers preserve active authority, never establish or revive
     // it (including via a carried form). Full-clause matches leave extra
@@ -29,6 +61,7 @@ function ordinaryRequirement(quote, activeScope) {
     // unparsed destinations and catalogue-place mentions are still checked.
       || /^Is the (?:quotation I received reasonable compared with comparable local listings|quote I received higher than comparable local listings)$/iu.test(quote)
     || /^(?:Please )?find (?:a |an |some )?(?:local )?(?:service )?providers?$/iu.test(quote)
+    || jobRequestPattern.test(quote)
     || /^(?:Actually,\s*)?(?:The|My|Our|It)\b.*\b(?:leaks?|drips?|clogged|broken|damaged|noisy|blocked|working|works|pressure|temperature|stops?|starts?)\b/iu.test(quote)
     || /^(?:Please )?(?:update|reconsider|explain|compare|describe|show|tell)\b.*\b(?:requirements?|needs?|provider|service|price|cost|repair|details?|recommendation)\b/iu.test(quote)
     || /^(?:What|How|Can you|Could you)\b.*\b(?:price|cost|requirements?|provider|service|repair|details?|recommendation)\b/iu.test(quote)
@@ -38,14 +71,20 @@ function ordinaryRequirement(quote, activeScope) {
     || /^(?:Thanks|Thank you|Yes|No|Okay|OK|Continue)$/iu.test(quote);
 }
 function unparsedDestination(quote) {
-  const withoutTime = quote.replace(/\b(?:at (?:night|noon|midnight|dawn|dusk)|in the (?:morning|afternoon|evening))\b/giu, '');
+  // An existential "There is" is not a deictic "over there". Strip only the
+  // prefix of an already bounded continuation; never ignore arbitrary text.
+  const destinationText = boundedContinuation(quote) ? quote.replace(/^There(?: is|['’]s)\s+/iu, '') : quote;
+  const withoutTime = destinationText.replace(/\b(?:at (?:night|noon|midnight|dawn|dusk)|in the (?:morning|afternoon|evening))\b/giu, '');
+  // A job-request prefix cannot hide an unresolved relative service destination.
+  const withoutLocalDetail = withoutTime.replace(localFixtureRelation, '');
   return /\b(?:in|at)\s+|\b(?:here|there|abroad|upstairs|downstairs)\b/iu.test(withoutTime)
-    || /\bto\s+(?!(?:repair|fix|install|replace|clean|paint|continue|confirm|explain|update|reconsider|know|see|check|turn)\b)/iu.test(withoutTime);
+    || toPlacePattern.test(withoutTime)
+    || /\b(?:near|opposite)\b/iu.test(withoutLocalDetail);
 }
 function language(body, activeScope = false) {
   const items = clauses(body), destinations = [], positions = [], continuations = [];
   const ordinary = [];
-  let uncertain = false, withdrawal = false;
+  let uncertain = false, withdrawal = false, continuationNeedsScope = false;
   for (const quote of items) {
     // This bounded question refers to existing authority; it supplies no place.
     // With no active location, the normal structured/clarification flow applies.
@@ -58,10 +97,11 @@ function language(body, activeScope = false) {
       || /^(?:Please )?cancel (?:the |this |my )?(?:service|job|request|task)$/iu.test(quote)) {
       withdrawal = true; continue;
     }
-    const same = quote.match(/^The (?:service )?location is (?:still|unchanged in) (.+)$/iu);
+    const same = quote.match(/^The (?:service )?location is (?:still|unchanged in) (.+)$/iu)
+      || activeScope && quote.match(/^The (?:service )?address is (?:still|unchanged in) (.+)$/iu);
     if (same) { continuations.push(placeLabels(same[1])); continue; }
-    const direct = quote.match(/^(?:Actually,\s*)?(?:I|We) (?:need|want|would like) (.+?) (?:in|at|to) (.+)$/iu);
-    const send = quote.match(/^(?:Please\s+)?(?:send|arrange|find|book|schedule) (.+?) (?:in|at|to) (.+)$/iu);
+    const direct = quote.match(directPattern);
+    const send = quote.match(sendPattern);
     // A bounded service-price inquiry explicitly names its comparison destination.
     // Stage the same owned proof as a declaration; resolution and provenance
     // validation must still establish authority. No free-form model place trust.
@@ -77,14 +117,18 @@ function language(body, activeScope = false) {
       || /\b(?:send|come|move|relocate|work|do|perform)\b.*\b(?:there|here)\b/iu.test(quote)
       || /^(?:The|My|Our) (?:kitchen|bathroom|sink|tap|faucet|drain|property|building|job|service) (?:is|will be|is located) (?:in|at)\b/iu.test(quote)
       || /\b(?:at|for) (?:my|our|the) (?:home|house|office)\b/iu.test(quote)
-      || /\b(?:send|arrange|come|move|relocate|change)\b.*\b(?:in|at|to)\b/iu.test(quote)
+      || movePattern.test(quote)
       || /\b(?:service|repair|plumber|electrician|provider|technician|job)\b.*\b(?:in|at)\b/iu.test(quote)
       || /\b(?:location|address|destination)\b/iu.test(quote)) {
       if (!temporal) uncertain = true;
-    } else if (!ordinaryRequirement(quote, activeScope)) uncertain = true;
+    } else if (boundedContinuation(quote) && !activeScope) continuationNeedsScope = true;
+    else if (!ordinaryRequirement(quote, activeScope)) uncertain = true;
     if (unparsedDestination(quote)) uncertain = true;
     ordinary.push(quote);
   }
+  // A continuation supplies no authority. A separate explicit service/place
+  // declaration may still stage proof through the existing resolver/binder.
+  if (continuationNeedsScope && !destinations.length && !(positions.length && items.some(purpose))) uncertain = true;
   return { destinations, positions, continuations, uncertain, withdrawal,
     purpose: items.some(purpose), ordinary };
 }
@@ -125,7 +169,7 @@ async function prepareLocationAuthority(original, turn, { catalog, client, conve
   const definitions = [...parsed.destinations, ...parsed.continuations,
     ...(!parsed.destinations.length ? parsed.positions : [])];
   const matches = await Promise.all(definitions.map(labels => locationMatches(labels, catalog, client)));
-  let target = null, kind = null, clarificationId = null;
+  let target = null, kind = null, clarificationId = null, formAgrees = false;
   const ids = matches.map(rows => rows.length === 1 ? rows[0].id : null);
   const explicit = parsed.destinations.length > 0;
   const contextPurpose = parsed.purpose && parsed.positions.length > 0;
@@ -148,6 +192,10 @@ async function prepareLocationAuthority(original, turn, { catalog, client, conve
         return { state, changed: false, revoke: false };
       }
     }
+    // A picked point may be outside the catalogue. Text naming a whole place part
+    // of its label is not a conflict; the point itself stays the selection.
+    const formPlaces = selected && !selected.location_id ? labelPlaces(selected.label) : [];
+    formAgrees = formPlaces.length > 0 && definitions.every(labels => labels?.length && labels.every(label => formPlaces.includes(label)));
     // An explicit form ID may disambiguate matching public catalogue labels.
     const matchingForm = selected?.location_id && matches.every(rows => rows.some(row => row.id === selected.location_id));
     const specific = state.metadata.location?.district || state.metadata.location?.city;
@@ -157,18 +205,16 @@ async function prepareLocationAuthority(original, turn, { catalog, client, conve
     if (matchingForm) target = selected.location_id;
     else if (sameKnownPlace) target = currentId;
     else if (ids.length && ids.every(id => id && id === ids[0])) target = ids[0];
-    if (!target) kind = active || explicit || contextPurpose || selected ? 'conflict' : null;
+    if (!target && !formAgrees) kind = active || explicit || contextPurpose || selected ? 'conflict' : null;
     else if (active && target === currentId && (!selected || sameSelected)) return { state, changed: false, revoke: false };
     else if (explicit || contextPurpose) kind = 'service_text';
     else if (active) kind = 'uncertain';
   }
-  const oldCoordinates = selected && selected.latitude !== undefined
-    && selected.latitude === state.metadata.location?.latitude && selected.longitude === state.metadata.location?.longitude;
-  if (selected && definitions.length && !['conflict', 'uncertain', 'withdrawal'].includes(kind)
-    && (selected.location_id ? !matches.every(rows => rows.some(row => row.id === selected.location_id)) : active && oldCoordinates)) {
-    // A carried old selector cannot override a new textual destination. Exact
-    // numeric continuity works across selector representations without guessing
-    // the geography of a point. Valid same-place cases already returned above.
+  if (selected && definitions.length && !formAgrees && !['conflict', 'uncertain', 'withdrawal'].includes(kind)
+    && (!selected.location_id || !matches.every(rows => rows.some(row => row.id === selected.location_id)))) {
+    // A selector cannot override a different textual destination. A point has no
+    // catalogue geography, so it only agrees through its own label (formAgrees).
+    // Valid same-place cases already returned above.
     kind = 'conflict'; target = null;
   }
   if (selected && !['conflict', 'uncertain', 'withdrawal'].includes(kind)) {

@@ -1,34 +1,26 @@
-# 依赖
 node_modules/
 .pnpm-store/
 
-# 环境变量 —— 绝对不能提交
 .env
 .env.*
 !.env.example
 
-# 构建产物
 dist/
 build/
 .next/
 
-# 日志
 *.log
 
-# 编辑器
 .vscode/
 .idea/
 
-# 系统
 .DS_Store
 Thumbs.db
 
-# 缓存与测试
 coverage/
 .turbo/
 .cache/
 
-# 本地上传的媒体文件
 uploads/
 
 # Python virtual environments and caches

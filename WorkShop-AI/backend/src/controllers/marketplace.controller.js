@@ -1,4 +1,5 @@
 const marketplaceService = require('../services/marketplace.service');
+const descriptionGeneratorService = require('../services/description-generator.service');
 
 async function listCategories(request, response) {
   response.status(200).json(await marketplaceService.listCategories(request.validated.query));
@@ -12,6 +13,11 @@ async function getCategory(request, response) {
 async function createService(request, response) {
   const service = await marketplaceService.createService(request.auth.userId, request.validated.body);
   response.status(201).json({ service });
+}
+
+async function generateServiceDescription(request, response) {
+  const draft = await descriptionGeneratorService.generateDescription(request.validated.body);
+  response.status(200).json({ draft });
 }
 
 async function listServices(request, response) {
@@ -173,6 +179,7 @@ module.exports = {
   getCategory,
   getLocation,
   getService,
+  generateServiceDescription,
   listAvailability,
   listCategories,
   listLocations,

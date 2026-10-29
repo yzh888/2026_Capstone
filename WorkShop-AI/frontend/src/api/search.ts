@@ -9,6 +9,8 @@ export interface SearchQuery {
   radiusKm?: number;
   minPrice?: number;
   maxPrice?: number;
+  // Price filters and price sorting compare amounts in this currency only.
+  currency?: string;
   minRating?: number;
   availableOn?: string;
   availableTime?: string;
@@ -32,6 +34,7 @@ export const searchApi = {
     appendParam(params, 'radiusKm', query.radiusKm);
     appendParam(params, 'minPrice', query.minPrice);
     appendParam(params, 'maxPrice', query.maxPrice);
+    appendParam(params, 'currency', query.currency);
     appendParam(params, 'minRating', query.minRating);
     appendParam(params, 'availableOn', query.availableOn);
     appendParam(params, 'availableTime', query.availableTime);

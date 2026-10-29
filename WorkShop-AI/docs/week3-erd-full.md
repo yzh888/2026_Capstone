@@ -153,6 +153,8 @@ erDiagram
         text message
         timestamptz proposed_start_at
         timestamptz proposed_end_at
+        boolean time_window_confirmed
+        boolean outside_availability_confirmed
         varchar status
         timestamptz expires_at
         timestamptz created_at

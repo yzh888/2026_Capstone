@@ -42,6 +42,7 @@ const {
 const { providerRouter } = require('./routes/provider.routes');
 const { requestAttachmentRouter } = require('./routes/request-attachment.routes');
 const { reviewAnalysisRouter } = require('./routes/review-analysis.routes');
+const { demandForecastRouter } = require('./routes/demand-forecast.routes');
 const { aiV3Router } = require('./ai-v3');
 const { searchRouter } = require('./routes/search.routes');
 const {
@@ -130,6 +131,7 @@ app.use('/api/v1/campaigns', campaignRouter);
 // AI recommend
 app.use('/api/v1/recommendations', recommendationRouter);
 app.use('/api/v1/ai-v3', aiV3Router);
+app.use('/api/v1/ai-demand', demandForecastRouter);
 
 app.use('/api/v1/provider-service-areas', serviceAreaRouter);
 app.use('/api/v1/availability', availabilityRouter);

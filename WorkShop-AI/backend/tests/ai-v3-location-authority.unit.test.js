@@ -29,6 +29,309 @@ function active() {
 const run = (state, body, location = null) => prepareLocationAuthority(state, { id: randomUUID(), sequence_no: 3, body,
   structured_content: { context: location ? { location } : null } }, { catalog, client, conversationId });
 
+describe('service destination suffix boundary', () => {
+  test('unknown geographic suffix revokes existing authority without structured context', async () => {
+    const before = active();
+    const text = 'Please send a plumber to fix my sink near UnknownTown.';
+    expect(hasActiveLocationAuthority(before)).toBe(true);
+    expect(before.metadata.location).toMatchObject({ city: 'Istanbul', district: 'Kadıköy' });
+    expect(before.metadata.location_authority).toMatchObject({ status: 'active', revision: 1 });
+    expect(await catalog.matchingPlaceLabel(normalizePlaceLabel('UnknownTown'))).toEqual([]);
+    expect(await catalog.publicPlaceMentionExists(text)).toBe(false);
+
+    const result = await run(before, text, null);
+
+    expect(result.revoke).toBe(true);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', revision: 2, active_ref: null });
+    expect(result.state.metadata.field_status.location_ref).toBe('unknown');
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+    // Revocation restricts the saved point; an unknown name cannot mint a new reference.
+    expect(result.state.location_ref).toBe(before.location_ref);
+    expect(result.state.metadata.location).toEqual(before.metadata.location);
+    expect(before).toEqual(active());
+  });
+
+  test('a to-fix job request without a destination retains existing authority', async () => {
+    const before = active();
+    const result = await run(before, 'Please send a plumber to fix my leaking kitchen sink.', null);
+
+    expect(result).toEqual({ state: before, changed: false, revoke: false });
+    expect(hasActiveLocationAuthority(result.state)).toBe(true);
+    expect(result.state.metadata.location_authority.revision).toBe(1);
+    expect(before).toEqual(active());
+  });
+
+  test('a leak near the kitchen window remains a local repair detail', async () => {
+    const before = active();
+    const result = await run(before, 'The pipe is leaking near the kitchen window.', null);
+
+    expect(result).toEqual({ state: before, changed: false, revoke: false });
+    expect(hasActiveLocationAuthority(result.state)).toBe(true);
+    expect(result.state.metadata.location_authority.revision).toBe(1);
+    expect(before).toEqual(active());
+  });
+});
+
+describe('bounded repair details and unresolved service geography', () => {
+  test.each([
+    'Please send a plumber to fix my sink near Unknown Road.',
+    'Please send a plumber to fix my sink opposite UnknownTown.',
+    'Please send a plumber to fix my sink opposite Unknown Road.',
+    'I need a plumber to fix my sink near UnknownTown.',
+    'The pipe leaks near UnknownTown.',
+    'The pipe is leaking near the kitchen window in Ankara.',
+    'The pipe leaks near the kitchen window opposite UnknownTown.',
+    'The pipe leaks near UnknownTown near the kitchen window.',
+  ])('unresolved geography restricts active authority: %s', async text => {
+    const before = active();
+    const result = await run(before, text, null);
+    expect(result.revoke).toBe(true);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', revision: 2, active_ref: null });
+    expect(result.state.metadata.field_status.location_ref).toBe('unknown');
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+    expect(result.state.location_ref).toBe(before.location_ref);
+    expect(before).toEqual(active());
+  });
+
+  const localDetails = [
+    'The pipe leaks near the kitchen window.',
+    'The pipe is leaking.',
+    'My faucet is leaking opposite the bathroom door.',
+    'Please send a plumber to fix my sink near the kitchen window.',
+  ];
+  test.each(localDetails)('a bounded local detail preserves active authority: %s', async text => {
+    const before = active();
+    expect(await run(before, text, null)).toEqual({ state: before, changed: false, revoke: false });
+  });
+
+  test.each([
+    'The pipe is leaking near the kitchen window.',
+    'Please send a plumber to fix my sink near UnknownTown.',
+  ])('a detail never establishes or revives authority: %s', async text => {
+    const pending = (await run(active(), 'Not Kadıköy anymore.')).state;
+    for (const before of [initialTaskState(), pending]) {
+      for (const selector of [null, { location_id: a, precision: 'area_centre' }]) {
+        const result = await run(before, text, selector);
+        expect(hasActiveLocationAuthority(result.state)).toBe(false);
+        expect(result.state.metadata.field_status.location_ref).toBe('unknown');
+        expect(result.state.metadata.location_authority.kind).not.toBe('structured');
+      }
+    }
+  });
+
+  test('an unresolved geographic suffix cannot be overruled by an old or new selector', async () => {
+    for (const selector of [{ location_id: a, precision: 'area_centre' }, { location_id: b, precision: 'area_centre' },
+      { latitude: -33.8, longitude: 151, label: 'UnknownTown', precision: 'area_centre' }]) {
+      const result = await run(active(), 'Please send a plumber to fix my sink near UnknownTown.', selector);
+      expect(result.revoke).toBe(true);
+      expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'uncertain', revision: 2, active_ref: null });
+      expect(hasActiveLocationAuthority(result.state)).toBe(false);
+    }
+  });
+
+  test('a new catalogue selector still stages its own authority on a bounded repair detail', async () => {
+    const result = await run(active(), 'The pipe is leaking near the kitchen window.', { location_id: b, precision: 'area_centre' });
+    expect(result.revoke).toBe(true);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'structured', target_location_id: b, revision: 2 });
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+  });
+
+  test('the existing leaks grammar still permits a fresh form selection to stage proof', async () => {
+    const result = await run(initialTaskState(), 'The pipe leaks.', { location_id: a, precision: 'area_centre' });
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'structured', target_location_id: a });
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+  });
+
+  test('a catalogue-external selection retains #131 label agreement for a bounded repair detail', async () => {
+    const point = { latitude: -33.8774, longitude: 151.1037, label: 'Burwood, Sydney NSW 2134', precision: 'area_centre' };
+    const result = await run(initialTaskState(), 'I need a plumber in Burwood. The pipe is leaking near the kitchen window.', point);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'structured', target_location_id: null });
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+    const conflict = await run(active(), 'I need a plumber in Ankara. The pipe is leaking near the kitchen window.', point);
+    expect(conflict.revoke).toBe(true);
+    expect(conflict.state.metadata.location_authority.kind).toBe('conflict');
+  });
+});
+
+const sinkFollowup = 'There is also water dripping underneath the sink. Please keep repairing the kitchen tap as my main task. What options do I have?';
+const continuations = [
+  sinkFollowup,
+  'There is also water dripping underneath the sink.',
+  'Please keep repairing the kitchen tap as my main task.',
+  'What options do I have?',
+  'There is water under the sink.',
+  "There's also a leak underneath.",
+  'There’s water leaking under my sink.',
+  'Please keep repairing my tap.',
+  'Please keep fixing our kitchen faucet.',
+  'What other options do I have?',
+  'How much would it cost?',
+  'Can someone come tomorrow?',
+  'Could the provider come tomorrow morning?',
+  'The address is still Kadıköy.',
+  'The service address is still Kadıköy, Istanbul.',
+];
+
+test.each(continuations)('active authority survives a bounded continuation without changing any proof: %s', async text => {
+  const before = active(), result = await run(before, text);
+  expect(result).toEqual({ state: before, changed: false, revoke: false });
+  expect(hasActiveLocationAuthority(result.state)).toBe(true);
+  expect(result.state.metadata.location_authority.revision).toBe(1);
+  expect(before).toEqual(active());
+});
+
+test.each(continuations)('continuation cannot establish or revive authority, including a carried selector: %s', async text => {
+  const pending = (await run(active(), 'Not Kadıköy anymore.')).state;
+  for (const before of [initialTaskState(), pending]) {
+    for (const selection of [null, { location_id: a, precision: 'area_centre' }]) {
+      const result = await run(before, text, selection);
+      expect(result.revoke).toBe(false);
+      expect(hasActiveLocationAuthority(result.state)).toBe(false);
+      expect(result.state.metadata.location_authority.revision).toBe(before.metadata.location_authority.revision);
+      expect(['structured', 'service_text', 'clarification']).not.toContain(result.state.metadata.location_authority.kind);
+      expect(result.state.metadata.location_authority.active_ref).toBeNull();
+    }
+  }
+});
+
+test.each(['How much would it cost?', 'There is water under the sink.'])('an explicit first-turn service destination still requires its own proof alongside %s', async text => {
+  const message = { id: randomUUID(), sequence_no: 1, body: `${firstText} ${text}`, structured_content: { context: null } };
+  const prepared = await prepareLocationAuthority(initialTaskState(), message, { catalog, client, conversationId });
+  expect(prepared.revoke).toBe(false);
+  expect(prepared.state.metadata.revision).toBe(0);
+  expect(prepared.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'service_text', target_location_id: a });
+  expect(hasActiveLocationAuthority(prepared.state)).toBe(false);
+  const { locationAuthorization } = require('../src/ai-v3/services/location-authority.service');
+  const refs = [{ message, ref: { field: 'location_ref', message_id: message.id, quote: message.body } }];
+  const ctx = { state: prepared.state, scope: { turn_id: message.id }, catalog, client, ledger: { results: [] } };
+  // Explicit text is still insufficient without the matching resolver evidence.
+  expect(await locationAuthorization(active().metadata.location, refs, ctx)).toBeNull();
+});
+
+test.each([
+  'There is water under the sink in Ankara.',
+  "There's also a leak underneath at the other address.",
+  'There is water under the sink over there.',
+  'There is water under the sink in UnknownTown.',
+  'Please keep repairing my tap in Ankara.',
+  'Please keep repairing my tap at 12 Unknown Road.',
+  'What other options do I have in Beşiktaş?',
+  'Can someone come tomorrow to UnknownTown?',
+  'Can they come over there instead?',
+  "It's for my sister in Beşiktaş.",
+  "I don't need the service at that address.",
+  "Actually, I'm in Ankara now.",
+  'The address is still Ankara.',
+  'The address is still UnknownTown.',
+  'There is water under the sink. Not Kadıköy anymore.',
+  'Please keep repairing my tap. I need the service in Ankara.',
+  'What options do I have? Please move the job somewhere else.',
+  'There is water under the sink. My service address is unknown.',
+  'Please keep repairing my tap. Unrecognized instructions must not be ignored.',
+])('continuation never hides a destination, withdrawal or unknown clause: %s', async text => {
+  for (const selection of [null, { location_id: a, precision: 'area_centre' }]) {
+    const result = await run(active(), text, selection);
+    expect(result.revoke).toBe(true);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', revision: 2, active_ref: null });
+    expect(result.state.metadata.field_status.location_ref).toBe('unknown');
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+  }
+});
+
+test('a continuation does not suppress the public-place catalogue guard', async () => {
+  const result = await prepareLocationAuthority(active(), { id: randomUUID(), sequence_no: 3,
+    body: sinkFollowup, structured_content: { context: null } },
+  { catalog: { ...catalog, publicPlaceMentionExists: async () => true }, client, conversationId });
+  expect(result.revoke).toBe(true);
+  expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'uncertain', revision: 2 });
+});
+
+test('a continuation cannot conceal a mismatched current selector', async () => {
+  const result = await run(active(), sinkFollowup, { location_id: b, precision: 'area_centre' });
+  expect(result.revoke).toBe(true);
+  expect(hasActiveLocationAuthority(result.state)).toBe(false);
+  expect(result.state.metadata.location_authority.target_location_id).not.toBe(a);
+});
+
+function refinementFixture() {
+  // Real parser, binder, validator and reference signatures; SELECTs are the
+  // existing in-memory fixture. This is not PostgreSQL/persistence evidence.
+  const { fixture, basic } = require('./helpers/v3-context-fixtures');
+  const f = fixture(), locationService = createLocationService({ secret: Buffer.alloc(32, 9) });
+  const signed = locationService.issueLocation(f.ids.location, f.ctx.scope);
+  f.state.location_ref = signed;
+  f.state.metadata.location.ref = signed;
+  f.state.source_refs = f.state.source_refs.filter(r => r.field !== 'location_ref').concat({
+    field: 'location_ref', message_id: f.ids.first, quote: firstText,
+  });
+  f.state.metadata.location_authority = { status: 'active', revision: 1, kind: 'service_text',
+    source_message_id: f.ids.first, source_sequence_no: 1, quotes: [firstText],
+    target_location_id: f.ids.location, active_ref: signed, clarification_message_id: null };
+  f.messages[1].body = sinkFollowup;
+  f.ctx.locationService = locationService;
+  f.ctx.catalog = { ...catalog, activeCategories: async () => [{ id: f.ids.category }],
+    matchingPlaceLabel: async label => ['Istanbul', 'Kadıköy'].map(normalizePlaceLabel).includes(label)
+      ? [{ id: f.ids.location, city: 'Istanbul', district: 'Kadıköy', country_code: 'TR' }] : [],
+    location: async id => id === f.ids.location
+      ? { id, ...f.state.metadata.location, updated_at: new Date() } : null };
+  f.refinement = { ...f.proposal(), problem_description: basic.description,
+    needs: [basic, { id: 'sink_drip', description: 'water dripping underneath the sink', importance: 'preference' }] };
+  return f;
+}
+
+test('exact live continuation reaches the trusted update at revision 1 and retains independent need provenance at revision 2', async () => {
+  const f = refinementFixture(), before = structuredClone(f.state);
+  const prepared = await prepareLocationAuthority(f.state, f.ctx.turn,
+    { catalog: f.ctx.catalog, client: f.client, conversationId: f.ids.conversation });
+  expect(prepared).toEqual({ state: before, changed: false, revoke: false });
+  f.ctx.state = prepared.state;
+  const result = await f.update(f.refinement);
+  expect(result.data).toMatchObject({ accepted: true, revision: 2, invalid_fields: [] });
+  expect(result.workingState.needs).toEqual(f.refinement.needs);
+  expect(result.workingState.source_refs.filter(r => r.field === 'needs')).toEqual([
+    { field: 'needs', message_id: f.ids.first, quote: firstText },
+    { field: 'needs', message_id: f.ids.current, quote: sinkFollowup },
+  ]);
+  expect(result.workingState.metadata.location_authority).toEqual(before.metadata.location_authority);
+  expect(result.workingState.location_ref).toBe(before.location_ref);
+  expect(f.state).toEqual(before);
+});
+
+test('the retained continuation authority still requires its exact owned original message', async () => {
+  const { activeSourceIsOwned } = require('../src/ai-v3/services/location-authority.service');
+  const f = refinementFixture();
+  const prepared = await prepareLocationAuthority(f.state, f.ctx.turn,
+    { catalog: f.ctx.catalog, client: f.client, conversationId: f.ids.conversation });
+  const sourceClient = { query: jest.fn(async (sql, params) => {
+    expect(sql).toContain("conversation_id=$1 AND id=$2 AND role='user'");
+    return { rows: f.messages.filter(message => message.conversation_id === params[0]
+      && message.id === params[1] && message.role === 'user'
+      && message.processing_status === 'completed' && BigInt(message.sequence_no) <= BigInt(params[2])) };
+  }) };
+  const ctx = { ...f.ctx, client: sourceClient };
+  expect(await activeSourceIsOwned(prepared.state, ctx)).toBe(true);
+  f.messages[0].conversation_id = randomUUID();
+  expect(await activeSourceIsOwned(prepared.state, ctx)).toBe(false);
+  expect(sourceClient.query).toHaveBeenCalledTimes(2);
+});
+
+test.each(['stale revision', 'foreign reference'])('continuation does not bypass the trusted %s rejection', async kind => {
+  const f = refinementFixture(), before = structuredClone(f.state);
+  const args = await f.bind(f.refinement);
+  if (kind === 'stale revision') {
+    args.expected_revision = 0;
+    await expect(f.validate(args)).rejects.toThrow('STALE_TASK_REVISION');
+  } else {
+    args.task.location_ref = f.ctx.locationService.issueLocation(f.ids.location,
+      { ...f.ctx.scope, conversation_id: randomUUID() });
+    const result = await f.validate(args);
+    expect(result.data.accepted).toBe(false);
+    expect(result.data.invalid_fields).toContain('location_ref');
+    expect(result.workingState).toBeNull();
+  }
+  expect(f.state).toEqual(before);
+});
+
 test('price inquiry stages owned authority and still requires the matching resolver observation', async () => {
   const { locationAuthorization } = require('../src/ai-v3/services/location-authority.service');
   const message = { id: randomUUID(), sequence_no: 3, body: 'How much does a plumber usually charge in Ankara?', structured_content: { context: null } };

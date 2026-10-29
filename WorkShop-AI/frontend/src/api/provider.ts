@@ -14,6 +14,7 @@ import type {
   ProviderProfile,
   Review,
   Service,
+  ServiceDescriptionDraft,
   ServiceArea,
   ServicePayload,
   UpdateAdminProviderStatusRequest,
@@ -137,6 +138,18 @@ export const providerApi = {
     apiRequest<{ service: Service }>(`/services/${encodeURIComponent(id)}`, { signal }),
   createService: (payload: ServicePayload) =>
     apiRequest<{ service: Service }>("/services", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  generateServiceDescription: (payload: {
+    categoryName: string;
+    title: string;
+    skills: string[];
+    serviceDetails?: string;
+    tone?: "professional" | "friendly" | "concise";
+    language?: "en" | "tr";
+  }) =>
+    apiRequest<{ draft: ServiceDescriptionDraft }>("/services/generate-description", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

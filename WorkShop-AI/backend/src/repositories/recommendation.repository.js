@@ -43,6 +43,7 @@ async function findRecommendationCandidates(
     longitude,
     radiusKm = null,
     limit = 50,
+    currency = null,
   },
   client,
 ) {
@@ -242,6 +243,10 @@ async function findRecommendationCandidates(
         $3::text IS NULL
         OR c.slug = $3
       )
+      AND (
+        $6::text IS NULL
+        OR s.currency = $6::text
+      )
       AND p.verification_status
         NOT IN ('rejected', 'suspended')
       AND p.operational_status = 'active'
@@ -275,6 +280,7 @@ async function findRecommendationCandidates(
     categorySlug,
     radiusKm,
     limit,
+    currency,
   ]);
 
   return result.rows.map(mapCandidate);

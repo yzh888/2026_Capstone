@@ -1,4 +1,5 @@
 const { getPool } = require('../config/database');
+const { FIELDS, decryptField, encryptField } = require('../utils/field-encryption');
 
 function queryable(client) {
   return client || getPool();
@@ -47,6 +48,15 @@ function mapAdminService(row) {
   };
 }
 
+// Private customer addresses are stored encrypted and bound to their owner.
+// Public shared locations keep plain text.
+function locationAddress(row) {
+  if (row.visibility === 'private' && row.owner_user_id) {
+    return decryptField(row.address, FIELDS.PRIVATE_LOCATION_ADDRESS, row.owner_user_id);
+  }
+  return row.address;
+}
+
 function mapLocation(row) {
   if (!row) return null;
   return {
@@ -54,7 +64,7 @@ function mapLocation(row) {
     countryCode: row.country_code,
     city: row.city,
     district: row.district,
-    address: row.address,
+    address: locationAddress(row),
     latitude: row.latitude === null ? null : Number(row.latitude),
     longitude: row.longitude === null ? null : Number(row.longitude),
     createdAt: row.created_at,
@@ -566,7 +576,7 @@ async function createOrFindPrivateLocation(
         location.countryCode,
         location.city,
         location.district ?? null,
-        location.address,
+        encryptField(location.address ?? null, FIELDS.PRIVATE_LOCATION_ADDRESS, ownerUserId),
         location.latitude,
         location.longitude,
         location.geocodingProvider,

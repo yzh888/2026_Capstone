@@ -84,11 +84,11 @@ async function insertProvider(businessName, verificationStatus, ratingAverage, r
   return result.rows[0].id;
 }
 
-async function insertService(providerId, categoryId, title, description, priceMinor, status = 'active') {
+async function insertService(providerId, categoryId, title, description, priceMinor, status = 'active', currency = 'TRY') {
   const result = await databaseClient.query(
     `INSERT INTO services (provider_id, category_id, title, description, price_minor, currency, status)
-     VALUES ($1, $2, $3, $4, $5, 'TRY', $6) RETURNING id`,
-    [providerId, categoryId, title, description, priceMinor, status],
+     VALUES ($1, $2, $3, $4, $5, $7, $6) RETURNING id`,
+    [providerId, categoryId, title, description, priceMinor, status, currency],
   );
   return result.rows[0].id;
 }
@@ -128,6 +128,7 @@ async function installFixtures() {
   const suspended = await insertProvider('Suspended Co', 'suspended', 0, 0);
   const farAway = await insertProvider('Far Away Co', 'verified', 5, 3);
   const cleaner = await insertProvider('Sparkle Cleaning', 'verified', 4, 8);
+  fixtures.verifiedProviderId = verified;
 
   fixtures.unverifiedService = await insertService(
     unverified, categoryElectrician.id, 'Unverified Electrician Callout', 'Basic callout service', 3000,
@@ -736,5 +737,64 @@ describe('search.repository matched location', () => {
     expect(result.items.length).toBeGreaterThan(0);
     expect(result.items.every((item) => item.matchedLocation === null)).toBe(true);
     expect(result.items.every((item) => item.distanceKm === null)).toBe(true);
+  });
+});
+
+// Runs last so the extra services below cannot change the counts asserted above.
+describe('search.repository currency-aware price comparison', () => {
+  const extra = {};
+
+  beforeAll(async () => {
+    extra.audService = await insertService(
+      fixtures.verifiedProviderId, categoryElectrician.id, 'AUD Switchboard Check', 'Switchboard safety check', 4500, 'active', 'AUD',
+    );
+    extra.jpyService = await insertService(
+      fixtures.verifiedProviderId, categoryElectrician.id, 'JPY Socket Repair', 'Socket repair', 4500, 'active', 'JPY',
+    );
+  });
+
+  afterAll(async () => {
+    await databaseClient.query('DELETE FROM services WHERE id = ANY($1::uuid[])', [[extra.audService, extra.jpyService]]);
+  });
+
+  test('a price range without a currency only matches TRY services', async () => {
+    const result = await search(baseFilters({ categoryId: categoryElectrician.id, minPrice: 4000, maxPrice: 5000, limit: 50 }));
+    const ids = result.items.map((item) => item.serviceId);
+
+    expect(result.items.length).toBeGreaterThan(0);
+    expect(result.items.every((item) => item.currency === 'TRY')).toBe(true);
+    expect(ids).not.toContain(extra.audService);
+    expect(ids).not.toContain(extra.jpyService);
+  });
+
+  test('a price range in another currency only matches services in that currency', async () => {
+    const result = await search(baseFilters({ categoryId: categoryElectrician.id, minPrice: 4000, maxPrice: 5000, currency: 'AUD', limit: 50 }));
+
+    expect(result.items.map((item) => item.serviceId)).toEqual([extra.audService]);
+    expect(result.total).toBe(1);
+  });
+
+  test('price sorting lists the requested currency first and never interleaves currencies', async () => {
+    const result = await search(baseFilters({ categoryId: categoryElectrician.id, sort: 'price_asc', currency: 'AUD', limit: 50 }));
+    const currencies = result.items.map((item) => item.currency);
+
+    expect(currencies[0]).toBe('AUD');
+    // Each currency forms one contiguous block.
+    const blocks = currencies.filter((code, index) => index === 0 || code !== currencies[index - 1]);
+    expect(new Set(blocks).size).toBe(blocks.length);
+    for (const code of blocks) {
+      const prices = result.items.filter((item) => item.currency === code).map((item) => item.priceMinor);
+      expect(prices).toEqual([...prices].sort((a, b) => a - b));
+    }
+  });
+
+  test('price sorting without a currency lists TRY first', async () => {
+    const result = await search(baseFilters({ categoryId: categoryElectrician.id, sort: 'price_desc', limit: 50 }));
+    const currencies = result.items.map((item) => item.currency);
+    const tryPrices = result.items.filter((item) => item.currency === 'TRY').map((item) => item.priceMinor);
+
+    expect(currencies[0]).toBe('TRY');
+    expect(currencies.slice(0, tryPrices.length).every((code) => code === 'TRY')).toBe(true);
+    expect(tryPrices).toEqual([...tryPrices].sort((a, b) => b - a));
   });
 });

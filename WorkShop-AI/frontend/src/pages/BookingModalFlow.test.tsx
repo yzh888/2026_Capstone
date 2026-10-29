@@ -143,6 +143,62 @@ it('ignores a draft belonging to a different account', async () => {
   expect(screen.getByLabelText('Start time')).not.toHaveValue('2040-01-01T12:00');
   expect(screen.getByLabelText('Service location')).toHaveValue('l');
 });
+it('locks a confirmed quote window, ignores saved draft times and sends the original quote ISO values', async () => {
+  const startsAt = '2035-01-10T15:00:37.123+11:00', endsAt = '2035-01-10T18:00:52.456+11:00';
+  vi.mocked(bookingsApi.quote).mockResolvedValue({ quote: { ...accepted, timeWindowConfirmed: true, outsideAvailabilityConfirmed: true, proposedStartAt: startsAt, proposedEndAt: endsAt } });
+  vi.mocked(bookingsApi.create).mockResolvedValue({ booking: { id: 'saved' } as Booking });
+  mount('/customer/bookings/new?quoteId=q', { bookingDraft: { userId: 'c', quoteId: 'q', start: '2040-01-01T12:00', end: '2040-01-01T13:00', locationId: 'l' } });
+  const submit = await screen.findByRole('button', { name: 'Submit Booking' });
+  expect(screen.getByLabelText('Start time')).toBeDisabled();
+  expect(screen.getByLabelText('End time')).toBeDisabled();
+  expect(screen.getByLabelText('Start time')).not.toHaveValue('2040-01-01T12:00');
+  expect(screen.getByText('These times are fixed by your accepted quote and will be used for this booking.')).toBeInTheDocument();
+  await userEvent.click(submit);
+  await waitFor(() => expect(bookingsApi.create).toHaveBeenCalledWith({ quoteId: 'q', locationId: 'l', startsAt, endsAt }));
+  expect(await screen.findByText('Saved booking details')).toBeInTheDocument();
+});
+it('keeps a legacy quote editable and retains its matching saved draft times', async () => {
+  vi.mocked(bookingsApi.quote).mockResolvedValue({ quote: { ...accepted, timeWindowConfirmed: false } });
+  mount('/customer/bookings/new?quoteId=q', { bookingDraft: { userId: 'c', quoteId: 'q', start: '2040-01-01T12:00', end: '2040-01-01T13:00', locationId: 'l' } });
+  await screen.findByRole('button', { name: 'Submit Booking' });
+  expect(screen.getByLabelText('Start time')).toBeEnabled();
+  expect(screen.getByLabelText('End time')).toBeEnabled();
+  expect(screen.getByLabelText('Start time')).toHaveValue('2040-01-01T12:00');
+  expect(screen.queryByText('These times are fixed by your accepted quote and will be used for this booking.')).not.toBeInTheDocument();
+});
+it.each([
+  ['en', 'BOOKING_CONFLICT', true], ['en', 'PROVIDER_UNAVAILABLE', true],
+  ['tr', 'BOOKING_CONFLICT', true], ['tr', 'PROVIDER_UNAVAILABLE', true],
+  ['en', 'BOOKING_CONFLICT', false], ['en', 'PROVIDER_UNAVAILABLE', false],
+  ['tr', 'BOOKING_CONFLICT', false], ['tr', 'PROVIDER_UNAVAILABLE', false],
+] as const)('shows the right %s recovery for %s with fixed time %s and preserves the time', async (language, code, fixed) => {
+  await i18n.changeLanguage(language);
+  const startsAt = '2035-01-10T15:00:37.123+11:00', endsAt = '2035-01-10T18:00:52.456+11:00';
+  vi.mocked(bookingsApi.quote).mockResolvedValue({ quote: { ...accepted, timeWindowConfirmed: fixed, proposedStartAt: startsAt, proposedEndAt: endsAt } });
+  vi.mocked(bookingsApi.create).mockRejectedValue(new ApiError('Schedule unavailable', 409, code, undefined));
+  mount('/customer/bookings/new?quoteId=q');
+  const submitName = i18n.t('bookings.confirmModal.submit');
+  const startName = i18n.t('bookings.confirmModal.startTime'), endName = i18n.t('bookings.confirmModal.endTime');
+  const submit = await screen.findByRole('button', { name: submitName });
+  const oldStart = (screen.getByLabelText(startName) as HTMLInputElement).value;
+  const oldEnd = (screen.getByLabelText(endName) as HTMLInputElement).value;
+  await userEvent.click(submit);
+  const message = i18n.t(fixed ? 'bookings.errors.fixedTimeUnavailable' : `bookings.errors.${code}`);
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  await screen.findByRole('button', { name: submitName });
+  expect(screen.getByLabelText(startName)).toHaveValue(oldStart);
+  expect(screen.getByLabelText(endName)).toHaveValue(oldEnd);
+  if (fixed) {
+    expect(screen.getByLabelText(startName)).toBeDisabled();
+    expect(screen.getByLabelText(endName)).toBeDisabled();
+    expect(screen.queryByText(i18n.t(`bookings.errors.${code}`))).not.toBeInTheDocument();
+    expect(bookingsApi.create).toHaveBeenCalledWith({ quoteId: 'q', locationId: 'l', startsAt, endsAt });
+  } else {
+    expect(screen.getByLabelText(startName)).toBeEnabled();
+    expect(screen.getByLabelText(endName)).toBeEnabled();
+  }
+  expect(bookingsApi.create).toHaveBeenCalledTimes(1);
+});
 it('traps focus, locks background scroll, and restores focus after ordinary close', async () => {
   const close = vi.fn();
   const trigger = document.createElement('button'); document.body.appendChild(trigger); trigger.focus();

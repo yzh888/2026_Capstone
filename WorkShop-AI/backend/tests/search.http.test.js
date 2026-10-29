@@ -40,6 +40,25 @@ describe('GET /api/v1/search', () => {
     );
   });
 
+  test('normalises a supported currency before it reaches the service', async () => {
+    searchService.search.mockResolvedValue(fakeSearchResponse());
+
+    await request(app).get('/api/v1/search').query({ minPrice: '1000', currency: 'aud' });
+
+    expect(searchService.search).toHaveBeenCalledWith(
+      expect.objectContaining({ minPrice: 1000, currency: 'AUD' }),
+      null,
+    );
+  });
+
+  test('rejects an unsupported currency', async () => {
+    const response = await request(app).get('/api/v1/search').query({ currency: 'XYZ' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(searchService.search).not.toHaveBeenCalled();
+  });
+
   test('returns the standard validation error for an invalid query', async () => {
     const response = await request(app).get('/api/v1/search').query({ lat: '91' });
 

@@ -2,11 +2,13 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { providerApi } from "../api/provider";
-import type { Category, ServiceStatus } from "../types/api";
+import type { Category, ServiceDescriptionDraft, ServiceStatus } from "../types/api";
 import { categoryLabel } from "../utils/category";
 import { userMessageText, type UserMessage } from "../utils/errors";
 import { focusFirstInvalid, invalidFieldProps, type FieldErrors } from "../utils/formValidation";
 import { FieldError } from "../components/FieldError";
+import { SUPPORTED_CURRENCIES, isSupportedCurrency, regionCurrency } from "../utils/currencies";
+import { currencyFractionDigits, majorToMinorUnits } from "../utils/quoteRequest";
 
 type ServiceField = "categoryId" | "title" | "description" | "price";
 const SERVICE_FIELD_IDS: Record<ServiceField, string> = {
@@ -16,24 +18,33 @@ const SERVICE_FIELD_IDS: Record<ServiceField, string> = {
   price: "service-price",
 };
 
-function isValidPrice(value: string) {
-  const amount = Number(value);
-  if (value.trim() === "" || !Number.isFinite(amount) || amount < 0) return false;
-  return Math.abs(Math.round(amount * 100) - amount * 100) < 1e-6;
+// The price is typed in major units and stored in the currency's minor units
+// (cents for TRY/AUD, none for JPY/KRW), so the allowed decimals follow the currency.
+function priceDigitsFor(currency: string) {
+  return currencyFractionDigits(currency) ?? 2;
 }
 
-function validateService(form: Record<ServiceField, string>): FieldErrors<ServiceField> {
+function priceToMinor(value: string, currency: string) {
+  return majorToMinorUnits(value, priceDigitsFor(currency));
+}
+
+function minorToPriceInput(priceMinor: number, currency: string) {
+  const digits = priceDigitsFor(currency);
+  return (priceMinor / 10 ** digits).toFixed(digits);
+}
+
+function validateService(form: Record<ServiceField | "currency", string>): FieldErrors<ServiceField> {
   const errors: FieldErrors<ServiceField> = {};
   if (!form.categoryId) errors.categoryId = { key: "errors.field.categoryId" };
   if (form.title.trim().length < 2) errors.title = { key: "errors.field.title" };
   if (!form.description.trim()) errors.description = { key: "errors.field.description" };
-  if (!isValidPrice(form.price)) errors.price = { key: "errors.field.priceMinor" };
+  if (priceToMinor(form.price, form.currency) === null) errors.price = { key: "errors.field.priceMinor" };
   return errors;
 }
 
 import { PricingDeclarationEditor } from "../components/quotes/PricingDeclarationEditor";
 export function ProviderServiceFormPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -42,16 +53,24 @@ export function ProviderServiceFormPage() {
     title: "",
     description: "",
     price: "",
+    currency: regionCurrency() as string,
     skills: "",
     status: "active" as ServiceStatus,
   });
   const [busy, setBusy] = useState(false),
+    [generating, setGenerating] = useState(false),
+    [descriptionDraft, setDescriptionDraft] = useState<ServiceDescriptionDraft | null>(null),
     [error, setError] = useState<UserMessage | null>(null),
     [fieldErrors, setFieldErrors] = useState<FieldErrors<ServiceField>>({});
   const change = (field: ServiceField, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
   };
+  // A listing loaded with a code outside the supported list keeps it selectable.
+  const currencyOptions: string[] = isSupportedCurrency(form.currency)
+    ? [...SUPPORTED_CURRENCIES]
+    : [form.currency, ...SUPPORTED_CURRENCIES];
+  const priceDigits = priceDigitsFor(form.currency);
   useEffect(() => {
     providerApi
       .listCategories()
@@ -65,7 +84,8 @@ export function ProviderServiceFormPage() {
             categoryId: s.categoryId,
             title: s.title,
             description: s.description,
-            price: (s.priceMinor / 100).toFixed(2),
+            price: minorToPriceInput(s.priceMinor, s.currency),
+            currency: s.currency,
             skills: s.skills.join(", "),
             status: s.status,
           }),
@@ -91,8 +111,8 @@ export function ProviderServiceFormPage() {
         categoryId: form.categoryId,
         title: form.title.trim(),
         description: form.description.trim(),
-        priceMinor: Math.round(Number(form.price) * 100),
-        currency: "TRY",
+        priceMinor: priceToMinor(form.price, form.currency)!,
+        currency: form.currency,
         skills,
         status: form.status,
       };
@@ -103,6 +123,31 @@ export function ProviderServiceFormPage() {
       setError({ error: x });
     } finally {
       setBusy(false);
+    }
+  };
+  const generateDescription = async () => {
+    const category = categories.find((item) => item.id === form.categoryId);
+    if (!category || form.title.trim().length < 2) {
+      setError({ key: "providerWorkspace.serviceForm.generateMissingInput" });
+      return;
+    }
+    setGenerating(true);
+    setError(null);
+    try {
+      const skills = form.skills.split(",").map((item) => item.trim()).filter(Boolean);
+      const { draft } = await providerApi.generateServiceDescription({
+        categoryName: category.name,
+        title: form.title.trim(),
+        skills,
+        serviceDetails: form.description.trim() || undefined,
+        tone: "professional",
+        language: i18n.resolvedLanguage?.startsWith("tr") ? "tr" : "en",
+      });
+      setDescriptionDraft(draft);
+    } catch (x) {
+      setError({ error: x });
+    } finally {
+      setGenerating(false);
     }
   };
   return (
@@ -157,14 +202,64 @@ export function ProviderServiceFormPage() {
                 required
               />
             </label>
+            <button
+              className="secondary-action ai-generate-action"
+              type="button"
+              disabled={busy || generating}
+              onClick={generateDescription}
+            >
+              {generating
+                ? t("providerWorkspace.serviceForm.generating")
+                : descriptionDraft
+                  ? t("providerWorkspace.serviceForm.regenerateDescription")
+                  : t("providerWorkspace.serviceForm.generateDescription")}
+            </button>
+            <p className="hint">{t("providerWorkspace.serviceForm.generateHint")}</p>
+            {descriptionDraft ? (
+              <section className="ai-description-draft" aria-live="polite">
+                <h2>{t("providerWorkspace.serviceForm.draftTitle")}</h2>
+                <p>{descriptionDraft.description}</p>
+                <div className="button-row">
+                  <button
+                    className="primary"
+                    type="button"
+                    onClick={() => {
+                      change("description", descriptionDraft.description);
+                      setDescriptionDraft(null);
+                    }}
+                  >
+                    {t("providerWorkspace.serviceForm.useDraft")}
+                  </button>
+                  <button className="secondary-action" type="button" onClick={() => setDescriptionDraft(null)}>
+                    {t("providerWorkspace.serviceForm.discardDraft")}
+                  </button>
+                </div>
+              </section>
+            ) : null}
             <FieldError inputId={SERVICE_FIELD_IDS.description} error={fieldErrors.description} />
             <label>
-              {t("providerWorkspace.serviceForm.price")}
+              {t("providerWorkspace.serviceForm.currency")}
+              <select
+                id="service-currency"
+                value={form.currency}
+                onChange={(e) => {
+                  const currency = e.target.value;
+                  setForm((current) => ({ ...current, currency }));
+                  setFieldErrors((current) => ({ ...current, price: undefined }));
+                }}
+              >
+                {currencyOptions.map((code) => (
+                  <option key={code} value={code}>{code}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t("providerWorkspace.serviceForm.price", { currency: form.currency })}
               <input
                 {...invalidFieldProps(SERVICE_FIELD_IDS.price, fieldErrors.price)}
                 type="number"
                 min="0"
-                step="0.01"
+                step={priceDigits ? (1 / 10 ** priceDigits).toFixed(priceDigits) : "1"}
                 value={form.price}
                 onChange={(e) => change("price", e.target.value)}
                 placeholder={t("providerWorkspace.serviceForm.pricePlaceholder")}

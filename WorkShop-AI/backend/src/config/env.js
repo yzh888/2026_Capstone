@@ -58,6 +58,22 @@ const authEnvSchema = z.object({
   JWT_REFRESH_EXPIRES_IN: jwtDurationSchema.default('7d'),
 });
 
+// Application-level encryption of sensitive text columns. Exactly 32 random
+// bytes in canonical Base64. Generate with:
+//   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+const fieldEncryptionEnvSchema = z.object({
+  FIELD_ENCRYPTION_KEY: z
+    .string({ error: 'Field encryption key is not configured.' })
+    .regex(/^[A-Za-z0-9+/]{43}=$/, 'Use Base64 encoding of exactly 32 random bytes.')
+    .refine(
+      (value) => Buffer.from(value, 'base64').toString('base64') === value,
+      'Use canonical Base64 encoding.',
+    ),
+  FIELD_ENCRYPTION_KEY_ID: z
+    .string({ error: 'Field encryption key ID is not configured.' })
+    .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Use 1-64 letters, digits, underscores or hyphens.'),
+});
+
 const googleEnvSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1, 'Google client ID is not configured.'),
   GOOGLE_CLIENT_SECRET: z.string().min(1, 'Google client secret is not configured.'),
@@ -322,10 +338,42 @@ function getAuthConfig() {
   };
 }
 
+let cachedFieldEncryption = null;
+
+// Parsed lazily and cached per raw value, so tests can set the key before use
+// and the server can still validate it once at startup.
+function getFieldEncryptionConfig() {
+  const rawKey = process.env.FIELD_ENCRYPTION_KEY;
+  const rawKeyId = process.env.FIELD_ENCRYPTION_KEY_ID;
+  if (
+    cachedFieldEncryption
+    && cachedFieldEncryption.rawKey === rawKey
+    && cachedFieldEncryption.rawKeyId === rawKeyId
+  ) {
+    return cachedFieldEncryption.config;
+  }
+
+  const parsed = parseOrThrow(fieldEncryptionEnvSchema, process.env, 'Field encryption');
+  if (
+    parsed.FIELD_ENCRYPTION_KEY === process.env.JWT_ACCESS_SECRET
+    || parsed.FIELD_ENCRYPTION_KEY === process.env.JWT_REFRESH_SECRET
+  ) {
+    throw new Error('Field encryption configuration is invalid: the key must differ from JWT secrets.');
+  }
+
+  const config = Object.freeze({
+    key: Buffer.from(parsed.FIELD_ENCRYPTION_KEY, 'base64'),
+    keyId: parsed.FIELD_ENCRYPTION_KEY_ID,
+  });
+  cachedFieldEncryption = { rawKey, rawKeyId, config };
+  return config;
+}
+
 module.exports = {
   getAuthConfig,
   getDatabaseConfig,
   getDatabaseSchema,
+  getFieldEncryptionConfig,
   getGeoapifyConfig,
   isGeoapifyConfigured,
   getGoogleConfig,

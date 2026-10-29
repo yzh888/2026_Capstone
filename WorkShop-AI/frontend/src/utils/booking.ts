@@ -21,10 +21,11 @@ export function bookingConversations(items: Conversation[], b: Booking) {
   const request = pair.filter(c => c.serviceRequestId === b.serviceRequestId && (!c.bookingId || c.bookingId === b.id));
   return request.length ? request : pair.filter(c => c.bookingId === b.id && (!c.serviceRequestId || c.serviceRequestId === b.serviceRequestId));
 }
-const bookingErrorCodes = ['QUOTE_NOT_ACCEPTED', 'BOOKING_EXISTS', 'PROVIDER_UNAVAILABLE', 'BOOKING_CONFLICT', 'INVALID_STATUS_TRANSITION', 'FORBIDDEN', 'BOOKING_NOT_FOUND', 'QUOTE_NOT_FOUND', 'INVALID_LOCATION', 'SESSION_CHANGED'] as const;
+const bookingErrorCodes = ['QUOTE_NOT_ACCEPTED', 'QUOTE_TIME_MISMATCH', 'BOOKING_EXISTS', 'PROVIDER_UNAVAILABLE', 'BOOKING_CONFLICT', 'INVALID_STATUS_TRANSITION', 'FORBIDDEN', 'BOOKING_NOT_FOUND', 'QUOTE_NOT_FOUND', 'INVALID_LOCATION', 'SESSION_CHANGED'] as const;
 type BookingErrorCode = typeof bookingErrorCodes[number];
-export function bookingError(error: unknown): UserMessage {
+export function bookingError(error: unknown, { timeWindowConfirmed = false }: { timeWindowConfirmed?: boolean } = {}): UserMessage {
   if (error instanceof ApiError) {
+    if (timeWindowConfirmed && ['BOOKING_CONFLICT', 'PROVIDER_UNAVAILABLE'].includes(error.code)) return { key: 'bookings.errors.fixedTimeUnavailable' };
     if (bookingErrorCodes.includes(error.code as BookingErrorCode)) return { key: `bookings.errors.${error.code}` };
     if (error.status === 429) return { key: 'bookings.errors.tooManyRequests' };
     if (error.status === 401) return { key: 'bookings.errors.sessionExpired' };

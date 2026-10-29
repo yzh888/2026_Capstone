@@ -1,0 +1,332 @@
+{
+  "catalogueCategories": [
+    "air-conditioner-maintenance",
+    "cleaning",
+    "electrician",
+    "home-appliance-repair",
+    "locksmith",
+    "plumbing"
+  ],
+  "categoryTopicRules": {
+    "air-conditioner-maintenance": [
+      "klima"
+    ],
+    "cleaning": [
+      "temizlik",
+      "cop",
+      "atik",
+      "ilaclama"
+    ],
+    "electrician": [
+      "aydinlatma",
+      "elektrik"
+    ],
+    "plumbing": [
+      "kanalizasyon",
+      "su kac",
+      "musluk",
+      "lavabo",
+      "su boru",
+      "abone kanal ariza",
+      "yagmur suyu menfez",
+      "menhol",
+      "rogar",
+      "park ici wc"
+    ]
+  },
+  "categoryTotals": {
+    "air-conditioner-maintenance": 1445,
+    "cleaning": 44891,
+    "electrician": 1174,
+    "home-appliance-repair": 0,
+    "locksmith": 0,
+    "plumbing": 2605
+  },
+  "dataset": "turkey_gikom_daily_demand_2024_2025.csv",
+  "dateEndInclusive": "2025-12-31",
+  "dateStart": "2024-01-01",
+  "invalidDateRows": 8372,
+  "licenceNote": "Gaziantep Open Data Licence; retain source attribution.",
+  "mappedRows": 50115,
+  "mappedSourceTopics": {
+    "air-conditioner-maintenance": [
+      {
+        "requestCount": 857,
+        "topic": "ÖZEL HALK OTOBÜSÜ ŞOFÖR ŞİKAYETİ / ARAÇ KLİMA SİSTEMİNİ ÇALIŞTIRMAMAK"
+      },
+      {
+        "requestCount": 347,
+        "topic": "BELEDİYE OTOBÜSLERİ KLİMA TALEP VE ŞİKAYETLERİ"
+      },
+      {
+        "requestCount": 241,
+        "topic": "KLİMA ŞİKAYETİ (TRAMVAY)"
+      }
+    ],
+    "cleaning": [
+      {
+        "requestCount": 17771,
+        "topic": "İLAÇLAMA TALEBİ"
+      },
+      {
+        "requestCount": 15943,
+        "topic": "İLAÇLAMA TALEBİ(Kent)"
+      },
+      {
+        "requestCount": 3440,
+        "topic": "ÇEVRE KORUMA , SIFIR ATIK VE İKLİM DEĞİŞİKLİĞİ DAİRESİ BAŞKANLIĞI; BİLGİLENDİRME / YÖNLENDİRME"
+      },
+      {
+        "requestCount": 2669,
+        "topic": "İLAÇLAMA ŞİKAYETİ(KENT)"
+      },
+      {
+        "requestCount": 1654,
+        "topic": "EVDE YAŞAMA DESTEK BİRİMİ-TEMİZLİK HİZMETLERİ"
+      },
+      {
+        "requestCount": 454,
+        "topic": "ÇÖP TOPLAMA"
+      },
+      {
+        "requestCount": 370,
+        "topic": "ÇÖP KONTEYNERİ TALEBİ / ARIZASI / TEMİZLİĞİ"
+      },
+      {
+        "requestCount": 362,
+        "topic": "ASANSOR VE YURUYEN  MERDIVENLERIN BAKIM ONARIMI / TEMİZLİK"
+      },
+      {
+        "requestCount": 281,
+        "topic": "İLAÇLAMA TALEBİ(İslahiye)"
+      },
+      {
+        "requestCount": 264,
+        "topic": "BİTKİSEL ATIK YAĞLARIN BERTARAFI TALEBİ"
+      },
+      {
+        "requestCount": 244,
+        "topic": "İlaçlama Talebi(FARE)"
+      },
+      {
+        "requestCount": 236,
+        "topic": "REFÜJ TEMİZLİK VE SULAMA"
+      },
+      {
+        "requestCount": 233,
+        "topic": "İLAÇLAMA TALEBİ(oğuzeli)"
+      },
+      {
+        "requestCount": 140,
+        "topic": "ÇÖP KONTEYNERİ / YER DEĞİŞİKLİĞİ / KALDIRILMASI / TALEBİ"
+      },
+      {
+        "requestCount": 125,
+        "topic": "PARK TEMİZLİK VE SULAMA"
+      },
+      {
+        "requestCount": 115,
+        "topic": "İlaçlama Talebi(Fare)"
+      },
+      {
+        "requestCount": 98,
+        "topic": "TRAMVAY DURAĞI TAMİR / BAKIM / TEMİZLİK"
+      },
+      {
+        "requestCount": 98,
+        "topic": "İLAÇLAMA TALEBİ(Nurdağı)"
+      },
+      {
+        "requestCount": 62,
+        "topic": "İLAÇLAMA TALEBİ(KENT)"
+      },
+      {
+        "requestCount": 61,
+        "topic": "İLAÇLAMA TALEBİ(Karkamış)"
+      },
+      {
+        "requestCount": 50,
+        "topic": "İLAÇLAMA TALEBİ(Araban)"
+      },
+      {
+        "requestCount": 40,
+        "topic": "İLAÇLAMA TALEBİ(Yavuzeli)"
+      },
+      {
+        "requestCount": 36,
+        "topic": "ÇÖP KOVASI TALEBİ"
+      },
+      {
+        "requestCount": 26,
+        "topic": "İLAÇLAMA TALEBİ(Nizip)"
+      },
+      {
+        "requestCount": 24,
+        "topic": "BİTKİ İLAÇLAMA"
+      },
+      {
+        "requestCount": 19,
+        "topic": "ATIKLARIN BERTARAFI TALEPLERİ (İMHA TALEPLİ DİLEKÇELER)"
+      },
+      {
+        "requestCount": 18,
+        "topic": "ATIK PİLLERİN BERTARAFI TALEBİ"
+      },
+      {
+        "requestCount": 15,
+        "topic": "OTOBÜS TEMİZLİK"
+      },
+      {
+        "requestCount": 12,
+        "topic": "SIFIR ATIK PROJESİ"
+      },
+      {
+        "requestCount": 8,
+        "topic": "TOPLU TAŞIMA ARAÇLARI TEMİZLİK / DEZENFEKTE TALEPLERİ"
+      },
+      {
+        "requestCount": 7,
+        "topic": "TIBBİ ATIKLARIN BERTARAFI/ ŞİKAYETLER/ ÖNERİLER"
+      },
+      {
+        "requestCount": 5,
+        "topic": "PARK İÇİ TEMİZLİK"
+      },
+      {
+        "requestCount": 3,
+        "topic": "TEMİZLİK PERSONELLERİ ÇALIŞMA SAATLERİ"
+      },
+      {
+        "requestCount": 3,
+        "topic": "TRAMVAY TEMİZLİK"
+      },
+      {
+        "requestCount": 2,
+        "topic": "TEMİZLİK PERSONELİ TALEBİ"
+      },
+      {
+        "requestCount": 2,
+        "topic": "REFÜJ TEMİZLİK"
+      },
+      {
+        "requestCount": 1,
+        "topic": "ÇÖP TOPLAMA ARACINDAN KAYNAKLI HASARLAR / KAZALAR"
+      }
+    ],
+    "electrician": [
+      {
+        "requestCount": 1125,
+        "topic": "AYDINLATMA TALEBİ / ŞİKAYETİ"
+      },
+      {
+        "requestCount": 49,
+        "topic": "ATÖLYE İŞLERİ / BOYA / DEMİR / MARANGOZ/ ELEKTRİK / SU / TAMİR"
+      }
+    ],
+    "plumbing": [
+      {
+        "requestCount": 510,
+        "topic": "REFÜJ VE PARK GENEL ARIZALAR SONUCU OLUŞAN SU KAÇAKLARI"
+      },
+      {
+        "requestCount": 480,
+        "topic": "ALTYAPI KANALİZASYON ŞİKAYETLERİ"
+      },
+      {
+        "requestCount": 457,
+        "topic": "PARK İÇİ WC / TALEPLER / TEMİZLİK / ARIZALAR"
+      },
+      {
+        "requestCount": 416,
+        "topic": "MENHOLLER"
+      },
+      {
+        "requestCount": 202,
+        "topic": "GENEL ARIZALAR SONUCU OLUŞAN SU KAÇAKLARI"
+      },
+      {
+        "requestCount": 167,
+        "topic": "ALTYAPI KANALİZASYON TALEPLERİ"
+      },
+      {
+        "requestCount": 90,
+        "topic": "RÖGAR KAPAĞI ŞİKAYETİ"
+      },
+      {
+        "requestCount": 72,
+        "topic": "YAĞMUR SUYU MENFEZİ YAPILMASI TALEBİ"
+      },
+      {
+        "requestCount": 54,
+        "topic": "YAĞMUR SUYU MENFEZ TIKANMASI / GENEL ARIZALARI"
+      },
+      {
+        "requestCount": 43,
+        "topic": "ABONE KANAL ARIZA"
+      },
+      {
+        "requestCount": 37,
+        "topic": "PARK VE YEŞİL ALANLARDAKİ MUSLUK ARIZA TAMİRATLARI"
+      },
+      {
+        "requestCount": 37,
+        "topic": "RÖGAR KAPAĞI TALEBİ"
+      },
+      {
+        "requestCount": 28,
+        "topic": "PARK VE YEŞİL ALANLARDAKİ LAVABO TADİLATLARI"
+      },
+      {
+        "requestCount": 7,
+        "topic": "PATLARK SU BORULARININ TADİLATLARI"
+      },
+      {
+        "requestCount": 3,
+        "topic": "KANAL VE YAĞMUR SUYU MENFEZLERİNE DÜŞEN EŞYALAR"
+      },
+      {
+        "requestCount": 2,
+        "topic": "PATLAK SU BORULARININ TADİLATLARI"
+      }
+    ]
+  },
+  "missingOrUnsupportedRegionRows": 11235,
+  "privacy": "The builder reads only creation date, topic and district. Demographic fields in the source files are discarded, and only daily aggregates are stored.",
+  "purpose": "Turkish proxy demand data for a university-project forecasting MVP; not marketplace orders.",
+  "rawRows": 309553,
+  "regions": [
+    "Araban",
+    "İslahiye",
+    "Karkamış",
+    "Nizip",
+    "Nurdağı",
+    "Oğuzeli",
+    "Şahinbey",
+    "Şehitkamil",
+    "Yavuzeli"
+  ],
+  "rows": 39474,
+  "source": "Gaziantep Metropolitan Municipality GIKOM citizen requests/complaints",
+  "sourceFiles": 24,
+  "sourcePackages": [
+    "gaziantep-iletisim-koordinasyon-merkezi-2024-verileri-aylik",
+    "gaziantep-iletisim-koordinasyon-merkezi-2025-verileri-aylik"
+  ],
+  "sourceUrls": [
+    "https://acikveri.gaziantep.bel.tr/dataset/gaziantep-iletisim-koordinasyon-merkezi-2024-verileri-aylik",
+    "https://acikveri.gaziantep.bel.tr/dataset/gaziantep-iletisim-koordinasyon-merkezi-2025-verileri-aylik"
+  ],
+  "supportedCategories": [
+    "air-conditioner-maintenance",
+    "cleaning",
+    "electrician",
+    "plumbing"
+  ],
+  "totalRequests": 50115,
+  "unmappedRows": 239831,
+  "unsupportedCategories": [
+    "home-appliance-repair",
+    "locksmith"
+  ],
+  "usableRows": 289946
+}
