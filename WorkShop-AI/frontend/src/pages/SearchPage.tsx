@@ -20,6 +20,7 @@ import type { Category, SearchLocation } from '../types/api';
 import { searchLocationFromParams } from '../utils/searchLocation';
 import { userMessageText, type UserMessage } from '../utils/errors';
 import { categoryLabel } from '../utils/category';
+import { formatLocale } from '../i18n';
 import { canUseAiRecommendation, useRecommendationExpiry } from '../utils/locationAuthority';
 
 type InputReceipt = { version: number; turnId: string };
@@ -91,9 +92,14 @@ function SearchWorkspace() {
   useEffect(() => { if (!confirmationCurrent) setObjectiveConfirmation(null); }, [confirmationCurrent]);
   const savedLocation = savedTask?.metadata.location;
   const savedTime = (timestamp: string) => savedTask?.timezone
-    ? new Date(timestamp).toLocaleString('en-GB', { timeZone: savedTask.timezone, dateStyle: 'medium', timeStyle: 'short' }) : timestamp;
+    ? new Date(timestamp).toLocaleString(formatLocale(), { timeZone: savedTask.timezone, dateStyle: 'medium', timeStyle: 'short' }) : timestamp;
   const [error, setErrorValue] = useState<UserMessage|null>(null);
-  const setError=(value:string)=>setErrorValue(!value?null:value==='Enter a service or describe what you need.'?{key:'search.home.emptyQuery'}:{error:new Error(value)});
+  const errorKeys: Record<string, string> = {
+    'Enter a service or describe what you need.': 'search.home.emptyQuery',
+    'Use 2,000 characters or fewer.': 'assistant.search.characterLimit',
+    'Review the current objective and replacement again.': 'assistant.search.reviewChangedObjective',
+  };
+  const setError = (value: string) => setErrorValue(!value ? null : errorKeys[value] ? { key: errorKeys[value] } : { error: new Error(value) });
   const [selected, setSelected] = useState<{ conversationId: string; recommendation: AiRecommendation } | null>(null);
   const detailTrigger = useRef<HTMLElement | null>(null);
   const composer = useRef<HTMLInputElement>(null);
@@ -180,7 +186,7 @@ function SearchWorkspace() {
         }));
       }, pricingCapability?.enabled ? { version: pricingCapability.response_version,
         selection: pricingSelection ?? quoteHandoff?.pricingSelection } : undefined);
-    } catch (caught) { setError((caught as Error).message); }
+    } catch (caught) { setErrorValue({ error: caught }); }
   };
   const confirmSelectedLocation = async () => {
     // The fixed confirmation text must not wipe what the user is still typing,
@@ -277,7 +283,7 @@ function SearchWorkspace() {
 
       <section className="search-panel" aria-label={t('search.home.panelLabel')}>
         <form className="search-form" onSubmit={submitSearch} noValidate>
-          <label className="search-field-label" htmlFor="service-search">{hasConversation ? "Your service request or reply" : t('search.home.fieldLabel')}</label>
+          <label className="search-field-label" htmlFor="service-search">{hasConversation ? t('assistant.conversation.input') : t('search.home.fieldLabel')}</label>
           <div className={`search-input-row${error ? ' search-input-row--error' : ''}`}>
             <SearchIcon />
             <input
@@ -293,28 +299,28 @@ function SearchWorkspace() {
               aria-describedby={error ? 'search-error' : 'search-hint'}
               aria-invalid={Boolean(error)}
             />
-            <button type="submit" disabled={invalidId || !c.canSend || !pricingReadiness.ready}>{hasConversation ? 'Send reply' : t('search.common.search')}</button>
+            <button type="submit" disabled={invalidId || !c.canSend || !pricingReadiness.ready}>{hasConversation ? t('assistant.search.sendReply') : t('search.common.search')}</button>
           </div>
-          <p className="search-natural-hint" id="search-hint">{hasConversation ? 'Reply here to continue the same AI V3 conversation.' : 'Describe your service need to start an AI V3 conversation here.'} {c.draft.length} / 2,000</p>
+          <p className="search-natural-hint" id="search-hint">{hasConversation ? t('assistant.search.continueHint') : t('assistant.search.startHint')} {t('assistant.conversation.characterCount', { length: c.draft.length })}</p>
           {pricingReadiness.required && !pricingReadiness.ready && <p role={pricingReadiness.error?'alert':'status'}>
-            {pricingReadiness.error?<>{pricingReadiness.error} <a href="/acceptance">Open test session</a></>:'Verifying Pricing test session…'}
+            {pricingReadiness.error?<>{t('assistant.search.testRequired')} <a href="/acceptance">{t('assistant.search.testSession')}</a></>:t('assistant.search.verifyingPricing')}
           </p>}
           {pricingCapability?.enabled && <p role="status">{pricingCapability.environment === 'synthetic_development_only'
-            ? 'Synthetic Pricing available in this V3 conversation. No real-market acceptance.'
-            : 'Provider-listed price comparison is available in this conversation.'}</p>}
+            ? t('assistant.search.syntheticPricing')
+            : t('assistant.search.availablePricing')}</p>}
           {error ? <p className="search-error" id="search-error" role="alert">{userMessageText(error)}</p> : null}
-          {objective && <section aria-label="Service objective">
-            <p>Current objective: {objective.description}</p>
-            <p>Normal replies add details. To replace this objective, enter a full service request in the Search box (500 characters or fewer), then review it. Confirm the service location if asked.</p>
+          {objective && <section aria-label={t('assistant.workspace.objective')}>
+            <p>{t('assistant.workspace.currentObjective', { description: objective.description })}</p>
+            <p>{t('assistant.search.objectiveHint')}</p>
             <button type="button" className="secondary-action" disabled={!c.canSend || !c.draft.trim() || c.draft.trim().length > 500}
               onClick={() => { if (c.conversation) setObjectiveConfirmation({ conversationId: c.conversation.id,
                 revision: c.conversation.state_revision, needId: objective.id, previous: objective.description, text: c.draft.trim() }); }}>
-              Review objective replacement
+              {t('assistant.workspace.reviewObjective')}
             </button>
-            {objectiveConfirmation && confirmationCurrent && <section role="dialog" aria-label="Confirm objective replacement">
-              <p>Replace “{objectiveConfirmation.previous}” with “{objectiveConfirmation.text}”?</p>
-              <button type="button" onClick={() => send(objectiveConfirmation.text, objectiveConfirmation)}>Confirm replacement and send</button>
-              <button type="button" onClick={() => setObjectiveConfirmation(null)}>Keep current objective</button>
+            {objectiveConfirmation && confirmationCurrent && <section role="dialog" aria-label={t('assistant.workspace.confirmObjective')}>
+              <p>{t('assistant.workspace.replacePrompt', { previous: objectiveConfirmation.previous, replacement: objectiveConfirmation.text })}</p>
+              <button type="button" onClick={() => send(objectiveConfirmation.text, objectiveConfirmation)}>{t('assistant.workspace.confirmSend')}</button>
+              <button type="button" onClick={() => setObjectiveConfirmation(null)}>{t('assistant.workspace.keepObjective')}</button>
             </section>}
           </section>}
 
@@ -322,12 +328,12 @@ function SearchWorkspace() {
             <div className="search-location-field">
               <span>
                 <LocationIcon />
-                Service location
+                {t('assistant.search.location')}
               </span>
               <LocationAutocomplete id="home-search-location" ariaLabel={t('search.home.locationAria')} value={selectedLocation} onChange={location => { setSelectedLocation(location); setInputVersions(current => ({ ...current, location: current.location + 1 })); setError(''); }} />
             </div>
             <label className="search-location-field">
-              <span>Search radius (manual browse)</span>
+              <span>{t('assistant.search.radius')}</span>
               <select value={radiusKm} disabled={!hasLocation} onChange={(event) => setRadiusKm(event.target.value)}>
                 <option value="5">{t('search.common.withinKm', { km: 5 })}</option>
                 <option value="10">{t('search.common.withinKm', { km: 10 })}</option>
@@ -336,58 +342,52 @@ function SearchWorkspace() {
               </select>
             </label>
           </div>
-          <p className="search-natural-hint" role="status">{{
-            none: 'Choose a service location from the suggestions.',
-            selected: 'The selected location will accompany your next AI message.',
-            notIncluded: 'Reselect a suggestion to include a location in your next AI message.',
-            sent: 'The selected location was sent but is not saved yet. Use it again or choose another suggestion.',
-            saved: 'The selected location is saved for this conversation.',
-          }[locationStage]} Locations use approximate area-centre precision; radius applies to manual browsing. Describe any change to your saved service destination in your reply.</p>
-          {askingLocation && <section aria-label="Location needed">
-            <p>The assistant still needs the service location.{selectedLocation ? '' : ' Choose a location above, then send your reply.'}</p>
+          <p className="search-natural-hint" role="status">{t(`assistant.search.locationStage.${locationStage}`)} {t('assistant.search.locationHint')}</p>
+          {askingLocation && <section aria-label={t('assistant.search.locationNeeded')}>
+            <p>{t('assistant.search.assistantNeedsLocation')}{selectedLocation ? '' : ` ${t('assistant.search.chooseLocation')}`}</p>
             {selectedLocation && <button type="button" className="secondary-action" disabled={!c.canSend}
-              onClick={() => { void confirmSelectedLocation(); }}>Use selected location: {selectedLocation.label}</button>}
+              onClick={() => { void confirmSelectedLocation(); }}>{t('assistant.search.useLocation', { location: selectedLocation.label })}</button>}
           </section>}
           <details className="search-schedule">
-            <summary>Optional service schedule</summary>
+            <summary>{t('assistant.search.optionalSchedule')}</summary>
             <div className="search-schedule-fields">
-              <label>Requested date<input type="date" value={schedule.date} onChange={e => updateSchedule('date', e.target.value)} /></label>
-              <label>Requested start time<input type="time" value={schedule.start} onChange={e => updateSchedule('start', e.target.value)} /></label>
-              <label>Requested end time<input type="time" value={schedule.end} onChange={e => updateSchedule('end', e.target.value)} /></label>
-              <label>Service timezone<select value={schedule.timezone} onChange={e => updateSchedule('timezone', e.target.value)}>
-                <option value="">Choose a timezone</option>
+              <label>{t('assistant.search.date')}<input type="date" value={schedule.date} onChange={e => updateSchedule('date', e.target.value)} /></label>
+              <label>{t('assistant.conversation.start')}<input type="time" value={schedule.start} onChange={e => updateSchedule('start', e.target.value)} /></label>
+              <label>{t('assistant.conversation.end')}<input type="time" value={schedule.end} onChange={e => updateSchedule('end', e.target.value)} /></label>
+              <label>{t('assistant.conversation.timezone')}<select value={schedule.timezone} onChange={e => updateSchedule('timezone', e.target.value)}>
+                <option value="">{t('assistant.conversation.chooseTimezone')}</option>
                 {[...new Set(['UTC', ...providerTimezoneOptions])].map(zone => <option key={zone} value={zone}>{zone}</option>)}
               </select></label>
             </div>
-            <p>Complete all four fields to include a schedule. Edit the complete interval to change it. Empty fields do not clear a saved schedule.</p>
+            <p>{t('assistant.search.scheduleHint')}</p>
           </details>
-          <p className="search-natural-hint">Form values are drafts. Only saved service details show what the conversation currently contains. Edit a field or explicitly include its displayed draft to send it again.</p>
-          {(failedLocationDraft || failedScheduleDraft) && <section aria-label="Unconfirmed service drafts">
-            <p role="status">The turn that received {failedLocationDraft && failedScheduleDraft ? 'these location and schedule selections' : failedLocationDraft ? 'this location selection' : 'this schedule selection'} did not complete. These form values are drafts, not confirmation of your saved service details.</p>
+          <p className="search-natural-hint">{t('assistant.search.draftNotice')}</p>
+          {(failedLocationDraft || failedScheduleDraft) && <section aria-label={t('assistant.search.unconfirmedDrafts')}>
+            <p role="status">{t('assistant.search.failedDraft', { selections: t(`assistant.search.selections.${failedLocationDraft && failedScheduleDraft ? 'both' : failedLocationDraft ? 'location' : 'schedule'}`) })}</p>
           </section>}
           <div className="search-inline-actions">
-            {selectedLocation && !locationDirty && !locationSaved && inputReceipts.location && <button type="button" className="secondary-action" disabled={!c.canSend} onClick={() => setInputVersions(current => ({ ...current, location: current.location + 1 }))}>Include selected location in next message</button>}
-            {schedule.date && schedule.start && schedule.end && schedule.timezone && !scheduleDirty && inputReceipts.schedule && <button type="button" className="secondary-action" disabled={!c.canSend} onClick={() => setInputVersions(current => ({ ...current, schedule: current.schedule + 1 }))}>Include displayed schedule in next message</button>}
+            {selectedLocation && !locationDirty && !locationSaved && inputReceipts.location && <button type="button" className="secondary-action" disabled={!c.canSend} onClick={() => setInputVersions(current => ({ ...current, location: current.location + 1 }))}>{t('assistant.search.includeLocation')}</button>}
+            {schedule.date && schedule.start && schedule.end && schedule.timezone && !scheduleDirty && inputReceipts.schedule && <button type="button" className="secondary-action" disabled={!c.canSend} onClick={() => setInputVersions(current => ({ ...current, schedule: current.schedule + 1 }))}>{t('assistant.search.includeSchedule')}</button>}
           </div>
-          {savedTask && <section aria-label="Saved service details">
-            <h3>Saved service details</h3>
-            {savedTask.metadata.location_authority?.status !== 'active' && <p>Service location needs confirmation before provider actions are available.</p>}
-            <p>From the last complete conversation read.{c.freshness !== 'confirmed' || ['loading', 'sending', 'processing', 'uncertain'].includes(c.phase) ? ' Recheck the conversation to confirm the latest values.' : ''}</p>
-            <p>Location: {savedLocation
+          {savedTask && <section aria-label={t('assistant.workspace.savedDetails')}>
+            <h3>{t('assistant.workspace.savedDetails')}</h3>
+            {savedTask.metadata.location_authority?.status !== 'active' && <p>{t('assistant.search.locationPending')}</p>}
+            <p>{t('assistant.search.savedRead')}{c.freshness !== 'confirmed' || ['loading', 'sending', 'processing', 'uncertain'].includes(c.phase) ? ` ${t('assistant.search.recheckSaved')}` : ''}</p>
+            <p>{t('assistant.search.locationValue', { location: savedLocation
               ? [savedLocation.district, savedLocation.city, savedLocation.country_code].filter(Boolean).join(', ') || `${savedLocation.latitude}, ${savedLocation.longitude}`
-              : 'Not set'}</p>
-            <p>Schedule: {savedTask.starts_at && savedTask.ends_at
-              ? <><time dateTime={savedTask.starts_at}>{savedTime(savedTask.starts_at)}</time> – <time dateTime={savedTask.ends_at}>{savedTime(savedTask.ends_at)}</time> ({savedTask.timezone ?? 'timezone not set'})</>
-              : 'Not set'}</p>
+              : t('assistant.search.notSet') })}</p>
+            <p>{t('assistant.search.scheduleValue')} {savedTask.starts_at && savedTask.ends_at
+              ? <><time dateTime={savedTask.starts_at}>{savedTime(savedTask.starts_at)}</time> – <time dateTime={savedTask.ends_at}>{savedTime(savedTask.ends_at)}</time> ({savedTask.timezone ?? t('assistant.search.timezoneNotSet')})</>
+              : t('assistant.search.notSet')}</p>
           </section>}
         </form>
-        {invalidId && <p role="alert">This conversation link is invalid. Start a new search to continue.</p>}
+        {invalidId && <p role="alert">{t('assistant.search.invalidLink')}</p>}
         <div className="search-inline-actions">
-          {hasConversation && <button type="button" className="secondary-action" onClick={reset}>New search</button>}
-          {c.conversation && <button type="button" className="secondary-action" disabled={busy || c.phase === 'uncertain'} onClick={async () => { if (await c.remove()) reset(); }}>Delete conversation</button>}
-          <button type="button" className="secondary-action" onClick={browse}>Browse services manually</button>
+          {hasConversation && <button type="button" className="secondary-action" onClick={reset}>{t('assistant.search.newSearch')}</button>}
+          {c.conversation && <button type="button" className="secondary-action" disabled={busy || c.phase === 'uncertain'} onClick={async () => { if (await c.remove()) reset(); }}>{t('assistant.search.deleteConversation')}</button>}
+          <button type="button" className="secondary-action" onClick={browse}>{t('assistant.conversation.browse')}</button>
         </div>
-        <p className="search-natural-hint">Manual browsing opens the existing marketplace Search Results, separate from AI V3.</p>
+        <p className="search-natural-hint">{t('assistant.search.manualHint')}</p>
         {hasConversation && !invalidId && <AiConversationHistory controller={{...c,canSend:c.canSend&&pricingReadiness.ready,canRetry:c.canRetry&&pricingReadiness.ready}} onDetails={openDetails} onAnswer={send} browseAction={<></>}
           onPackage={pricingCapability?.enabled ? id => send('Compare this service price with comparable local listings.', undefined, { package_id: id }) : undefined} />}
 

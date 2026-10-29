@@ -1,10 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
+import { useTranslation } from 'react-i18next';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { AccessibilityInfo, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HapticTab } from '@/components/haptic-tab';
 import { colors } from '@/src/theme';
-import { providerTourCopy as copy } from '@/src/content/providerTour';
+import { providerTourCopy } from '@/src/content/providerTour';
 type Rect = { x: number; y: number; width: number; height: number };
 type FrameState = { active: boolean; target: string };
 const FrameContext = createContext<FrameState | null>(null);
@@ -29,6 +30,8 @@ export function ProviderTourBarBoundary() {
   return <View ref={ref} collapsable={false} pointerEvents="none" onLayout={() => measure?.(ref.current)} style={StyleSheet.absoluteFill} />;
 }
 export function ProviderTourFrame({ children, active, ready, step, close, go }: PropsWithChildren<{ active: boolean; ready: boolean; step: number; close: () => void; go: (step: number) => void }>) {
+  const { i18n } = useTranslation();
+  const copy = useMemo(() => providerTourCopy(i18n.language), [i18n.language]);
   const [layoutEpoch, setLayoutEpoch] = useState(0);
   const root = useRef<View>(null), [size, setSize] = useState({ width: 0, height: 0 });
   const [bar, setBar] = useState<{ revision: string; rect: Rect } | null>(null);
@@ -53,7 +56,7 @@ export function ProviderTourFrame({ children, active, ready, step, close, go }: 
   const visible = active && ready && barRect !== null;
   useEffect(() => {
     if (visible) AccessibilityInfo.announceForAccessibility(`${copy.progress(step)}. ${item.location}. ${item.title}. ${item.description} ${item.hint}`);
-  }, [visible, step, item]);
+  }, [visible, step, item, copy]);
   const height = barRect ? Math.max(0, barRect.y - Math.max(insets.top, 12) - 24) : 0;
   return <FrameContext.Provider value={{ active, target }}><BarContext.Provider value={{ active, revision, measure: measureBar }}>
     <View ref={root} collapsable={false} style={styles.root} onLayout={event => { const {width,height}=event.nativeEvent.layout; setSize(old=>old.width===width && old.height===height ? old : {width,height}); }}>

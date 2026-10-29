@@ -1,7 +1,6 @@
-const messages = {
-  en: { profileSaved: 'Profile changes saved.', businessSaved: 'Business details saved.', saving: 'Saving…', save: 'Save' },
-  tr: { profileSaved: 'Profil değişiklikleri kaydedildi.', businessSaved: 'İşletme bilgileri kaydedildi.', saving: 'Kaydediliyor…', save: 'Kaydet' },
-} as const;
-export function profileSaveCopy(key: keyof typeof messages.en, locale = Intl.DateTimeFormat().resolvedOptions().locale) {
-  return messages[locale.toLowerCase().startsWith('tr') ? 'tr' : 'en'][key];
+import i18n, { currentLanguage } from '../i18n';
+import { en } from '../locales';
+
+export function profileSaveCopy(key: keyof typeof en.profile.saveFeedback, locale: string = currentLanguage()) {
+  return i18n.t(`profile.saveFeedback.${key}`, { lng: locale });
 }

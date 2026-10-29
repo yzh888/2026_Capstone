@@ -90,8 +90,8 @@ export function AssistantWorkspace({ controller: c, onDetails, onSubmitted, init
   const packageAction=pricingCapability?.enabled?(id:string)=>send('Compare this service price with comparable local listings.',{package_id:id}):undefined;
   const replayPresent = c.messages.some(m => m.role === 'assistant' && m.turn_id === c.turn?.turn_id);
   return <section className={`conversation-assistant ${styles.workspace}`} aria-label={t('assistant.conversation.ariaLabel')}>
-    {pricingCapability?.enabled && <section aria-label={pricingCapability.environment==='synthetic_development_only'?'Synthetic Pricing development':'Approved Pricing pilot'}>
-      <p>{pricingCapability.environment==='synthetic_development_only'?'Synthetic Pricing development — not real-market evidence.':'Approved Pricing pilot — provider-listed reference, not a paid-job price.'}</p>
+    {pricingCapability?.enabled && <section aria-label={pricingCapability.environment==='synthetic_development_only'?t('assistant.pricing.syntheticLabel'):t('assistant.pricing.pilotLabel')}>
+      <p>{pricingCapability.environment==='synthetic_development_only'?t('assistant.pricing.syntheticBanner'):t('assistant.pricing.pilotBanner')}</p>
     </section>}
     {c.freshness==='unconfirmed' && <p role="status">{t('assistant.workspace.unconfirmed')}</p>}
     {handoffPending && <p role="status">{t('assistant.workspace.quoteNotReady')}</p>}

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { demandForecastApi, type DemandCatalogue, type DemandForecast } from '../api/demandForecast';
 import { formatLocale } from '../i18n';
 import { messageForError } from '../utils/errors';
+import { categoryLabel } from '../utils/category';
 
 export function ProviderDemandForecastPage() {
   const { t } = useTranslation();
@@ -47,7 +48,7 @@ export function ProviderDemandForecastPage() {
         <form className="business-form demand-forecast-form" onSubmit={submit}>
           <label>{t('providerWorkspace.demandForecast.category')}
             <select value={category} onChange={(event) => setCategory(event.target.value)} disabled={!catalogue || busy}>
-              {(catalogue?.supportedCategories ?? []).map((value) => <option key={value} value={value}>{value}</option>)}
+              {(catalogue?.supportedCategories ?? []).map((value) => <option key={value} value={value}>{categoryLabel(value, value)}</option>)}
             </select>
           </label>
           <label>{t('providerWorkspace.demandForecast.region')}
@@ -66,7 +67,7 @@ export function ProviderDemandForecastPage() {
         </form>
         {error ? <p className="error" role="alert">{messageForError(error)}</p> : null}
         {result ? <section className="demand-forecast-results" aria-live="polite">
-          <div className="global-notice"><strong>{t('providerWorkspace.demandForecast.proxyTitle')}</strong> {result.model.notice}</div>
+          <div className="global-notice"><strong>{t('providerWorkspace.demandForecast.proxyTitle')}</strong> {result.model.notice === 'Demo estimate only. This municipal proxy is not commercial marketplace demand and must be recalibrated with WorkShop requests and bookings.' ? t('providerWorkspace.demandForecast.proxyNotice') : result.model.notice}</div>
           <h2>{t('providerWorkspace.demandForecast.resultTitle')}</h2>
           <div className="demand-bars">
             {result.forecast.map((point) => <div className="demand-bar-row" key={point.date}>
