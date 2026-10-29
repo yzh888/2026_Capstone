@@ -14,6 +14,7 @@ import { searchLocationFromParams } from '../utils/searchLocation';
 import { cacheSearchResponse, cachedSearchResponse, comparisonSelectionIds, setComparisonSelection } from '../utils/searchComparison';
 import { userMessageText, type UserMessage } from '../utils/errors';
 import { serverText } from '../utils/serverText';
+import { parseSupportedCurrency, regionCurrency } from '../utils/currencies';
 
 function optionalNumber(params: URLSearchParams, key: string) {
   const value = params.get(key);
@@ -53,6 +54,8 @@ export function searchQueryFromParams(params: URLSearchParams): SearchQuery {
     radiusKm: hasCoordinates ? optionalNumber(params, 'radiusKm') : undefined,
     minPrice,
     maxPrice,
+    // Without an explicit choice, prices are compared in the currency of the user's region.
+    currency: parseSupportedCurrency(params.get('currency')) ?? regionCurrency(),
     minRating: optionalNumber(params, 'minRating'),
     availableOn,
     availableTime: availableOn ? params.get('availableTime') || undefined : undefined,
@@ -174,6 +177,7 @@ export function SearchResultsPage() {
 
         budgetMinMinor: currentQuery.minPrice,
         budgetMaxMinor: currentQuery.maxPrice,
+        currency: currentQuery.currency,
         preferredDate: currentQuery.availableOn,
         preferredTime: currentQuery.availableTime,
 
@@ -271,7 +275,7 @@ export function SearchResultsPage() {
 
   const clearFilters = () => {
     const next = new URLSearchParams(searchParams);
-    ['category', 'categoryId', 'locationId', 'location', 'lat', 'lng', 'radiusKm', 'minPrice', 'maxPrice', 'minRating', 'availableOn', 'availableTime', 'verificationStatus', 'sort'].forEach((key) => next.delete(key));
+    ['category', 'categoryId', 'locationId', 'location', 'lat', 'lng', 'radiusKm', 'minPrice', 'maxPrice', 'currency', 'minRating', 'availableOn', 'availableTime', 'verificationStatus', 'sort'].forEach((key) => next.delete(key));
     next.set('page', '1');
     if (next.toString() !== serializedParams) setSearchParams(next);
   };

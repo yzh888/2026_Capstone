@@ -158,7 +158,8 @@
   "serviceEditor": {
     "title": "Hizmetler ve fiyatlar",
     "serviceTitle": "Hizmet başlığı",
-    "priceMinor": "Fiyat (alt birim, ör. kuruş)",
+    "currency": "Para birimi",
+    "price": "Fiyat ({{currency}})",
     "cancelEdit": "Düzenlemeyi iptal et",
     "yourServices": "Hizmetleriniz",
     "editService": "{{title}} hizmetini düzenle",

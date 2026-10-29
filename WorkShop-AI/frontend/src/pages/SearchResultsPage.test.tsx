@@ -3,7 +3,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
 import { recommendationApi } from '../api/recommendations';
-import { SearchResultsPage } from './SearchResultsPage';
+import { regionCurrency } from '../utils/currencies';
+import { SearchResultsPage, searchQueryFromParams } from './SearchResultsPage';
 
 vi.mock('../api/categories', () => ({ categoriesApi: { list: vi.fn().mockResolvedValue({ categories: [] }) } }));
 vi.mock('../api/locations', () => ({ locationsApi: { list: vi.fn().mockResolvedValue({ locations: [] }) } }));
@@ -28,6 +29,12 @@ afterEach(async () => {
 function renderAt(query: string) {
   return render(<MemoryRouter initialEntries={[`/search?q=${encodeURIComponent(query)}`]}><SearchResultsPage /></MemoryRouter>);
 }
+
+it('reads a supported currency from the URL and otherwise uses the region currency', () => {
+  expect(searchQueryFromParams(new URLSearchParams('minPrice=100&currency=aud')).currency).toBe('AUD');
+  expect(searchQueryFromParams(new URLSearchParams('currency=XYZ')).currency).toBe(regionCurrency());
+  expect(searchQueryFromParams(new URLSearchParams('')).currency).toBe(regionCurrency());
+});
 
 it('shows coded guidance in English and Turkish without searching again', async () => {
   guide.mockResolvedValue({

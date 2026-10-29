@@ -19,6 +19,7 @@ import { homeStyles as styles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
 import type { Category, SearchResult } from '@/src/types/search';
 import { categoryLabel, formatRating, upperText } from '@/src/utils/searchText';
+import { currencyFractionDigits } from '@/src/components/provider/quoteValidation';
 
 interface HomeScreenProps {
   bottomContentInset?: number;
@@ -44,14 +45,16 @@ function getCategoryIcon(category: Category): MaterialIconName {
 }
 
 function formatPrice(priceMinor: number, currency: string) {
+  // Minor units per major unit depend on the currency (100 for TRY, 1 for JPY).
+  const major = priceMinor / 10 ** currencyFractionDigits(currency);
   try {
     return new Intl.NumberFormat(formatLocale(), {
       style: 'currency',
       currency,
       maximumFractionDigits: 0,
-    }).format(priceMinor / 100);
+    }).format(major);
   } catch {
-    return `${currency} ${(priceMinor / 100).toFixed(0)}`;
+    return `${currency} ${major.toFixed(0)}`;
   }
 }
 

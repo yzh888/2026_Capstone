@@ -11,6 +11,8 @@ export interface RecommendationQuery {
 
   budgetMinMinor?: number;
   budgetMaxMinor?: number;
+  // Currency of the budget; only services in this currency are ranked against it.
+  currency?: string;
 
   preferredDate?: string;
   preferredTime?: string;
