@@ -499,6 +499,11 @@ describe('Booking availability and conflict validation', () => {
 
   test('11. a confirmed booking cannot be cancelled by either party inside the 24 hour cutoff', async () => {
     await moveBookingToStartIn(bookingB.id, '2 hours');
+    // Booked long enough ago that the customer's grace period has ended.
+    await databaseClient.query(
+      `UPDATE bookings SET created_at = now() - interval '2 hours' WHERE id = $1`,
+      [bookingB.id],
+    );
 
     const byCustomer = await cancel(bookingB.id, actors.customer);
     expect(byCustomer.status).toBe(409);

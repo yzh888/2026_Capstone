@@ -1349,6 +1349,14 @@ async function createBooking(userId, bookingInput) {
           },
         );
 
+        // The provider already agreed to this price and, through the quote's
+        // time window, to this time, and the slot was re-checked above. A booking
+        // at exactly that time is therefore confirmed straight away so the
+        // customer can pay. Any other time still waits for the provider.
+        const autoConfirmed = quoteWindowMatches(
+          quote, bookingInput.startsAt, bookingInput.endsAt,
+        );
+
         const created = await workflowRepository.createBooking(
           {
             ...bookingInput,
@@ -1358,6 +1366,7 @@ async function createBooking(userId, bookingInput) {
             serviceRequestId: quote.serviceRequestId,
             agreedPriceMinor: quote.amountMinor,
             currency: quote.currency,
+            status: autoConfirmed ? 'confirmed' : 'pending',
           },
           client,
         );
@@ -1378,10 +1387,12 @@ async function createBooking(userId, bookingInput) {
           {
             type: 'booking_created',
             title: 'New booking',
-            body: 'A customer created a booking from your accepted quote.',
+            body: autoConfirmed
+              ? 'A customer booked your accepted quote at the quoted time. The booking is confirmed.'
+              : 'A customer created a booking from your accepted quote.',
             metadata: {
               bookingId: created.id,
-              params: { origin: 'accepted_quote' },
+              params: { origin: autoConfirmed ? 'accepted_quote_confirmed' : 'accepted_quote' },
             },
           },
           client,
@@ -1486,8 +1497,22 @@ const QUOTE_STATUS_AFTER_CANCELLATION = 'expired';
 // party may cancel it inside the cutoff before it starts. A pending booking
 // has not been confirmed yet and may be cancelled at any time. Admins bypass
 // the cutoff. The cutoff is BOOKING_CANCEL_CUTOFF_HOURS (default 24).
-function assertCancellationWindow(booking, roles) {
+//
+// Bookings at the quoted time are confirmed as soon as they are made, so the
+// customer keeps a short grace period after booking in which they may still
+// cancel, even inside the cutoff. The grace period is
+// BOOKING_CANCEL_GRACE_MINUTES (default 60); the provider has no grace period.
+function withinCustomerGracePeriod(booking) {
+  const graceMinutes = serverConfig.bookingCancelGraceMinutes ?? 60;
+  const createdAt = new Date(booking.createdAt).getTime();
+  return graceMinutes > 0
+    && Number.isFinite(createdAt)
+    && Date.now() - createdAt < graceMinutes * 60 * 1000;
+}
+
+function assertCancellationWindow(booking, roles, access = {}) {
   if (booking.status !== 'confirmed' || roles.includes('admin')) return;
+  if (access.isCustomerOwner && withinCustomerGracePeriod(booking)) return;
   const cutoffHours = serverConfig.bookingCancelCutoffHours ?? 24;
   const millisecondsUntilStart = new Date(booking.startsAt).getTime() - Date.now();
   if (millisecondsUntilStart < cutoffHours * 60 * 60 * 1000) {
@@ -1525,7 +1550,7 @@ async function updateBooking(id, userId, roles, { status }) {
     throw new AppError(409, 'INVALID_STATUS_TRANSITION', 'Booking status transition is not allowed.');
   }
 
-  if (status === 'cancelled') assertCancellationWindow(booking, roles);
+  if (status === 'cancelled') assertCancellationWindow(booking, roles, access);
 
   // Another booking may have taken the slot while this one was pending, so
   // the provider's confirmation re-checks the window against everything else.

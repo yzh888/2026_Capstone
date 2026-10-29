@@ -708,7 +708,7 @@ describe('Backend API V1 marketplace flow', () => {
     quote = response.body.quote;
   });
 
-  test('21. customer creates a valid booking from the accepted quote', async () => {
+  test('21. customer creates a booking at the quoted time and it is confirmed straight away', async () => {
     const response = await request(app)
       .post('/api/v1/bookings')
       .set(authorization(actors.customer))
@@ -723,6 +723,8 @@ describe('Backend API V1 marketplace flow', () => {
       customerId: actors.customer.user.id,
       providerId: actors.providerOne.provider.id,
       agreedPriceMinor: 14500,
+      // The time matches the accepted quote, so no provider confirmation is needed.
+      status: 'confirmed',
     });
     booking = response.body.booking;
   });
@@ -752,7 +754,7 @@ describe('Backend API V1 marketplace flow', () => {
   });
 
   test('23. provider advances the booking through safe transitions', async () => {
-    for (const status of ['confirmed', 'in_progress', 'completed']) {
+    for (const status of ['in_progress', 'completed']) {
       const response = await request(app)
         .patch(`/api/v1/bookings/${booking.id}`)
         .set(authorization(actors.providerOne))

@@ -33,6 +33,9 @@ const serverEnvSchema = z.object({
   // Booking: a confirmed booking can only be cancelled at least this many
   // hours before it starts. 0 disables the rule.
   BOOKING_CANCEL_CUTOFF_HOURS: z.coerce.number().min(0).max(720).default(24),
+  // Booking: for this many minutes after booking, the customer may still cancel
+  // a confirmed booking even inside the cutoff. 0 disables the grace period.
+  BOOKING_CANCEL_GRACE_MINUTES: z.coerce.number().min(0).max(1440).default(60),
 });
 
 const databaseEnvSchema = z.object({
@@ -298,6 +301,7 @@ const serverConfig = Object.freeze({
 
   // Booking
   bookingCancelCutoffHours: parsedServerEnv.BOOKING_CANCEL_CUTOFF_HOURS,
+  bookingCancelGraceMinutes: parsedServerEnv.BOOKING_CANCEL_GRACE_MINUTES,
 });
 
 function getDatabaseConfig() {

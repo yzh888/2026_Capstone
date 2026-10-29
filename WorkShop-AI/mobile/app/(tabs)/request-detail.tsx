@@ -64,6 +64,12 @@ function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
+// A booking at the quoted time is confirmed straight away and can be paid;
+// any other booking still waits for the provider.
+function bookingCreatedMessage(booking: { status: string }) {
+  return { key: booking.status === 'confirmed' ? 'requests.detail.bookingConfirmed' : 'requests.detail.bookingCreated' };
+}
+
 function bookingTimes(quote: Quote, request: ServiceRequest) {
   const useProposedTime = Boolean(quote.proposedStartAt && quote.proposedEndAt);
   const startValue = useProposedTime
@@ -373,7 +379,7 @@ export default function RequestDetailRoute() {
         setExistingBooking(existing);
         setUnresolvedBookingAttempt(false);
         setBookingCheckStatus('ready');
-        setSuccessMessage({ key: 'requests.detail.bookingCreated' });
+        setSuccessMessage(bookingCreatedMessage(existing));
       } else {
         await setPendingBookingAttempt(user.id, acceptedQuote.id, false);
         setUnresolvedBookingAttempt(false);
@@ -457,7 +463,7 @@ export default function RequestDetailRoute() {
       setExistingBooking(result.booking);
       setBookingCheckStatus('ready');
       await load(undefined, false);
-      setSuccessMessage({ key: 'requests.detail.bookingCreated' });
+      setSuccessMessage(bookingCreatedMessage(result.booking));
     } catch (error) {
       const shouldReconcile =
         sent &&
@@ -480,7 +486,7 @@ export default function RequestDetailRoute() {
             setExistingBooking(existing);
             setBookingCheckStatus('ready');
             await load(undefined, false);
-            setSuccessMessage({ key: 'requests.detail.bookingCreated' });
+            setSuccessMessage(bookingCreatedMessage(existing));
           } else {
             setBookingErrorMessage({ key: 'requests.detail.uncertain' });
           }
