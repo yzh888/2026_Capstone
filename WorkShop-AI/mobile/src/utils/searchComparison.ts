@@ -1,44 +1,33 @@
+import { clearSearchConditions } from './searchNavigation';
 import type { SearchLoadResult } from '@/src/api/search';
 import type { SearchResult } from '@/src/types/search';
 
-interface ComparisonSession {
-  result: SearchLoadResult;
-  selectedServiceIds: string[];
+// Search caches and comparison selection deliberately have independent lifetimes.
+const sessions = new Map<string, SearchLoadResult>();
+const scrollPositions = new Map<string, number>();
+const knownServices = new Map<string, SearchResult>();
+let selection: SearchResult[] = [];
+const listeners = new Set<() => void>();
+export function subscribeComparison(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
 }
-
-const sessions = new Map<string, ComparisonSession>();
-
-export function cacheSearchResult(contextKey: string, result: SearchLoadResult) {
-  const current = sessions.get(contextKey);
-  sessions.set(contextKey, {
-    result,
-    selectedServiceIds: current?.selectedServiceIds ?? [],
-  });
+export function cacheSearchResult(contextKey: string, response: SearchLoadResult) {
+  if (response.source === 'database' && !('recommendationMethod' in response.response)) sessions.set(`ordinary:v1:${contextKey}`, response);
+  for (const service of response.response.results) knownServices.set(service.serviceId, service);
 }
-
-export function cachedSearchResult(contextKey: string) {
-  return sessions.get(contextKey)?.result ?? null;
+export function cachedSearchResult(contextKey: string) { return sessions.get(`ordinary:v1:${contextKey}`) ?? null; }
+export function selectedComparisonServices(_contextKey?: string): SearchResult[] { return selection; }
+export function comparisonSelectionIds(_contextKey?: string) { return selection.map(service => service.serviceId); }
+export function setComparisonSelection(_contextKey: string, ids: string[]) {
+  const available = new Map([...knownServices, ...selection.map(service => [service.serviceId, service] as const)]);
+  selection = [...new Set(ids)].flatMap(id => { const service = available.get(id); return service ? [service] : []; }).slice(0, 3);
+  listeners.forEach(listener => listener());
 }
-
-export function comparisonSelectionIds(contextKey: string) {
-  return sessions.get(contextKey)?.selectedServiceIds ?? [];
+export function clearComparisonSession() {
+  clearSearchConditions();
+  selection = []; knownServices.clear(); sessions.clear(); scrollPositions.clear();
+  listeners.forEach(listener => listener());
 }
-
-export function setComparisonSelection(contextKey: string, serviceIds: string[]) {
-  const session = sessions.get(contextKey);
-  if (session) session.selectedServiceIds = serviceIds.slice(0, 3);
-}
-
-export function selectedComparisonServices(contextKey: string): SearchResult[] {
-  const session = sessions.get(contextKey);
-  if (!session) return [];
-  const byId = new Map(session.result.response.results.map((service) => [service.serviceId, service]));
-  const validIds = session.selectedServiceIds.filter((id) => byId.has(id));
-  if (validIds.length !== session.selectedServiceIds.length) {
-    session.selectedServiceIds = validIds;
-  }
-  return validIds.flatMap((id) => {
-    const service = byId.get(id);
-    return service ? [service] : [];
-  });
-}
+export function setComparisonScroll(contextKey: string, y: number) { scrollPositions.set(contextKey, y); }
+export function comparisonScroll(contextKey: string) { return scrollPositions.get(contextKey) ?? 0; }

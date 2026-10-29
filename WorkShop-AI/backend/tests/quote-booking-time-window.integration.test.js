@@ -159,6 +159,14 @@ test('inherits and freezes the complete request window for a normal quote and bo
   expect(booked.status).toBe(201);
   expect(new Date(booked.body.booking.startsAt).toISOString()).toBe(new Date(start).toISOString());
   expect(new Date(booked.body.booking.endsAt).toISOString()).toBe(new Date(end).toISOString());
+  // The provider already agreed to this time in the quote, so it needs no further confirmation.
+  expect(booked.body.booking.status).toBe('confirmed');
+  const notification = await db.query(
+    `SELECT metadata FROM notifications
+     WHERE user_id = $1 AND type = 'booking_created' AND metadata->>'bookingId' = $2`,
+    [actors.provider.user.id, booked.body.booking.id],
+  );
+  expect(notification.rows[0].metadata.params).toEqual({ origin: 'accepted_quote_confirmed' });
 });
 
 test.each([undefined, false])('partial availability needs an explicit provider confirmation (%s)', async confirmOutsideAvailability => {
@@ -183,12 +191,14 @@ test('an explicitly confirmed partial quote keeps the full original window throu
   const booked = await book(accepted.id, partialStart, partialEnd);
   expect(booked.status).toBe(201);
   expect(new Date(booked.body.booking.endsAt).toISOString()).toBe(new Date(partialEnd).toISOString());
-  const confirmed = await request(app)
+  // The provider confirmed the full window in the quote, so the booking is confirmed on creation.
+  expect(booked.body.booking.status).toBe('confirmed');
+  const again = await request(app)
     .patch(`/api/v1/bookings/${booked.body.booking.id}`)
     .set(auth(actors.provider))
     .send({ status: 'confirmed' });
-  expect(confirmed.status).toBe(200);
-  expect(confirmed.body.booking.status).toBe('confirmed');
+  expect(again.status).toBe(409);
+  expect(again.body.error.code).toBe('INVALID_STATUS_TRANSITION');
 });
 
 test.each([
@@ -328,6 +338,14 @@ test.each(['flexible', 'legacy'])('%s quotes keep the existing customer-selected
   await accept(created.body.quote.id);
   const booked = await book(created.body.quote.id, '2030-01-14T13:00:00+11:00', '2030-01-14T14:00:00+11:00');
   expect(booked.status).toBe(201);
+  // The provider never agreed to this time, so the booking still waits for them.
+  expect(booked.body.booking.status).toBe('pending');
+  const confirmed = await request(app)
+    .patch(`/api/v1/bookings/${booked.body.booking.id}`)
+    .set(auth(actors.provider))
+    .send({ status: 'confirmed' });
+  expect(confirmed.status).toBe(200);
+  expect(confirmed.body.booking.status).toBe('confirmed');
 });
 
 test('an unpublished provider schedule retains its existing quote and booking behavior', async () => {
@@ -435,4 +453,52 @@ test('a real gap across provider-local midnight requires confirmation of the ful
   expect(confirmed.status).toBe(201);
   expectWindow(confirmed.body.quote, from, until);
   expect(confirmed.body.quote.outsideAvailabilityConfirmed).toBe(true);
+});
+
+describe('cancelling a booking confirmed at the quoted time', () => {
+  async function confirmedBookingStartingSoon(bookedMinutesAgo) {
+    const sr = await serviceRequest();
+    const created = await quote(sr.id);
+    expect(created.status).toBe(201);
+    await accept(created.body.quote.id);
+    const booked = await book(created.body.quote.id);
+    expect(booked.status).toBe(201);
+    expect(booked.body.booking.status).toBe('confirmed');
+    // Move it inside the 24 hour cutoff and set when it was booked.
+    await db.query(
+      `UPDATE bookings
+       SET starts_at = now() + interval '2 hours', ends_at = now() + interval '4 hours',
+           created_at = now() - make_interval(mins => $2)
+       WHERE id = $1`,
+      [booked.body.booking.id, bookedMinutesAgo],
+    );
+    return booked.body.booking.id;
+  }
+
+  function cancel(bookingId, actor) {
+    return request(app)
+      .patch(`/api/v1/bookings/${bookingId}`)
+      .set(auth(actor))
+      .send({ status: 'cancelled' });
+  }
+
+  test('the provider cannot cancel inside the cutoff, but the customer can during the grace period', async () => {
+    const bookingId = await confirmedBookingStartingSoon(5);
+
+    const byProvider = await cancel(bookingId, actors.provider);
+    expect(byProvider.status).toBe(409);
+    expect(byProvider.body.error.code).toBe('CANCELLATION_WINDOW_PASSED');
+
+    const byCustomer = await cancel(bookingId, actors.customer);
+    expect(byCustomer.status).toBe(200);
+    expect(byCustomer.body.booking.status).toBe('cancelled');
+  });
+
+  test('after the grace period the customer is held to the cutoff too', async () => {
+    const bookingId = await confirmedBookingStartingSoon(90);
+
+    const byCustomer = await cancel(bookingId, actors.customer);
+    expect(byCustomer.status).toBe(409);
+    expect(byCustomer.body.error.code).toBe('CANCELLATION_WINDOW_PASSED');
+  });
 });

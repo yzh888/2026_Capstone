@@ -1,4 +1,4 @@
-import {useEffect, useState, type ChangeEvent, type KeyboardEvent} from 'react';
+import {useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent} from 'react';
 import { useTranslation } from 'react-i18next';
 import { locationSuggestionsApi } from '../../api/locationSuggestions';
 import type { LocationSuggestion, SearchLocation } from '../../types/api';
@@ -15,6 +15,7 @@ interface LocationAutocompleteProps {
   allowedResultTypes?: readonly string[];
   // Receives the full selected suggestion, including its selectionToken.
   onSelectSuggestion?(suggestion: LocationSuggestion): void;
+  preserveInputOnInvalidate?: boolean;
 }
 
 type Status =
@@ -31,8 +32,10 @@ export function LocationAutocomplete({
   placeholder,
   allowedResultTypes,
   onSelectSuggestion,
+  preserveInputOnInvalidate = false,
 }: LocationAutocompleteProps) {
   const { t } = useTranslation();
+  const invalidatedByTyping = useRef(false);
   const [input, setInput] = useState(value?.label ?? '',);
   const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
   const [status, setStatus] = useState<Status>('idle');
@@ -42,6 +45,7 @@ export function LocationAutocomplete({
   const hasSuggestions = suggestions.length > 0;
 
   useEffect(() => {
+    if (invalidatedByTyping.current && value === null) { invalidatedByTyping.current = false; return; }
     setInput(value?.label ?? '');
   }, [value?.label]);
 
@@ -117,6 +121,7 @@ export function LocationAutocomplete({
     setStatus('idle');
     setActiveIndex(-1);
     if (value !== null) {
+      invalidatedByTyping.current = preserveInputOnInvalidate;
       onChange(null);
     }
   };

@@ -38,25 +38,27 @@ afterEach(async () => {
   await i18n.changeLanguage('en');
 });
 
-it('shows ranking reasons in English and Turkish, keeping unknown reasons as sent', async () => {
+it('ignores old AI ranking metadata while keeping real ratings and distance bilingual', async () => {
   render(<SearchResultCard result={result} onViewDetails={() => undefined} />);
-  expect(screen.getByText('High semantic relevance')).toBeInTheDocument();
-  expect(screen.getByText('Within service area (2.5 km away)')).toBeInTheDocument();
-  expect(screen.getByText('Partially available during the requested time (50% overlap)')).toBeInTheDocument();
+  expect(screen.queryByText('High semantic relevance')).toBeNull();
+  expect(screen.queryByText(/AI recommendation/)).toBeNull();
   expect(screen.getByText('4.5 (12)', { exact: false })).toBeInTheDocument();
   expect(screen.getByText('2.3 km away')).toBeInTheDocument();
-
   await act(() => i18n.changeLanguage('tr'));
-
-  expect(screen.getByText('Yüksek anlamsal uygunluk')).toBeInTheDocument();
-  expect(screen.getByText('Hizmet alanı içinde (2,5 km uzaklıkta)')).toBeInTheDocument();
-  expect(screen.getByText('İstenen zaman aralığında kısmen müsait (%50 örtüşme)')).toBeInTheDocument();
-  expect(screen.getByText('A brand new reason')).toBeInTheDocument();
+  expect(screen.queryByText('Yüksek anlamsal uygunluk')).toBeNull();
   expect(screen.getByText('4,5 (12)', { exact: false })).toBeInTheDocument();
   expect(screen.getByText('2,3 km uzaklıkta')).toBeInTheDocument();
 });
 
-it('shows server reasons when the response has no codes', () => {
+it('does not render legacy explanation text without reason codes either', () => {
   render(<SearchResultCard result={{ ...result, rankingReasonCodes: undefined }} onViewDetails={() => undefined} />);
-  expect(screen.getByText('Within service area (2.5 km away)')).toBeInTheDocument();
+  expect(screen.queryByText('Within service area (2.5 km away)')).toBeNull();
+});
+
+it('disables adding at the limit while allowing selected services to be removed', () => {
+ const toggle = () => {};
+ const view = render(<SearchResultCard result={result} onViewDetails={() => {}} onToggleCompare={toggle} compareDisabled />);
+ expect(screen.getByRole('button', {name: 'Add to comparison'})).toBeDisabled();
+ view.rerender(<SearchResultCard result={result} onViewDetails={() => {}} onToggleCompare={toggle} compareDisabled compared />);
+ expect(screen.getByRole('button', {name: 'Remove from comparison'})).toBeEnabled();
 });

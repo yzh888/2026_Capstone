@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { colors, radius, spacing } from '@/src/theme';
 import type { SearchResult } from '@/src/types/search';
 import { formatDistanceKm, formatMoney } from '@/src/utils/format';
 import {
+  subscribeComparison,
   selectedComparisonServices,
   setComparisonSelection,
 } from '@/src/utils/searchComparison';
@@ -41,6 +42,7 @@ export default function CustomerServiceComparisonScreen() {
   const tabBarHeight = useBottomTabBarHeight();
   const insets = useSafeAreaInsets();
   const [, setRevision] = useState(0);
+  useEffect(() => subscribeComparison(() => setRevision(value => value + 1)), []);
   const services = selectedComparisonServices(context);
   const bottomPadding = tabBarHeight + Math.max(insets.bottom, spacing.md) + spacing.xl;
 
@@ -50,7 +52,7 @@ export default function CustomerServiceComparisonScreen() {
   };
 
   if (services.length < 2) {
-    return <SafeAreaView edges={['top']} style={styles.safe}><View style={styles.empty}><MaterialIcons color={colors.primary} name="compare-arrows" size={38} /><Text style={styles.emptyTitle}>{t('search.mobile.comparison.emptyTitle')}</Text><Text style={styles.emptyCopy}>{t('search.mobile.comparison.emptyBody')}</Text><Pressable onPress={() => router.back()} style={styles.primaryButton}><Text style={styles.primaryButtonText}>{t('search.mobile.comparison.backToResults')}</Text></Pressable></View></SafeAreaView>;
+    return <SafeAreaView edges={['top']} style={styles.safe}><View style={styles.empty}><MaterialIcons color={colors.primary} name="compare-arrows" size={38} /><Text style={styles.emptyTitle}>{t('search.mobile.comparison.emptyTitle')}</Text><Text style={styles.emptyCopy}>{t('search.mobile.comparison.emptyBody')}</Text>{services.length ? <Pressable accessibilityRole="button" onPress={() => setComparisonSelection(context, [])}><Text style={styles.clear}>{t('search.selection.clear')}</Text></Pressable> : null}<Pressable onPress={() => router.back()} style={styles.primaryButton}><Text style={styles.primaryButtonText}>{t('search.mobile.comparison.backToResults')}</Text></Pressable></View></SafeAreaView>;
   }
 
   return <SafeAreaView edges={['top']} style={styles.safe}><ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomPadding }]} showsVerticalScrollIndicator={false}>

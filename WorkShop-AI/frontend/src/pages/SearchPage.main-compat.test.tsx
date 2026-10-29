@@ -26,15 +26,9 @@ it('shows the search home in Turkish', async () => {
   expect(screen.getByRole('button', { name: 'Ara' })).toBeInTheDocument();
 });
 
-it('translates the empty search message again after a language switch', async () => {
+it('allows empty ordinary browsing in either language instead of asking for a conversation message', async () => {
+  await i18n.changeLanguage('tr');
   render(<MemoryRouter><SearchPage /></MemoryRouter>);
-  const input = screen.getByLabelText('What can we help with?');
-  fireEvent.change(input, { target: { value: '   ' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('Enter a service or describe what you need.');
-
-  await act(() => i18n.changeLanguage('tr'));
-
-  expect(screen.getByRole('alert')).toHaveTextContent('Bir hizmet girin veya neye ihtiyacınız olduğunu anlatın.');
-  expect(input).toHaveValue('   ');
+  fireEvent.click(screen.getByRole('button', { name: 'Ara' }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

@@ -1,8 +1,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SearchPage } from './SearchPage';
+import { AssistantPage } from './AssistantPage';
 import { useAuth } from '../auth/AuthContext';
 import { clearApiCache, configureTokenStore } from '../api/client';
 import { conversationId, grounded, page, recommendation } from '../test/aiV3Fixtures';
@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); clearApiCache(); });
 function mount() {
-  return render(<MemoryRouter initialEntries={[`/customer/search?aiConversationId=${conversationId}`]}><SearchPage /></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[`/customer/assistant/${conversationId}`]}><Routes><Route path="/customer/assistant/:conversationId" element={<AssistantPage />} /></Routes></MemoryRouter>);
 }
 it.each([true, false])('recovers a saved card with description present=%s and opens details without writes', async present => {
   const card = recommendation(); card.availability = null;

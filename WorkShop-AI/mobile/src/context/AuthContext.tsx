@@ -1,3 +1,4 @@
+import { clearComparisonSession } from '../utils/searchComparison';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
 import { authApi, configureApiTokenStore, createProvider, restoreSession } from '@/src/api/client';
 import { clearTokens, readTokens, writeTokens } from '@/src/storage/authStorage';
@@ -24,12 +25,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const sessionRef = useRef<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
-  const applySession = useCallback(async (next: AuthSession) => {
+  const applySession = useCallback(async (next: AuthSession) => { if (sessionRef.current?.user.id !== next.user.id) clearComparisonSession();
     sessionRef.current = next;
     await writeTokens(next.tokens);
     setSession(next);
   }, []);
-  const clearSession = useCallback(async () => {
+  const clearSession = useCallback(async () => { clearComparisonSession();
     sessionRef.current = null;
     await clearTokens();
     setSession(null);
