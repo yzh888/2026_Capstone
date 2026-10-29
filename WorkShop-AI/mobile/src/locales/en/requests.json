@@ -75,8 +75,10 @@
     "loadError": "We couldn't load your requests",
     "noMatchTitle": "No requests match this status",
     "noMatchBody": "Choose another status to see your requests.",
-    "emptyTitle": "No quote requests yet",
-    "emptyBody": "Search for a service and submit your first request.",
+    "emptyPageTitle": "No requests on this page",
+    "emptyPageBody": "Refresh the list to see your requests.",
+    "emptyTitle": "No service requests in this view",
+    "emptyBody": "Find a service and request a quote, or view Bookings for booked requests.",
     "searchServices": "Search services",
     "viewRequest": "View request →"
   },

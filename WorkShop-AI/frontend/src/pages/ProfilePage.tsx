@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '../i18n';
 import { userApi } from '../api/user';
@@ -228,9 +228,13 @@ export function ProfilePage({ workspace = 'customer' }: { workspace?: 'customer'
 
 function ProviderAccountPage() {
   const { t } = useTranslation();
+  const location = useLocation();
   const sectionFromHash = () => window.location.hash === '#availability' ? 'availability' : window.location.hash === '#services' ? 'services' : 'profile';
   const [section, setSection] = useState(sectionFromHash);
   const [provider, setProvider] = useState<ProviderProfile | null>(null);
+  useEffect(() => {
+    setSection(location.hash === '#availability' ? 'availability' : location.hash === '#services' ? 'services' : 'profile');
+  }, [location.hash]);
   useEffect(() => {
     const sync = () => setSection(sectionFromHash());
     window.addEventListener('hashchange', sync);

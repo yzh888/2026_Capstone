@@ -9,6 +9,7 @@ vi.mock('../pages/ProviderDashboardPage', () => ({ ProviderDashboardPage: () => 
 vi.mock('../pages/ProfilePage', () => ({ ProfilePage: ({ workspace }: { workspace: string }) => <p>{workspace} account</p> }));
 vi.mock('../pages/SearchResultsPage', () => ({ SearchResultsPage: () => { const location = useLocation(); return <p>Search URL: {location.pathname}{location.search}</p>; } }));
 vi.mock('../pages/MessagesPage', () => ({ MessagesPage: () => { const location = useLocation(); return <p>Messages URL: {location.pathname}{location.search}</p>; } }));
+vi.mock('../components/onboarding/ProviderTour', () => ({ ProviderTour: () => null }));
 beforeEach(() => vi.mocked(useAuth).mockReturnValue({ isLoading: false, isAuthenticated: true, user: { id: 'dual', roles: ['customer', 'provider'] } } as ReturnType<typeof useAuth>));
 afterEach(cleanup);
 function mount(path: string) { render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>); }

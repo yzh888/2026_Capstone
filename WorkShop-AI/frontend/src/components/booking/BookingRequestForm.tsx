@@ -1,15 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '../../i18n';
-import type { Location } from '../../types/api';
+import type { Location, LocationSuggestion, SearchLocation } from '../../types/api';
 import type { ServicePresentation } from '../../types/servicePresentation';
-import type { LocationsStatus } from '../../hooks/useLocations';
 import { formatMinorCurrencyExact } from '../../utils/currency';
-import { formatLocationLabel } from '../../utils/location';
 import { categoryLabel } from '../../utils/category';
 import { businessDate, TIME_WINDOWS, validDate, windowAvailable } from '../../utils/quotePreference';
 import type { ServiceRequestUrgency } from '../../types/api';
 import { userMessageText, type UserMessage } from '../../utils/errors';
+import { LocationAutocomplete } from '../search/LocationAutocomplete';
 
 export interface BookingRequestDraft {
   serviceId: string;
@@ -30,11 +29,15 @@ export interface BookingRequestErrors {
 
 interface BookingRequestFormProps {
   service: ServicePresentation;
-  locations: Location[];
-  locationsStatus: LocationsStatus;
   draft: BookingRequestDraft;
+  locationValue: SearchLocation | null;
+  resolvedLocation: Location | null;
+  resolvingLocation: boolean;
+  locationResolveError?: string;
   headingId: string;
   onDraftChange: (draft: BookingRequestDraft) => void;
+  onLocationChange: (location: SearchLocation | null) => void;
+  onLocationSelect: (suggestion: LocationSuggestion) => void;
   onBack: () => void;
   onContinue: () => void;
   submitError?: string;
@@ -44,7 +47,7 @@ export function formatOneDecimal(value: number) {
   return new Intl.NumberFormat(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(value);
 }
 
-export function validateQuoteRequestDraft(draft: BookingRequestDraft, locations: Location[], service: ServicePresentation): BookingRequestErrors {
+export function validateQuoteRequestDraft(draft: BookingRequestDraft, service: ServicePresentation): BookingRequestErrors {
   const errors: BookingRequestErrors = {};
   if (!draft.preferredDate) errors.preferredDate = { key: 'serviceDetail.validation.dateRequired' };
   else if (!validDate(draft.preferredDate)) errors.preferredDate = { key: 'serviceDetail.validation.dateInvalid' };
@@ -54,17 +57,21 @@ export function validateQuoteRequestDraft(draft: BookingRequestDraft, locations:
   if (draft.serviceId !== service.serviceId || draft.providerId !== service.providerId || !draft.serviceId || !draft.providerId) errors.service = { key: 'serviceDetail.validation.serviceChanged' };
   else if (typeof service.title !== 'string' || !service.title.trim()) errors.service = { key: 'serviceDetail.validation.serviceNameMissing' };
   else if (service.title.trim().length > 4000) errors.service = { key: 'serviceDetail.validation.serviceNameTooLong' };
-  if (!locations.some(location => location.id === draft.locationId)) errors.locationId = { key: 'serviceDetail.validation.locationInvalid' };
+  if (!draft.locationId) errors.locationId = { key: 'serviceDetail.validation.locationInvalid' };
   return errors;
 }
 
 export function BookingRequestForm({
   service,
-  locations,
-  locationsStatus,
   draft,
+  locationValue,
+  resolvedLocation,
+  resolvingLocation,
+  locationResolveError,
   headingId,
   onDraftChange,
+  onLocationChange,
+  onLocationSelect,
   onBack,
   onContinue,
   submitError,
@@ -104,7 +111,7 @@ export function BookingRequestForm({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextErrors = validateQuoteRequestDraft(draft, locations, service);
+    const nextErrors = validateQuoteRequestDraft(draft, service);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length === 0) onContinue();
   };
@@ -181,28 +188,20 @@ export function BookingRequestForm({
         </div>
         <label className="booking-request-field" htmlFor="booking-location">
           <span>{t('serviceDetail.form.serviceLocation')}</span>
-          <select
-            aria-label={t('serviceDetail.form.serviceLocation')}
+          <LocationAutocomplete
             id="booking-location"
-            value={draft.locationId}
-            disabled={locationsStatus === 'loading' || locationsStatus === 'error' || locations.length === 0}
-            onChange={(event) => update('locationId', event.target.value)}
-            aria-invalid={Boolean(errors.locationId)}
-            aria-describedby={errors.locationId ? 'booking-location-error' : 'booking-location-hint'}
-          >
-            <option value="">
-              {locationsStatus === 'loading'
-                ? t('serviceDetail.form.loadingLocations')
-                : locationsStatus === 'error'
-                  ? t('serviceDetail.form.locationsUnavailable')
-                  : locations.length === 0
-                    ? t('serviceDetail.form.noLocations')
-                    : t('serviceDetail.form.chooseLocation')}
-            </option>
-            {locations.map((location) => <option value={location.id} key={location.id}>{formatLocationLabel(location)}</option>)}
-          </select>
+            ariaLabel={t('serviceDetail.form.serviceLocation')}
+            value={locationValue}
+            onChange={(location) => {
+              onLocationChange(location);
+              setErrors(current => ({ ...current, locationId: undefined }));
+            }}
+            onSelectSuggestion={onLocationSelect}
+          />
           <small className="booking-request-hint" id="booking-location-hint">{t('serviceDetail.form.locationHint')}</small>
-          {locationsStatus === 'error' ? <small className="booking-request-error">{t('serviceDetail.form.locationsError')}</small> : null}
+          {resolvingLocation ? <small className="booking-request-hint">{t('serviceDetail.form.loadingLocations')}</small> : null}
+          {resolvedLocation ? <small className="booking-request-hint">{resolvedLocation.address || [resolvedLocation.district, resolvedLocation.city].filter(Boolean).join(', ')}</small> : null}
+          {locationResolveError ? <small className="booking-request-error" role="alert">{locationResolveError}</small> : null}
           {errors.locationId ? <small className="booking-request-error" id="booking-location-error">{userMessageText(errors.locationId)}</small> : null}
         </label>
       </section>
@@ -233,7 +232,7 @@ export function BookingRequestForm({
 
     <footer className="booking-request-actions">
       <button className="booking-request-secondary" type="button" onClick={onBack}>{t('serviceDetail.form.back')}</button>
-      <button className="booking-request-continue" type="submit">{t('serviceDetail.form.continue')}</button>
+      <button className="booking-request-continue" type="submit" disabled={resolvingLocation}>{t('serviceDetail.form.continue')}</button>
     </footer>
   </form>;
 }

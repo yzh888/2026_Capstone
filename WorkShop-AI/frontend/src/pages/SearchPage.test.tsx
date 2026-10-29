@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
+import { categoriesApi } from '../api/categories';
 import { SearchPage } from './SearchPage';
 import { Layout } from '../components/Layout';
 import { useAuth } from '../auth/AuthContext';
@@ -16,7 +17,7 @@ import { syntheticExtendedPricingResponse } from '../test/pricingFunctionalFixtu
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../api/aiV3', () => ({ aiV3Api: { create: vi.fn(), get: vi.fn(), submit: vi.fn(), remove: vi.fn(), pricingCapabilities: vi.fn(), verifyPricingAcceptance: vi.fn() } }));
-vi.mock('../api/categories', () => ({ categoriesApi: { list: async () => ({ categories: [{ id: 'category-cleaning', name: 'Cleaning', slug: 'cleaning' }] }) } }));
+vi.mock('../api/categories', () => ({ categoriesApi: { list: vi.fn() } }));
 vi.mock('../api/locations', () => ({ locationsApi: { list: async () => ({ locations: [{ id: 'place-db', countryCode: 'TR', city: 'Istanbul', district: 'Kadikoy', address: null, latitude: 41, longitude: 29 }] }) } }));
 vi.mock('../api/locationSuggestions', () => ({ locationSuggestionsApi: { list: vi.fn() } }));
 vi.mock('../api/serviceRequests', () => ({ serviceRequestsApi: { create: vi.fn(), uploadAttachment: vi.fn() } }));
@@ -44,7 +45,9 @@ async function first(text = 'The sink leaks') {
   const u = user(); await u.type(screen.getByLabelText('What can we help with?'), text); await u.click(screen.getByRole('button', { name: 'Search' })); return u;
 }
 beforeEach(() => {
+  localStorage.clear();
   vi.resetAllMocks(); vi.mocked(useAuth).mockReturnValue(auth());
+  vi.mocked(categoriesApi.list).mockResolvedValue({ categories: [{ id: 'category-cleaning', name: 'Cleaning', slug: 'cleaning' }] } as Awaited<ReturnType<typeof categoriesApi.list>>);
   vi.mocked(aiV3Api.pricingCapabilities).mockResolvedValue(null);
   vi.mocked(aiV3Api.create).mockResolvedValue(conversation);
   vi.mocked(aiV3Api.submit).mockResolvedValue(turn()); vi.mocked(aiV3Api.get).mockResolvedValue(page());
@@ -541,4 +544,16 @@ it('keeps a typed query when the language changes', async () => {
   await act(() => i18n.changeLanguage('tr'));
   expect(input).toHaveValue('tesisatçı lazım');
   expect(screen.getByRole('button', { name: /Çamaşır makinesi tamiri/ })).toBeInTheDocument();
+});
+
+it('keeps the original search design without customer onboarding prompts', () => {
+  vi.mocked(useAuth).mockReturnValue({ user: { id: 'customer-original', roles: ['customer'] } } as ReturnType<typeof useAuth>);
+  render(<MemoryRouter><SearchPage /></MemoryRouter>);
+  expect(screen.getByRole('heading', { name: 'Find the right service for the job.' })).toBeInTheDocument();
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  expect(screen.queryByText('NEW HERE?')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Dismiss|Find services/ })).not.toBeInTheDocument();
+  expect(screen.getByLabelText('What can we help with?')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
+  expect(categoriesApi.list).toHaveBeenCalledTimes(1);
 });

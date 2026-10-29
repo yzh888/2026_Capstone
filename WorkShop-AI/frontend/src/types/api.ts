@@ -51,6 +51,7 @@ export interface ProviderProfile {
   profileDescription: string | null;
   experienceYears: number;
   verificationStatus: string;
+  operationalStatus?: string;
   ratingAverage: number | null;
   ratingCount: number;
   profileImageUrl: string | null;
@@ -255,6 +256,10 @@ export interface LocationSuggestion
 }
 export interface LocationSuggestionsResponse {
   suggestions: LocationSuggestion[];
+}
+export interface ResolveLocationResponse {
+  location: Location;
+  created: boolean;
 }
 export interface ServiceArea {
   id: string;

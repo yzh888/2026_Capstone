@@ -29,3 +29,20 @@ export function providerPathForCustomerPath(pathname: string) {
   if (suffix.startsWith('requests')) return `/provider/${suffix}`;
   return '/provider';
 }
+
+export function postLoginPath(user: User, requested?: string) {
+  const fallback = dashboardPath(user);
+  if (!requested) return fallback;
+
+  const workspace = effectiveWorkspace(user);
+
+  if (workspace === 'admin') {
+    return requested.startsWith('/admin') ? requested : fallback;
+  }
+
+  if (workspace === 'provider') {
+    return requested.startsWith('/provider') ? requested : fallback;
+  }
+
+  return requested.startsWith('/customer') ? requested : fallback;
+}

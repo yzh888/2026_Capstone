@@ -1,3 +1,4 @@
+import { ProviderGettingStarted } from '../components/onboarding/GettingStarted';
 import { UpcomingBookings } from '../components/bookings/BookingShared';
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,26 +15,36 @@ function formatRating(value: number) {
 }
 
 export function ProviderDashboardPage() {
+  const { user } = useAuth();
+  return user ? <ProviderDashboard key={user.id} /> : null;
+}
+function ProviderDashboard() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [provider, setProvider] = useState<ProviderProfile | null>(null);
+  const [activeTotal, setActiveTotal] = useState<number | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [availability, setAvailability] = useState<Availability[]>([]);
   const [error, setError] = useState<UserMessage | null>(null);
   useEffect(() => {
+    let active = true;
     providerApi
       .getCurrent()
       .then(async ({ provider: p }) => {
+        if (!active || p.userId !== user?.id) return;
         setProvider(p);
         const [serviceResult, availabilityResult] = await Promise.all([
           providerApi.listServices(p.id),
           providerApi.listAvailability(p.id),
         ]);
+        if (!active) return;
+        setActiveTotal(serviceResult.pagination.total);
         setServices(serviceResult.services);
         setAvailability(availabilityResult.availability);
       })
-      .catch((caught) => setError({ error: caught }));
-  }, []);
+      .catch((caught) => { if (active) setError({ error: caught }); });
+    return () => { active = false; };
+  }, [user?.id]);
   if (error)
     return (
       <main className="business-page">
@@ -73,6 +84,7 @@ export function ProviderDashboardPage() {
             {t("providerWorkspace.dashboard.manageAccount")}
           </Link>
         </section>
+        <ProviderGettingStarted provider={provider} activeTotal={activeTotal} services={services} />
         <section className="stat-grid">
           <article>
             <span>{t("providerWorkspace.dashboard.profileCompletion")}</span>

@@ -1,3 +1,4 @@
+import { ProviderCredentialsWorkspace, verificationText } from './AdminVerificationPages';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -56,7 +57,7 @@ function shortId(value: string) {
   return value.length > 12 ? `${value.slice(0, 8)}…` : value;
 }
 
-function PageHeader({eyebrow,title,copy,actions}: {
+export function PageHeader({eyebrow,title,copy,actions}: {
   eyebrow: string;
   title: string;
   copy?: string;
@@ -74,7 +75,7 @@ function PageHeader({eyebrow,title,copy,actions}: {
   );
 }
 
-function PageState({ loading, error, empty, children, retry, emptyCopy = 'No records match the current filter.' }: { loading: boolean; error: unknown; empty: boolean; children: React.ReactNode; retry?: () => void; emptyCopy?: string }) {
+export function PageState({ loading, error, empty, children, retry, emptyCopy = 'No records match the current filter.' }: { loading: boolean; error: unknown; empty: boolean; children: React.ReactNode; retry?: () => void; emptyCopy?: string }) {
   const { t } = useTranslation();
   if (loading) return <div className="admin-state" role="status">{t('admin.state.loading')}</div>;
   if (error) return <div className="admin-state admin-state--error" role="alert"><p>{typeof error === 'string' ? error : messageForError(error)}</p>{retry && <button type="button" onClick={retry}>{t('admin.state.retry')}</button>}</div>;
@@ -82,7 +83,7 @@ function PageState({ loading, error, empty, children, retry, emptyCopy = 'No rec
   return <>{children}</>;
 }
 
-function Pager({ pagination, onPage }: { pagination: Pagination; onPage: (page: number) => void }) {
+export function Pager({ pagination, onPage }: { pagination: Pagination; onPage: (page: number) => void }) {
   const { t } = useTranslation();
   if (pagination.totalPages <= 1) return null;
   return <nav className="admin-pagination" aria-label={t('admin.pagination.label')}>
@@ -92,7 +93,7 @@ function Pager({ pagination, onPage }: { pagination: Pagination; onPage: (page: 
   </nav>;
 }
 
-function StatusChip({ status, tone = status }: { status: string; tone?: string }) {
+export function StatusChip({ status, tone = status }: { status: string; tone?: string }) {
   const keys = [`admin.status.verification.${status}`, `admin.status.service.${status}`, `admin.status.payment.${status}`, `admin.status.account.${status}`];
   const key = keys.find((candidate) => i18n.exists(candidate));
   return <span className={`status-chip ${tone}`}>{key ? i18n.t(key, { defaultValue: readable(status) }) : readable(status)}</span>;
@@ -551,7 +552,7 @@ export function AdminProviderDetailPage() {
           <header><div><p className="admin-kicker">{t('admin.providerDetail.identity')}</p><h2>{provider.businessName}</h2><p>{provider.ownerDisplayName} · {provider.ownerEmail}</p></div></header>
           {publicProvider?.profileImageUrl && <div className="admin-provider-avatar"><img src={publicProvider.profileImageUrl} alt={t('admin.providerDetail.avatarAlt', { name: provider.businessName })} /><div><strong>{t('admin.providerDetail.currentAvatar')}</strong><p>{t('admin.providerDetail.publicImage')}</p></div><button className="danger-action" type="button" disabled={avatarBusy} onClick={() => void removeAvatar()}>{avatarBusy ? t('admin.providerDetail.removing') : t('admin.providerDetail.removeAvatar')}</button></div>}
           <p>{provider.profileDescription || t('admin.providers.noDescription')}</p>
-          <div className="admin-row-actions">{publicProfileAvailable && <Link className="admin-secondary-action" to={`/providers/${encodeURIComponent(provider.id)}`}>{t('admin.providers.openPublicProfile')}</Link>}<Link className="admin-primary-action" to={providerCredentialsPath(provider.id, search)}>{t('admin.providerDetail.viewCredentials')}</Link></div>
+          <div className="admin-row-actions">{publicProfileAvailable && <Link className="admin-secondary-action" to={`/providers/${encodeURIComponent(provider.id)}`}>{t('admin.providers.openPublicProfile')}</Link>}<Link className="admin-primary-action" to={`${providerCredentialsPath(provider.id, search)}&from=provider-details`}>{t('admin.providerDetail.viewCredentials')}</Link></div>
         </section>
         <section className="admin-panel">
           <header><div><p className="admin-kicker">{t('admin.providerDetail.statusOverview')}</p><h2>{t('admin.providerDetail.currentStanding')}</h2></div></header>
@@ -998,7 +999,7 @@ function useAdminRead<T>(key: string, read: (signal: AbortSignal) => Promise<T>)
   return { ...(state.key === key ? state : { loading: !!key, error: null, data: undefined }), retry: () => setAttempt(value => value + 1) };
 }
 
-function credentialDate(value: string | null) {
+export function credentialDate(value: string | null) {
   if (!value) return '—';
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const date = new Date(`${value}T00:00:00Z`);
@@ -1007,18 +1008,18 @@ function credentialDate(value: string | null) {
   return formatDate(value);
 }
 
-function CredentialDetails({ credential }: { credential: AdminCredential }) {
+export function CredentialDetails({ credential }: { credential: Omit<AdminCredential, 'isPublic' | 'updatedAt'> & Partial<Pick<AdminCredential, 'isPublic' | 'updatedAt'>> }) {
   const { t } = useTranslation();
   return <details><summary>{t('admin.credentials.viewDetails')}<span className="sr-only"> {t('admin.credentials.forCredential', { name: credential.credentialName || credential.credentialTypeCode })}</span></summary>
     <dl className="admin-credential-details">
       <div><dt>{t('admin.credentials.credentialId')}</dt><dd>{credential.id}</dd></div>
       {credential.categoryId && <div><dt>{t('admin.credentials.categoryId')}</dt><dd>{credential.categoryId}</dd></div>}
       {credential.credentialNumber && <div><dt>{t('admin.credentials.credentialNumber')}</dt><dd>{credential.credentialNumber}</dd></div>}
-      <div><dt>{t('admin.credentials.visibility')}</dt><dd>{credential.isPublic ? t('admin.credentials.public') : t('admin.credentials.private')}</dd></div>
+      {typeof credential.isPublic === 'boolean' && <div><dt>{t('admin.credentials.visibility')}</dt><dd>{credential.isPublic ? t('admin.credentials.public') : t('admin.credentials.private')}</dd></div>}
       <div><dt>{t('admin.credentials.verifiedAt')}</dt><dd>{formatDate(credential.verifiedAt)}</dd></div>
       {credential.rejectionReason && <div><dt>{t('admin.credentials.rejectionReason')}</dt><dd>{credential.rejectionReason}</dd></div>}
       <div><dt>{t('admin.credentials.created')}</dt><dd>{formatDate(credential.createdAt)}</dd></div>
-      <div><dt>{t('admin.credentials.updated')}</dt><dd>{formatDate(credential.updatedAt)}</dd></div>
+      {credential.updatedAt && <div><dt>{t('admin.credentials.updated')}</dt><dd>{formatDate(credential.updatedAt)}</dd></div>}
       {credential.originalFilename && <div><dt>{t('admin.credentials.originalFilename')}</dt><dd>{credential.originalFilename}</dd></div>}
       {credential.mimeType && <div><dt>{t('admin.credentials.fileType')}</dt><dd>{credential.mimeType}</dd></div>}
       {credential.sizeBytes != null && <div><dt>{t('admin.credentials.fileSize')}</dt><dd>{t('admin.credentials.bytes', { count: credential.sizeBytes })}</dd></div>}
@@ -1026,40 +1027,20 @@ function CredentialDetails({ credential }: { credential: AdminCredential }) {
   </details>;
 }
 
-export function AdminCredentialsPage() {
+export function AdminCredentialsPage() { return <ProviderCredentialsWorkspace />; }
+
+export function AdminOtherCredentialRecords({ providerId, excludeIds = [], applicationUnavailable = false }: { providerId: string; excludeIds?: string[]; applicationUnavailable?: boolean }) {
   const { t } = useTranslation();
   const [search, setSearch] = useSearchParams();
-  const providerId = search.get('providerId')?.trim() || '';
   const page = pageFrom(search.get('page'));
-  const profile = useAdminRead(providerId ? `provider:${providerId}` : '', signal => providerApi.getAdminProfile(providerId, signal));
-  const records = useAdminRead(providerId ? `credentials:${providerId}:${page}` : '', signal => adminCredentialsApi.credentials(providerId, page, signal));
-  const listQuery = new URLSearchParams();
-  if (search.has('listPage')) listQuery.set('page', String(pageFrom(search.get('listPage'))));
-  const listQ = search.get('listQ')?.trim();
-  if (listQ) listQuery.set('q', listQ);
-  const listOperationalStatus = search.get('listOperationalStatus');
-  if (PROVIDER_OPERATIONAL_STATUSES.includes(listOperationalStatus as AdminProviderOperationalStatus)) listQuery.set('operationalStatus', listOperationalStatus!);
-  const listAccountStatus = search.get('listAccountStatus');
-  if (CUSTOMER_STATUSES.includes(listAccountStatus as CustomerAccountStatus)) listQuery.set('accountStatus', listAccountStatus!);
-  const listVerificationStatus = search.get('listVerificationStatus');
-  if (PROVIDER_VERIFICATION_STATUSES.includes(listVerificationStatus as AdminProviderVerificationStatus)) listQuery.set('verificationStatus', listVerificationStatus!);
-  const goToPage = (nextPage: number) => { const next = new URLSearchParams(search); next.set('page', String(nextPage)); setSearch(next); };
-  const provider = profile.data?.provider;
-  const credentials = records.data?.credentials || [];
+  const { user } = useAuth();
+  const records = useAdminRead(`${user?.id}:credentials:${providerId}:${page}`, signal => adminCredentialsApi.credentials(providerId, page, signal));
+  const credentials = (records.data?.credentials || []).filter(credential => !excludeIds.includes(credential.id));
   const today = new Date().toISOString().slice(0, 10);
-  return <main className="admin-page"><div className="admin-shell admin-credentials">
-    <PageHeader eyebrow={t('admin.workspace')} title={t('admin.credentials.viewerTitle')} copy={t('admin.credentials.viewerCopy')} />
-    <Link className="admin-secondary-action" to={`/admin/providers${listQuery.size ? `?${listQuery}` : ''}`}>{t('admin.credentials.backToProviders')}</Link>
-    {!providerId ? <p className="admin-state">{t('admin.credentials.selectFromProviders')}</p> : <>
-      <section aria-label={t('admin.credentials.providerInformation')}>
-        <PageState loading={profile.loading} error={profile.error && messageText(profile.error)} empty={false} retry={profile.retry}>
-          {provider && <article className="admin-record-card"><h2>{provider.businessName}</h2><p>{provider.profileDescription || t('admin.providers.noDescription')}</p>
-            <dl className="admin-facts"><div><dt>{t('admin.providers.experience')}</dt><dd>{t('admin.providers.experienceYears', { years: provider.experienceYears })}</dd></div><div><dt>{t('admin.credentials.providerVerificationStatus')}</dt><dd><StatusChip status={provider.verificationStatus} /></dd></div></dl>
-          </article>}
-        </PageState>
-      </section>
-      <section aria-label={t('admin.credentials.records')}><h2>{t('admin.credentials.records')}</h2>
-        <PageState loading={records.loading} error={records.error && messageText(records.error)} empty={!credentials.length} retry={records.retry} emptyCopy={t('admin.credentials.emptyForProvider')}>
+  const goToPage = (nextPage: number) => { const next = new URLSearchParams(search); next.set('page', String(nextPage)); setSearch(next); };
+  const heading = applicationUnavailable ? verificationText('Provider certificate records') : verificationText('Other certificate records');
+  return <section aria-label={heading}><h2>{heading}</h2>{applicationUnavailable && <p>{verificationText('This list does not identify the materials linked to the unavailable application.')}</p>}
+        <PageState loading={records.loading} error={records.error && messageText(records.error)} empty={!credentials.length} retry={records.retry} emptyCopy={verificationText('No other certificate records on this page.')}>
           <div className="admin-table-wrap" role="region" aria-label={t('admin.credentials.tableRegion')} tabIndex={0}>
             <table className="admin-table admin-credential-table"><caption>{t('admin.credentials.caption')}</caption><thead><tr><th scope="col">{t('admin.credentials.columns.credential')}</th><th scope="col">{t('admin.credentials.columns.issuer')}</th><th scope="col">{t('admin.credentials.columns.status')}</th><th scope="col">{t('admin.credentials.columns.issued')}</th><th scope="col">{t('admin.credentials.columns.expires')}</th><th scope="col">{t('admin.credentials.columns.details')}</th></tr></thead>
               <tbody>{credentials.map(credential => <tr key={credential.id}><td><strong>{credential.credentialName || t('admin.credentials.unnamed')}</strong><small>{t(`admin.credentialTypes.${credential.credentialTypeCode}`, { defaultValue: readable(credential.credentialTypeCode) })}</small></td><td>{credential.issuer || '—'}</td><td><StatusChip status={credential.verificationStatus} /></td><td>{credentialDate(credential.issueDate)}</td><td>{credentialDate(credential.expiryDate)}{credential.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(credential.expiryDate) && credential.expiryDate < today && <small>{t('admin.credentials.expiredNote')}</small>}</td><td><CredentialDetails credential={credential} />
@@ -1069,10 +1050,7 @@ export function AdminCredentialsPage() {
           </div>
           {records.data && <Pager pagination={records.data.pagination} onPage={goToPage} />}
         </PageState>
-      </section>
-    </>}
-    <p className="admin-limit-note">{t('admin.credentials.viewerLimitNote')}</p>
-  </div></main>;
+      </section>;
 }
 
 const PAYMENT_STATUSES: PaymentStatus[] = ['pending', 'authorized', 'succeeded', 'failed', 'refunded', 'cancelled'];
