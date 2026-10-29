@@ -285,6 +285,7 @@
       "reference_response_received": "A previous customer responded to your reference request.",
       "service_request_received": "A customer sent you a new service request.",
       "booking_created_from_quote": "A customer created a booking from your accepted quote.",
+      "booking_created_from_quote_confirmed": "A customer booked your accepted quote at the quoted time. The booking is confirmed.",
       "booking_confirmed_with_id": "Booking {{bookingId}} is now confirmed.",
       "booking_in_progress_with_id": "Booking {{bookingId}} is now in progress.",
       "booking_completed_with_id": "Booking {{bookingId}} is now completed.",

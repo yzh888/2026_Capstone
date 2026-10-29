@@ -394,8 +394,8 @@ async function createBooking(booking, client) {
     `
       INSERT INTO bookings
         (customer_id, provider_id, service_id, service_request_id, quote_id,
-         location_id, starts_at, ends_at, agreed_price_minor, currency)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         location_id, starts_at, ends_at, agreed_price_minor, currency, status)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
       RETURNING *
     `,
     [
@@ -409,6 +409,7 @@ async function createBooking(booking, client) {
       booking.endsAt,
       booking.agreedPriceMinor,
       booking.currency,
+      booking.status ?? 'pending',
     ],
   );
   return mapBooking(result.rows[0]);
