@@ -17,6 +17,11 @@ vi.mock('../api/provider', () => ({ providerApi: {
   listReviews: vi.fn(async () => ({ reviews: [] })),
 } }));
 
+vi.mock('../utils/currencies', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/currencies')>()),
+  regionCurrency: () => 'AUD',
+}));
+
 vi.mock('../utils/timezone', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/timezone')>();
   return { ...actual, deviceTimezone: () => 'Europe/Istanbul' };
@@ -31,6 +36,42 @@ function Destination() {
   const location = useLocation();
   return <p>{location.pathname}{location.search}</p>;
 }
+
+function renderProfile() {
+  return render(<MemoryRouter initialEntries={['/providers/provider-42']}><Routes>
+    <Route path="/providers/:id" element={<PublicProviderProfilePage />} />
+  </Routes></MemoryRouter>);
+}
+
+function service(id: string, priceMinor: number, currency: string) {
+  return { id, providerId: 'provider-42', categoryId: 'category-1', title: `Service ${id}`, description: 'Repairs', priceMinor, currency, skills: [], status: 'active' };
+}
+
+it('never compares starting prices across currencies', async () => {
+  vi.mocked(providerApi.listServices).mockResolvedValueOnce({ services: [
+    service('s1', 500, 'JPY'),
+    service('s2', 15000, 'AUD'),
+    service('s3', 9000, 'AUD'),
+  ] } as never);
+  renderProfile();
+
+  const starting = (await screen.findByText('Starting price')).closest('article')!;
+  expect(starting).toHaveTextContent('A$90.00');
+  expect(starting).not.toHaveTextContent('500');
+});
+
+it('uses the first listed currency when the viewer currency is not offered', async () => {
+  vi.mocked(providerApi.listServices).mockResolvedValueOnce({ services: [
+    service('s1', 25000, 'TRY'),
+    service('s2', 100, 'USD'),
+    service('s3', 18000, 'TRY'),
+  ] } as never);
+  renderProfile();
+
+  const starting = (await screen.findByText('Starting price')).closest('article')!;
+  expect(starting).toHaveTextContent('180.00');
+  expect(starting).not.toHaveTextContent('1.00');
+});
 
 it('opens the selected provider in customer Messages without creating a conversation', async () => {
   render(<MemoryRouter initialEntries={['/providers/provider-42']}><Routes>

@@ -46,6 +46,8 @@ export interface SearchQuery {
   radiusKm?: number;
   minPrice?: number;
   maxPrice?: number;
+  // Price filters, price sorting and AI budgets compare amounts in this currency only.
+  currency?: string;
   minRating?: number;
   availableOn?: string;
   availableTime?: string;
@@ -134,6 +136,7 @@ export type SearchRouteParams = {
   radiusKm?: string;
   minPrice?: string;
   maxPrice?: string;
+  currency?: string;
   minRating?: string;
   availableOn?: string;
   availableTime?: string;

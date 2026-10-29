@@ -39,12 +39,15 @@ function AssistantResponse({ response, active, disabled, answer, onDetails, onPa
     {response.status === 'no_match' && <p>{t('assistant.conversation.noMatchHint')}</p>}
   </>;
 }
-export function AssistantWorkspace({ controller: c, onDetails, initialLocation = null, pricingCapability, initialPricingSelection, initialPricingContext }: { controller: AiConversationController; onDetails: (r: AiRecommendation) => void; initialLocation?: SearchLocation | null; pricingCapability?:PricingCapability|null; initialPricingSelection?:PricingSelection; initialPricingContext?:AiContext }) {
+export function AssistantWorkspace({ controller: c, onDetails, onSubmitted, initialLocation = null, pricingCapability, initialPricingSelection, initialPricingContext }: { controller: AiConversationController; onDetails: (r: AiRecommendation) => void; onSubmitted?: () => void; initialLocation?: SearchLocation | null; pricingCapability?:PricingCapability|null; initialPricingSelection?:PricingSelection; initialPricingContext?:AiContext }) {
   const { t } = useTranslation();
   const history = useRef<HTMLDivElement>(null);
   const followBottom = useRef(true);
+  // History entries may be sanitized while this workspace is waiting for admission.
+  // Keep its explicit draft locally; the controller owns immutable transport retries.
+  const initialHandoff = useRef({ selection: initialPricingSelection, context: initialPricingContext }).current;
   const handoffConsumed = useRef(false);
-  const handoffPending = !handoffConsumed.current && Boolean(initialPricingSelection || initialPricingContext) && !pricingCapability?.enabled;
+  const handoffPending = !handoffConsumed.current && Boolean(initialHandoff.selection || initialHandoff.context) && !pricingCapability?.enabled;
   const drafts = useAssistantDraftContext(initialLocation);
   const objective = c.conversation?.task_state.needs.find(n => n.id === 'basic_service' && n.importance === 'preference');
   const [confirmation, setConfirmation] = useState<{conversationId: string; revision: number; previous: string; text: string; needId: string} | null>(null);
@@ -58,18 +61,22 @@ export function AssistantWorkspace({ controller: c, onDetails, initialLocation =
     if (confirmationCurrent && !replace) return;
     try {
       const prepared = drafts.prepare(Boolean(c.conversation?.task_state.starts_at));
-      const handoff = pricingCapability?.enabled && !handoffConsumed.current ? initialPricingContext : undefined;
+      const handoff = pricingCapability?.enabled && !handoffConsumed.current ? initialHandoff.context : undefined;
       // Route drafts cannot grant objective-replacement permission.
       const { objective_change: _unconfirmedObjectiveChange, ...handoffContext } = handoff ?? {};
       const context: AiContext = { ...handoffContext, ...prepared.context,
         ...(replace && confirmation ? { objective_change: { action: 'replace' as const, need_id: confirmation.needId, description: confirmation.text } } : {}),
       };
       setScheduleError(null); setConfirmation(null); followBottom.current = true;
-      void c.send(text, Object.keys(context).length ? context : null, turnId => {
+      const delivery = c.send(text, Object.keys(context).length ? context : null, turnId => {
         prepared.admitted(turnId);
         handoffConsumed.current = true;
       }, pricingCapability?.enabled ? { version: pricingCapability.response_version,
-        selection: selection ?? (!handoffConsumed.current ? initialPricingSelection : undefined) } : undefined);
+        selection: selection ?? (!handoffConsumed.current ? initialHandoff.selection : undefined) } : undefined);
+      // send() synchronously captures its receipt before the first network await.
+      // Removing route drafts must not consume the local draft before admission.
+      onSubmitted?.();
+      void delivery;
     } catch (error) { setScheduleError({ error }); }
   };
   const submit = (event: FormEvent) => { event.preventDefault(); send(c.draft); };
@@ -88,7 +95,7 @@ export function AssistantWorkspace({ controller: c, onDetails, initialLocation =
     </section>}
     {c.freshness==='unconfirmed' && <p role="status">{t('assistant.workspace.unconfirmed')}</p>}
     {handoffPending && <p role="status">{t('assistant.workspace.quoteNotReady')}</p>}
-    <div className="assistant-history" ref={history} onScroll={event => { const el = event.currentTarget; followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }} role="log" aria-live="polite" aria-label={t('assistant.conversation.historyLabel')}>
+    <div className={`assistant-history ${styles.history}`} ref={history} onScroll={event => { const el = event.currentTarget; followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }} role="log" aria-live="polite" aria-label={t('assistant.conversation.historyLabel')}>
       {!c.messages.length && ['empty', 'idle'].includes(c.phase) && <div className="assistant-empty"><h2>{t('assistant.conversation.emptyTitle')}</h2><p>{t('assistant.conversation.emptyBody')}</p></div>}
       {c.messages.map(m => <article className={`assistant-bubble assistant-bubble--${m.role}`} key={m.id} aria-label={m.role === 'user' ? t('assistant.conversation.userMessage') : t('assistant.conversation.assistantMessage')}>
         <strong>{m.role === 'user' ? t('assistant.conversation.you') : t('assistant.conversation.assistantName')}</strong>

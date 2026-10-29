@@ -1,10 +1,10 @@
 const { z } = require('zod');
 const {
-  currencySchema,
   dateSchema,
   idParams,
   moneyMinorSchema,
   paginatedQuery,
+  supportedCurrencySchema,
   timeSchema,
   uuidSchema,
 } = require('./common.validators');
@@ -34,7 +34,7 @@ const serviceFields = {
   title: z.string().trim().min(2).max(160),
   description: z.string().trim().min(1).max(5000),
   priceMinor: moneyMinorSchema,
-  currency: currencySchema.optional(),
+  currency: supportedCurrencySchema.optional(),
   skills: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
   status: z.enum(serviceStatuses).optional(),
 };

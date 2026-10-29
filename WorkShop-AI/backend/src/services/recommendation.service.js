@@ -13,6 +13,7 @@ const {
 const {
   parseSearchText,
 } = require('./nlp-search.service');
+const { DEFAULT_CURRENCY } = require('../utils/currency');
 
 const ALL_CATEGORIES = '__all__';
 const CLARIFICATION_CONFIDENCE_THRESHOLD = 0.2;
@@ -241,6 +242,12 @@ async function recommend(body, userId = null) {
   const preferredTime =
     body.preferredTime || parsed.availableTime || null;
 
+  // A budget is only comparable with prices in its own currency, so a budget
+  // limits the candidates to that currency. Without one, every currency is ranked.
+  const hasBudget =
+    (body.budgetMinMinor ?? null) !== null ||
+    (body.budgetMaxMinor ?? null) !== null;
+
   const candidates = await recommendationRepository.findRecommendationCandidates({
     categorySlug,
     latitude: body.latitude,
@@ -248,6 +255,9 @@ async function recommend(body, userId = null) {
     radiusKm:
       body.radiusKm ?? null,
     limit: 50,
+    currency: hasBudget
+      ? body.currency || DEFAULT_CURRENCY
+      : null,
   });
 
   if (candidates.length === 0) {

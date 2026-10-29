@@ -29,6 +29,130 @@ function active() {
 const run = (state, body, location = null) => prepareLocationAuthority(state, { id: randomUUID(), sequence_no: 3, body,
   structured_content: { context: location ? { location } : null } }, { catalog, client, conversationId });
 
+describe('service destination suffix boundary', () => {
+  test('unknown geographic suffix revokes existing authority without structured context', async () => {
+    const before = active();
+    const text = 'Please send a plumber to fix my sink near UnknownTown.';
+    expect(hasActiveLocationAuthority(before)).toBe(true);
+    expect(before.metadata.location).toMatchObject({ city: 'Istanbul', district: 'Kadıköy' });
+    expect(before.metadata.location_authority).toMatchObject({ status: 'active', revision: 1 });
+    expect(await catalog.matchingPlaceLabel(normalizePlaceLabel('UnknownTown'))).toEqual([]);
+    expect(await catalog.publicPlaceMentionExists(text)).toBe(false);
+
+    const result = await run(before, text, null);
+
+    expect(result.revoke).toBe(true);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', revision: 2, active_ref: null });
+    expect(result.state.metadata.field_status.location_ref).toBe('unknown');
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+    // Revocation restricts the saved point; an unknown name cannot mint a new reference.
+    expect(result.state.location_ref).toBe(before.location_ref);
+    expect(result.state.metadata.location).toEqual(before.metadata.location);
+    expect(before).toEqual(active());
+  });
+
+  test('a to-fix job request without a destination retains existing authority', async () => {
+    const before = active();
+    const result = await run(before, 'Please send a plumber to fix my leaking kitchen sink.', null);
+
+    expect(result).toEqual({ state: before, changed: false, revoke: false });
+    expect(hasActiveLocationAuthority(result.state)).toBe(true);
+    expect(result.state.metadata.location_authority.revision).toBe(1);
+    expect(before).toEqual(active());
+  });
+
+  test('a leak near the kitchen window remains a local repair detail', async () => {
+    const before = active();
+    const result = await run(before, 'The pipe is leaking near the kitchen window.', null);
+
+    expect(result).toEqual({ state: before, changed: false, revoke: false });
+    expect(hasActiveLocationAuthority(result.state)).toBe(true);
+    expect(result.state.metadata.location_authority.revision).toBe(1);
+    expect(before).toEqual(active());
+  });
+});
+
+describe('bounded repair details and unresolved service geography', () => {
+  test.each([
+    'Please send a plumber to fix my sink near Unknown Road.',
+    'Please send a plumber to fix my sink opposite UnknownTown.',
+    'Please send a plumber to fix my sink opposite Unknown Road.',
+    'I need a plumber to fix my sink near UnknownTown.',
+    'The pipe leaks near UnknownTown.',
+    'The pipe is leaking near the kitchen window in Ankara.',
+    'The pipe leaks near the kitchen window opposite UnknownTown.',
+    'The pipe leaks near UnknownTown near the kitchen window.',
+  ])('unresolved geography restricts active authority: %s', async text => {
+    const before = active();
+    const result = await run(before, text, null);
+    expect(result.revoke).toBe(true);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', revision: 2, active_ref: null });
+    expect(result.state.metadata.field_status.location_ref).toBe('unknown');
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+    expect(result.state.location_ref).toBe(before.location_ref);
+    expect(before).toEqual(active());
+  });
+
+  const localDetails = [
+    'The pipe leaks near the kitchen window.',
+    'The pipe is leaking.',
+    'My faucet is leaking opposite the bathroom door.',
+    'Please send a plumber to fix my sink near the kitchen window.',
+  ];
+  test.each(localDetails)('a bounded local detail preserves active authority: %s', async text => {
+    const before = active();
+    expect(await run(before, text, null)).toEqual({ state: before, changed: false, revoke: false });
+  });
+
+  test.each([
+    'The pipe is leaking near the kitchen window.',
+    'Please send a plumber to fix my sink near UnknownTown.',
+  ])('a detail never establishes or revives authority: %s', async text => {
+    const pending = (await run(active(), 'Not Kadıköy anymore.')).state;
+    for (const before of [initialTaskState(), pending]) {
+      for (const selector of [null, { location_id: a, precision: 'area_centre' }]) {
+        const result = await run(before, text, selector);
+        expect(hasActiveLocationAuthority(result.state)).toBe(false);
+        expect(result.state.metadata.field_status.location_ref).toBe('unknown');
+        expect(result.state.metadata.location_authority.kind).not.toBe('structured');
+      }
+    }
+  });
+
+  test('an unresolved geographic suffix cannot be overruled by an old or new selector', async () => {
+    for (const selector of [{ location_id: a, precision: 'area_centre' }, { location_id: b, precision: 'area_centre' },
+      { latitude: -33.8, longitude: 151, label: 'UnknownTown', precision: 'area_centre' }]) {
+      const result = await run(active(), 'Please send a plumber to fix my sink near UnknownTown.', selector);
+      expect(result.revoke).toBe(true);
+      expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'uncertain', revision: 2, active_ref: null });
+      expect(hasActiveLocationAuthority(result.state)).toBe(false);
+    }
+  });
+
+  test('a new catalogue selector still stages its own authority on a bounded repair detail', async () => {
+    const result = await run(active(), 'The pipe is leaking near the kitchen window.', { location_id: b, precision: 'area_centre' });
+    expect(result.revoke).toBe(true);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'structured', target_location_id: b, revision: 2 });
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+  });
+
+  test('the existing leaks grammar still permits a fresh form selection to stage proof', async () => {
+    const result = await run(initialTaskState(), 'The pipe leaks.', { location_id: a, precision: 'area_centre' });
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'structured', target_location_id: a });
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+  });
+
+  test('a catalogue-external selection retains #131 label agreement for a bounded repair detail', async () => {
+    const point = { latitude: -33.8774, longitude: 151.1037, label: 'Burwood, Sydney NSW 2134', precision: 'area_centre' };
+    const result = await run(initialTaskState(), 'I need a plumber in Burwood. The pipe is leaking near the kitchen window.', point);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'structured', target_location_id: null });
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+    const conflict = await run(active(), 'I need a plumber in Ankara. The pipe is leaking near the kitchen window.', point);
+    expect(conflict.revoke).toBe(true);
+    expect(conflict.state.metadata.location_authority.kind).toBe('conflict');
+  });
+});
+
 const sinkFollowup = 'There is also water dripping underneath the sink. Please keep repairing the kitchen tap as my main task. What options do I have?';
 const continuations = [
   sinkFollowup,

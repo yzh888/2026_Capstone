@@ -21,3 +21,9 @@
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .check input { width: 20px; height: 20px; accent-color: #356c63; }
 @media (max-width: 640px) { .schedule { grid-template-columns: 1fr; } .actions > button { width: 100%; } }
+
+@media (max-width: 640px) {
+  /* Let long recommendations participate in page scrolling on narrow screens. */
+  .workspace .history { max-height: none; min-height: 0; overflow: visible; padding: 0; }
+  .workspace :global(.assistant-bubble--assistant) { width: 100%; max-width: 100%; padding: 12px; }
+}

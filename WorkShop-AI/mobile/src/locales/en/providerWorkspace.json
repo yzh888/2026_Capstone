@@ -158,7 +158,8 @@
   "serviceEditor": {
     "title": "Services & prices",
     "serviceTitle": "Service title",
-    "priceMinor": "Price (minor units)",
+    "currency": "Currency",
+    "price": "Price ({{currency}})",
     "cancelEdit": "Cancel edit",
     "yourServices": "Your services",
     "editService": "Edit {{title}}",
