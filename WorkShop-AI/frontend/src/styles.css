@@ -2119,6 +2119,7 @@ select {
   padding: 52px clamp(28px, 6vw, 100px);
 }
 .auth-card {
+  --auth-placeholder-color: #939b97;
   width: min(100%, 460px);
 }
 .auth-language {
@@ -2283,7 +2284,39 @@ textarea {
     background 0.18s ease;
 }
 .auth-card input::placeholder {
-  color: #939b97;
+  color: var(--auth-placeholder-color);
+}
+.auth-password-field {
+  display: grid;
+  gap: 7px;
+}
+.auth-password-input {
+  position: relative;
+}
+.auth-card .auth-password-input input {
+  padding-right: 56px;
+}
+.auth-card .auth-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  padding: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--auth-placeholder-color);
+  transform: translateY(-50%);
+}
+.auth-card .auth-password-toggle:focus-visible {
+  outline: 2px solid var(--auth-primary);
+  outline-offset: 1px;
+}
+.auth-password-toggle svg {
+  width: 22px;
+  height: 22px;
 }
 textarea {
   resize: vertical;
