@@ -25,7 +25,7 @@ const runtimeSchema = z.object({
   AI_V3_PROVIDER: providerIdSchema.default('openai'),
   AI_V3_MODEL: modelIdSchema,
   AI_V3_BASE_URL: z.string().max(200).optional(),
-  AI_V3_REASONING_EFFORT: reasoningEffortSchema.default('low'),
+  AI_V3_REASONING_EFFORT: reasoningEffortSchema.default('medium'),
   AI_V3_TIMEOUT_MS: z.coerce.number().int().min(1000).max(45000).default(45000),
   AI_V3_MAX_TOOL_ROUNDS: z.coerce.number().int().min(1).max(12).default(8),
   AI_V3_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(20).default(20),
