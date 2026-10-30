@@ -28,13 +28,18 @@ it.each(['','&location=Sydney&lat=-33.86&lng=151.2&radiusKm=20'])('never calls g
  expect(urls.some(url=>/guide|preview|recommend|ai-v3|pricing/.test(url))).toBe(false);
 });
 it.each(['aiConversationId=legacy','starts_at=2030-01-01&ends_at=old&timezone=UTC','pricingSelection=old&locationDirty=true'])('old AI route/state %s cannot resume a conversation',async legacy=>{
- render(<MemoryRouter initialEntries={[{pathname:'/customer/search',search:`?${legacy}&q=Plumbing&availableOn=2030-01-10`,state:{assistantDraft:'AI-only draft',pricingSelection:{quote_id:'old'},inputReceipts:{location:'old'}}}]}><Routes><Route path="/customer/search" element={<SearchPage/>}/><Route path="/customer/search/results" element={<SearchResultsPage/>}/></Routes></MemoryRouter>);
+ render(<MemoryRouter initialEntries={[{pathname:'/customer/search',search:`?${legacy}&q=Plumbing&availableOn=2030-01-10&currency=USD`,state:{assistantDraft:'AI-only draft',pricingSelection:{quote_id:'old'},inputReceipts:{location:'old'}}}]}><Routes><Route path="/customer/search" element={<SearchPage/>}/><Route path="/customer/search/results" element={<SearchResultsPage/>}/></Routes></MemoryRouter>);
  expect(screen.getByLabelText('Search services or providers')).toHaveValue('Plumbing');
  fireEvent.click(screen.getByRole('button',{name:'Search'}));
  await screen.findByRole('heading',{name:'No services found'});
  const request=fetchMock.mock.calls.find(([url])=>String(url).includes('/search?'))!;
  const params=new URL(String(request[0]),'http://localhost').searchParams;
- expect(params.get('q')).toBe('Plumbing');expect(params.get('availableOn')).toBe('2030-01-10');expect(params.size).toBe(3);
+ expect(Object.fromEntries(params)).toEqual({
+   q: 'Plumbing',
+   availableOn: '2030-01-10',
+   currency: 'USD',
+   page: '1',
+ });
  expect(fetchMock.mock.calls.every(([url])=>!/ai-v3|guide|preview|recommend|pricing/.test(String(url)))).toBe(true);
  await waitFor(()=>expect(fetchMock.mock.calls.filter(([url])=>String(url).includes('/search?'))).toHaveLength(1));
 });

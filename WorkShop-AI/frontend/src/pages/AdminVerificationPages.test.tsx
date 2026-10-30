@@ -261,7 +261,15 @@ it('keeps the rejection reason and request count when the language changes', asy
 it('translates an existing application error without refetching', async () => {
   handler = (path, options) => path === base + '/' + id ? responseError(404, 'NOT_FOUND') : normal(path, options);
   mount('/admin/credentials?providerId=' + providerId + '&submissionId=' + id);
-  await screen.findByText('Verification application not found.'); const reads = fetchMock.mock.calls.length;
+  await screen.findByText('Verification application not found.');
+  await screen.findByRole('heading', { name: 'Current business name' });
+  await screen.findByText('Other certificate');
+  expect(details()).toHaveLength(1);
+  expect(profiles()).toHaveLength(1);
+  expect(certificates()).toHaveLength(1);
+  expect(lists()).toHaveLength(0);
+  expect(requests('POST')).toHaveLength(0);
+  const reads = fetchMock.mock.calls.length;
   await act(() => i18n.changeLanguage('tr'));
   expect(screen.getByText('Doğrulama başvurusu bulunamadı.')).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledTimes(reads);
