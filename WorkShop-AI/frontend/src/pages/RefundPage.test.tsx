@@ -63,6 +63,43 @@ it('recovers an already refunded payment after a lost response without posting a
   expect(await screen.findByText('Refund recorded')).toBeInTheDocument();
   expect(paymentsApi.refundStripe).toHaveBeenCalledTimes(1);
 });
+it('recovers PAYMENT_ALREADY_REFUNDED and switches the saved status language without another mutation', async () => {
+  vi.mocked(bookingsApi.get)
+    .mockResolvedValueOnce({ booking })
+    .mockResolvedValueOnce({ booking })
+    .mockResolvedValue({ booking: { ...booking, status: 'cancelled' } });
+  vi.mocked(paymentsApi.all)
+    .mockResolvedValueOnce([payment])
+    .mockResolvedValueOnce([payment])
+    .mockResolvedValue([{ ...payment, status: 'refunded' }]);
+  vi.mocked(paymentsApi.refundStripe).mockRejectedValue(new ApiError('This payment has already been refunded.', 409, 'PAYMENT_ALREADY_REFUNDED', undefined));
+  mount(); fireEvent.click(await review());
+
+  expect(await screen.findByRole('heading', { name: 'Refund recorded' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Refund status' })).toBeInTheDocument();
+  expect(screen.getByText('Duplicate payment')).toBeInTheDocument();
+  expect(screen.getByText('Refund amount').nextElementSibling).toHaveTextContent('A$125.00');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(bookingsApi.get).toHaveBeenCalledTimes(3);
+  expect(paymentsApi.all).toHaveBeenCalledTimes(3);
+
+  await act(() => i18n.changeLanguage('tr'));
+  expect(screen.getByRole('heading', { name: 'İade kaydedildi' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'İade durumu' })).toBeInTheDocument();
+  expect(screen.getByText('Yinelenen ödeme')).toBeInTheDocument();
+  expect(screen.getByText('İade tutarı').nextElementSibling).toHaveTextContent('AU$125,00');
+  expect(screen.queryByRole('button', { name: 'Kontrol et ve tekrar dene' })).not.toBeInTheDocument();
+
+  await act(() => i18n.changeLanguage('en'));
+  expect(screen.getByRole('heading', { name: 'Refund recorded' })).toBeInTheDocument();
+  expect(screen.getByText('Duplicate payment')).toBeInTheDocument();
+  expect(screen.getByText('Refund amount').nextElementSibling).toHaveTextContent('A$125.00');
+  expect(bookingsApi.get).toHaveBeenCalledTimes(3);
+  expect(paymentsApi.all).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(bookingsApi.update).mock.calls).toEqual([['b', 'cancelled']]);
+  expect(vi.mocked(paymentsApi.refundStripe).mock.calls).toEqual([['p', 'duplicate']]);
+});
+
 it('restores only backend-known status on direct navigation and exposes no invented timestamp', async () => {
   vi.mocked(paymentsApi.all).mockResolvedValue([{ ...payment, status: 'refunded' }]);
   mount('/status');
@@ -98,4 +135,29 @@ it('provides a return path without retry for unavailable payment configuration',
   expect(await screen.findByText('An unexpected error occurred.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Check and retry' })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Back to booking details' })).toHaveAttribute('href', '/customer/bookings/b');
+});
+
+it.each([
+  ['PAYMENT_NOT_REFUNDABLE', 409, 'This payment cannot be refunded.', 'Bu ödeme iade edilemez.'],
+  ['BOOKING_NOT_CANCELLED', 409, 'Cancel the booking before refunding its payment.', 'Ödemeyi iade etmeden önce rezervasyonu iptal edin.'],
+  ['REFUND_FAILED', 502, 'The payment provider could not complete the refund.', 'Ödeme sağlayıcısı iadeyi tamamlayamadı.'],
+] as const)('updates the %s message on language changes without submitting again', async (code, status, message, translated) => {
+  vi.mocked(paymentsApi.refundStripe).mockRejectedValue(new ApiError(message, status, code, undefined));
+  mount(); fireEvent.click(await review());
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(screen.getByText('Duplicate payment')).toBeInTheDocument();
+  const reads = [vi.mocked(bookingsApi.get).mock.calls.length, vi.mocked(paymentsApi.all).mock.calls.length];
+  await act(async () => { await i18n.changeLanguage('tr'); });
+  expect(screen.getByText(translated)).toBeInTheDocument();
+  expect(screen.getByText('Yinelenen ödeme')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'İade doğrulanamadı' })).toBeInTheDocument();
+  await act(async () => { await i18n.changeLanguage('en'); });
+  expect(screen.getByText(message)).toBeInTheDocument();
+  expect(screen.getByText('Duplicate payment')).toBeInTheDocument();
+  expect(bookingsApi.get).toHaveBeenCalledTimes(reads[0]);
+  expect(paymentsApi.all).toHaveBeenCalledTimes(reads[1]);
+  expect(bookingsApi.update).toHaveBeenCalledTimes(1);
+  expect(bookingsApi.update).toHaveBeenCalledWith('b', 'cancelled');
+  expect(paymentsApi.refundStripe).toHaveBeenCalledTimes(1);
+  expect(paymentsApi.refundStripe).toHaveBeenCalledWith('p', 'duplicate');
 });

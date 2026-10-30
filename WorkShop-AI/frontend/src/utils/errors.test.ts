@@ -13,6 +13,18 @@ describe('messageForError', () => {
     expect(messageForError(error)).toBe('E-posta adresi veya şifre hatalı.');
   });
 
+  it('translates an in-progress payment while preserving the original API error', async () => {
+    const message = 'A payment for this booking is already being processed.';
+    const error = new ApiError(message, 409, 'PAYMENT_IN_PROGRESS', undefined);
+    expect(messageForError(error)).toBe('Bu rezervasyon için bir ödeme zaten işleniyor.');
+    expect(messageForError(error)).not.toBe(i18n.t('errors.http.409'));
+    await i18n.changeLanguage('en');
+    expect(messageForError(error)).toBe(message);
+    await i18n.changeLanguage('tr');
+    expect(messageForError(error)).toBe('Bu rezervasyon için bir ödeme zaten işleniyor.');
+    expect(error).toMatchObject({ code: 'PAYMENT_IN_PROGRESS', status: 409, message });
+  });
+
   it('translates the HTTP fallback used when the server sends no JSON body', () => {
     const error = new ApiError('The server encountered an error. Please try again.', 500, 'HTTP_ERROR', undefined);
     expect(messageForError(error)).toBe('Sunucuda bir hata oluştu. Lütfen tekrar deneyin.');

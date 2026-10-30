@@ -122,6 +122,9 @@ it('translates profile and credential-record 404 errors again after a language s
   expect(screen.getByText('Belge kayıtları bulunamadı veya bu uç nokta üzerinden kullanılamıyor.')).toBeInTheDocument();
   expect(providerApi.getAdminProfile).toHaveBeenCalledTimes(1);
   expect(adminCredentialsApi.credentials).toHaveBeenCalledTimes(1);
+  expect(adminVerificationsApi.selectForProvider).toHaveBeenCalledTimes(1);
+  expect(adminVerificationsApi.detail).not.toHaveBeenCalled();
+  expect(adminVerificationsApi.decide).not.toHaveBeenCalled();
 });
 
 it('shows review and credential-record 403 errors in Turkish', async () => {
@@ -131,6 +134,16 @@ it('shows review and credential-record 403 errors in Turkish', async () => {
   mountCredentials();
   expect(await screen.findByText('Doğrulama başvurularını inceleme yetkiniz yok.')).toBeInTheDocument();
   expect(await screen.findByText('Belge kayıtlarını görüntüleme izniniz yok.')).toBeInTheDocument();
+
+  await act(() => i18n.changeLanguage('en'));
+
+  expect(screen.getByText('You do not have permission to review verification applications.')).toBeInTheDocument();
+  expect(screen.getByText('You do not have permission to view credential records.')).toBeInTheDocument();
+  expect(providerApi.getAdminProfile).toHaveBeenCalledTimes(1);
+  expect(adminCredentialsApi.credentials).toHaveBeenCalledTimes(1);
+  expect(adminVerificationsApi.selectForProvider).toHaveBeenCalledTimes(1);
+  expect(adminVerificationsApi.detail).not.toHaveBeenCalled();
+  expect(adminVerificationsApi.decide).not.toHaveBeenCalled();
 });
 
 it('translates the status inside a success notice and does not repeat a pending change', async () => {
