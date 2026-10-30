@@ -50,9 +50,32 @@ describe('AI V3 configuration', () => {
   test('accepts a complete configuration with the handoff defaults', () => {
     const config = getAiV3RuntimeConfig(enabledValues);
     expect(config).toMatchObject({
-      enabled: true, valid: true, provider: 'openai', model: 'gpt-6-luna', reasoningEffort: 'low',
+      enabled: true, valid: true, provider: 'openai', model: 'gpt-6-luna', reasoningEffort: 'medium',
       timeoutMs: 45000, maxToolRounds: 8, maxToolCalls: 20, maxOutputTokens: 2048,
     });
+  });
+
+  test.each(['low', 'medium'])('preserves the explicit %s override through the Responses adapter', async effort => {
+    const config = getAiV3RuntimeConfig({ ...enabledValues, AI_V3_REASONING_EFFORT: effort });
+    expect(config).toMatchObject({ valid: true, model: 'gpt-6-luna', reasoningEffort: effort,
+      timeoutMs: 45000, maxOutputTokens: 2048, maxToolRounds: 8, maxToolCalls: 20 });
+    const create = jest.fn().mockResolvedValue({ status: 'completed', output: [] });
+    await createResponsesClient(config, { sdk: { responses: { create } } }).createResponse({
+      input: [], tools: [], outputSchema: {}, instructions: 'test',
+      signal: new AbortController().signal, remainingMs: config.timeoutMs,
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0]).toMatchObject({ model: 'gpt-6-luna', reasoning: { effort },
+      max_output_tokens: 2048, parallel_tool_calls: false, store: false });
+    expect(create.mock.calls[0][1]).toMatchObject({ timeout: 45000, maxRetries: 0 });
+  });
+
+  test('keeps invalid efforts and incompatible reference-provider defaults fail-closed', () => {
+    expect(getAiV3RuntimeConfig({ ...enabledValues, AI_V3_REASONING_EFFORT: 'unbounded' }).valid).toBe(false);
+    const reference = { AI_V3_ENABLED: 'true', AI_V3_PROVIDER: 'groq', AI_V3_MODEL: 'openai/gpt-oss-120b',
+      GROQ_API_KEY: 'synthetic-reference-key-never-sent', AI_V3_REFERENCE_SECRET: REFERENCE_SECRET };
+    expect(getAiV3RuntimeConfig(reference).valid).toBe(false);
+    expect(getAiV3RuntimeConfig({ ...reference, AI_V3_REASONING_EFFORT: 'low' })).toMatchObject({ valid: true, reasoningEffort: 'low' });
   });
 });
 
@@ -161,7 +184,7 @@ describe('AI V3 model client', () => {
     await client.createResponse(turnInput);
 
     const [body, options] = create.mock.calls[0];
-    expect(body).toMatchObject({ model: 'gpt-6-luna', parallel_tool_calls: false, store: false });
+    expect(body).toMatchObject({ model: 'gpt-6-luna', reasoning: { effort: 'medium' }, max_output_tokens: 2048, parallel_tool_calls: false, store: false });
     expect(options).toMatchObject({ maxRetries: 0 });
   });
 

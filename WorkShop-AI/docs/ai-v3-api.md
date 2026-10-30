@@ -669,7 +669,7 @@ Configuration:
 | GROQ_API_KEY | selected only for groq; server environment only; no credential fallback |
 | AI_V3_MODEL | required and bound to provider registry; no automatic model or provider fallback |
 | AI_V3_BASE_URL | optional assertion matching the provider's server-owned URL; arbitrary URLs reject |
-| AI_V3_REASONING_EFFORT | validated model-specific effort below; default low; invalid pairs fail closed |
+| AI_V3_REASONING_EFFORT | validated model-specific effort below; default medium; explicit overrides take precedence; low-only reference providers require an explicit low override; invalid pairs fail closed |
 | AI_V3_TIMEOUT_MS | 1000–45000; default 45000 for one absolute user-turn deadline |
 | AI_V3_MAX_TOOL_ROUNDS | 1–12; default 8; final observation decision is still permitted at cap |
 | AI_V3_MAX_TOOL_CALLS | 1–20; default 20; dispatcher hard ceiling remains 20 |
