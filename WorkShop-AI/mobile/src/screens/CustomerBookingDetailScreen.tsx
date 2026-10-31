@@ -284,9 +284,34 @@ export default function CustomerBookingDetailScreen({
   const params = useLocalSearchParams<{
     bookingId?: string | string[];
     paymentRefreshAt?: string | string[];
+    fromNotifications?: string | string[];
+    notificationsReturnTo?: string | string[];
+    notificationsReturnTab?: string | string[];
+    activityReturnTab?: string | string[];
   }>();
   const bookingId = firstValue(params.bookingId);
   const paymentRefreshAt = firstValue(params.paymentRefreshAt);
+  const fromNotifications = firstValue(params.fromNotifications) === '1';
+  const notificationsReturnTo = firstValue(params.notificationsReturnTo);
+  const notificationsReturnTab = firstValue(params.notificationsReturnTab);
+  const activityReturnTab = firstValue(params.activityReturnTab);
+  const goBack = () => {
+    if (fromNotifications) {
+      router.replace({
+        pathname: '/(tabs)/notifications',
+        params: {
+          ...(notificationsReturnTo ? { returnTo: notificationsReturnTo } : {}),
+          ...(notificationsReturnTab ? { returnTab: notificationsReturnTab } : {}),
+        },
+      });
+      return;
+    }
+    if (activityReturnTab === 'bookings') {
+      router.replace({ pathname: '/(tabs)/activity', params: { tab: 'bookings' } });
+      return;
+    }
+    router.back();
+  };
   const [booking, setBooking] = useState<Booking | null>(null);
   const [request, setRequest] = useState<ServiceRequest | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -642,7 +667,7 @@ export default function CustomerBookingDetailScreen({
           <Pressable
             accessibilityLabel={t('bookings.customerDetail.backToBookings')}
             accessibilityRole="button"
-            onPress={() => router.back()}
+            onPress={goBack}
             style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
             <MaterialIcons color={colors.text} name="arrow-back" size={22} />
           </Pressable>
@@ -681,7 +706,7 @@ export default function CustomerBookingDetailScreen({
           accessibilityLabel={t('bookings.customerDetail.backToBookings')}
           accessibilityRole="button"
           disabled={cancelling}
-          onPress={() => router.back()}
+          onPress={goBack}
           style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
           <MaterialIcons color={colors.text} name="arrow-back" size={22} />
         </Pressable>

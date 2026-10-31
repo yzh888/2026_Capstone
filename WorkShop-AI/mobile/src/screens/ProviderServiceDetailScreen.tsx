@@ -34,6 +34,18 @@ function displayTime(value: string) {
   return value.slice(0, 5);
 }
 
+export class RequestedServiceUnavailableError extends Error {}
+
+/** A supplied service id is authoritative: never substitute another service from the same provider. */
+export function resolveServiceSelection(data: ProviderDetailData, providerId: string, requestedServiceId?: string) {
+  if (data.provider.id !== providerId || data.services.some(service => service.providerId !== providerId || service.status !== 'active')) {
+    throw new Error('Provider detail identity is invalid.');
+  }
+  if (!requestedServiceId) return data.services[0]?.id ?? null;
+  if (!data.services.some(service => service.id === requestedServiceId)) throw new RequestedServiceUnavailableError();
+  return requestedServiceId;
+}
+
 function SectionHeading({ title, detail }: { title: string; detail?: string }) {
   return (
     <View style={styles.sectionHeading}>
@@ -101,10 +113,18 @@ export default function ProviderServiceDetailScreen() {
     providerId?: string | string[];
     serviceId?: string | string[];
     requestQuote?: string | string[];
+    fromAssistant?: string | string[];
+    assistantConversationId?: string | string[];
+    fromSearchResults?: string | string[];
+    searchReturnParams?: string | string[];
   }>();
   const providerId = firstValue(rawParams.providerId);
   const requestedServiceId = firstValue(rawParams.serviceId);
   const requestQuote = firstValue(rawParams.requestQuote) === '1';
+  const fromAssistant = firstValue(rawParams.fromAssistant) === '1';
+  const assistantConversationId = firstValue(rawParams.assistantConversationId);
+  const fromSearchResults = firstValue(rawParams.fromSearchResults) === '1';
+  const searchReturnParams = firstValue(rawParams.searchReturnParams);
   const tabBarHeight = useBottomTabBarHeight();
   const insets = useSafeAreaInsets();
   const bottomNavigationOffset = tabBarHeight + Math.max(insets.bottom, spacing.sm);
@@ -117,6 +137,7 @@ export default function ProviderServiceDetailScreen() {
   const [errorMessage, setErrorMessage] = useState<UserMessage | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const [requestSheetVisible, setRequestSheetVisible] = useState(false);
+  const [requestedServiceUnavailable, setRequestedServiceUnavailable] = useState(false);
 
   useEffect(() => {
     if (!providerId) {
@@ -128,17 +149,21 @@ export default function ProviderServiceDetailScreen() {
     const controller = new AbortController();
     setStatus('loading');
     setErrorMessage(null);
+    setRequestedServiceUnavailable(false);
     loadProviderDetail(providerId, controller.signal)
       .then((nextData) => {
+        const selection = resolveServiceSelection(nextData, providerId, requestedServiceId);
         setData(nextData);
-        const requestedExists = nextData.services.some((service) => service.id === requestedServiceId);
-        setSelectedServiceId(requestedExists ? requestedServiceId! : (nextData.services[0]?.id ?? null));
+        setSelectedServiceId(selection);
         setStatus('success');
       })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === 'AbortError') return;
+        const unavailable = error instanceof RequestedServiceUnavailableError;
+        setRequestedServiceUnavailable(unavailable);
         setErrorMessage(
-          error instanceof ApiError ? { error } : { key: 'serviceDetail.provider.loadFailed' },
+          unavailable ? { key: 'serviceDetail.provider.requestedServiceUnavailable' }
+            : error instanceof ApiError ? { error } : { key: 'serviceDetail.provider.loadFailed' },
         );
         setStatus('error');
       });
@@ -175,6 +200,29 @@ export default function ProviderServiceDetailScreen() {
       scrollRef.current?.scrollTo({ y: Math.max(0, detailY - spacing.md), animated: true });
     });
   };
+  const goBack = () => {
+    if (fromAssistant) {
+      router.replace({
+        pathname: '/(tabs)/assistant',
+        params: assistantConversationId ? { conversationId: assistantConversationId } : {},
+      });
+      return;
+    }
+    if (fromSearchResults) {
+      let params: Record<string, string> = {};
+      try {
+        const parsed: unknown = JSON.parse(searchReturnParams ?? '{}');
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          params = Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+        }
+      } catch {
+        params = {};
+      }
+      router.replace({ pathname: '/(tabs)/search-results', params });
+      return;
+    }
+    router.back();
+  };
 
   if (status === 'loading') {
     return (
@@ -191,13 +239,13 @@ export default function ProviderServiceDetailScreen() {
     return (
       <SafeAreaView edges={['top']} style={styles.safe}>
         <View style={styles.errorHeader}>
-          <Pressable accessibilityLabel={t('serviceDetail.provider.goBack')} hitSlop={12} onPress={() => router.back()}>
+          <Pressable accessibilityLabel={t('serviceDetail.provider.goBack')} hitSlop={12} onPress={goBack}>
             <MaterialIcons color={colors.text} name="arrow-back" size={26} />
           </Pressable>
         </View>
         <View style={styles.centerState}>
           <MaterialIcons color={colors.error} name="error-outline" size={42} />
-          <Text style={styles.stateTitle}>{t('serviceDetail.provider.unavailable')}</Text>
+          <Text style={styles.stateTitle}>{t(requestedServiceUnavailable ? 'serviceDetail.provider.requestedServiceUnavailableTitle' : 'serviceDetail.provider.unavailable')}</Text>
           <Text style={styles.stateCopy}>{errorMessage ? userMessageText(errorMessage) : ''}</Text>
           {providerId ? (
             <Pressable onPress={() => setRetryCount((count) => count + 1)} style={styles.retryButton}>
@@ -221,7 +269,7 @@ export default function ProviderServiceDetailScreen() {
           <Pressable
             accessibilityLabel={t('search.comparison.backToSearchResults')}
             hitSlop={10}
-            onPress={() => router.back()}
+            onPress={goBack}
             style={styles.backButton}>
             <MaterialIcons color={colors.text} name="arrow-back" size={25} />
           </Pressable>

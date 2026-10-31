@@ -42,7 +42,7 @@ interface Options {
   uuid: () => string;
   locale: () => string | null;
   onCreated: (id: string) => void;
-  onRemember: (id: string) => void;
+  onRemember: (id: string, updatedAt?: string) => void;
   onForget: (id: string) => void;
 }
 /** Platform-independent protocol controller. Mutations only run after explicit user actions. */
@@ -58,6 +58,8 @@ export function createConversationStore(options: Options) {
   let creation: CreateConversationInput | null = null;
   let requireRecovery = false;
   let acknowledged: string | undefined;
+  let admissionCallback: ((turnId: string) => void) | undefined;
+  const confirmAdmission = (turnId: string) => { const callback = admissionCallback; admissionCallback = undefined; callback?.(turnId); };
   let cooldownTimer: ReturnType<typeof setTimeout> | undefined;
   const patch = (next: Partial<ConversationView>) => { view = { ...view, ...next }; listeners.forEach(listener => listener()); };
   const live = (signal: AbortSignal) => !signal.aborted && signal === abort.signal;
@@ -83,7 +85,7 @@ export function createConversationStore(options: Options) {
     if (query.cursor && page.next_cursor === query.cursor) throw new Error('History pagination did not advance.');
     patch({ conversation: page, messages: mergeMessages(replace ? [] : view.messages, page.messages),
       ...(!query.turn_id ? { nextCursor: page.next_cursor } : {}), recoveryAvailable: true });
-    options.onRemember(page.id);
+    options.onRemember(page.id, page.updated_at);
     return page;
   }
   function finish(page: ConversationPage, turnId: string) {
@@ -131,7 +133,7 @@ export function createConversationStore(options: Options) {
   }
   function reset(next?: string) {
     abort.abort(); abort = new AbortController();
-    busy = false; id = next; receipt = null; creation = null; requireRecovery = false; acknowledged = undefined;
+    busy = false; id = next; receipt = null; creation = null; requireRecovery = false; acknowledged = undefined; admissionCallback = undefined;
     patch({ ...empty(), cooldownUntil: view.cooldownUntil });
   }
   const store = {
@@ -152,11 +154,13 @@ export function createConversationStore(options: Options) {
       catch (error) { if (live(signal)) showError(error, false); }
       finally { if (live(signal)) busy = false; patch({}); }
     },
-    async send(text?: string, context?: AiContext | null) {
+    async send(text?: string, context?: AiContext | null, onAdmitted?: (turnId: string) => void, pricing?: { selection?: SubmitMessageInput['pricing_selection']; version?: SubmitMessageInput['pricing_response_version'] }) {
       if (text === undefined ? !store.canRetry() : !store.canSend() || !text.trim() || text.trim().length > 2000) return;
       busy = true; const signal = abort.signal;
       if (text !== undefined) {
-        receipt = { client_request_id: options.uuid(), expected_revision: view.conversation?.state_revision ?? 0, text: text.trim(), context: context == null ? null : JSON.parse(JSON.stringify(context)) as AiContext };
+        receipt = { client_request_id: options.uuid(), expected_revision: view.conversation?.state_revision ?? 0, text: text.trim(), context: context == null ? null : JSON.parse(JSON.stringify(context)) as AiContext,
+          ...(pricing ? { pricing_response_version: pricing.version ?? 'pricing-product-v1', ...(pricing.selection ? { pricing_selection: { ...pricing.selection } } : {}) } : {}) };
+        admissionCallback = onAdmitted;
         acknowledged = undefined;
       }
       patch({ phase: 'sending', notice: null, errorCode: '', ...(text !== undefined ? { draft: text, turn: null } : {}) });
@@ -169,11 +173,11 @@ export function createConversationStore(options: Options) {
           id = conversation.id; creation = null;
           // Initial receipt already carries revision zero. Exact retries never rewrite it.
           patch({ conversation, recoveryAvailable: true });
-          options.onRemember(id); options.onCreated(id);
+          options.onRemember(id, conversation.updated_at); options.onCreated(id);
         }
         const result = await aiV3Api.submit(id, receipt!, signal);
         if (!live(signal)) return;
-        admitted = true; acknowledged = result.turn_id;
+        admitted = true; acknowledged = result.turn_id; confirmAdmission(result.turn_id);
         patch({ turn: result });
         if (result.status === 'processing') await poll(result.turn_id, signal);
         else {
@@ -185,11 +189,11 @@ export function createConversationStore(options: Options) {
         if (!live(signal)) return;
         const e = failure(error);
         if (!admitted && e.definite) {
-          receipt = null; creation = null;
+          admissionCallback = undefined; receipt = null; creation = null;
           requireRecovery = ['STATE_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'TURN_IN_PROGRESS'].includes(e.code);
         }
         showError(error, Boolean(receipt));
-        if (e.turnId && id) { acknowledged = e.turnId; patch({ turn: { conversation_id: id, turn_id: e.turnId, status: 'processing', error_code: e.code, response: null } }); }
+        if (e.turnId && id) { acknowledged = e.turnId; confirmAdmission(e.turnId); patch({ turn: { conversation_id: id, turn_id: e.turnId, status: 'processing', error_code: e.code, response: null } }); }
         // No automatic replay or recovery reads after errors, permissions, disabled responses or 429.
       } finally { if (live(signal)) { busy = false; patch({}); } }
     },

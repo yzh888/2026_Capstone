@@ -249,7 +249,7 @@ export default function CustomerSearchResultsScreen() {
           ) : null}
         </View>
         <Pressable accessibilityLabel={t('search.mobile.results.submitSearch')} onPress={submitQuery} style={styles.searchSubmit}>
-          <MaterialIcons color={colors.white} name="arrow-forward" size={21} />
+          <Text style={styles.searchSubmitText}>{t('search.mobile.results.submitSearch')}</Text>
         </Pressable>
       </View>
 
@@ -380,7 +380,12 @@ export default function CustomerSearchResultsScreen() {
             compared={comparisonIds.includes(item.serviceId)}
             onPress={() => router.push({
               pathname: '/provider-service',
-              params: { providerId: item.providerId, serviceId: item.serviceId },
+              params: {
+                providerId: item.providerId,
+                serviceId: item.serviceId,
+                fromSearchResults: '1',
+                searchReturnParams: JSON.stringify(cleanSearchValues(params)),
+              },
             })}
             onToggleCompare={() => toggleComparison(item.serviceId)}
             result={item}

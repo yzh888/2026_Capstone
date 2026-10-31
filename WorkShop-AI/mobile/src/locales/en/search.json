@@ -284,7 +284,7 @@
     },
     "results": {
       "backToSearch": "Back to search",
-      "submitSearch": "Submit search",
+      "submitSearch": "Search",
       "near": "Near {{location}}",
       "found_one": "{{total}} found",
       "found_other": "{{total}} found",

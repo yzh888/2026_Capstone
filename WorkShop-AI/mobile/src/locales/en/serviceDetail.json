@@ -143,6 +143,8 @@
     "selectService": "Select {{title}}",
     "missingId": "The provider ID is missing. Return to search and try again.",
     "loadFailed": "Unable to load this provider. Try again.",
+    "requestedServiceUnavailableTitle": "Service unavailable",
+    "requestedServiceUnavailable": "This service was removed, is inactive, or is no longer publicly available. Return and choose another service.",
     "serviceFallback": "Service",
     "areaRadius": "{{label}} · {{radius}} km radius",
     "loading": "Loading provider details…",

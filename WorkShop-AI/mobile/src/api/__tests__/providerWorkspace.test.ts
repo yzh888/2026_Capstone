@@ -26,6 +26,7 @@ beforeEach(() => {
 it('keeps pagination and reuses the account cache without reading the retired location list', async () => {
   const workspace = await providerApi.workspace();
   expect(workspace.servicesPagination).toEqual(pagination);
+  expect(jest.mocked(apiClient.get).mock.calls.filter(([path]) => path === '/services').map(([, options]) => options?.query?.status)).toEqual(['active', 'draft', 'inactive']);
   expect(workspace).not.toHaveProperty('locations');
   expect(apiClient.get).not.toHaveBeenCalledWith('/locations', expect.anything());
   const reads = jest.mocked(apiClient.get).mock.calls.length;
@@ -41,8 +42,9 @@ it('rejects a provider belonging to another account before reading their records
 
 it('does not cache records returned after switching accounts', async () => {
   let release!: (value: unknown) => void;
+  const servicesPending = new Promise(resolve => { release = resolve; });
   jest.mocked(apiClient.get).mockImplementation(path => path === '/services'
-    ? new Promise(resolve => { release = resolve; }) as never
+    ? servicesPending as never
     : Promise.resolve(respond(path)) as never);
   const pending = providerApi.workspace();
   const rejected = expect(pending).rejects.toThrow('signed-in provider changed');

@@ -83,6 +83,7 @@
     "viewRequest": "View request →"
   },
   "customerDetail": {
+    "comparePricing": "Compare with provider-listed prices",
     "notInWorkspace": "This request is not available in your customer workspace.",
     "decisionSavedReloadFailed": "The decision was saved, but the latest request data could not be loaded. Refresh the page.",
     "quoteRejected": "Quote rejected successfully.",

@@ -139,7 +139,13 @@ export function BookingCard({
         (() =>
           router.push({
             pathname: '/booking-detail',
-            params: { bookingId: booking.id },
+            params: {
+              bookingId: booking.id,
+              activityReturnTab: 'bookings',
+              fromNotifications: '',
+              notificationsReturnTo: '',
+              notificationsReturnTab: '',
+            },
           }))
       }
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>

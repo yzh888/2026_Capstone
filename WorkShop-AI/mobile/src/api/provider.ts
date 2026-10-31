@@ -11,6 +11,24 @@ import type {
 
 export type ProviderFile = { uri: string; name: string; mimeType: string };
 export type ServiceDraft = Pick<Service, 'categoryId' | 'title' | 'description' | 'priceMinor' | 'currency' | 'skills' | 'status'>;
+export type ServicePricingInput = {
+  priceKind: 'fixed' | 'rate' | 'starting';
+  unit: 'job' | 'hour' | 'item' | 'square_metre';
+  inclusions: { labor: boolean; materials: boolean; tax: boolean; travel: boolean };
+};
+export type ServicePayload = ServiceDraft & { pricing: ServicePricingInput };
+export type ServiceDescriptionDraft = {
+  description: string;
+  language: 'en' | 'tr';
+  modelVersion: string;
+  promptVersion: string;
+};
+export type PricingDeclarationDetails = {
+  basis: { price_kind: ServicePricingInput['priceKind']; unit: ServicePricingInput['unit']; quantity: string };
+  scope: {
+    inclusions: Record<keyof ServicePricingInput['inclusions'], 'included' | 'excluded' | 'not_applicable'>;
+  };
+};
 export type AvailabilityDraft = Pick<Availability, 'dayOfWeek' | 'startTime' | 'endTime' | 'timezone' | 'validFrom' | 'validUntil' | 'isAvailable'>;
 
 export interface ProviderWorkspace {
@@ -58,15 +76,17 @@ export const providerApi = {
     const flight = (async () => {
       const { provider } = await apiClient.get<{ provider: ProviderProfile }>('/providers/me');
       if (currentApiAccountId() !== owner || revision !== workspaceRevision || provider.userId !== owner) throw new Error('The signed-in provider changed. Please try again.');
-      const [services, serviceAreas, availability, categories, portfolio, credentials] = await Promise.all([
-        apiClient.get<{ services: Service[]; pagination: Pagination }>('/services', { query: { providerId: provider.id, limit: 50 } }),
+      const [serviceGroups, serviceAreas, availability, categories, portfolio, credentials] = await Promise.all([
+        Promise.all(['active', 'draft', 'inactive'].map((status) =>
+          apiClient.get<{ services: Service[]; pagination: Pagination }>('/services', { query: { providerId: provider.id, status, limit: 50 } }),
+        )),
         apiClient.get<{ serviceAreas: ServiceArea[] }>(`/providers/${provider.id}/service-areas`, { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ availability: Availability[] }>(`/providers/${provider.id}/availability`, { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ categories: Category[] }>('/categories', { authenticated: false, query: { active: true, limit: 50 } }),
         apiClient.get<{ items: PortfolioItem[] }>(`/providers/${provider.id}/portfolio`, { authenticated: false, query: { limit: 50 } }),
         apiClient.get<{ credentials: Credential[] }>(`/providers/${provider.id}/credentials`, { query: { limit: 50 } }),
       ]);
-      const value = { provider, services: services.services, servicesPagination: services.pagination, serviceAreas: serviceAreas.serviceAreas, availability: availability.availability, categories: categories.categories, portfolio: portfolio.items, credentials: credentials.credentials };
+      const value = { provider, services: serviceGroups.flatMap((group) => group.services), servicesPagination: serviceGroups[0].pagination, serviceAreas: serviceAreas.serviceAreas, availability: availability.availability, categories: categories.categories, portfolio: portfolio.items, credentials: credentials.credentials };
       if (currentApiAccountId() !== owner || revision !== workspaceRevision || provider.userId !== owner) throw new Error('The signed-in provider changed. Please try again.');
       workspaceCache = { value, expiresAt: Date.now() + CACHE_TTL };
       return value;
@@ -80,12 +100,31 @@ export const providerApi = {
     replaceWorkspace((current) => ({ ...current, provider: result.provider }));
     return result;
   },
-  async createService(payload: ServiceDraft) {
+  async createService(payload: ServicePayload) {
     const result = await apiClient.post<{ service: Service }>('/services', { body: payload });
     replaceWorkspace((current) => ({ ...current, services: [result.service, ...current.services] }));
     return result;
   },
-  async updateService(id: string, payload: Partial<ServiceDraft>) {
+  generateServiceDescription(payload: {
+    categoryName: string;
+    title: string;
+    skills: string[];
+    serviceDetails?: string;
+    tone?: 'professional' | 'friendly' | 'concise';
+    language?: 'en' | 'tr';
+  }, signal?: AbortSignal) {
+    return apiClient.post<{ draft: ServiceDescriptionDraft }>('/services/generate-description', {
+      body: payload,
+      signal,
+    });
+  },
+  getServicePricing(id: string, signal?: AbortSignal) {
+    return apiClient.getFresh<{ pricing: { details: PricingDeclarationDetails | null } }>(
+      `/pricing-declarations/service/${encodeURIComponent(id)}`,
+      { signal },
+    );
+  },
+  async updateService(id: string, payload: Partial<ServicePayload>) {
     const result = await apiClient.patch<{ service: Service }>(`/services/${id}`, { body: payload });
     replaceWorkspace((current) => ({ ...current, services: current.services.map((item) => item.id === id ? result.service : item) }));
     return result;

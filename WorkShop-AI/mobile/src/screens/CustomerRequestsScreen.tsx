@@ -112,7 +112,13 @@ export function RequestCard({
         (() =>
           router.push({
             pathname: '/request-detail',
-            params: { requestId: request.id },
+            params: {
+              requestId: request.id,
+              activityReturnTab: 'requests',
+              fromNotifications: '',
+              notificationsReturnTo: '',
+              notificationsReturnTab: '',
+            },
           }))
       }
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>

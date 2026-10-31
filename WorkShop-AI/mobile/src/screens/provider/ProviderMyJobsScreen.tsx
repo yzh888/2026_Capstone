@@ -24,7 +24,7 @@ function MyJobsHeader({
   const { t } = useTranslation();
   return (
     <View style={styles.header}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>{t('providerWorkspace.mobile.kicker')}</Text><Text style={styles.title}>{t('tabs.myJobs')}</Text></View><NotificationBell /></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>{t('providerWorkspace.mobile.kicker')}</Text><Text style={styles.title}>{t('tabs.myJobs')}</Text></View><NotificationBell returnTo="provider-jobs" returnTab={selected} /></View>
       <Text style={styles.subtitle}>
         {t('providerWorkspace.myJobs.subtitle')}
       </Text>

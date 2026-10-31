@@ -26,7 +26,7 @@ function ActivityHeader({
   const { t } = useTranslation();
   return (
     <View style={styles.header}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>{t('activity.eyebrow').toLocaleUpperCase(formatLocale())}</Text><Text style={styles.title}>{t('activity.title')}</Text></View><NotificationBell /></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text style={styles.eyebrow}>{t('activity.eyebrow').toLocaleUpperCase(formatLocale())}</Text><Text style={styles.title}>{t('activity.title')}</Text></View><NotificationBell returnTo="customer-activity" returnTab={selected} /></View>
       <Text style={styles.subtitle}>
         {t('activity.copy')}
       </Text>

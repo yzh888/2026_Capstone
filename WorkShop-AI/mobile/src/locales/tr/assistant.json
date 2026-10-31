@@ -2,13 +2,27 @@
   "page": {
     "eyebrow": "Yerel hizmet yardımı",
     "title": "Yapay Zekâ Asistanı",
-    "newConversation": "Yeni yapay zekâ konuşması",
-    "deleteConversation": "Yapay zekâ konuşmasını sil"
+    "newConversation": "Yeni istek başlat",
+    "deleteConversation": "Konuşmayı sil",
+    "conversations": "Hizmet konuşmaları",
+    "openConversations": "İstekleriniz",
+    "closeConversations": "İsteklerinizi kapat",
+    "actions": "Konuşma işlemleri",
+    "deleteConfirmTitle": "Bu konuşma silinsin mi?",
+    "deleteConfirmBody": "Bu işlem konuşmayı ve mesajlarını sunucularımızdan kalıcı olarak siler. Geri alınamaz.",
+    "deleteConfirm": "Kalıcı olarak sil",
+    "cancel": "İptal",
+    "newChatTitle": "Yeni konuşma",
+    "savedRequest": "Hizmet isteği"
   },
   "recents": {
     "title": "Bu cihazdaki son konuşmalar",
     "notice": "Bu, cihazlar arası eksiksiz bir geçmiş değildir. Burada yalnızca konuşma kimlikleri saklanır.",
-    "conversation": "Konuşma {{id}}"
+    "conversation": "Konuşma {{id}}",
+    "loading": "Son istekler yükleniyor…",
+    "untitled": "Önceki istek {{number}}",
+    "empty": "Son hizmet istekleriniz burada görünecek.",
+    "lastActive": "Son etkinlik {{date}}"
   },
   "card": {
     "option": "Seçenek {{rank}}",
@@ -40,7 +54,12 @@
       "insufficient_evidence": "yetersiz kanıt"
     },
     "caveats": "Uyarılar",
-    "viewDetails": "Ayrıntıları görüntüle"
+    "viewDetails": "Mevcut hizmeti görüntüle",
+    "moreDetails": "Neden bu eşleşme?",
+    "hideDetails": "Eşleşme ayrıntılarını gizle",
+    "category": "Kategori",
+    "reasons": "Bu seçeneğin nedeni",
+    "evidenceAndLimits": "Kanıtlar ve sınırlamalar"
   },
   "evidence": {
     "summary": "İlan güncelliği",
@@ -65,6 +84,7 @@
   "conversation": {
     "ariaLabel": "Yapay zekâ hizmet asistanı",
     "clarification": "Netleştirme sorusu",
+    "quickQuestion": "Kısa bir soru",
     "detailsToConfirm": "Teyit edilecek ayrıntılar: {{fields}}",
     "responseCaveats": "Yanıt uyarıları",
     "noMatchHint": "Gereksinimlerinizi veya konumunuzu değiştirmek için bu konuşmaya devam edebilirsiniz.",
@@ -89,6 +109,7 @@
     "retry": "Aynı isteği yeniden dene",
     "browse": "Hizmetlere kendiniz göz atın",
     "currentRequest": "Mevcut talep: {{description}}",
+    "currentRequestLabel": "Talebiniz",
     "location": "Hizmet konumu (isteğe bağlı)",
     "locationAria": "Asistan hizmet konumu",
     "locationHint": "Seçilen arama konumları, bölge merkezine dayalı yaklaşık konum kullanır.",
@@ -225,6 +246,85 @@
       "insufficient_evidence": "Bu ihtiyacı doğrulamak için kanıt yetersiz: {{need}}"
     }
   },
+  "pricing": {
+    "capabilityTitle": "Yapay zekâ fiyatlandırması",
+    "capabilityLoading": "Fiyatlandırma erişimi kontrol ediliyor…",
+    "retryCapability": "Fiyatlandırma erişimini yeniden kontrol et",
+    "handoffWaiting": "Bu teklif karşılaştırması fiyatlandırma erişimini bekliyor. Normal yapay zekâ konuşmaları yeni bir konuşmadan kullanılabilir.",
+    "quoteDraft": "Aldığım teklif karşılaştırılabilir yerel ilanlardan daha mı yüksek?",
+    "syntheticLabel": "Sentetik fiyatlandırma geliştirme",
+    "pilotLabel": "Onaylı fiyatlandırma pilotu",
+    "syntheticBanner": "Sentetik fiyatlandırma geliştirme — gerçek piyasa kanıtı değildir.",
+    "pilotBanner": "Onaylı fiyatlandırma pilotu — ödenmiş iş fiyatı değil, sağlayıcı ilan referansıdır.",
+    "capability": {
+      "disabled": "Yapay zekâ fiyatlandırması devre dışı. Normal yapay zekâ yardımı kullanılabilir.",
+      "not_admitted": "Bu hesap yapay zekâ fiyatlandırma pilotuna kabul edilmemiştir. Normal yapay zekâ yardımı kullanılabilir.",
+      "incompatible": "Bu uygulama ile mevcut fiyatlandırma sözleşmesi uyumlu değil. Normal yapay zekâ yardımı kullanılabilir.",
+      "request_failed": "Fiyatlandırma erişimi kontrol edilemedi. Normal yapay zekâ yardımı kullanılabilir."
+    },
+    "referenceLabel": "Sağlayıcı ilan fiyatı referansı",
+    "syntheticReference": "Sentetik gösterim — gerçek piyasa kanıtı değildir",
+    "listedReference": "Sağlayıcı ilan referansı — ödenmiş işlerin piyasa ortalaması değildir",
+    "historicalResult": "Kayıtlı geçmiş fiyatlandırma sonucu — güncel fiyat kararı için yetkili değildir.",
+    "balanced": "Sağlayıcılar dengelenerek oluşturulan ilan referansı.",
+    "noReference": "Karşılaştırılabilir sayısal referans bulunmuyor.",
+    "expired": "Bu kayıtlı referansın süresi doldu. Güncel fiyatlar için yeni bir istek gönderin.",
+    "package": "Karşılaştırılabilir paket", "inclusions": "Fiyata dahil olanlar", "categoryLocation": "Kategori ve konum", "contributions": "Katkıda bulunan sağlayıcılar",
+    "unavailable": "Kullanılamıyor", "minorUnits": "{{amount}} alt birim",
+    "sourceSummary": "Kabul edilen kaynak türleri: {{sources}}. Paket kataloğu: {{version}}.",
+    "providerPrice": "Seçilen sağlayıcının ilan fiyatı: yukarıdaki karşılaştırılabilir paket için {{amount}}. Kaynak: {{source}}; onay tarihi {{date}}. Bu, ödenmiş iş fiyatı değil, yayımlanmış ilan fiyatıdır.",
+    "providerUnavailable": "Seçilen sağlayıcının ilanında doğrulanmış kaynak koşullarına uygun güncel ve karşılaştırılabilir fiyat yok.",
+    "confirmationDates": "Sağlayıcı onay tarihleri: {{oldest}} ile {{newest}}.", "cannotCompare": "Bu teklif karşılaştırılamıyor: {{reason}}.",
+    "choosePackage": "Karşılaştırılabilir iş paketini seçin",
+    "noPackage": "Bu hizmet için seçilebilir paket verilmedi. Sağlayıcıdan iş kapsamını, miktarı ve fiyata dahil olanları teyit etmesini isteyip yeni bir karşılaştırma talep edin.",
+    "historyLabel": "Geçmiş ilan gözlemleri", "historyTitle": "Gözlenen fiyat geçmişi", "historyNotice": "Gözlenen sağlayıcı ilan değişiklikleridir; piyasa eğilimi tahmini değildir.",
+    "historyPeriod": "{{start}} ile {{end}}: medyan {{amount}} ({{count}} sağlayıcı profili)", "noHistory": "Yeterince karşılaştırılabilir fiyat geçmişi bulunmuyor.",
+    "noSurcharges": "Gözlenen onay dönemleri hafta sonu, gece, acil durum veya mevsimsel ek ücretleri kanıtlamaz.", "periodTimezone": "Dönem saat dilimi: {{timezone}}.",
+    "demandLabel": "Gönderilen taleplerin sayısı", "demandTitle": "Gözlenen talep", "demandNotice": "Daha sonra iptal edilenler dahil, ilk kez gönderilen talepler; UTC günlük dönemleri.",
+    "observedDays": "{{count}} tam gözlem günü.", "demandPeriod": "{{start}} ile {{end}}: ilk kez gönderilen {{count}} talep.", "noDemand": "Talep gözlemleri kullanılamıyor: {{reason}}.",
+    "forecast": "{{start}} için temel tahmin: {{count}} gönderilmiş talep. Gözlenen geçmiş üzerinde kronolojik test yapılması gerçek dünya tahmin doğruluğunu kanıtlamaz. Fiyata talep kaynaklı ek ücret çıkarımı yapılmaz.",
+    "noForecast": "Sayısal talep tahmini yok: {{reason}}.", "computed": "Hesaplama zamanı {{date}}. Geçmiş sonuçlar güncel teklif değildir.",
+    "values": {
+      "provider_declared": "sağlayıcı beyanı", "independently_verified": "bağımsız olarak incelenmiş", "fixed": "sabit", "rate": "birim fiyat", "starting": "başlangıç",
+      "job": "iş", "hour": "saat", "item": "adet", "square_metre": "metrekare", "labor": "işçilik", "materials": "malzemeler", "tax": "vergi", "travel": "ulaşım",
+      "included": "dahil", "excluded": "hariç", "not_applicable": "uygulanamaz", "unknown": "bilinmiyor", "pending": "beklemede", "verified": "doğrulanmış",
+      "unavailable": "kullanılamıyor", "not_requested": "istenmedi", "insufficient_history": "yetersiz geçmiş", "low_volume": "düşük talep hacmi", "incomplete_period": "eksik dönem",
+      "model_quality_insufficient": "model kalitesi yetersiz", "insufficient_data": "yetersiz veri", "rejected": "reddedildi", "UNKNOWN_QUOTE_TERMS": "teklif koşulları bilinmiyor",
+      "QUOTE_NOT_CURRENT": "teklif güncel değil", "CONTEXT_MISMATCH": "kapsam eşleşmiyor", "REFERENCE_UNAVAILABLE": "referans kullanılamıyor"
+    },
+    "limitations": {
+      "LISTING_REFERENCE_NOT_JOB_QUOTE": "Yayımlanmış ilan fiyatları referanstır; asıl iş için sağlayıcıdan teklif isteyin.",
+      "NOT_PAID_MARKET_DATA": "Bunlar yayımlanmış tekliflerdir; gözlenen, ödenmiş iş fiyatları değildir.",
+      "ELIGIBLE_DATABASE_SUBSET_ONLY": "Bu, tüm yerel piyasayı değil, belirtilen uygun pazar yeri alt kümesini kapsar.",
+      "PROVIDER_PROFILE_COUNT_NOT_STATISTICAL_INDEPENDENCE": "Sağlayıcı sayısı farklı profilleri gösterir; işletmelerin bağımsız sahipliği belirlenmemiştir.",
+      "PROVIDER_BALANCED_STATISTICS": "Her sağlayıcı, karşılaştırılabilir ilanlarının medyanıyla katkıda bulunur.", "COVERAGE_IS_PROVIDER_REPORTED": "Coğrafi uygunluk, sağlayıcının yayımladığı hizmet bölgesi kapsamına dayanır.",
+      "APPROXIMATE_LOCATION": "Karşılaştırma yaklaşık bölge merkezini kullanır.", "GEOGRAPHIC_RECORDS_EXCLUDED": "Coğrafi kapsamı kanıtlanmamış kayıtlar hariç tutulur.",
+      "INCOMPARABLE_RECORDS_EXCLUDED": "Karşılaştırılamadığı bilinen veya geçersiz gözlemler hariç tutulur.", "DISPLAY_ROUNDED_TO_MINOR_UNIT": "Görünen istatistikler en yakın alt birime yuvarlanır; eşit uzaklıktaki değerlerde çift sayı seçilir.",
+      "NO_DEMAND_OR_TIME_ADJUSTMENT": "Talep, zamana bağlı ek ücret veya geçmiş eğilim düzeltmesi dahil değildir.", "SYNTHETIC_DEMONSTRATION_ONLY": "Yalnızca sentetik gösterimdir; bu değerler gerçek piyasa kanıtı değildir."
+    }
+  },
+  "start": {
+    "eyebrow": "Yerel hizmet bulucu",
+    "title": "Size nasıl yardımcı olabilirim?",
+    "subtitle": "İhtiyacınız olan hizmeti anlatın; uygun yerel sağlayıcıları bulmanıza yardımcı olayım.",
+    "tryAsking": "Şunları deneyin",
+    "useExample": "Bu örneği kullan",
+    "orBrowse": "Ya da filtrelerle hizmet bulun",
+    "plumbing": { "label": "Tesisat onarımı", "text": "Mutfak musluğum sızdırıyor ve bir tesisatçıya ihtiyacım var." },
+    "cleaning": { "label": "Temizlik hizmeti bul", "text": "Bir temizlik hizmeti bul" },
+    "electrician": { "label": "Bir elektrikçiye ihtiyacım var", "text": "Bir elektrikçiye ihtiyacım var" },
+    "cooling": { "label": "Klima servisi", "text": "Split klimam düzgün soğutmuyor ve bakıma ihtiyacı var." }
+  },
+  "matches": {
+    "title": "Önerilen eşleşmeler",
+    "browseMore": "Daha fazla hizmete göz at",
+    "aboutResults": "Bu eşleşmeler hakkında",
+    "priceLabel": "Fiyat:",
+    "priceInfo": "Yalnızca referanstır; sağlayıcıdan teklif isteyin.",
+    "listingLabel": "İlanlar:",
+    "listingInfo": "Yapay zekâ eşleşmeleri ilan verilerini kullanır; hizmet kalitesi garanti edilmez.",
+    "coveragePartial": "Bu sefer tüm ilanlar kontrol edilemedi; başka uygun seçenekler olabilir."
+  },
   "mobile": {
     "back": "Geri",
     "subtitle": "Yönlendirici sorularla yerel hizmetleri bulun",
@@ -241,6 +341,17 @@
     "scheduleTimezone": "Hizmet saat dilimi (örneğin Europe/Istanbul)",
     "scheduleHint": "Açık bir hizmet saat dilimi kullanın. Bu alanları düzenlemek mesaj göndermez.",
     "scheduleCheck": "İstenen tarihi ve saati kontrol edin.",
+    "serviceLocation": "Hizmet konumu",
+    "addLocation": "Konum ekle",
+    "useLocation": "Bu konumu kullan",
+    "locationConfirmation": "Bu hizmet konumunu kullan",
+    "addServiceTime": "Hizmet zamanı ekle",
+    "serviceTimeSet": "Hizmet zamanı ayarlandı",
+    "locationAuthority": {
+      "unconfirmed": "Konum henüz asistan tarafından doğrulanmadı",
+      "pending": "Konum doğrulaması bekliyor",
+      "active": "Doğrulanmış konum etkin"
+    },
     "inputCounter": "{{label}} · {{count}}",
     "placeholder": "Hizmet ihtiyacınızı anlatın…",
     "referencePrice": "Referans fiyat: {{price}} — teklif isteyin",

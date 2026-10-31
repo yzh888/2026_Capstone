@@ -151,7 +151,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
             </Text>
             <Text style={styles.subtitle}>{t('search.mobileHome.subtitle')}</Text>
           </View>
-          <NotificationBell />
+          <NotificationBell returnTo="customer-home" />
         </View>
 
         <Pressable

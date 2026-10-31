@@ -41,6 +41,6 @@ it('retries an ordinary error and renders the normal empty state',async()=>{
 });
 it('returns all ordinary conditions to Search Home and opens details with the correct IDs',async()=>{
  mockParams={q:'Cleaning',location:'Sydney',lat:'-33',lng:'151',radiusKm:'20',availableOn:'2030-01-10',availableTime:'09:00',sort:'price_asc',page:'2'};await render(tree());
- await fireEvent.press(screen.getByLabelText('View Fresh by Business'));expect(router.push).toHaveBeenLastCalledWith({pathname:'/provider-service',params:{providerId:'provider',serviceId:'Fresh'}});
+ await fireEvent.press(screen.getByLabelText('View Fresh by Business'));const detailRoute=(router.push as jest.Mock).mock.calls.at(-1)?.[0];expect(detailRoute).toEqual({pathname:'/provider-service',params:expect.objectContaining({providerId:'provider',serviceId:'Fresh',fromSearchResults:'1'})});expect(JSON.parse(detailRoute.params.searchReturnParams)).toEqual(expect.objectContaining(mockParams));
  await fireEvent.press(screen.getByLabelText('Back to search'));expect(router.navigate).toHaveBeenLastCalledWith({pathname:'/search',params:expect.objectContaining(mockParams)});
 });
