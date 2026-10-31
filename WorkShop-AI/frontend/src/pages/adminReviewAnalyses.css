@@ -1,0 +1,6 @@
+.admin-ai-review { padding: 1rem 0; border-top: 1px solid var(--border, #dce3e8); }
+.admin-ai-review-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-ai-review-id { font-size: .85rem; overflow-wrap: anywhere; }
+.admin-ai-analysis { margin-top: 1rem; padding: 1rem; background: var(--surface, #f5f7fa); border-radius: .5rem; overflow-wrap: anywhere; }
+.admin-ai-analysis h4 { margin-bottom: .5rem; }
+.admin-ai-pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
