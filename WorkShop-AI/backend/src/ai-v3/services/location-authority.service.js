@@ -83,10 +83,11 @@ function unparsedDestination(quote) {
     || toPlacePattern.test(withoutTime)
     || /\b(?:near|opposite)\b/iu.test(withoutLocalDetail);
 }
-function language(body, activeScope = false) {
+function language(body, activeScope = false, observer = null) {
   const items = clauses(body), destinations = [], positions = [], continuations = [];
   const ordinary = [];
   let uncertain = false, withdrawal = false, continuationNeedsScope = false;
+  const diagnosticRules = new Set();
   for (const quote of items) {
     // This bounded question refers to existing authority; it supplies no place.
     // With no active location, the normal structured/clarification flow applies.
@@ -122,15 +123,16 @@ function language(body, activeScope = false) {
       || movePattern.test(quote)
       || /\b(?:service|repair|plumber|electrician|provider|technician|job)\b.*\b(?:in|at)\b/iu.test(quote)
       || /\b(?:location|address|destination)\b/iu.test(quote)) {
-      if (!temporal) uncertain = true;
+      if (!temporal) { uncertain = true; diagnosticRules.add('UNRECOGNIZED_LOCATION_INSTRUCTION'); }
     } else if (boundedContinuation(quote) && !activeScope) continuationNeedsScope = true;
-    else if (!ordinaryRequirement(quote, activeScope)) uncertain = true;
-    if (unparsedDestination(quote)) uncertain = true;
+    else if (!ordinaryRequirement(quote, activeScope)) { uncertain = true; diagnosticRules.add('UNRECOGNIZED_CLAUSE'); }
+    if (unparsedDestination(quote)) { uncertain = true; diagnosticRules.add('UNPARSED_DESTINATION'); }
     ordinary.push(quote);
   }
   // A continuation supplies no authority. A separate explicit service/place
   // declaration may still stage proof through the existing resolver/binder.
-  if (continuationNeedsScope && !destinations.length && !(positions.length && items.some(purpose))) uncertain = true;
+  if (continuationNeedsScope && !destinations.length && !(positions.length && items.some(purpose))) { uncertain = true; diagnosticRules.add('CONTINUATION_WITHOUT_AUTHORITY'); }
+  try { if (typeof observer === 'function') observer({uncertain,withdrawal,rule_codes:[...diagnosticRules]}); } catch { /* Diagnostics cannot affect parsing. */ }
   return { destinations, positions, continuations, uncertain, withdrawal,
     purpose: items.some(purpose), ordinary };
 }
@@ -155,18 +157,19 @@ async function linkedAnswer(state, turn, conversationId, client, questionId = nu
   return !(await client.query("SELECT id FROM ai_messages WHERE conversation_id=$1 AND sequence_no>$2 AND sequence_no<$3 LIMIT 1",
     [conversationId, row.sequence_no, turn.sequence_no])).rows.length;
 }
-async function prepareLocationAuthority(original, turn, { catalog, client, conversationId }) {
+async function prepareLocationAuthority(original, turn, { catalog, client, conversationId, observer = null }) {
   const state = taskStateSchema.parse(original), previous = state.metadata.location_authority;
-  const active = hasActiveLocationAuthority(state), parsed = language(turn.body, active);
+  const notify = info => { try { if (typeof observer === 'function') observer(info); } catch { /* Diagnostics only. */ } };
+  const active = hasActiveLocationAuthority(state), parsed = language(turn.body, active, notify);
   // Unknown clauses fail closed. Even recognized requirement grammar cannot
   // hide an unparsed catalogue destination. This query grants no authority and
   // never reads private addresses.
   if (!parsed.uncertain && parsed.ordinary.length
-    && await catalog.publicPlaceMentionExists(parsed.ordinary.join(' '), client)) parsed.uncertain = true;
+    && await catalog.publicPlaceMentionExists(parsed.ordinary.join(' '), client)) { parsed.uncertain = true; notify({uncertain:true,withdrawal:parsed.withdrawal,rule_codes:['CATALOGUE_PUBLIC_PLACE_MENTION']}); }
   const selected = turn.structured_content?.context?.location;
   // Fixed whole-message confirmations of the form selection sent in this same turn.
   // The phrase alone (without a selection) grants nothing; see docs/ai-v3-api.md.
-  if (selected && formConfirmation.test(turn.body.trim())) parsed.uncertain = false;
+  if (selected && formConfirmation.test(turn.body.trim())) { parsed.uncertain = false; notify({uncertain:false,withdrawal:parsed.withdrawal,rule_codes:['CURRENT_STRUCTURED_FORM_CONFIRMATION_OVERRIDE']}); }
   const currentId = state.metadata.location?.source_id;
   const sameSelected = selected && (currentId ? selected.location_id === currentId
     : selected.latitude === state.metadata.location?.latitude && selected.longitude === state.metadata.location?.longitude);

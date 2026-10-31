@@ -79,6 +79,10 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
     emit('turn_started', trace);
     try {
       current = await context();
+      if (typeof current.turn?.client_request_id === 'string'
+        && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(current.turn.client_request_id)) {
+        trace.client_request_id = current.turn.client_request_id;
+      }
       // Confirm a staged form location through the normal binder and trusted
       // validator, instead of waiting for the model to choose current_form.
       // If validation rejects it, nothing is written, the location stays pending,
@@ -268,6 +272,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
             if(!['recommendations','no_match'].includes(decision.status))decision=decisionSchema.parse({status:decision.status,clarification:decision.clarification});
           }
         } catch {
+          emit('terminal_decision_rejected',{...trace,decision_branch:pricingEnabled?'pricing_enhanced':'native',code:'DECISION_STRUCTURE_INVALID'});
           if (capability.requiresSplitToolAndTerminalMode) stop('INVALID_MODEL_DECISION');
           if (repairs++ >= 1) stop('INVALID_MODEL_DECISION');
           input.push({role:'user',content:JSON.stringify({type:'decision_repair',issues:[{code:'DECISION_STRUCTURE_INVALID',path:[]}]})});
@@ -275,6 +280,13 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           mode='terminal';
           continue;
         }
+        // Only validated selectors/caveats, never hidden reasoning or a guessed
+        // refusal reason. The unavailable branch has no reason field today.
+        emit('terminal_decision_received',{...trace,decision_branch:pricingEnabled?'pricing_enhanced':'native',
+          decision_source:'model_terminal',terminal_status:decision.status,
+          clarification_missing_fields:decision.clarification?.missing_fields??[],
+          selected_service_ids:decision.recommendations?.map(selection=>selection.service_id)??[],
+          public_reason_codes:[...new Set(decision.recommendations?.flatMap(selection=>selection.caveat_codes)??[])]});
         // Do not publish the already-answerable location question in place of the
         // offered correction. The model still chooses its proposal/tools; declining
         // that correction fails safely rather than claiming the location is missing.
@@ -362,7 +374,8 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
         metadata.duration_ms = Date.now()-started;
         await onMetadata(metadata); check();
         if (decision.status==='clarification') emit('clarification_requested',trace);
-        emit('turn_completed',{...trace,duration_ms:metadata.duration_ms});
+        emit('turn_completed',{...trace,duration_ms:metadata.duration_ms,terminal_status:decision.status,
+          decision_branch:pricingEnabled?'pricing_enhanced':'native'});
         return { decision, grounded, state:current.state, metadata };
       }
     } catch (error) {
