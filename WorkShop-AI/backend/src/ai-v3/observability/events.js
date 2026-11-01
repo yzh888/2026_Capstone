@@ -5,7 +5,8 @@ const names = ['turn_started', 'response_completed', 'tool_started', 'tool_compl
   'clarification_requested', 'turn_completed', 'turn_failed', 'semantic_proposal_failed', 'clarification_repair_requested',
   'recommendation_decision_received','recommendation_grounding_started','recommendation_grounding_failed',
   'recommendation_repair_requested','recommendation_grounding_completed','recommendation_returned','no_match_replan_requested',
-  'recommendation_replan_requested','terminal_decision_received','terminal_decision_rejected','location_parser_observed'];
+  'recommendation_replan_requested','terminal_decision_received','terminal_decision_rejected','location_parser_observed',
+  'unavailable_policy_rejected','unavailable_policy_repair_requested','unavailable_policy_accepted'];
 const metadataSchema = z.object({
   conversation_id: z.string().uuid(), turn_id: z.string().uuid(),
   client_request_id: z.string().uuid().optional(),
@@ -18,6 +19,8 @@ const metadataSchema = z.object({
   clarification_missing_fields: z.array(z.enum(taskFields)).max(20).optional(),
   selected_service_ids: z.array(z.string().uuid()).max(5).optional(),
   public_reason_codes: z.array(z.enum(require('../schemas/recommendation-decision.schema').caveatCodes)).max(10).optional(),
+  unavailable_reason_code:z.enum(['RETRIEVAL_FAILED','EVIDENCE_VALIDATION_FAILED','INVESTIGATION_LIMIT_REACHED','DECISION_FORMAT_FAILED']).optional(),
+  unavailable_reason_verified:z.boolean().optional(),
   uncertain:z.boolean().optional(),withdrawal:z.boolean().optional(),
   rule_codes:z.array(z.enum(['UNRECOGNIZED_LOCATION_INSTRUCTION','UNRECOGNIZED_CLAUSE','UNPARSED_DESTINATION',
     'CONTINUATION_WITHOUT_AUTHORITY','CATALOGUE_PUBLIC_PLACE_MENTION','CURRENT_STRUCTURED_FORM_CONFIRMATION_OVERRIDE'])).max(6).optional(),

@@ -12,6 +12,7 @@ const { recommendationDecisionSchema, PHASE4_DECISION_VERSION } = require('../sc
 const { isPricingIntegration } = require('../services/pricing-runtime-integration');
 const { pricingDecisionSchema } = require('../schemas/pricing-decision.schema');
 const { taskFields } = require('../schemas/task-state.schema');
+const { isUnavailablePolicy } = require('../services/unavailable-policy.service');
 
 const FORM_LOCATION_CALL_ID = 'server_form_location';
 // The server rules staged this turn's form location as not conflicting with the text.
@@ -44,21 +45,25 @@ function suppliedPreferenceDetails(task,state,text){
   return changed.length>0&&changed.every(n=>n.importance==='preference'&&typeof n.description==='string'&&n.description.trim().length>0&&text.includes(n.description));
 }
 
-function createReasoningLoop({ client, dispatcher, getContext, validateDecision, config, emit = () => {}, pricingIntegration }) {
+function createReasoningLoop({ client, dispatcher, getContext, validateDecision, config, emit = () => {}, pricingIntegration, unavailablePolicy }) {
   config = assertAiV3RuntimeConfig(config);
   const capability = PROVIDER_CAPABILITIES[config.provider];
   const legacyTools = nativeTools(), legacyOutputSchema = responsesSchema(recommendationDecisionSchema);
   const pricing = isPricingIntegration(pricingIntegration) ? pricingIntegration : null;
+  const policy = !capability.requiresSplitToolAndTerminalMode&&isUnavailablePolicy(unavailablePolicy) ? unavailablePolicy : null;
   return async function runTurn({ scope, deadline, signal, onMetadata = async () => {}, pricingRequest = null }) {
     const pricingEnabled = Boolean(pricing && pricingRequest);
     const pricingRuntime = {deadline_at:deadline.toISOString(),signal};
     const tools = pricingEnabled ? [...legacyTools,pricing.nativeTool()] : legacyTools;
-    const outputSchema = pricingEnabled ? pricing.outputSchema() : legacyOutputSchema;
-    const instructions = pricingEnabled ? pricing.instructionsFor(systemInstructions) : systemInstructions;
-    const promptVersion = pricingEnabled ? 'ai-v3-pricing-prompt-v1a' : AI_V3_PROMPT_VERSION;
-    const decisionVersion = pricingEnabled ? 'ai-v3-pricing-decision-v1a' : PHASE4_DECISION_VERSION;
+    const baseSchema = pricingEnabled ? pricing.outputSchema() : legacyOutputSchema;
+    const baseInstructions = pricingEnabled ? pricing.instructionsFor(systemInstructions) : systemInstructions;
+    const outputSchema = policy ? policy.outputSchema(baseSchema,pricingEnabled) : baseSchema;
+    const instructions = policy ? policy.instructionsFor(baseInstructions) : baseInstructions;
+    const promptVersion = (pricingEnabled ? 'ai-v3-pricing-prompt-v1a' : AI_V3_PROMPT_VERSION)+(policy?'-'+policy.version:'');
+    const decisionVersion = (pricingEnabled ? 'ai-v3-pricing-decision-v1a' : PHASE4_DECISION_VERSION)+(policy?'-'+policy.version:'');
     const started = Date.now(), input = [], seenIds = new Set(), repeated = new Map();
     let rounds = 0, calls = 0, repairs = 0, factualReplans = 0, unchangedUpdates = 0, multiCallCorrections = 0;
+    let structureFailures = 0;const groundingIssues = [];
     let mode = 'tool';
     let semanticRepairPending = false, semanticRepairUsed = false, clarificationRepairUsed = false;
     let suppliedNeedsRejected = false;
@@ -260,10 +265,11 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           mode = 'terminal';
           continue;
         }
-        let decision, grounded, rawDecision;
+        let decision, grounded, rawDecision, unavailableReason = null;
         try {
           const parsed=JSON.parse(texts.join(''));
-          const raw=rawDecision=pricingEnabled ? pricing.parseTerminal(parsed) : parsed;
+          const projected=policy?policy.extract(parsed,pricingEnabled):{terminal:parsed,reason:null};unavailableReason=projected.reason;
+          const raw=rawDecision=pricingEnabled ? pricing.parseTerminal(projected.terminal) : projected.terminal;
           // Historical Phase 3 mocked/recorded decisions remain accepted only for
           // their original statuses, with no new selection/citation authority.
           if(pricingEnabled&&raw.status==='pricing_analysis')decision=pricingDecisionSchema.parse(raw);
@@ -271,7 +277,9 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
             decision=raw.recommendations===undefined?decisionSchema.parse(raw):recommendationDecisionSchema.parse(raw);
             if(!['recommendations','no_match'].includes(decision.status))decision=decisionSchema.parse({status:decision.status,clarification:decision.clarification});
           }
+          if(policy&&decision.status!=='unavailable'&&unavailableReason!==null)throw new Error('Unexpected unavailable reason.');
         } catch {
+          structureFailures++;
           emit('terminal_decision_rejected',{...trace,decision_branch:pricingEnabled?'pricing_enhanced':'native',code:'DECISION_STRUCTURE_INVALID'});
           if (capability.requiresSplitToolAndTerminalMode) stop('INVALID_MODEL_DECISION');
           if (repairs++ >= 1) stop('INVALID_MODEL_DECISION');
@@ -286,7 +294,20 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           decision_source:'model_terminal',terminal_status:decision.status,
           clarification_missing_fields:decision.clarification?.missing_fields??[],
           selected_service_ids:decision.recommendations?.map(selection=>selection.service_id)??[],
-          public_reason_codes:[...new Set(decision.recommendations?.flatMap(selection=>selection.caveat_codes)??[])]});
+          public_reason_codes:[...new Set(decision.recommendations?.flatMap(selection=>selection.caveat_codes)??[])],
+          ...(unavailableReason?{unavailable_reason_code:unavailableReason}:{})});
+        if(policy&&decision.status==='unavailable'){
+          const assessment=await policy.assess(unavailableReason,{scope:{...scope,task_revision:current.state.metadata.revision},structureFailures,
+            groundingIssues,repairsUsed:repairs,toolBudgetExhausted:rounds>=config.maxToolRounds||calls>=Math.min(20,config.maxToolCalls)});check();
+          if(!assessment.supported){
+            emit('unavailable_policy_rejected',{...trace,code:assessment.code,...(unavailableReason?{unavailable_reason_code:unavailableReason}:{})});
+            if(repairs++>=1)stop('UNAVAILABLE_REASON_NOT_VERIFIED');
+            input.push({role:'user',content:JSON.stringify({type:'decision_repair',issues:[{code:assessment.code,path:['unavailable_reason']}],
+              instruction:'The claimed unavailable reason is not supported by current server evidence. Use the same strict terminal schema and current observations to reconsider any truthful allowed terminal. No additional tools or guaranteed recommendation; do not invent failure evidence.'})});
+            emit('unavailable_policy_repair_requested',trace);mode='terminal';continue;
+          }
+          emit('unavailable_policy_accepted',{...trace,unavailable_reason_code:assessment.reason,unavailable_reason_verified:true});
+        }
         // Do not publish the already-answerable location question in place of the
         // offered correction. The model still chooses its proposal/tools; declining
         // that correction fails safely rather than claiming the location is missing.
@@ -336,6 +357,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
               candidate_count:grounded.candidateCount,search_complete:grounded.searchComplete});
           }catch(error){
             check();
+            if(Array.isArray(error.issues))groundingIssues.push(...error.issues.slice(0,20));
             emit('recommendation_grounding_failed',{...trace,code:'RECOMMENDATION_GROUNDING_FAILED'});
             if(decision.status==='recommendations'&&error instanceof AppError&&error.code==='RECOMMENDATION_GROUNDING_FAILED'
               &&error.issues?.length>0&&error.issues.every(issue=>issue.code==='AVAILABILITY_EVIDENCE_REQUIRED'
