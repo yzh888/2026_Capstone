@@ -1,11 +1,17 @@
 const {randomUUID}=require('node:crypto');
 const {serviceFacts,providerFacts}=require('../src/ai-v3/tools/search-providers');
-const {taskFields}=require('../src/ai-v3/schemas/task-state.schema');
+const {taskFields,taskStateSchema}=require('../src/ai-v3/schemas/task-state.schema');
 const {validateToolResult}=require('../src/ai-v3/schemas/tool-results.schemas');
 const {publicResponseSchema}=require('../src/ai-v3/schemas/public-response.schema');
 const {recommendationDecisionSchema}=require('../src/ai-v3/schemas/recommendation-decision.schema');
 const {validateGrounding}=require('../src/ai-v3/services/grounding.service');
 const {mapResponse}=require('../src/ai-v3/services/response-mapper');
+const {initialTaskState}=require('../src/ai-v3/orchestration/conversation-state');
+const {bindModelTask}=require('../src/ai-v3/tools/bind-model-task');
+const {updateTaskState}=require('../src/ai-v3/tools/update-task-state');
+const {registry}=require('../src/ai-v3/tools/registry');
+const {requireRetrievalState}=require('../src/ai-v3/services/eligibility.service');
+const {LEGACY_EVIDENCE_SQL}=require('../src/ai-v3/repositories/tool-event.repository');
 
 // Synthetic owned ledger and current rows: real tool validators, grounding and
 // mapper run here. No database, model, provider, or HTTP client is instantiated.
@@ -69,7 +75,7 @@ function fixture(template=null,ownedScope=null){
 }
 
 
-const {createUnavailablePolicy}=require('../src/ai-v3/services/unavailable-policy.service');
+const {createUnavailablePolicy,createOwnedUnavailablePolicy}=require('../src/ai-v3/services/unavailable-policy.service');
 const {createReasoningLoop}=require('../src/ai-v3/orchestration/reasoning-loop');
 const {getAiV3RuntimeConfig}=require('../src/ai-v3/config/env');
 const wrapped=decision=>({status:'completed',output:[{type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(decision)}]}]});
@@ -99,4 +105,270 @@ test('policy repair cannot bypass missing Details Grounding or obtain a second b
   client:{createResponse:async r=>{requests.push(r);return wrapped(requests.length===1?unavailable:{...f.decision,unavailable_reason:null});}},validateDecision:d=>validateGrounding(d,f.input)});
  await expect(run({scope:f.input.scope,deadline:new Date(Date.now()+30000),signal:new AbortController().signal})).rejects.toMatchObject({code:'RECOMMENDATION_GROUNDING_FAILED'});
  expect(requests).toHaveLength(2);
+});
+
+const toolResponse = (name, id, args) => ({
+  status: 'completed',
+  output: [{
+    type: 'function_call',
+    name,
+    call_id: id,
+    status: 'completed',
+    arguments: JSON.stringify(args),
+  }],
+});
+
+test('old revision Grounding errors cannot justify unavailable after a trusted task update', async () => {
+  const ownerScope = {
+    user_id: randomUUID(),
+    conversation_id: randomUUID(),
+    turn_id: randomUUID(),
+  };
+  const oldMessageId = randomUUID();
+  const categoryId = randomUUID();
+  const locationId = randomUUID();
+  let state = initialTaskState();
+  Object.assign(state, {
+    problem_description: 'Repair my faucet',
+    category_ids: [categoryId],
+    location_ref: 'synthetic-location',
+    needs: [{ id: 'faucet', description: 'Repair my faucet', importance: 'preference' }],
+    require_schedule_overlap: true,
+  });
+  Object.assign(state.metadata.field_status, {
+    problem_description: 'inferred',
+    category_ids: 'user_confirmed',
+    location_ref: 'user_confirmed',
+    needs: 'inferred',
+    require_schedule_overlap: 'user_confirmed',
+  });
+  state.metadata.location = {
+    ref: 'synthetic-location',
+    source: 'database_location',
+    precision: 'area_centre',
+    source_id: locationId,
+    latitude: 0,
+    longitude: 0,
+    country_code: 'TR',
+    city: 'Test city',
+    district: null,
+  };
+  state.metadata.location_authority = {
+    status: 'active',
+    revision: 1,
+    source_message_id: oldMessageId,
+    source_sequence_no: 1,
+    quotes: ['Service at Test city'],
+    kind: 'structured',
+    target_location_id: locationId,
+    active_ref: 'synthetic-location',
+    clarification_message_id: null,
+  };
+  state.source_refs = [
+    { field: 'location_ref', message_id: oldMessageId, quote: 'Service at Test city' },
+    {
+      field: 'require_schedule_overlap',
+      message_id: oldMessageId,
+      quote: 'Require published schedule overlap',
+    },
+    { field: 'category_ids', message_id: oldMessageId, quote: 'Repair my faucet' },
+    { field: 'needs', message_id: oldMessageId, quote: 'Repair my faucet' },
+  ];
+  state = taskStateSchema.parse(state);
+
+  const currentMessage = {
+    id: ownerScope.turn_id,
+    role: 'user',
+    body: 'Schedule overlap is optional',
+    sequence_no: 2,
+    structured_content: { context: null },
+  };
+  const oldMessage = {
+    id: oldMessageId,
+    role: 'user',
+    body: 'Repair my faucet. Require published schedule overlap. Service at Test city',
+    sequence_no: 1,
+    structured_content: {
+      context: { category_id: categoryId, location: { location_id: locationId } },
+    },
+  };
+  const messages = [currentMessage, oldMessage];
+  const events = [];
+  const requests = [];
+  const scopes = [];
+  const groundingFailures = [];
+  const updates = [];
+  const client = {
+    query: jest.fn(async (sql, args) => {
+      if (sql.includes('FROM users')) {
+        return { rows: [{ id: ownerScope.user_id, account_status: 'active', roles: ['customer'] }] };
+      }
+      if (sql.includes('FROM ai_conversations c JOIN ai_messages m')) {
+        expect(args).toEqual([ownerScope.conversation_id, ownerScope.user_id, ownerScope.turn_id]);
+        return { rows: [{ task_snapshot: state }] };
+      }
+      if (sql === LEGACY_EVIDENCE_SQL) {
+        expect(args).toEqual([ownerScope.conversation_id, ownerScope.turn_id, ownerScope.user_id]);
+        scopes.push({ ...ownerScope, task_revision: state.metadata.revision });
+        return { rows: [] };
+      }
+      if (sql.includes('FROM ai_messages') && sql.includes('id=$2')) {
+        return { rows: messages.filter(message => message.id === args[1]) };
+      }
+      if (sql.includes('FROM ai_messages')) {
+        return { rows: messages };
+      }
+      throw new Error('Unexpected synthetic query');
+    }),
+  };
+  const policy = createOwnedUnavailablePolicy({ transaction: work => work(client) });
+  let evidence = fixture(state, { ...ownerScope, task_revision: 0 });
+  let updatedEvidence = null;
+  const proposal = Object.fromEntries(taskFields.map(field => {
+    const value = state[field];
+    return [field, Array.isArray(value) ? [] : typeof value === 'boolean' ? false : null];
+  }));
+  delete proposal.location_ref;
+  proposal.location_selection = null;
+  const config = getAiV3RuntimeConfig({
+    AI_V3_ENABLED: 'true',
+    AI_V3_MODEL: 'gpt-6-luna',
+    AI_V3_API_KEY: 'unused-scripted',
+    AI_V3_REFERENCE_SECRET: 'ab'.repeat(32),
+  });
+  const run = createReasoningLoop({
+    config,
+    unavailablePolicy: policy,
+    getContext: async () => ({ state, turn: currentMessage, modelContext: {} }),
+    client: {
+      createResponse: async request => {
+        requests.push(request);
+        switch (requests.length) {
+          case 1:
+            return wrapped({ ...evidence.decision, unavailable_reason: null });
+          case 2:
+            return toolResponse('update_task_state', 'relax_overlap', { task: proposal });
+          case 3:
+            return toolResponse('search_providers', 'fresh_search', {
+              category_ids: [categoryId],
+              query_text: null,
+            });
+          case 4:
+            return toolResponse('get_provider_details', 'fresh_details', {
+              provider_ids: [updatedEvidence.row.provider_id],
+              service_ids: [updatedEvidence.row.service_id],
+            });
+          case 5:
+            return wrapped({
+              status: 'unavailable',
+              clarification: null,
+              recommendations: [],
+              unavailable_reason: 'EVIDENCE_VALIDATION_FAILED',
+            });
+          case 6:
+            return wrapped({ ...updatedEvidence.decision, unavailable_reason: null });
+          default:
+            throw new Error('Unexpected extra model attempt');
+        }
+      },
+    },
+    dispatcher: {
+      dispatch: async (name, args, scope) => {
+        registry[name].modelArguments.parse(args);
+        if (name === 'search_providers' || name === 'get_provider_details') {
+          await requireRetrievalState(state, args, {
+            state,
+            scope,
+            turn: currentMessage,
+            client,
+            catalog: { activeCategories: async () => [{ id: categoryId }] },
+          });
+        }
+        if (name === 'update_task_state') {
+          const ctx = {
+            state,
+            scope,
+            turn: currentMessage,
+            client,
+            catalog: { activeCategories: async () => [{ id: categoryId }] },
+            ledger: evidence.input.ledger,
+            locationService: {
+              resolveReference: async () => ({
+                ...state.metadata.location,
+                source_updated_at: '2035-01-01T00:00:00.000Z',
+              }),
+            },
+            checkDeadline: () => {},
+            fail: code => { throw new Error(code); },
+          };
+          const bound = await bindModelTask(args.task, ctx);
+          registry[name].arguments.parse(bound);
+          const result = await updateTaskState(bound, ctx);
+          expect(result.data.accepted).toBe(true);
+          expect(result.workingState.require_schedule_overlap).toBe(false);
+          state = result.workingState;
+          updates.push({
+            revision: state.metadata.revision,
+            require_schedule_overlap: state.require_schedule_overlap,
+          });
+          updatedEvidence = fixture(state, { ...ownerScope, task_revision: 1 });
+          return {
+            tool_event_id: randomUUID(),
+            tool_name: name,
+            tool_version: 'ai-v3-tools-v1',
+            status: 'ok',
+            task_revision: scope.task_revision,
+            observed_at: '2035-01-01T00:00:00.000Z',
+            expires_at: '2035-01-01T00:05:00.000Z',
+            data: result.data,
+            evidence: [],
+            error: null,
+          };
+        }
+        if (name === 'search_providers') {
+          return updatedEvidence.input.ledger.results.find(result => result.tool_name === name);
+        }
+        if (name === 'get_provider_details') {
+          evidence = updatedEvidence;
+          return updatedEvidence.input.ledger.results.find(result => result.tool_name === name);
+        }
+        throw new Error('Unexpected tool');
+      },
+    },
+    validateDecision: async (decision, scope) => {
+      try {
+        await requireRetrievalState(state, {}, {
+          state,
+          scope,
+          turn: currentMessage,
+          client,
+          catalog: { activeCategories: async () => [{ id: categoryId }] },
+        });
+        return validateGrounding(decision, evidence.input);
+      } catch (error) {
+        groundingFailures.push({
+          revision: scope.task_revision,
+          codes: error.issues?.map(issue => issue.code),
+        });
+        throw error;
+      }
+    },
+    emit: (name, data) => events.push({ name, data }),
+  });
+  const output = await run({
+    scope: ownerScope,
+    deadline: new Date(Date.now() + 30000),
+    signal: new AbortController().signal,
+  });
+  expect(groundingFailures).toEqual([{ revision: 0, codes: ['AVAILABILITY_EVIDENCE_REQUIRED'] }]);
+  expect(updates).toEqual([{ revision: 1, require_schedule_overlap: false }]);
+  expect(validateGrounding(updatedEvidence.decision, updatedEvidence.input).selected).toHaveLength(1);
+  expect(scopes).toEqual([{ ...ownerScope, task_revision: 1 }]);
+  expect(output.decision.status).toBe('recommendations');
+  expect(requests).toHaveLength(6);
+  expect(requests[5].mode).toBe('terminal');
+  expect(requests[5].tools).toBeUndefined();
+  expect(events.filter(event => event.name === 'unavailable_policy_accepted')).toHaveLength(0);
+  expect(events.filter(event => event.name === 'unavailable_policy_rejected')).toHaveLength(1);
+  expect(events.filter(event => event.name === 'unavailable_policy_repair_requested')).toHaveLength(1);
 });
