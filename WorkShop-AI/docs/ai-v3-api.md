@@ -1087,3 +1087,16 @@ Safe event no_match_replan_requested carries bounded metadata only. The strict
 selection/card schema, current facts, citations, hydration, model array order,
 caveats and final atomic revalidation are unchanged. See repository-root
 AI_V3_PHASE4_SEARCH_SEMANTICS_REMEDIATION.md for offline/live results.
+
+
+## Opt-in unavailable decision policy v1
+
+AI_V3_UNAVAILABLE_POLICY_ENABLED defaults to false. A deployment owner may set it to true for the existing non-split OpenAI Native and Pricing Enhanced runtimes after Backend review. Standard startup constructs the policy with the same Backend transaction owner and a fixed owned-evidence reader; HTTP input cannot provide policy configuration or failure evidence. Split-mode providers ignore this flag and retain their existing schema/repair behavior. No deployment is enabled by this source change.
+
+When enabled, the internal model decision schema requires nullable unavailable_reason on every terminal branch. Non-unavailable statuses require null. Allowed causes are RETRIEVAL_FAILED (current owned Search/Details operational failure), EVIDENCE_VALIDATION_FAILED (real current Grounding rejection), INVESTIGATION_LIMIT_REACHED (actual tool budget reached), and DECISION_FORMAT_FAILED (actual structure repair already consumed). A model claim alone cannot authorize abstention. Invalid arguments or foreign/stale evidence do not establish an operational failure.
+
+Unsupported unavailable is rejected and may consume the single existing shared Schema/Grounding Decision Repair. Repair is terminal-only, grants no new tools, tokens or deadline, and must pass the original complete Schema, Grounding and final transaction checks. Repeated unsupported abstention fails safely without recommendations. It is never rewritten into recommendations/no_match. Retrieval failures establish an operational fact, not global provider absence or model motivation.
+
+Persisted execution_metadata and safe operational events gain the effective prompt/decision unavailable-policy-v1 suffix only on enabled supported runtimes. Native public prompt metadata also carries the suffix. Pricing public metadata retains its existing strict presentation-contract identifiers for client compatibility; use execution_metadata/events to identify the effective policy prompt. The nullable reason is removed before original terminal parsing and is not added to the public HTTP DTO; existing conversation history remains readable. The feature does not modify model ID, base geographic instructions, Location Authority, Quote ownership or Pricing admission. Turn failures retain the existing public AI_V3_UNAVAILABLE mapping; internal policy codes appear only in allowlisted operational events.
+
+Rollback: set the flag to false and restart only the authorized Backend through the deployment process. No migration or data rewrite is required. Existing completed messages remain immutable historical results. Keep the flag off until deployment owners approve policy semantics and validate rollout. Prior real Edge Native and Pricing successes never triggered Policy Rejection/Repair, so real Hosted recovery remains NOT VERIFIED; deterministic tests do not establish model reliability improvement.

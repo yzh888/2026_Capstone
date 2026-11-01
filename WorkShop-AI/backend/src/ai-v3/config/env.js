@@ -26,6 +26,7 @@ const runtimeSchema = z.object({
   AI_V3_MODEL: modelIdSchema,
   AI_V3_BASE_URL: z.string().max(200).optional(),
   AI_V3_REASONING_EFFORT: reasoningEffortSchema.default('medium'),
+  AI_V3_UNAVAILABLE_POLICY_ENABLED: z.enum(['true','false']).default('false'),
   AI_V3_TIMEOUT_MS: z.coerce.number().int().min(1000).max(45000).default(45000),
   AI_V3_MAX_TOOL_ROUNDS: z.coerce.number().int().min(1).max(12).default(8),
   AI_V3_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(20).default(20),
@@ -39,6 +40,7 @@ const internalRuntimeSchema = z.object({
   enabled: z.literal(true), valid: z.literal(true),
   provider: providerIdSchema.default('openai'),
   model: modelIdSchema, reasoningEffort: reasoningEffortSchema,
+  unavailablePolicyEnabled: z.boolean().default(false),
   apiKey: credentialSchema, baseURL: z.string().max(200),
   timeoutMs: runtimeSchema.shape.AI_V3_TIMEOUT_MS,
   maxToolRounds: runtimeSchema.shape.AI_V3_MAX_TOOL_ROUNDS,
@@ -81,7 +83,8 @@ function getAiV3RuntimeConfig(values = process.env) {
       apiKey: credentialSchema.parse(values[capability.credentialEnv]), model: v.AI_V3_MODEL,
       baseURL: capability.baseUrl, reasoningEffort: v.AI_V3_REASONING_EFFORT, timeoutMs: v.AI_V3_TIMEOUT_MS,
       maxToolRounds: v.AI_V3_MAX_TOOL_ROUNDS, maxToolCalls: v.AI_V3_MAX_TOOL_CALLS,
-      maxOutputTokens: v.AI_V3_MAX_OUTPUT_TOKENS, referenceSecret }, values);
+      maxOutputTokens: v.AI_V3_MAX_OUTPUT_TOKENS, referenceSecret,
+      unavailablePolicyEnabled:v.AI_V3_UNAVAILABLE_POLICY_ENABLED==='true' }, values);
   } catch {
     return { enabled: true, valid: false, errorCode: 'AI_V3_INVALID_CONFIG' };
   }
