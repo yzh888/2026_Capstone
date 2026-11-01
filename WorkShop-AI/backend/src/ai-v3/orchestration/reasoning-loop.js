@@ -64,6 +64,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
     const started = Date.now(), input = [], seenIds = new Set(), repeated = new Map();
     let rounds = 0, calls = 0, repairs = 0, factualReplans = 0, unchangedUpdates = 0, multiCallCorrections = 0;
     let structureFailures = 0;const groundingIssues = [];
+    let groundingRevision = null, unavailableRepairUsed = false;
     let mode = 'tool';
     let semanticRepairPending = false, semanticRepairUsed = false, clarificationRepairUsed = false;
     let suppliedNeedsRejected = false;
@@ -76,6 +77,10 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
     const check = () => { if (signal.aborted || Date.now() >= deadline.getTime()) stop('AI_V3_TIMEOUT'); };
     const context = async () => {
       check();const value = await getContext(scope);
+      if (groundingRevision !== value.state.metadata.revision) {
+        groundingIssues.length = 0;
+        groundingRevision = value.state.metadata.revision;
+      }
       if(pricingEnabled)value.modelContext={...value.modelContext,pricing:await pricing.context(pricingRequest,
         {...scope,task_revision:value.state.metadata.revision},pricingRuntime)};
       check();return value;
@@ -302,6 +307,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
           if(!assessment.supported){
             emit('unavailable_policy_rejected',{...trace,code:assessment.code,...(unavailableReason?{unavailable_reason_code:unavailableReason}:{})});
             if(repairs++>=1)stop('UNAVAILABLE_REASON_NOT_VERIFIED');
+            unavailableRepairUsed = true;
             input.push({role:'user',content:JSON.stringify({type:'decision_repair',issues:[{code:assessment.code,path:['unavailable_reason']}],
               instruction:'The claimed unavailable reason is not supported by current server evidence. Use the same strict terminal schema and current observations to reconsider any truthful allowed terminal. No additional tools or guaranteed recommendation; do not invent failure evidence.'})});
             emit('unavailable_policy_repair_requested',trace);mode='terminal';continue;
@@ -317,6 +323,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
         // to ask for it again; even if it does, the saved location is kept.
         if (decision.status === 'clarification' && decision.clarification.missing_fields.includes('location_ref')
           && formLocationConfirmed(current, scope) && !formLocationRepairUsed && !semanticRepairPending && !semanticRepairUsed) {
+          if (unavailableRepairUsed) stop('SEMANTIC_TASK_REPAIR_REQUIRED');
           formLocationRepairUsed = true;
           input.push({ role: 'user', content: JSON.stringify({ type: 'confirmed_location_repair', attempts_remaining: 1,
             instruction: 'The service location the user selected in the form is already confirmed in working_task. Do not ask for the location again. Ask only for other genuinely missing information, or continue the task.' }) });
@@ -336,7 +343,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
         if (decision.status === 'clarification' && pending?.missing_fields.includes('needs')
           && /^yes[.!]?$/i.test(current.turn?.body.trim() || '')
           && decision.clarification.question === pending.question) {
-          if (clarificationRepairUsed) stop('CLARIFICATION_NO_PROGRESS');
+          if (clarificationRepairUsed || unavailableRepairUsed) stop('CLARIFICATION_NO_PROGRESS');
           clarificationRepairUsed = true;
           input.push({ role: 'user', content: JSON.stringify({ type: 'clarification_repair', attempts_remaining: 1,
             instruction: 'The user acknowledged requirements but supplied no details. Ask for the actual requirement details using the task question library, without repeating the unchanged yes/no question or inventing requirements.' }) });
@@ -359,7 +366,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
             check();
             if(Array.isArray(error.issues))groundingIssues.push(...error.issues.slice(0,20));
             emit('recommendation_grounding_failed',{...trace,code:'RECOMMENDATION_GROUNDING_FAILED'});
-            if(decision.status==='recommendations'&&error instanceof AppError&&error.code==='RECOMMENDATION_GROUNDING_FAILED'
+            if(!unavailableRepairUsed&&decision.status==='recommendations'&&error instanceof AppError&&error.code==='RECOMMENDATION_GROUNDING_FAILED'
               &&error.issues?.length>0&&error.issues.every(issue=>issue.code==='AVAILABILITY_EVIDENCE_REQUIRED'
                 &&Array.isArray(issue.path)&&issue.path.length===2&&issue.path[0]==='recommendations'
                 &&Number.isInteger(issue.path[1])&&issue.path[1]>=0&&issue.path[1]<decision.recommendations.length)){
@@ -373,7 +380,7 @@ function createReasoningLoop({ client, dispatcher, getContext, validateDecision,
               emit('recommendation_replan_requested',{...trace,code:'AVAILABILITY_EVIDENCE_REQUIRED'});
               mode='tool';continue;
             }
-            if(decision.status==='no_match'){
+            if(decision.status==='no_match'&&!unavailableRepairUsed){
               // Additional retrieval is a separate one-time factual replan, not
               // a selection repair or a backend-issued business/tool action.
               if(factualReplans)stop('NO_MATCH_EVIDENCE_REPLAN_EXHAUSTED');

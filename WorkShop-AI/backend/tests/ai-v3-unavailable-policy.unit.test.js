@@ -104,3 +104,133 @@ test('owned failed retrieval allows a reason without rewriting the terminal',asy
 test('repaired non-unavailable decision must still pass complete strict schema',async()=>{
  const h=loopHarness([unavailable,{...clarification,unavailable_reason:'RETRIEVAL_FAILED'}]);await expect(h.run()).rejects.toMatchObject({code:'INVALID_MODEL_DECISION'});expect(h.requests).toHaveLength(2);
 });
+
+function boundedRecoveryHarness(decision, settings = {}) {
+  const { createReasoningLoop } = require('../src/ai-v3/orchestration/reasoning-loop');
+  const { initialTaskState } = require('../src/ai-v3/orchestration/conversation-state');
+  const { AppError } = require('../src/utils/app-error');
+  const config = require('../src/ai-v3/config/env').getAiV3RuntimeConfig({
+    AI_V3_ENABLED: 'true', AI_V3_MODEL: 'gpt-6-luna', AI_V3_REASONING_EFFORT: 'medium',
+    AI_V3_API_KEY: 'unused-scripted-transport', AI_V3_REFERENCE_SECRET: 'ab'.repeat(32)
+  });
+  const currentScope = { ...scope, turn_id: randomUUID(), task_revision: 0 };
+  const state = initialTaskState();
+  settings.configureState?.(state, currentScope);
+  require('../src/ai-v3/schemas/task-state.schema').taskStateSchema.parse(state);
+  const requests = [], events = [];
+  const decisions = settings.repairFirst === false ? [decision] : [unavailable, decision];
+  const wrap = value => ({ status: 'completed', output: [{ type: 'message', role: 'assistant',
+    status: 'completed', content: [{ type: 'output_text', text: JSON.stringify(value) }] }] });
+  const dispatcher = { dispatch: jest.fn(async () => ({
+    tool_event_id: randomUUID(), tool_name: 'get_service_categories', tool_version: 'ai-v3-tools-v1',
+    status: 'empty', task_revision: state.metadata.revision, observed_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 60000).toISOString(),
+    data: { categories: [], next_cursor: null, has_more: false }, evidence: [], error: null
+  })) };
+  const validateDecision = jest.fn(async () => {
+    const error = new AppError(503, 'RECOMMENDATION_GROUNDING_FAILED', 'Synthetic grounding rejection');
+    error.issues = [settings.groundingIssue];
+    throw error;
+  });
+  const run = createReasoningLoop({
+    config, dispatcher,
+    unavailablePolicy: createUnavailablePolicy({ mode: 'enforced',
+      loadEvidence: async current => ({ scope: current, retrieval_errors: [] }) }),
+    getContext: async () => ({ state, turn: { body: settings.body || 'I need a plumber.',
+      client_request_id: randomUUID() }, modelContext: {} }),
+    client: { createResponse: async request => {
+      const index = requests.length;
+      requests.push(request);
+      if (index < decisions.length) return wrap(decisions[index]);
+      if (index === decisions.length) return { status: 'completed', output: [{ type: 'function_call',
+        status: 'completed', call_id: randomUUID(), name: 'get_service_categories', arguments: '{}' }] };
+      return wrap(clarification);
+    } },
+    ...(settings.groundingIssue ? { validateDecision } : {}),
+    emit: (name, data) => events.push({ name, data })
+  });
+  return { requests, events, dispatcher, validateDecision,
+    run: () => run({ scope: currentScope, deadline: new Date(Date.now() + 30000),
+      signal: new AbortController().signal }) };
+}
+
+function selectionDecision(status) {
+  return { status, clarification: null, unavailable_reason: null,
+    recommendations: status === 'recommendations' ? [{
+      provider_id: randomUUID(), service_id: randomUUID(), caveat_codes: [],
+      rationales: [{ need_id: 'repair', relation: 'possible_fit', evidence_ids: [randomUUID()] }]
+    }] : [] };
+}
+
+async function expectTerminalRepairStopped(harness, code) {
+  const outcome = await harness.run().then(result => ({ result }), error => ({ error }));
+  expect({ code: outcome.error?.code, modes: harness.requests.map(request => request.mode),
+    toolsOffered: harness.requests.map(request => Boolean(request.tools?.length)),
+    dispatches: harness.dispatcher.dispatch.mock.calls.length }).toEqual({
+    code, modes: ['tool', 'terminal'], toolsOffered: [true, false], dispatches: 0
+  });
+  expect(harness.events.filter(event => event.name === 'unavailable_policy_repair_requested')).toHaveLength(1);
+}
+
+test.each([
+  ['recommendations', 'AVAILABILITY_EVIDENCE_REQUIRED', ['recommendations', 0]],
+  ['no_match', 'BASE_SEARCH_REQUIRED', []]
+])('unavailable repair cannot reopen tools for %s factual recovery', async (status, code, issuePath) => {
+  const harness = boundedRecoveryHarness(selectionDecision(status), {
+    groundingIssue: { code, path: issuePath }
+  });
+  await expectTerminalRepairStopped(harness, 'RECOMMENDATION_GROUNDING_FAILED');
+  expect(harness.validateDecision).toHaveBeenCalledTimes(1);
+  expect(harness.events.some(event => ['recommendation_replan_requested', 'no_match_replan_requested']
+    .includes(event.name))).toBe(false);
+});
+
+test('unavailable repair cannot reopen tools to repair an already confirmed location', async () => {
+  const harness = boundedRecoveryHarness(clarification, {
+    body: 'Use this service location',
+    configureState: (state, currentScope) => {
+      currentScope.task_revision = 1;
+      state.metadata.revision = 1;
+      state.location_ref = 'synthetic-form-ref';
+      state.metadata.field_status.location_ref = 'user_confirmed';
+      state.metadata.location = { ref: state.location_ref, source: 'user_selected_coordinates',
+        precision: 'area_centre', source_id: null, latitude: 0, longitude: 0,
+        country_code: 'TR', city: 'Test city', district: null };
+      state.metadata.location_authority = { status: 'active', revision: 1,
+        source_message_id: currentScope.turn_id, source_sequence_no: 1,
+        quotes: ['Use this service location'], kind: 'structured', target_location_id: null,
+        active_ref: state.location_ref, clarification_message_id: null };
+    }
+  });
+  await expectTerminalRepairStopped(harness, 'SEMANTIC_TASK_REPAIR_REQUIRED');
+  expect(harness.events.some(event => event.name === 'clarification_repair_requested')).toBe(false);
+});
+
+test('unavailable repair cannot add another call for an unchanged requirements question after yes', async () => {
+  const question = 'Are there any specific requirements for the work?';
+  const decision = { ...clarification, clarification: { question, missing_fields: ['needs'], options: [] } };
+  const harness = boundedRecoveryHarness(decision, {
+    body: 'Yes',
+    configureState: state => {
+      state.metadata.pending_clarification = { assistant_message_id: randomUUID(),
+        missing_fields: ['needs'], question };
+    }
+  });
+  await expectTerminalRepairStopped(harness, 'CLARIFICATION_NO_PROGRESS');
+  expect(harness.events.some(event => event.name === 'clarification_repair_requested')).toBe(false);
+});
+
+test.each([
+  ['recommendations', 'AVAILABILITY_EVIDENCE_REQUIRED', ['recommendations', 0], 'recommendation_replan_requested'],
+  ['no_match', 'BASE_SEARCH_REQUIRED', [], 'no_match_replan_requested']
+])('%s can still use its factual replan without an unavailable repair', async (status, code, issuePath, eventName) => {
+  const harness = boundedRecoveryHarness(selectionDecision(status), {
+    repairFirst: false, groundingIssue: { code, path: issuePath }
+  });
+  expect((await harness.run()).decision.status).toBe('clarification');
+  expect(harness.requests.map(request => request.mode)).toEqual(['tool', 'tool', 'tool']);
+  expect(harness.dispatcher.dispatch).toHaveBeenCalledTimes(1);
+  expect(harness.validateDecision).toHaveBeenCalledTimes(1);
+  expect(harness.events.filter(event => event.name === eventName)).toHaveLength(1);
+  expect(harness.events.some(event => event.name === 'unavailable_policy_repair_requested')).toBe(false);
+});
