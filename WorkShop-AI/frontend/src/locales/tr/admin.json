@@ -639,6 +639,27 @@
       "failed": "Analiz başarısız oldu. Tamamlanmış sonuç yok.",
       "skipped": "Bu değerlendirmede analiz edilecek metin yok.",
       "not_queued": "Bu değerlendirme için analiz görevi ve sonuç yok."
+    },
+    "aspects": {
+      "punctuality": "Dakiklik",
+      "communication": "İletişim",
+      "service quality": "Hizmet kalitesi",
+      "price": "Fiyat",
+      "professionalism": "Profesyonellik",
+      "cleanliness": "Temizlik",
+      "reliability": "Güvenilirlik"
+    },
+    "riskReasons": {
+      "highRatingNegative": "Yüksek puan, değerlendirmedeki olumsuz duyguyla çelişiyor.",
+      "lowRatingPositive": "Düşük puan, değerlendirmedeki olumlu duyguyla çelişiyor.",
+      "inconsistentRatings": "Genel puan, ayrıntılı puanlardan önemli ölçüde farklı.",
+      "shortReview": "Değerlendirme metni, yeterli ayrıntı sunamayacak kadar kısa.",
+      "repetitiveReview": "Değerlendirme metni, olağandan fazla tekrar içeriyor.",
+      "promotionalReview": "Değerlendirme, birden fazla genel tanıtım ifadesi içeriyor.",
+      "firstReview": "Mevcut geçmişte bu kullanıcının önceki değerlendirmesi yok.",
+      "reviewBurst": "Hizmet veren, 24 saat içinde olağandışı sayıda değerlendirme aldı.",
+      "severalReviews": "Hizmet veren, 24 saat içinde birden fazla değerlendirme aldı.",
+      "earlyReview": "Değerlendirme, rezervasyon tamamlandıktan çok kısa süre sonra gönderildi."
     }
   }
 }

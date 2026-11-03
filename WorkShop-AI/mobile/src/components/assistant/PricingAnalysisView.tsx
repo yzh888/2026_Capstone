@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, Text, View } from 'react-native';
 import type { AiConversation, PricingResponse } from '../../types/aiV3';
+import { formatLocale } from '../../i18n';
+import { formatMinorCurrencyExact } from '../../utils/aiCurrency';
+import { formatDateTime, formatNumber } from '../../utils/format';
 import { styles } from './styles';
 
 type PricingContext = {
@@ -37,9 +40,9 @@ export function PricingAnalysisView({ response, active, disabled, historical, on
   const value = (code: string) => text(`assistant.pricing.values.${code}`, code.replaceAll('_', ' '));
   const money = (minor: string) => {
     if (!currency) return t('assistant.pricing.minorUnits', { amount: minor });
-    const scale = 10n ** BigInt(currency.fraction_digits), amount = BigInt(minor);
-    return `${currency.code} ${(amount / scale).toString()}${currency.fraction_digits ? `.${(amount % scale).toString().padStart(currency.fraction_digits, '0')}` : ''}`;
+    return formatMinorCurrencyExact(minor, currency.code, formatLocale(), currency.fraction_digits);
   };
+  const date = (value: string | null) => value ? formatDateTime(value, { timeZone: 'UTC', timeZoneName: 'short' }) || value : t('assistant.pricing.unavailable');
   const stale = Date.parse(p.expires_at) <= Date.now();
   useEffect(() => {
     const expiry = Date.parse(p.expires_at);
@@ -61,14 +64,14 @@ export function PricingAnalysisView({ response, active, disabled, historical, on
       <Text style={styles.heading}>{t('assistant.pricing.categoryLocation')}</Text>
       <Text style={styles.text}>{context.categories.map(category => category.label).join(', ')} — {[context.geography?.city, context.geography?.district].filter(Boolean).join(', ')}</Text>
       <Text style={styles.heading}>{t('assistant.pricing.contributions')}</Text>
-      <Text style={styles.text}>{count.independent_provider_count ?? t('assistant.pricing.unavailable')}</Text>
+      <Text style={styles.text}>{count.independent_provider_count == null ? t('assistant.pricing.unavailable') : formatNumber(count.independent_provider_count)}</Text>
     </View> : null}
     {response.source ? <Text style={styles.text}>{t('assistant.pricing.sourceSummary', { sources: response.source.admitted_classes.map(value).join(', '), version: response.source.catalogue_version })}</Text> : null}
-    {response.provider_price?.status === 'available' ? <Text style={styles.text}>{t('assistant.pricing.providerPrice', { amount: money(response.provider_price.amount_minor), source: value(response.provider_price.source_class), date: response.provider_price.confirmed_at })}</Text> : null}
+    {response.provider_price?.status === 'available' ? <Text style={styles.text}>{t('assistant.pricing.providerPrice', { amount: money(response.provider_price.amount_minor), source: value(response.provider_price.source_class), date: date(response.provider_price.confirmed_at) })}</Text> : null}
     {response.provider_price?.status === 'unavailable' ? <Text style={styles.text}>{t('assistant.pricing.providerUnavailable')}</Text> : null}
-    <Text style={styles.text}>{t('assistant.pricing.confirmationDates', { oldest: freshness.oldest_price_verified_at ?? t('assistant.pricing.unavailable'), newest: freshness.newest_price_verified_at ?? t('assistant.pricing.unavailable') })}</Text>
+    <Text style={styles.text}>{t('assistant.pricing.confirmationDates', { oldest: date(freshness.oldest_price_verified_at), newest: date(freshness.newest_price_verified_at) })}</Text>
     {comparison?.status === 'compared' ? <Text style={styles.text}>{quotation?.message}</Text> : null}
-    {comparison?.status === 'cannot_compare' ? <Text style={styles.text}>{t('assistant.pricing.cannotCompare', { reason: value(comparison.reason ?? '').toLowerCase() })}</Text> : null}
+    {comparison?.status === 'cannot_compare' ? <Text style={styles.text}>{t('assistant.pricing.cannotCompare', { reason: value(comparison.reason ?? '').toLocaleLowerCase(i18n.language) })}</Text> : null}
     {response.scope_choice?.status === 'required' ? <View style={styles.card}>
       <Text style={styles.heading}>{t('assistant.pricing.choosePackage')}</Text>
       <Text style={styles.text}>{response.scope_choice.options.length ? response.scope_choice.question : t('assistant.pricing.noPackage')}</Text>
@@ -77,16 +80,16 @@ export function PricingAnalysisView({ response, active, disabled, historical, on
     {analytics ? <>
       <View accessibilityLabel={t('assistant.pricing.historyLabel')} style={styles.card}>
         <Text style={styles.heading}>{t('assistant.pricing.historyTitle')}</Text>
-        {analytics.history.status === 'observed_changes' ? <><Text style={styles.text}>{t('assistant.pricing.historyNotice')}</Text>{analytics.history.periods.map(period => <Text key={period.start} style={styles.text}>• {t('assistant.pricing.historyPeriod', { start: period.start, end: period.end, amount: money(period.median_minor), count: period.provider_count })}</Text>)}</> : <Text style={styles.text}>{t('assistant.pricing.noHistory')}</Text>}
+        {analytics.history.status === 'observed_changes' ? <><Text style={styles.text}>{t('assistant.pricing.historyNotice')}</Text>{analytics.history.periods.map(period => <Text key={period.start} style={styles.text}>• {t('assistant.pricing.historyPeriod', { start: date(period.start), end: date(period.end), amount: money(period.median_minor), count: period.provider_count })}</Text>)}</> : <Text style={styles.text}>{t('assistant.pricing.noHistory')}</Text>}
         <Text style={styles.text}>{analytics.time.message === 'Observed confirmation periods do not establish weekend, night, emergency or seasonal surcharges.' ? t('assistant.pricing.noSurcharges') : analytics.time.message} {t('assistant.pricing.periodTimezone', { timezone: analytics.time.timezone })}</Text>
       </View>
       <View accessibilityLabel={t('assistant.pricing.demandLabel')} style={styles.card}>
         <Text style={styles.heading}>{t('assistant.pricing.demandTitle')}</Text><Text style={styles.text}>{t('assistant.pricing.demandNotice')}</Text>
-        {analytics.demand.status === 'observed' ? <><Text style={styles.text}>{t('assistant.pricing.observedDays', { count: analytics.demand.buckets.length })}</Text>{analytics.demand.buckets.map(bucket => <Text key={bucket.start} style={styles.text}>• {t('assistant.pricing.demandPeriod', { start: bucket.start, end: bucket.end, count: bucket.count })}</Text>)}</> : <Text style={styles.text}>{t('assistant.pricing.noDemand', { reason: value(analytics.demand.status) })}</Text>}
-        {analytics.forecast.status === 'forecast' ? <Text style={styles.text}>{t('assistant.pricing.forecast', { start: analytics.forecast.start, count: analytics.forecast.predicted_count })}</Text> : <Text style={styles.text}>{t('assistant.pricing.noForecast', { reason: value(analytics.forecast.status) })}</Text>}
+        {analytics.demand.status === 'observed' ? <><Text style={styles.text}>{t('assistant.pricing.observedDays', { count: analytics.demand.buckets.length })}</Text>{analytics.demand.buckets.map(bucket => <Text key={bucket.start} style={styles.text}>• {t('assistant.pricing.demandPeriod', { start: date(bucket.start), end: date(bucket.end), count: bucket.count })}</Text>)}</> : <Text style={styles.text}>{t('assistant.pricing.noDemand', { reason: value(analytics.demand.status) })}</Text>}
+        {analytics.forecast.status === 'forecast' ? <Text style={styles.text}>{t('assistant.pricing.forecast', { start: analytics.forecast.start ? date(analytics.forecast.start) : undefined, count: analytics.forecast.predicted_count })}</Text> : <Text style={styles.text}>{t('assistant.pricing.noForecast', { reason: value(analytics.forecast.status) })}</Text>}
       </View>
     </> : null}
     <View style={styles.stack}>{p.limitations.map(limit => <Text key={limit.code} style={styles.muted}>• {i18n.exists(`assistant.pricing.limitations.${limit.code}`) ? text(`assistant.pricing.limitations.${limit.code}`, limit.message) : limit.message}</Text>)}</View>
-    <Text style={styles.muted}>{t('assistant.pricing.computed', { date: p.computed_at })}</Text>
+    <Text style={styles.muted}>{t('assistant.pricing.computed', { date: date(p.computed_at) })}</Text>
   </View>;
 }

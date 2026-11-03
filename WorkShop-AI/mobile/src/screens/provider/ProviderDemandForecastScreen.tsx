@@ -15,11 +15,11 @@ import { formatNumber } from '@/src/utils/format';
 const DAYS = [7, 14, 30] as const;
 const PROXY_NOTICE = 'Demo estimate only. This municipal proxy is not commercial marketplace demand and must be recalibrated with WorkShop requests and bookings.';
 
-function forecastDate(value: string) {
+function forecastDate(value: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return value;
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
-  return new Intl.DateTimeFormat(formatLocale(), { month: 'short', day: 'numeric' }).format(date);
+  return new Intl.DateTimeFormat(formatLocale(), options).format(date);
 }
 
 function ChoiceField({ disabled, label, onSelect, options, value, visible, onClose, onOpen, optionLabel = (option) => option }: {
@@ -132,9 +132,9 @@ export default function ProviderDemandForecastScreen() {
       {result.forecast.length ? <View style={styles.bars}>{result.forecast.map((point) => <View key={point.date} style={styles.barRow}>
         <View style={styles.barHeading}><Text style={styles.date}>{forecastDate(point.date)}</Text><Text style={styles.predicted}>{formatNumber(point.predicted)}</Text></View>
         <View style={styles.barTrack}><View testID={`forecast-bar-${point.date}`} style={[styles.barFill, { width: `${Math.max(2, point.predicted / maximum * 100)}%` }]} /></View>
-        <Text style={styles.range}>{t('providerWorkspace.demandForecast.range', { low: point.low, high: point.high })}</Text>
+        <Text style={styles.range}>{t('providerWorkspace.demandForecast.range', { low: formatNumber(point.low), high: formatNumber(point.high) })}</Text>
       </View>)}</View> : <View style={styles.empty}><Text style={styles.emptyTitle}>{t('providerWorkspace.demandForecast.emptyTitle')}</Text><Text style={styles.stateCopy}>{t('providerWorkspace.demandForecast.emptyCopy')}</Text></View>}
-      <View style={styles.model}><Text style={styles.modelText}>{t('providerWorkspace.demandForecast.model', { name: result.model.name, date: result.model.trainingEnd })}</Text><Text style={styles.modelText}>{t('providerWorkspace.demandForecast.source', { source: result.model.source })}</Text></View>
+      <View style={styles.model}><Text style={styles.modelText}>{t('providerWorkspace.demandForecast.model', { name: result.model.name, date: forecastDate(result.model.trainingEnd, { day: 'numeric', month: 'short', year: 'numeric' }) })}</Text><Text style={styles.modelText}>{t('providerWorkspace.demandForecast.source', { source: result.model.source })}</Text></View>
     </View> : null}
   </ProviderScreen>;
 }
