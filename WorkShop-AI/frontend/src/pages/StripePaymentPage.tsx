@@ -10,6 +10,7 @@ import { paymentsApi } from '../api/payments';
 import { BookingFacts, BookingFailure, BookingShell } from '../components/bookings/BookingShared';
 import type { Booking, CreateStripePaymentResponse, Payment, SyncStripePaymentResponse } from '../types/api';
 import { bookingError } from '../utils/booking';
+import { celebrate } from '../utils/celebrate';
 import { TranslatableError, userMessageText, type UserMessage } from '../utils/errors';
 
 const markerKey = (bookingId: string) => `stripe-payment:${bookingId}`;
@@ -68,6 +69,8 @@ function PaymentResult({ result, onRefresh, refreshing }: { result: SyncStripePa
   const { t } = useTranslation();
   const final = ['succeeded', 'failed', 'cancelled'].includes(result.payment.status);
   const className = result.payment.status === 'succeeded' ? 'success' : result.payment.status === 'failed' || result.payment.status === 'cancelled' ? 'error' : 'booking-placeholder';
+  const succeeded = result.payment.status === 'succeeded';
+  useEffect(() => { if (succeeded) celebrate(); }, [succeeded]);
   return <section className="booking-card payment-result">
     <h2>{result.payment.status === 'succeeded' ? t('payments.result.complete') : final ? t('payments.result.notCompleted') : t('payments.result.processing')}</h2>
     <p className={className} role="status">{userMessageText(paymentMessage(result.payment, result))}</p>

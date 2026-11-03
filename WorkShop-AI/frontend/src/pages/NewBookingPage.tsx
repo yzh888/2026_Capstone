@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
 import { bookingsApi } from '../api/bookings';
 import { BookingFailure } from '../components/bookings/BookingShared';
+import { celebrate } from '../utils/celebrate';
 import type { Booking, Location, ProviderProfile, Quote, ServiceRequest } from '../types/api';
 import { activeBooking, bookingError, BookingTimeError, bookingTimes, localInput, uncertain } from '../utils/booking';
 import { formatMinorCurrency } from '../utils/currency';
@@ -120,7 +121,7 @@ function NewBooking({ userId, quoteId }: { userId: string; quoteId: string }) {
       attemptPending(true); sent = true;
       const result = await bookingsApi.create({ quoteId, locationId, ...times });
       if (!alive.current) return;
-      attemptPending(false); navigate(`/customer/bookings/${result.booking.id}`, { replace: true });
+      attemptPending(false); celebrate(); navigate(`/customer/bookings/${result.booking.id}`, { replace: true });
     } catch (e) {
       if (!alive.current) return;
       if (sent && uncertain(e)) {

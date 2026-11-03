@@ -87,9 +87,14 @@ export function SearchPage() {
   return <main className="search-page">
     <div className="search-shell">
       <section className="search-hero" aria-labelledby="search-title">
+        <div className="hero-aurora" aria-hidden="true"><span /><span /><span /></div>
         <div className="search-hero-copy">
           <p className="search-eyebrow">{t('search.home.eyebrow')}</p>
-          <h1 id="search-title">{t('search.home.title')}</h1>
+          <h1 id="search-title" aria-label={t('search.home.title')}>
+            {t('search.home.title').split(' ').map((word, index) => (
+              <span className="hero-word" aria-hidden="true" style={{ animationDelay: `${120 + index * 70}ms` }} key={`${word}-${index}`}>{word} </span>
+            ))}
+          </h1>
           <p>{t('search.home.intro')}</p>
         </div>
       </section>

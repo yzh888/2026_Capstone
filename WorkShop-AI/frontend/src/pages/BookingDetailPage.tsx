@@ -16,6 +16,7 @@ import { formatMinorCurrency } from '../utils/currency';
 import { formatLocationLabel } from '../utils/location';
 import { userMessageText, type UserMessage } from '../utils/errors';
 import { formatLocale } from '../i18n';
+import { celebrate } from '../utils/celebrate';
 
 const paymentChipClasses: Record<PaymentStatus, string> = {
   pending: 'pending',
@@ -156,7 +157,10 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
     locked.current = true; setBusy(true); setActionError(null);
     try {
       const result = await bookingsApi.update(id, decision);
-      if (alive.current) { savedBooking.current = result.booking; setBooking(result.booking); setDecision(undefined); }
+      if (alive.current) {
+        savedBooking.current = result.booking; setBooking(result.booking); setDecision(undefined);
+        if (result.booking.status === 'confirmed' || result.booking.status === 'completed') celebrate();
+      }
     } catch (e) { if (alive.current) { setActionError(bookingError(e)); setDecision(undefined); } }
     finally { locked.current = false; if (alive.current) { setBusy(false); setRevision(n => n + 1); } }
   }

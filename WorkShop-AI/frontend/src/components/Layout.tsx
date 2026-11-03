@@ -33,6 +33,32 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
       { duration: 280, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
     );
   }, [location.pathname]);
+
+  // Cursor spotlight on cards: store the pointer position on the hovered
+  // card as CSS variables; ux.css draws a soft glow there.
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".search-category-card, .search-result-card") : null;
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      target.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
+      target.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
+    };
+    document.addEventListener("pointermove", onMove, { passive: true });
+    return () => document.removeEventListener("pointermove", onMove);
+  }, []);
+
+  // Frosted navbar once the page is scrolled.
+  useEffect(() => {
+    const root = document.documentElement;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      const top = target instanceof HTMLElement ? target.scrollTop : window.scrollY;
+      root.classList.toggle("ws-scrolled", Math.max(top, window.scrollY) > 8);
+    };
+    document.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    return () => { document.removeEventListener("scroll", onScroll, { capture: true }); root.classList.remove("ws-scrolled"); };
+  }, []);
   const activeRole = workspace || 'customer';
   const home = `/${activeRole}`;
   const isMyActivity = location.pathname.startsWith('/customer/requests')
