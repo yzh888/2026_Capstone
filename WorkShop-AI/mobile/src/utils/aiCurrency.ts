@@ -23,12 +23,14 @@ function localizedInteger(value: string, locale: string) {
 }
 
 /** Preserve integer minor units, including API strings larger than Number.MAX_SAFE_INTEGER. */
-export function formatMinorCurrencyExact(priceMinor: number | string, currency = 'TRY', locale: string = formatLocale()) {
+export function formatMinorCurrencyExact(priceMinor: number | string, currency = 'TRY', locale: string = formatLocale(), fractionDigits?: number) {
   if (typeof priceMinor === 'string' ? !/^-?\d+$/.test(priceMinor) : !Number.isSafeInteger(priceMinor)) {
     throw new Error('Use an integer minor-unit amount.');
   }
   const amount = BigInt(priceMinor);
-  const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency });
+  const formatter = new Intl.NumberFormat(locale, { style: 'currency', currency,
+    ...(fractionDigits === undefined ? {} : { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }),
+  });
   const digits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
   const scale = 10n ** BigInt(digits);
   const absolute = amount < 0n ? -amount : amount;
