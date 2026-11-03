@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/AuthContext";
 import { supportApi } from "../api/support";
@@ -20,6 +20,19 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
+  // Page transition: fade the content in and lift it slightly on every route
+  // change. Uses the Web Animations API so pages are not remounted and keep
+  // their state; skipped when the user prefers reduced motion.
+  const pageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = pageRef.current;
+    if (!node || typeof node.animate !== "function") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    node.animate(
+      [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }],
+      { duration: 280, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
+    );
+  }, [location.pathname]);
   const activeRole = workspace || 'customer';
   const home = `/${activeRole}`;
   const isMyActivity = location.pathname.startsWith('/customer/requests')
@@ -247,7 +260,9 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
             {messageForError(error)}
           </div>
         )}
-        <Outlet context={{ setHasUnreadConversations, setHasUnreadActivity, setHasUnreadProviderRequests, setHasUnreadProviderBookings } satisfies LayoutOutletContext} />
+        <div ref={pageRef} className="page-transition">
+          <Outlet context={{ setHasUnreadConversations, setHasUnreadActivity, setHasUnreadProviderRequests, setHasUnreadProviderBookings } satisfies LayoutOutletContext} />
+        </div>
       </div>
       {activeRole === 'provider' && <ProviderTour />}
     </div>
