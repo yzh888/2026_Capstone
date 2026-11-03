@@ -8,6 +8,8 @@ import { AiV3RecommendationList, caveatText } from '../assistant/AiV3Recommendat
 import { clarificationOptionKeys, clarificationQuestionKeys, locationConfirmationText, replyMessages } from '../../api/aiV3Protocol';
 import { useAssistantDraftContext } from './useAssistantDraftContext';
 import { AssistantComposer } from './AssistantComposer';
+import { VoiceOrb } from './VoiceOrb';
+import { useVoiceInput } from '../../hooks/useVoiceInput';
 import styles from './AssistantWorkspace.module.css';
 
 import { useTranslation } from 'react-i18next';
@@ -198,6 +200,17 @@ export function AssistantWorkspace({ controller: c, onDetails, onSubmitted, init
   const needsRecovery = Boolean(c.conversation || c.recoveryAvailable) && !busy && (['error', 'uncertain'].includes(c.phase)
     || Boolean(c.notice) || c.freshness === 'unconfirmed' || Boolean(c.conversation && !c.messages.length));
   const isNew = !c.conversation && !c.messages.length && !c.turn && ['empty', 'idle'].includes(c.phase);
+  // Voice input fills the message box only; the user still reviews and sends it.
+  const voice = useVoiceInput(i18n.resolvedLanguage?.startsWith('tr') ? 'tr-TR' : 'en-AU');
+  const voiceDisabled = !c.canSend || handoffPending;
+  const toggleVoice = () => {
+    if (voice.listening) { voice.stop(); return; }
+    if (!voice.supported) { document.getElementById('assistant-input')?.focus(); return; }
+    voice.start(c.draft, text => c.setDraft(text.slice(0, 2000)));
+  };
+  const voiceHint = voice.listening ? t('assistant.voice.listening')
+    : voice.error ? t(`assistant.voice.${voice.error}`)
+    : voice.supported ? t('assistant.voice.tapToSpeak') : t('assistant.voice.unsupported');
   const incomplete = (status: string | null) => status === 'failed' || status === 'interrupted';
   // A failed user turn is "open" until a later turn completes; older attempts are kept but shown quietly.
   const openFailure = [...c.messages].reverse().find(m => m.role === 'user' && incomplete(m.status));
@@ -239,6 +252,13 @@ export function AssistantWorkspace({ controller: c, onDetails, onSubmitted, init
         </button>)}
       </div>
       <div className={styles.browseRow}><span>{t('assistant.start.orBrowse')}</span><BrowseServices label={t('assistant.conversation.browse')} /></div>
+      <div className={styles.voiceStage}>
+        <VoiceOrb className={styles.voiceOrb} mode={voice.listening ? 'listening' : 'idle'} level={voice.level}
+          label={voice.listening ? t('assistant.voice.stop') : t('assistant.voice.start')} pressed={voice.listening}
+          disabled={voiceDisabled} onClick={toggleVoice} />
+        <p className={styles.voiceTagline}>{t('assistant.voice.tagline')}</p>
+        <p className={styles.voiceHint} role="status">{voiceHint}</p>
+      </div>
     </section> : <div className={`assistant-history ${styles.history}`} ref={history} onScroll={event => { const el = event.currentTarget; followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }} role="log" aria-live="polite" aria-label={t('assistant.conversation.historyLabel')}>
       {c.messages.map(m => <article className={`assistant-bubble assistant-bubble--${m.role}`} key={m.id} aria-label={m.role === 'user' ? t('assistant.conversation.userMessage') : t('assistant.conversation.assistantMessage')}>
         {/* The user's own messages are identified by alignment; assistant notes carry a small visible label. */}
@@ -252,7 +272,7 @@ export function AssistantWorkspace({ controller: c, onDetails, onSubmitted, init
           : <small className={styles.attemptNote}>{t('assistant.status.earlierAttempt')}</small> : null}</> : m.response ? <AssistantResponse response={m.response} active={m.id === c.messages.at(-1)?.id} authorityActive={m.response.status==='pricing_analysis'?canUsePricingContext(c.conversation,m.response)||canSelectPricingPackage(c.conversation,m.response):canUseAiRecommendation(c.conversation,m.response)} onPackage={packageAction} disabled={!c.canSend || c.freshness !== 'confirmed' || Boolean(objectivePrompt)} detailsDisabled={detailsDisabled || !m.turn_id} answer={c.setDraft} onDetails={r => { if (m.turn_id) onDetails(r, m.response!, m.turn_id); }} /> : null}
       </article>)}
       {c.turn?.response && !replayPresent && !['sending', 'loading'].includes(c.phase) && <article className="assistant-bubble assistant-bubble--assistant"><strong className={c.turn.response.status === 'recommendations' ? 'assistant-visually-hidden' : styles.speaker}>{t('assistant.conversation.assistantLabel')}</strong><AssistantResponse response={c.turn.response} active authorityActive={c.turn.response.status==='pricing_analysis'?canUsePricingContext(c.conversation,c.turn.response)||canSelectPricingPackage(c.conversation,c.turn.response):authorityActive} onPackage={packageAction} disabled={!c.canSend || c.freshness !== 'confirmed' || Boolean(objectivePrompt)} detailsDisabled={detailsDisabled} answer={c.setDraft} onDetails={r => { if (c.turn?.response) onDetails(r, c.turn.response, c.turn.turn_id); }} /></article>}
-      {busy && <p role="status" className={styles.status}><span className={styles.dots} aria-hidden="true"><span /><span /><span /></span>{c.phase === 'loading' ? t('assistant.conversation.loadingSaved') : c.phase === 'sending' ? t('assistant.conversation.sending') : t('assistant.conversation.processing')}</p>}
+      {busy && <p role="status" className={styles.status}><VoiceOrb className={styles.thinkingOrb} mode="thinking" level={voice.level} size={44} label={t('assistant.voice.thinking')} /><span className={styles.dots} aria-hidden="true"><span /><span /><span /></span>{c.phase === 'loading' ? t('assistant.conversation.loadingSaved') : c.phase === 'sending' ? t('assistant.conversation.sending') : t('assistant.conversation.processing')}</p>}
     </div>}
     {c.nextCursor && <div className={styles.loadMore}>
       <p role="status">{t('assistant.conversation.moreAvailable')}</p>
@@ -277,6 +297,7 @@ export function AssistantWorkspace({ controller: c, onDetails, onSubmitted, init
       asking={asking} sendWithLocation={confirmLocation}
       objective={objective?.description} objectivePrompt={objectivePrompt}
       isNew={isNew}
+      voice={{ supported: voice.supported, listening: voice.listening, disabled: voiceDisabled, toggle: toggleVoice }}
       keepObjective={keepObjective} changeObjective={changeObjective} />
   </section>;
 }

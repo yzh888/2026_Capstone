@@ -532,5 +532,17 @@
     "earlierAttempt": "This earlier attempt didn't finish.",
     "checkAgain": "Check again",
     "tryAgain": "Try again"
+  },
+  "voice": {
+    "tagline": "Just say what you need.",
+    "tapToSpeak": "Tap the orb and describe the job out loud.",
+    "listening": "Listening… speak naturally, then pause to finish.",
+    "start": "Start voice input",
+    "stop": "Stop voice input",
+    "thinking": "Assistant is thinking",
+    "unsupported": "Voice input works in Chrome, Edge and Safari. You can type below instead.",
+    "blocked": "Microphone access is blocked. Allow it in the browser to use voice.",
+    "noSpeech": "I didn't catch that. Tap the orb and try again.",
+    "failed": "Voice input stopped. Tap the orb to try again."
   }
 }

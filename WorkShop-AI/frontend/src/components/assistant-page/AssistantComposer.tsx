@@ -27,6 +27,8 @@ interface Props {
   isNew: boolean;
   keepObjective(): void;
   changeObjective(): void;
+  /** Optional microphone button that dictates into the message box. */
+  voice?: { supported: boolean; listening: boolean; disabled: boolean; toggle(): void };
 }
 
 const iconProps = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
@@ -35,6 +37,7 @@ const ClockIcon = () => <svg {...iconProps}><circle cx="12" cy="12" r="9" /><pat
 const EditIcon = () => <svg {...iconProps}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>;
 const CheckIcon = () => <svg {...iconProps}><path d="m5 12 5 5 9-10" /></svg>;
 const ArrowIcon = () => <svg {...iconProps}><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+const MicIcon = () => <svg {...iconProps}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>;
 
 /** Closes an open popover on a pointer press outside it and outside its own chip. */
 function useOutsideDismiss(active: boolean, popover: RefObject<HTMLDivElement | null>, chip: RefObject<HTMLElement | null>, close: () => void) {
@@ -85,7 +88,7 @@ function savedInterval(startsAt: string, endsAt: string, timezone: string | null
   } catch { return `${startsAt} – ${endsAt}${timezone ? ` (${timezone})` : ''}`; }
 }
 
-export function AssistantComposer({ controller: c, blocked, drafts: d, error, clearError, onSubmit, asking, sendWithLocation, objective, objectivePrompt, isNew, keepObjective, changeObjective }: Props) {
+export function AssistantComposer({ controller: c, blocked, drafts: d, error, clearError, onSubmit, asking, sendWithLocation, objective, objectivePrompt, isNew, keepObjective, changeObjective, voice }: Props) {
   const { t } = useTranslation();
   const saved = c.conversation?.task_state;
   // Editors stay closed until the user chooses to change a condition or the assistant asks for it.
@@ -250,6 +253,9 @@ export function AssistantComposer({ controller: c, blocked, drafts: d, error, cl
           }} />
         <div className={styles.boxFooter}>
           <small className={styles.count}>{c.draft.length > 1800 ? t('assistant.conversation.characterCount', { length: c.draft.length }) : t('assistant.conversation.enterHint')}</small>
+          {voice?.supported && <button type="button" className={voice.listening ? `${styles.mic} ${styles.micOn}` : styles.mic} aria-pressed={voice.listening}
+            aria-label={voice.listening ? t('assistant.voice.stop') : t('assistant.voice.start')} title={voice.listening ? t('assistant.voice.stop') : t('assistant.voice.start')}
+            disabled={voice.disabled} onClick={voice.toggle}><MicIcon /></button>}
           <button type="submit" className={styles.send} disabled={sendDisabled}>{isNew ? t('assistant.conversation.findServices') : t('assistant.conversation.sendFollowUp')}<ArrowIcon /></button>
         </div>
       </div>

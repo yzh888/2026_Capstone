@@ -532,5 +532,17 @@
     "earlierAttempt": "Bu önceki deneme tamamlanmadı.",
     "checkAgain": "Tekrar kontrol et",
     "tryAgain": "Tekrar dene"
+  },
+  "voice": {
+    "tagline": "İhtiyacınızı söylemeniz yeterli.",
+    "tapToSpeak": "Küreye dokunun ve işi sesli anlatın.",
+    "listening": "Dinliyorum… doğal konuşun, bitirmek için durun.",
+    "start": "Sesli girişi başlat",
+    "stop": "Sesli girişi durdur",
+    "thinking": "Asistan düşünüyor",
+    "unsupported": "Sesli giriş Chrome, Edge ve Safari'de çalışır. Aşağıya yazabilirsiniz.",
+    "blocked": "Mikrofon erişimi engellendi. Sesi kullanmak için tarayıcıda izin verin.",
+    "noSpeech": "Anlayamadım. Küreye dokunup tekrar deneyin.",
+    "failed": "Sesli giriş durdu. Tekrar denemek için küreye dokunun."
   }
 }
