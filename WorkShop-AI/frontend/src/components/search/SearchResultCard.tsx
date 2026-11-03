@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { formatLocale } from '../../i18n';
+import { useServiceImages } from '../../hooks/useServiceImages';
 import type { SearchResult } from '../../types/api';
 import { categoryLabel } from '../../utils/category';
 import { formatMinorCurrency } from '../../utils/currency';
@@ -45,11 +46,19 @@ export function SearchResultCard({ result, onViewDetails, compared = false, comp
   const { t } = useTranslation();
   const categoryName = categoryLabel(result.categoryName, result.categorySlug);
   const tone = categoryStyles[result.categoryName] ?? 'sage';
+  // First portfolio photo the provider linked to this service, if any.
+  const imageUrl = useServiceImages([{ providerId: result.providerId, serviceId: result.serviceId }]).get(result.serviceId);
   return <article className="search-result-card">
-    <div className={`search-result-visual search-result-visual--${tone}`} aria-hidden="true">
-      <span>{categoryMark(result.categoryName)}</span>
-      <small>{categoryName}</small>
-    </div>
+    {imageUrl ? (
+      <div className={`search-result-visual search-result-visual--${tone}`} aria-hidden="true" style={{ padding: 0, overflow: 'hidden' }}>
+        <img src={imageUrl} alt="" loading="lazy" style={{ display: 'block', width: '100%', height: '100%', minHeight: 126, objectFit: 'cover' }} />
+      </div>
+    ) : (
+      <div className={`search-result-visual search-result-visual--${tone}`} aria-hidden="true">
+        <span>{categoryMark(result.categoryName)}</span>
+        <small>{categoryName}</small>
+      </div>
+    )}
 
     <div className="search-result-content">
       <div className="search-result-heading">
