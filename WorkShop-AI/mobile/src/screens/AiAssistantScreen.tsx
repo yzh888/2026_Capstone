@@ -76,6 +76,13 @@ function Chat({ owner }: { owner: string }) {
   const tabBarHeight = useBottomTabBarHeight();
   const scroll = useRef<ScrollView>(null);
   const followBottom = useRef(true);
+  const lastMessage = c.messages[c.messages.length - 1];
+  // Follow conversation updates, not keyboard, location-list or composer resizing.
+  useEffect(() => {
+    if (!followBottom.current) return;
+    const frame = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [c.messages.length, lastMessage?.id, lastMessage?.status, c.turn?.response, c.phase]);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
     const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
@@ -199,8 +206,9 @@ function Chat({ owner }: { owner: string }) {
   const needsRecovery = !locked && c.recoveryAvailable && (c.phase === 'error' || c.phase === 'uncertain' || showNotice);
   const showStatus = showNotice || cooldownActive || c.canRetry || needsRecovery || c.phase === 'error';
   return <SafeAreaView edges={['top']} style={styles.safe}>
+    {/* Android uses the native adjustResize window; only iOS needs extra avoidance. */}
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[
         styles.safe,
         { marginBottom: keyboardVisible ? 0 : tabBarHeight + Math.max(insets.bottom, spacing.sm) },
@@ -212,7 +220,7 @@ function Chat({ owner }: { owner: string }) {
         {menuOpen && c.conversation ? <View style={styles.menu}><Pressable accessibilityRole="button" disabled={locked} onPress={deleteConversation} style={styles.dangerButton}><Text style={styles.dangerText}>{t('assistant.page.deleteConversation')}</Text></Pressable></View> : null}
       </View>
       <AssistantDrawer visible={drawerOpen} currentId={conversationId} entries={recents} loading={recentsLoading} onClose={() => setDrawerOpen(false)} onNew={startNew} onSelect={selectConversation} />
-      <ScrollView ref={scroll} style={styles.conversationScroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} onScroll={event => { const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent; followBottom.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 100; }} scrollEventThrottle={100} onContentSizeChange={() => { if (followBottom.current) scroll.current?.scrollToEnd({ animated: false }); }}>
+      <ScrollView ref={scroll} style={styles.conversationScroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} onScroll={event => { const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent; followBottom.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 100; }} scrollEventThrottle={100} >
         {pricing.status === 'available' ? <View accessibilityLiveRegion="polite" style={[styles.environmentBanner, pricing.capability.environment === 'synthetic_development_only' && styles.environmentWarning]}>
           <Text style={styles.muted}>{pricing.capability.environment === 'synthetic_development_only' ? t('assistant.pricing.syntheticBanner') : t('assistant.pricing.pilotBanner')}</Text>
         </View> : null}

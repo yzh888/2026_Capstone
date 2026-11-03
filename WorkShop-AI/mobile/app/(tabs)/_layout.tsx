@@ -92,7 +92,14 @@ export default function CustomerTabLayout() {
           ),
         }}
       />
-      <Tabs.Screen name="assistant" options={{ href: null }} />
+      <Tabs.Screen name="assistant" options={{
+        href: null,
+        // Match the chat's keyboard-driven bottom spacing without a second animation.
+        tabBarVisibilityAnimationConfig: {
+          show: { animation: 'timing', config: { duration: 0 } },
+          hide: { animation: 'timing', config: { duration: 0 } },
+        },
+      }} />
       <Tabs.Screen name="notifications" options={{ href: null }} />
       <Tabs.Screen name="requests" options={{ href: null }} />
       <Tabs.Screen name="bookings" options={{ href: null }} />
