@@ -62,7 +62,9 @@ function ordinaryRequirement(quote, activeScope) {
       || /^Is the (?:quotation I received reasonable compared with comparable local listings|quote I received higher than comparable local listings)$/iu.test(quote)
     || /^(?:Please )?find (?:a |an |some )?(?:local )?(?:service )?providers?$/iu.test(quote)
     || jobRequestPattern.test(quote)
-    || /^(?:Actually,\s*)?(?:The|My|Our|It)\b.*\b(?:leaks?|drips?|clogged|broken|damaged|noisy|blocked|working|works|pressure|temperature|stops?|starts?)\b/iu.test(quote)
+    // Symptom wording only (including progressive forms such as "keeps dripping");
+    // in/at/near destinations and catalogue place names are still checked separately.
+    || /^(?:Actually,\s*)?(?:The|My|Our|It)\b.*\b(?:leak(?:s|ing)?|drip(?:s|ping)?|running|overflowing|flooding|clogg(?:ed|ing)|broken|burst|cracked|damaged|noisy|block(?:ed|ing)|stuck|jammed|loose|frozen|flicker(?:s|ing)?|trip(?:s|ping)|spark(?:s|ing)|buzz(?:es|ing)|rattl(?:es|ing)|cooling|heating|draining|flushing|working|works|pressure|temperature|stops?|starts?)\b/iu.test(quote)
     || /^(?:Please )?(?:update|reconsider|explain|compare|describe|show|tell)\b.*\b(?:requirements?|needs?|provider|service|price|cost|repair|details?|recommendation)\b/iu.test(quote)
     || /^(?:What|How|Can you|Could you)\b.*\b(?:price|cost|requirements?|provider|service|repair|details?|recommendation)\b/iu.test(quote)
     || /^(?:Please )?(?:reconsider|continue)(?: now| again)?$/iu.test(quote)
@@ -81,10 +83,11 @@ function unparsedDestination(quote) {
     || toPlacePattern.test(withoutTime)
     || /\b(?:near|opposite)\b/iu.test(withoutLocalDetail);
 }
-function language(body, activeScope = false) {
+function language(body, activeScope = false, observer = null) {
   const items = clauses(body), destinations = [], positions = [], continuations = [];
   const ordinary = [];
   let uncertain = false, withdrawal = false, continuationNeedsScope = false;
+  const diagnosticRules = new Set();
   for (const quote of items) {
     // This bounded question refers to existing authority; it supplies no place.
     // With no active location, the normal structured/clarification flow applies.
@@ -120,15 +123,16 @@ function language(body, activeScope = false) {
       || movePattern.test(quote)
       || /\b(?:service|repair|plumber|electrician|provider|technician|job)\b.*\b(?:in|at)\b/iu.test(quote)
       || /\b(?:location|address|destination)\b/iu.test(quote)) {
-      if (!temporal) uncertain = true;
+      if (!temporal) { uncertain = true; diagnosticRules.add('UNRECOGNIZED_LOCATION_INSTRUCTION'); }
     } else if (boundedContinuation(quote) && !activeScope) continuationNeedsScope = true;
-    else if (!ordinaryRequirement(quote, activeScope)) uncertain = true;
-    if (unparsedDestination(quote)) uncertain = true;
+    else if (!ordinaryRequirement(quote, activeScope)) { uncertain = true; diagnosticRules.add('UNRECOGNIZED_CLAUSE'); }
+    if (unparsedDestination(quote)) { uncertain = true; diagnosticRules.add('UNPARSED_DESTINATION'); }
     ordinary.push(quote);
   }
   // A continuation supplies no authority. A separate explicit service/place
   // declaration may still stage proof through the existing resolver/binder.
-  if (continuationNeedsScope && !destinations.length && !(positions.length && items.some(purpose))) uncertain = true;
+  if (continuationNeedsScope && !destinations.length && !(positions.length && items.some(purpose))) { uncertain = true; diagnosticRules.add('CONTINUATION_WITHOUT_AUTHORITY'); }
+  try { if (typeof observer === 'function') observer({uncertain,withdrawal,rule_codes:[...diagnosticRules]}); } catch { /* Diagnostics cannot affect parsing. */ }
   return { destinations, positions, continuations, uncertain, withdrawal,
     purpose: items.some(purpose), ordinary };
 }
@@ -153,16 +157,19 @@ async function linkedAnswer(state, turn, conversationId, client, questionId = nu
   return !(await client.query("SELECT id FROM ai_messages WHERE conversation_id=$1 AND sequence_no>$2 AND sequence_no<$3 LIMIT 1",
     [conversationId, row.sequence_no, turn.sequence_no])).rows.length;
 }
-async function prepareLocationAuthority(original, turn, { catalog, client, conversationId }) {
+async function prepareLocationAuthority(original, turn, { catalog, client, conversationId, observer = null }) {
   const state = taskStateSchema.parse(original), previous = state.metadata.location_authority;
-  const active = hasActiveLocationAuthority(state), parsed = language(turn.body, active);
+  const notify = info => { try { if (typeof observer === 'function') observer(info); } catch { /* Diagnostics only. */ } };
+  const active = hasActiveLocationAuthority(state), parsed = language(turn.body, active, notify);
   // Unknown clauses fail closed. Even recognized requirement grammar cannot
   // hide an unparsed catalogue destination. This query grants no authority and
   // never reads private addresses.
   if (!parsed.uncertain && parsed.ordinary.length
-    && await catalog.publicPlaceMentionExists(parsed.ordinary.join(' '), client)) parsed.uncertain = true;
+    && await catalog.publicPlaceMentionExists(parsed.ordinary.join(' '), client)) { parsed.uncertain = true; notify({uncertain:true,withdrawal:parsed.withdrawal,rule_codes:['CATALOGUE_PUBLIC_PLACE_MENTION']}); }
   const selected = turn.structured_content?.context?.location;
-  if (selected && /^(?:Selected service destination|Selected service point|Use this service location|Confirm this service location)[.!?]?$/iu.test(turn.body.trim())) parsed.uncertain = false;
+  // Fixed whole-message confirmations of the form selection sent in this same turn.
+  // The phrase alone (without a selection) grants nothing; see docs/ai-v3-api.md.
+  if (selected && formConfirmation.test(turn.body.trim())) { parsed.uncertain = false; notify({uncertain:false,withdrawal:parsed.withdrawal,rule_codes:['CURRENT_STRUCTURED_FORM_CONFIRMATION_OVERRIDE']}); }
   const currentId = state.metadata.location?.source_id;
   const sameSelected = selected && (currentId ? selected.location_id === currentId
     : selected.latitude === state.metadata.location?.latitude && selected.longitude === state.metadata.location?.longitude);
@@ -242,6 +249,8 @@ async function prepareLocationAuthority(original, turn, { catalog, client, conve
   }
   return { state, changed: requestHash(state) !== requestHash(taskStateSchema.parse(original)), revoke };
 }
+// English plus the Turkish UI wording. Keep in sync with frontend/src/api/aiV3Protocol.ts.
+const formConfirmation = /^(?:Selected service destination|Selected service point|Use this service location|Confirm this service location|(?:Please )?use (?:the location I selected|my selected location|the selected location)|Bu hizmet konumunu kullan|Seçtiğim konumu kullan)[.!?]?$/iu;
 function hasActiveLocationAuthority(state) {
   const a = state.metadata.location_authority;
   return Boolean(a?.status === 'active' && a.active_ref && a.active_ref === state.location_ref

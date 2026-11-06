@@ -12,7 +12,7 @@ export function useAiConversation(routeId?: string, onCreated?: (id: string) => 
   const store = useMemo(() => createConversationStore({
     owner, uuid: () => crypto.randomUUID(), locale: () => formatLocale(),
     onCreated: id => callback.current?.(id),
-    onRemember: id => { if (owner) rememberConversation(owner, id); },
+    onRemember: (id, updatedAt) => { if (owner) rememberConversation(owner, id, false, updatedAt); },
     onForget: id => { if (owner) rememberConversation(owner, id, true); },
   }), [owner]);
   const view = useSyncExternalStore(store.subscribe, store.getSnapshot);

@@ -87,6 +87,29 @@
     "discoverCopy": "Gerçek herkese açık talepleri inceleyin ve işletmeniz uygun olduğunda teklif gönderin.",
     "viewAvailableRequests": "Açık talepleri görüntüle"
   },
+  "demandForecast": {
+    "planningTitle": "Yapay zekâ planlama desteği",
+    "openLabel": "Talep tahminini aç",
+    "entryCopy": "Hizmet kategorisi ve ilçeye göre kısa vadeli talep tahminlerini inceleyin.",
+    "kicker": "Yapay zekâ planlama desteği",
+    "title": "Talep tahmini",
+    "intro": "Demo hizmet bölgesi için kısa vadeli mevsimsel tahmini inceleyin.",
+    "category": "Hizmet kategorisi",
+    "region": "Gaziantep ilçesi",
+    "days": "Tahmin günü",
+    "run": "Tahmin oluştur",
+    "loading": "Oluşturuluyor…",
+    "catalogueLoading": "Tahmin seçenekleri yükleniyor…",
+    "retry": "Tekrar dene",
+    "proxyTitle": "Vekil veri uyarısı:",
+    "resultTitle": "Beklenen talep hacmi",
+    "range": "gözlenen aralık {{low}}–{{high}}",
+    "model": "{{name}} · {{date}} tarihine kadarki eğitim verisi",
+    "source": "Kaynak: {{source}}",
+    "proxyNotice": "Yalnızca gösterim amaçlı tahmindir. Bu belediye verileri ticari pazar yeri talebini temsil etmez; WorkShop talepleri ve rezervasyonlarıyla yeniden kalibre edilmelidir.",
+    "emptyTitle": "Tahmin verisi yok",
+    "emptyCopy": "Bu seçim için günlük tahmin değeri döndürülmedi."
+  },
   "verificationStatus": {
     "unverified": "Doğrulanmadı",
     "pending": "Beklemede",
@@ -124,9 +147,34 @@
     "serviceName": "Hizmet adı",
     "serviceNamePlaceholder": "örn. Acil elektrikçi",
     "description": "Açıklama",
+    "generateDescription": "Yapay zekâ ile açıklama oluştur",
+    "regenerateDescription": "Yapay zekâ taslağını yeniden oluştur",
+    "generating": "Oluşturuluyor…",
+    "generateHint": "Kaydetmeden önce yapay zekâ taslağını inceleyip düzenleyin. Taslak otomatik olarak yayımlanmaz.",
+    "generateMissingInput": "Açıklama oluşturmadan önce bir kategori seçin ve hizmet adını girin.",
+    "draftTitle": "Yapay zekâ açıklama taslağı",
+    "useDraft": "Bu açıklamayı kullan",
+    "discardDraft": "Taslağı sil",
     "price": "Fiyat (TRY)",
     "pricePlaceholder": "örn. 1500",
     "priceHint": "Fiyatlar Türk lirası (₺) olarak saklanır ve gösterilir.",
+    "priceDetails": "Fiyat ayrıntıları (isteğe bağlı)",
+    "priceDetailsHint": "Varsayılanlar hazırdır. Yalnızca fiyatlandırmanız farklıysa değiştirin.",
+    "priceBasis": "Bu fiyat nasıl hesaplanır?",
+    "priceIncludes": "Bu fiyata dahil olanlar",
+    "priceBasisOptions": {
+      "fixed-job": "İşin tamamı için sabit fiyat",
+      "rate-hour": "Saat başına",
+      "rate-item": "Ürün başına",
+      "rate-square-metre": "Metrekare başına",
+      "starting-job": "İşin tamamı için başlangıç fiyatı"
+    },
+    "inclusions": {
+      "labor": "İşçilik",
+      "materials": "Malzemeler",
+      "tax": "Vergi",
+      "travel": "Ulaşım / servis çağrısı"
+    },
     "skills": "Beceriler",
     "skillsHint": "Virgülle ayırın",
     "skillsPlaceholder": "Onarım, Kurulum",
@@ -163,7 +211,11 @@
     "cancelEdit": "Düzenlemeyi iptal et",
     "yourServices": "Hizmetleriniz",
     "editService": "{{title}} hizmetini düzenle",
-    "saveFailed": "Bu hizmet kaydedilemedi."
+    "saveFailed": "Bu hizmet kaydedilemedi.",
+    "generateDescriptionFailed": "Açıklama oluşturulamadı. Hizmeti elle düzenlemeye devam edebilirsiniz.",
+    "loadingPriceDetails": "Fiyat ayrıntıları yükleniyor…",
+    "priceDetailsLoadFailed": "Mevcut fiyat ayrıntıları yüklenemedi. Hizmet değiştirilmedi.",
+    "retryPriceDetails": "Fiyat ayrıntılarını yeniden yükle"
   },
   "weeklyHours": {
     "title": "Müsaitlik",
@@ -320,5 +372,59 @@
     "removeAreaMessage": "Bu işlem yalnızca seçilen bölgeyi kaldırır.",
     "signOutFailed": "Çıkış yapılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
     "areaSearchPlaceholder": "ör. Parramatta veya Sydney"
+  },
+  "tour": {
+    "close": "Hizmet sağlayıcı turunu kapat",
+    "back": "Geri",
+    "next": "İleri",
+    "finish": "Bitir",
+    "skip": "Turu atla",
+    "entry": "Kısa bir tura çıkın",
+    "entryLabel": "Kısa hizmet sağlayıcı turuna çıkın",
+    "eyebrow": "HİZMET SAĞLAYICI ÇALIŞMA ALANINIZ",
+    "position": "Adım {{current}} / {{total}}",
+    "profile": {
+      "location": "Hesap / Profil",
+      "title": "Çalışma alanınıza hoş geldiniz",
+      "copy": "Bu sizin işletme profiliniz. Bilgilerinizi, fotoğraflarınızı ve belgelerinizi hazır olduğunuzda ekleyebilirsiniz. Bu tur sırasında herhangi bir alanı doldurmanız gerekmiyor."
+    },
+    "services": {
+      "location": "Hizmetler",
+      "title": "Sunduğunuz hizmetleri gösterin",
+      "copy": "Müşterilerin nasıl yardımcı olabileceğinizi anlaması için hizmetlerinizi açıklama ve fiyatlarıyla burada oluşturun. Şimdilik yalnızca etrafa göz atın."
+    },
+    "hours": {
+      "location": "Çalışma saatleri",
+      "title": "Düzenli çalışma saatlerinizi belirleyin",
+      "copy": "Düzenli çalıştığınız gün ve saatleri burada seçebilirsiniz. Bunları daha sonra ekleyip değiştirebilirsiniz; şimdi kaydetmeniz gerekmiyor."
+    },
+    "overview": {
+      "location": "Panel / Genel bakış",
+      "title": "Çalışma alanınıza genel bakış",
+      "copy": "Panelinize geri döndünüz. İşletmenizin genel durumunu, taleplerinizi ve rezervasyonlarınızı buradan takip edebilirsiniz. Artık keşfetmeye hazırsınız."
+    },
+    "native": {
+      "profile": {
+        "location": "Profil",
+        "title": "İşletme profiliniz",
+        "description": "İşletme bilgilerinizi, fotoğraflarınızı ve belgelerinizi burada bulabilirsiniz."
+      },
+      "services": {
+        "location": "Hizmetler",
+        "title": "Hizmetleriniz",
+        "description": "Müşterilerin bulabileceği hizmetleri oluşturup güncelleyin."
+      },
+      "hours": {
+        "location": "Profil → Müsaitlik",
+        "title": "Çalışma saatleriniz",
+        "description": "Hangi saatlerde hizmet verebileceğinizi belirleyin.",
+        "hint": "Müsaitlik bölümünü Profil içinde bulabilirsiniz."
+      },
+      "overview": {
+        "location": "Panel",
+        "title": "Çalışma alanınıza genel bakış",
+        "description": "İşletmenizin genel durumuna hızla göz atmak için buraya dönün."
+      }
+    }
   }
 }

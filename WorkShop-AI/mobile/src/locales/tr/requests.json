@@ -83,6 +83,7 @@
     "viewRequest": "Talebi görüntüle →"
   },
   "customerDetail": {
+    "comparePricing": "Sağlayıcı ilan fiyatlarıyla karşılaştır",
     "notInWorkspace": "Bu talep müşteri çalışma alanınızda kullanılamıyor.",
     "decisionSavedReloadFailed": "Karar kaydedildi ancak güncel talep bilgileri yüklenemedi. Sayfayı yenileyin.",
     "quoteRejected": "Teklif başarıyla reddedildi.",

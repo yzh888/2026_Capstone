@@ -109,7 +109,7 @@ it('shows an admin loading error in the language selected after the request fail
   expect(adminCustomerApi.list).toHaveBeenCalledTimes(1);
 });
 
-it('ranslates profile and credential-record 404 errors again after a language switch', async () => {
+it('translates profile and credential-record 404 errors again after a language switch', async () => {
   vi.mocked(providerApi.getAdminProfile).mockRejectedValue(notFound());
   vi.mocked(adminCredentialsApi.credentials).mockRejectedValue(notFound());
   mountCredentials();
@@ -118,19 +118,32 @@ it('ranslates profile and credential-record 404 errors again after a language sw
 
   await act(() => i18n.changeLanguage('tr'));
 
-  expect(screen.getByText('Verification application not found.')).toBeInTheDocument();
+  expect(screen.getByText('Doğrulama başvurusu bulunamadı.')).toBeInTheDocument();
   expect(screen.getByText('Belge kayıtları bulunamadı veya bu uç nokta üzerinden kullanılamıyor.')).toBeInTheDocument();
   expect(providerApi.getAdminProfile).toHaveBeenCalledTimes(1);
   expect(adminCredentialsApi.credentials).toHaveBeenCalledTimes(1);
+  expect(adminVerificationsApi.selectForProvider).toHaveBeenCalledTimes(1);
+  expect(adminVerificationsApi.detail).not.toHaveBeenCalled();
+  expect(adminVerificationsApi.decide).not.toHaveBeenCalled();
 });
 
-it('keeps review 403 errors in English while showing credential-record errors in Turkish', async () => {
+it('shows review and credential-record 403 errors in Turkish', async () => {
   await i18n.changeLanguage('tr');
   vi.mocked(providerApi.getAdminProfile).mockRejectedValue(forbidden());
   vi.mocked(adminCredentialsApi.credentials).mockRejectedValue(forbidden());
   mountCredentials();
-  expect(await screen.findByText('You do not have permission to review verification applications.')).toBeInTheDocument();
+  expect(await screen.findByText('Doğrulama başvurularını inceleme yetkiniz yok.')).toBeInTheDocument();
   expect(await screen.findByText('Belge kayıtlarını görüntüleme izniniz yok.')).toBeInTheDocument();
+
+  await act(() => i18n.changeLanguage('en'));
+
+  expect(screen.getByText('You do not have permission to review verification applications.')).toBeInTheDocument();
+  expect(screen.getByText('You do not have permission to view credential records.')).toBeInTheDocument();
+  expect(providerApi.getAdminProfile).toHaveBeenCalledTimes(1);
+  expect(adminCredentialsApi.credentials).toHaveBeenCalledTimes(1);
+  expect(adminVerificationsApi.selectForProvider).toHaveBeenCalledTimes(1);
+  expect(adminVerificationsApi.detail).not.toHaveBeenCalled();
+  expect(adminVerificationsApi.decide).not.toHaveBeenCalled();
 });
 
 it('translates the status inside a success notice and does not repeat a pending change', async () => {

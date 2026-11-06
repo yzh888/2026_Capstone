@@ -43,7 +43,7 @@ interface Options {
   uuid: () => string;
   locale: () => string | null;
   onCreated: (id: string) => void;
-  onRemember: (id: string) => void;
+  onRemember: (id: string, updatedAt: string) => void;
   onForget: (id: string) => void;
 }
 /** Platform-independent protocol controller. Mutations only run after explicit user actions. */
@@ -86,7 +86,7 @@ export function createConversationStore(options: Options) {
     if (query.cursor && page.next_cursor === query.cursor) throw new Error('History pagination did not advance.');
     patch({ conversation: page, messages: mergeMessages(replace ? [] : view.messages, page.messages),
       ...(!query.turn_id ? { nextCursor: page.next_cursor } : {}), recoveryAvailable: true });
-    options.onRemember(page.id);
+    options.onRemember(page.id, page.updated_at);
     return page;
   }
   function finish(page: ConversationPage, turnId: string) {
@@ -180,7 +180,7 @@ export function createConversationStore(options: Options) {
           id = conversation.id; creation = null;
           // Initial receipt already carries revision zero. Exact retries never rewrite it.
           patch({ conversation, recoveryAvailable: true });
-          options.onRemember(id); options.onCreated(id);
+          options.onRemember(id, conversation.updated_at); options.onCreated(id);
         }
         const result = await aiV3Api.submit(id, receipt!, signal);
         if (!live(signal)) return;

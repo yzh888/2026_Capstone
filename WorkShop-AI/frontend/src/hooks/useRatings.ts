@@ -3,6 +3,7 @@ import { ApiError } from '../api/client';
 import { ratingsApi } from '../api/ratings';
 import { emptyRatings, validRatings, type BookingReview } from '../types/ratings';
 import type { UserMessage } from '../utils/errors';
+import { celebrate } from '../utils/celebrate';
 
 const failure = (e: unknown, fallback: string): UserMessage => e instanceof Error ? { error: e } : { key: fallback };
 
@@ -37,7 +38,7 @@ export function useBookingReview(bookingId: string) {
     lock.current = true; setBusy(true); setError(null);
     try {
       const result = await ratingsApi.create(bookingId, { ...ratings, reviewText: text.trim() || null });
-      if (alive.current) { setReview(result.review); setReady(false); setSubmitted(true); }
+      if (alive.current) { setReview(result.review); setReady(false); setSubmitted(true); celebrate(); }
     } catch (e) {
       if (!alive.current) return;
       // Recheck after any uncertain result, including a lost success response.

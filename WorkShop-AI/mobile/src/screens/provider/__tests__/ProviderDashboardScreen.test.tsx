@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { Text } from 'react-native';
 import { I18nextProvider } from 'react-i18next';
+import { router } from 'expo-router';
 import ProviderDashboardScreen from '../ProviderDashboardScreen';
 import { providerApi, type ProviderWorkspace } from '../../../api/provider';
 import { serviceRequestsApi } from '../../../api/serviceRequests';
@@ -66,4 +67,11 @@ it('ignores a late dashboard response after switching accounts', async () => {
   await act(async () => { view.update(<I18nextProvider i18n={i18n}><ProviderDashboardScreen /></I18nextProvider>); });
   await act(async () => { release(workspace()); });
   expect(view.root.findByType('ProviderGettingStarted').props.provider.userId).toBe('account-b');
+});
+
+it('opens demand forecast from the full-width planning card', async () => {
+  await act(async () => { view = create(<I18nextProvider i18n={i18n}><ProviderDashboardScreen /></I18nextProvider>); });
+  const entry = view.root.findAll((node: any) => node.props.accessibilityLabel === i18n.t('providerWorkspace.demandForecast.openLabel'))[0];
+  await act(async () => { entry.props.onPress(); });
+  expect(router.push).toHaveBeenCalledWith('/(provider)/demand-forecast');
 });

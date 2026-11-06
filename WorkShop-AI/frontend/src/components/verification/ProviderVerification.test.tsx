@@ -157,3 +157,17 @@ it('hides the previous result and blocks submission when a manual status check f
  latest=row();mount();await screen.findByRole('button',{name:'Pending review'});handler=(path,o)=>path.includes('verification-submissions?')?bad('ERROR',500):normal(path,o);fireEvent.click(screen.getByRole('button',{name:'Check latest status'}));await screen.findByRole('alert');expect(window.document.querySelector('.status-chip')).not.toBeInTheDocument();expect(screen.getByRole('button',{name:'Pending review'})).toBeDisabled();expect(calls()).toHaveLength(3);expect(calls('POST')).toHaveLength(0);
 });
 it('blocks a known inactive account with the backend restriction explanation',async()=>{vi.mocked(useAuth).mockReturnValue({user:{id:'owner',accountStatus:'inactive'}} as ReturnType<typeof useAuth>);mount();await screen.findByText('An active provider account is required to submit an application.');await ready();expect(screen.getByRole('button',{name:'Submit for verification'})).toBeDisabled();expect(calls('POST')).toHaveLength(0);});
+
+
+it('switches verification labels while preserving legal input and review feedback', async () => {
+  latest = row('rejected'); mount(); await screen.findByDisplayValue('Pat Test'); await screen.findByText('Upload a clear new licence.');
+  fireEvent.change(screen.getByLabelText('Legal name *'), { target: { value: 'Saved business draft' } });
+  const reads = calls().length;
+  await act(() => i18n.changeLanguage('tr'));
+  try {
+    expect(screen.getByRole('heading', { name: 'İşletme bilgileri' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Saved business draft')).toBeInTheDocument();
+    expect(screen.getByText('Upload a clear new licence.')).toBeInTheDocument();
+    expect(calls()).toHaveLength(reads); expect(calls('PUT')).toHaveLength(0); expect(calls('POST')).toHaveLength(0);
+  } finally { await act(() => i18n.changeLanguage('en')); }
+});

@@ -1053,12 +1053,19 @@ export const customerSearchResultsStyles = StyleSheet.create({
         paddingVertical: spacing.sm
     },
     searchSubmit: {
-        width: 46,
-        height: 46,
+        minHeight: 46,
+        flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: 23,
+        gap: spacing.xs,
+        paddingHorizontal: spacing.md,
+        borderRadius: radius.md,
         backgroundColor: colors.primary
+    },
+    searchSubmitText: {
+        color: colors.white,
+        fontSize: 13,
+        fontWeight: '700'
     },
     summaryRow: {
         flexDirection: 'row',

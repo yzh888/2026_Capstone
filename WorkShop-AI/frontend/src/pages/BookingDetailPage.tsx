@@ -16,6 +16,7 @@ import { formatMinorCurrency } from '../utils/currency';
 import { formatLocationLabel } from '../utils/location';
 import { userMessageText, type UserMessage } from '../utils/errors';
 import { formatLocale } from '../i18n';
+import { celebrate } from '../utils/celebrate';
 
 const paymentChipClasses: Record<PaymentStatus, string> = {
   pending: 'pending',
@@ -130,7 +131,7 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
     return () => controller.abort();
   }, [id, userId, role, revision, busy]);
   useEffect(() => {
-    if (role !== 'customer' || !booking || booking.customerId !== userId) return;
+    if (!booking || (role === 'customer' && booking.customerId !== userId)) return;
     const controller = new AbortController();
     setCurrentPayment(undefined); setPaymentRecords([]); setPaymentLoading(true); setPaymentUnavailable(false);
     void paymentsApi.all(controller.signal)
@@ -156,7 +157,10 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
     locked.current = true; setBusy(true); setActionError(null);
     try {
       const result = await bookingsApi.update(id, decision);
-      if (alive.current) { savedBooking.current = result.booking; setBooking(result.booking); setDecision(undefined); }
+      if (alive.current) {
+        savedBooking.current = result.booking; setBooking(result.booking); setDecision(undefined);
+        if (result.booking.status === 'confirmed' || result.booking.status === 'completed') celebrate();
+      }
     } catch (e) { if (alive.current) { setActionError(bookingError(e)); setDecision(undefined); } }
     finally { locked.current = false; if (alive.current) { setBusy(false); setRevision(n => n + 1); } }
   }
@@ -184,6 +188,13 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
             </p>
 
             <BookingFacts booking={booking} />
+
+            {role === 'customer' && !paymentLoading && !paymentUnavailable && currentPayment &&
+              (currentPayment.status === 'refunded' || (currentPayment.status === 'succeeded' && ['confirmed', 'cancelled'].includes(booking.status))) && (
+                <p><Link className="secondary-action" to={`/customer/bookings/${id}/refund${currentPayment.status === 'refunded' ? '/status' : ''}`}>
+                  {currentPayment.status === 'refunded' ? t('refund.statusTitle') : t('refund.requestTitle')}
+                </Link></p>
+              )}
 
             {role === 'customer' && (
               <>
@@ -324,7 +335,10 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                             ? 'secondary-action'
                             : 'primary-action'
                         }
-                        disabled={loading || busy || !!error}
+                        disabled={loading || busy || !!error || (
+                          action === 'in_progress'
+                          && (paymentLoading || paymentUnavailable || currentPayment?.status !== 'succeeded')
+                        )}
                         onClick={() => setDecision(action)}
                       >
                         {t(`bookings.actions.${action}`)}
@@ -339,6 +353,17 @@ function BookingDetail({ id, userId, role, payment }: { id: string; userId: stri
                       {t('bookings.detail.refreshStatus')}
                     </button>
                   </div>
+
+                  {role === 'provider' && booking.status === 'confirmed'
+                    && currentPayment?.status !== 'succeeded' && (
+                    <p className="booking-muted" role="status">
+                      {paymentUnavailable
+                        ? t('bookings.detail.paymentStatusUnavailable')
+                        : paymentLoading || currentPayment === undefined
+                          ? t('bookings.detail.checkingPayment')
+                          : t('bookings.detail.waitingForPayment')}
+                    </p>
+                  )}
 
                   {decision && (
                     <Modal

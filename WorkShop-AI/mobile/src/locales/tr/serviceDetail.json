@@ -143,6 +143,8 @@
     "selectService": "{{title}} hizmetini seç",
     "missingId": "Hizmet veren kimliği eksik. Aramaya dönüp tekrar deneyin.",
     "loadFailed": "Bu hizmet veren yüklenemedi. Tekrar deneyin.",
+    "requestedServiceUnavailableTitle": "Hizmet kullanılamıyor",
+    "requestedServiceUnavailable": "Bu hizmet kaldırılmış, etkin değil veya artık herkese açık olmayabilir. Geri dönüp başka bir hizmet seçin.",
     "serviceFallback": "Hizmet",
     "areaRadius": "{{label}} · {{radius}} km yarıçap",
     "loading": "Hizmet veren bilgileri yükleniyor…",

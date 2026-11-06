@@ -12,7 +12,7 @@ function fileError(error: unknown) {
     if (error.status === 401) return i18n.t('admin.credentialFile.expired');
     if (error.status === 429) return i18n.t('admin.credentialFile.rateLimited');
   }
-  return 'Unable to load this file. Check your connection and try again.';
+  return i18n.t('admin.credentialFile.loadFailed');
 }
 
 export function AdminCredentialFile({ providerId, credential }: { providerId: string; credential: Pick<AdminCredential, 'id' | 'credentialName' | 'credentialTypeCode' | 'originalFilename'> }) {

@@ -45,6 +45,8 @@
     "emailPlaceholder": "you@example.com",
     "password": "Password",
     "passwordPlaceholder": "Enter your password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "sessionNote": "You stay signed in within this tab. Other tabs can use a different account.",
     "submit": "Log in",
     "submitting": "Signing in…",

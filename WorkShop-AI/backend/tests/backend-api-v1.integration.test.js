@@ -286,6 +286,11 @@ describe('Backend API V1 marketplace flow', () => {
         currency: 'aud',
         skills: ['switchboards', 'fault finding'],
         status: 'active',
+        pricing: {
+          priceKind: 'fixed',
+          unit: 'job',
+          inclusions: { labor: true, materials: false, tax: true, travel: true },
+        },
       });
     expect(response.status).toBe(201);
     expect(response.body.service).toMatchObject({
@@ -294,6 +299,22 @@ describe('Backend API V1 marketplace flow', () => {
       status: 'active',
     });
     service = response.body.service;
+
+    const declaration = await request(app)
+      .get(`/api/v1/pricing-declarations/service/${service.id}`)
+      .set(authorization(actors.providerOne));
+    expect(declaration.status).toBe(200);
+    expect(declaration.body.pricing).toMatchObject({
+      amount_minor: '12500',
+      currency: 'AUD',
+      review_status: 'pending',
+      details: {
+        basis: { price_kind: 'fixed', unit: 'job', quantity: '1' },
+        scope: {
+          inclusions: { labor: 'included', materials: 'excluded', tax: 'included', travel: 'included' },
+        },
+      },
+    });
   });
 
   test('7. service listing filters and public detail work', async () => {
@@ -423,7 +444,14 @@ describe('Backend API V1 marketplace flow', () => {
     const updated = await request(app)
       .patch(`/api/v1/services/${service.id}`)
       .set(authorization(actors.providerOne))
-      .send({ priceMinor: 13000 });
+      .send({
+        priceMinor: 13000,
+        pricing: {
+          priceKind: 'fixed',
+          unit: 'job',
+          inclusions: { labor: true, materials: false, tax: true, travel: true },
+        },
+      });
     expect(updated.status).toBe(200);
     expect(updated.body.service.priceMinor).toBe(13000);
     service = updated.body.service;
@@ -668,6 +696,19 @@ describe('Backend API V1 marketplace flow', () => {
       });
     expect(created.status).toBe(201);
     quote = created.body.quote;
+
+    const inherited = await request(app)
+      .get(`/api/v1/pricing-declarations/quote/${quote.id}`)
+      .set(authorization(actors.providerOne));
+    expect(inherited.status).toBe(200);
+    expect(inherited.body.pricing).toMatchObject({
+      amount_minor: '15000',
+      currency: 'AUD',
+      review_status: 'pending',
+      details: {
+        basis: { price_kind: 'fixed', unit: 'job', quantity: '1' },
+      },
+    });
   });
 
   test('18. provider updates their pending quote', async () => {
@@ -754,6 +795,23 @@ describe('Backend API V1 marketplace flow', () => {
   });
 
   test('23. provider advances the booking through safe transitions', async () => {
+    const unpaidStart = await request(app)
+      .patch(`/api/v1/bookings/${booking.id}`)
+      .set(authorization(actors.providerOne))
+      .send({ status: 'in_progress' });
+    expect(unpaidStart.status).toBe(409);
+    expect(unpaidStart.body.error.code).toBe('BOOKING_PAYMENT_REQUIRED');
+
+    const createdPayment = await request(app)
+      .post(`/api/v1/bookings/${booking.id}/payments`)
+      .set(authorization(actors.customer))
+      .send({});
+    expect(createdPayment.status).toBe(201);
+    const paid = await request(app)
+      .post(`/api/v1/payments/${createdPayment.body.payment.id}/confirm`)
+      .set(authorization(actors.customer));
+    expect(paid.status).toBe(200);
+
     for (const status of ['in_progress', 'completed']) {
       const response = await request(app)
         .patch(`/api/v1/bookings/${booking.id}`)
@@ -871,22 +929,15 @@ describe('Backend API V1 marketplace flow', () => {
     expect(provider.rows[0].rating_count).toBe(1);
   });
 
-  test('29. mock-only payment foundation derives amount from the booking', async () => {
-    const created = await request(app)
-      .post(`/api/v1/bookings/${booking.id}/payments`)
-      .set(authorization(actors.customer))
-      .send({});
-    expect(created.status).toBe(201);
-    expect(created.body).toMatchObject({
-      mode: 'mock_lifecycle_only',
-      payment: { amountMinor: 14500, currency: 'AUD', status: 'pending' },
-    });
-
+  test('29. payment records remain visible to both booking participants', async () => {
     const customerList = await request(app)
-      .get('/api/v1/payments?status=pending')
+      .get('/api/v1/payments?status=succeeded')
       .set(authorization(actors.customer));
     expect(customerList.status).toBe(200);
     expect(customerList.body.payments).toHaveLength(1);
+    expect(customerList.body.payments[0]).toMatchObject({
+      amountMinor: 14500, currency: 'AUD', status: 'succeeded',
+    });
 
     const providerList = await request(app)
       .get('/api/v1/payments')

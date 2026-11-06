@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/AuthContext";
 import { supportApi } from "../api/support";
@@ -20,6 +20,45 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
+  // Page transition: fade the content in and lift it slightly on every route
+  // change. Uses the Web Animations API so pages are not remounted and keep
+  // their state; skipped when the user prefers reduced motion.
+  const pageRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = pageRef.current;
+    if (!node || typeof node.animate !== "function") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    node.animate(
+      [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }],
+      { duration: 280, easing: "cubic-bezier(0.2, 0.7, 0.2, 1)" },
+    );
+  }, [location.pathname]);
+
+  // Cursor spotlight on cards: store the pointer position on the hovered
+  // card as CSS variables; ux.css draws a soft glow there.
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".search-category-card, .search-result-card") : null;
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      target.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
+      target.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
+    };
+    document.addEventListener("pointermove", onMove, { passive: true });
+    return () => document.removeEventListener("pointermove", onMove);
+  }, []);
+
+  // Frosted navbar once the page is scrolled.
+  useEffect(() => {
+    const root = document.documentElement;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      const top = target instanceof HTMLElement ? target.scrollTop : window.scrollY;
+      root.classList.toggle("ws-scrolled", Math.max(top, window.scrollY) > 8);
+    };
+    document.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    return () => { document.removeEventListener("scroll", onScroll, { capture: true }); root.classList.remove("ws-scrolled"); };
+  }, []);
   const activeRole = workspace || 'customer';
   const home = `/${activeRole}`;
   const isMyActivity = location.pathname.startsWith('/customer/requests')
@@ -192,7 +231,7 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
               {activeRole === "provider" && (
                 <div className={`workspace-nav-group ${isProviderJobs ? "is-active" : ""}`}>
                   <div className="workspace-nav-group-label">
-                    <span aria-hidden="true" className="workspace-nav-group-chevron">▾</span>
+                    <span aria-hidden="true" className="workspace-nav-group-chevron" />
                     <span>{t("nav.myJobs")}</span>
                     {(hasUnreadProviderRequests || hasUnreadProviderBookings) && <span className="message-unread-dot" aria-hidden="true" />}
                   </div>
@@ -247,7 +286,9 @@ export function Layout({ workspace }: { workspace?: UserRole }) {
             {messageForError(error)}
           </div>
         )}
-        <Outlet context={{ setHasUnreadConversations, setHasUnreadActivity, setHasUnreadProviderRequests, setHasUnreadProviderBookings } satisfies LayoutOutletContext} />
+        <div ref={pageRef} className="page-transition">
+          <Outlet context={{ setHasUnreadConversations, setHasUnreadActivity, setHasUnreadProviderRequests, setHasUnreadProviderBookings } satisfies LayoutOutletContext} />
+        </div>
       </div>
       {activeRole === 'provider' && <ProviderTour />}
     </div>

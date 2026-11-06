@@ -125,7 +125,8 @@
     "proxyTitle": "Vekil veri uyarısı:",
     "resultTitle": "Beklenen talep hacmi",
     "range": "gözlenen aralık {{low}}–{{high}}",
-    "model": "{{name}} · {{date}} tarihine kadarki eğitim verisi"
+    "model": "{{name}} · {{date}} tarihine kadarki eğitim verisi",
+    "proxyNotice": "Yalnızca gösterim amaçlı tahmindir. Bu belediye verileri ticari pazar yeri talebini temsil etmez; WorkShop talepleri ve rezervasyonlarıyla yeniden kalibre edilmelidir."
   },
   "serviceForm": {
     "back": "← Hizmetlere dön",
@@ -150,6 +151,23 @@
     "discardDraft": "Taslağı sil",
     "pricePlaceholder": "örn. 1500",
     "priceHint": "Müşteriler bu fiyatı seçtiğiniz para biriminde görür.",
+    "priceDetails": "Fiyat ayrıntıları (isteğe bağlı)",
+    "priceDetailsHint": "Varsayılanlar hazırdır. Yalnızca fiyatlandırmanız farklıysa değiştirin.",
+    "priceBasis": "Bu fiyat nasıl hesaplanır?",
+    "priceBasisOptions": {
+      "fixed-job": "İşin tamamı için sabit fiyat",
+      "rate-hour": "Saat başına",
+      "rate-item": "Ürün başına",
+      "rate-square-metre": "Metrekare başına",
+      "starting-job": "İşin tamamı için başlangıç fiyatı"
+    },
+    "priceIncludes": "Bu fiyata dahil olanlar",
+    "inclusions": {
+      "labor": "İşçilik",
+      "materials": "Malzemeler",
+      "tax": "Vergi",
+      "travel": "Ulaşım / servis çağrısı"
+    },
     "skills": "Beceriler",
     "skillsHint": "Virgülle ayırın",
     "skillsPlaceholder": "Onarım, Kurulum",

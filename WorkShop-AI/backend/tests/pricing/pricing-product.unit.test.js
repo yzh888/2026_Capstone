@@ -135,3 +135,75 @@ test('unprepared development context still requires a current owner-bound capabi
  await expect(integration.context(ticket,scope,runtime)).rejects.toMatchObject({code:'PRICING_CAPABILITY_REQUIRED'});
  expect(turnRepository.scope).not.toHaveBeenCalled();
 });
+
+describe('declared source known exclusion versus unknown comparability',()=>{
+ function cohort(){
+  const input=fixture(false),details={schema_version:'provider-price-declaration-v1',
+   currency:clone(input.context.comparison.currency),basis:clone(input.context.comparison.basis),scope:clone(input.context.comparison.scope)};
+  const config={configuration_version:'pricing-source-configuration-v3',catalogue_version:'explicit-synthetic-regression',
+   policy:clone(input.policy.value),packages:[{id:'target',category_id:uuid(1),details:clone(details)}],allowed_provenance:['provider_declared']};
+  function entry(n,terms=details){const r=row(n);return {row:r,declaration:{details:clone(terms),declared_amount_minor:r.price_minor,
+   declared_currency:r.currency,declared_category_id:r.category_id,declared_revision:r.service_revision,confirmed_at:r.service_updated_at,
+   review_status:'pending',declaration_id:uuid(700+n),confirmed_by:r.provider_user_id,reviewed_by:null,reviewed_at:null,
+   review_reference:null,reviewer_active:false}};}
+  const entries=[entry(0),entry(1),entry(2)];
+  function approve(terms){config.packages.push({id:'explicit-extra-'+config.packages.length,category_id:uuid(1),details:clone(terms)});
+   config.policy.currencies=config.policy.currencies.filter(c=>c.code!==terms.currency.code).concat(clone(terms.currency)).sort((a,b)=>a.code.localeCompare(b.code));
+   config.policy.policy_digest=require('../../src/pricing/primitives').policyDigest(config.policy);}
+  const run=async()=>{const {createDeclaredSource}=require('../../src/pricing/declared-source-v3');
+   const adapter=createDeclaredSource({registry:{resolve:async()=>clone(config)},clock:()=>now,read:async()=>clone(entries)});
+   return (await adapter.analyze(input.context,{}, {},{deadline_at:new Date(Date.parse(now)+5000).toISOString()})).capture;};
+  return {input,details,config,entries,entry,approve,run};
+ }
+ test('current UI AUD declaration is unknown until its whole package and currency registry are explicitly configured',async()=>{
+  const f=cohort(),terms=require('../../src/pricing/service-pricing').declarationDetails({name:'Plumbing',slug:'plumbing'},'AUD',
+   {priceKind:'fixed',unit:'job',inclusions:{labor:true,materials:false,tax:true,travel:true}});
+  const fourth=f.entry(3,terms);fourth.row.currency=fourth.declaration.declared_currency='AUD';f.entries.push(fourth);
+  const red=await f.run();expect(red.analysis_input.batch.candidates[3]).toMatchObject({kind:'rejected_source',reasons:['UNKNOWN_SCOPE']});
+  expect(red.outcome.result).toMatchObject({status:'insufficient_data',statistics:null,reasons:['UNRESOLVED_COMPARABILITY']});
+  f.approve(terms);const green=await f.run();expect(green.analysis_input.batch.candidates).toHaveLength(4);
+  expect(green.outcome.result).toMatchObject({status:'ok',statistics:{median:{rounded_minor:'200'}},
+   accounting:{candidate_count:4,sample_count:3,excluded_count:1,independent_provider_count:3}});
+ });
+ test('explicitly configured incompatible scope is a known exclusion, never pooled',async()=>{
+  const f=cohort(),terms=clone(f.details);terms.scope.scope_key='plumbing.other-approved-job';f.approve(terms);f.entries.push(f.entry(3,terms));
+  const r=(await f.run()).outcome.result;expect(r).toMatchObject({status:'ok',statistics:{median:{rounded_minor:'200'}},
+   accounting:{candidate_count:4,sample_count:3,excluded_count:1}});
+ });
+ test('a valid fourth independent comparable provider recalculates the median',async()=>{
+  const f=cohort();f.entries.push(f.entry(3));const r=(await f.run()).outcome.result;
+  expect(r).toMatchObject({status:'ok',statistics:{median:{rounded_minor:'250'}},accounting:{sample_count:4,independent_provider_count:4}});
+ });
+ test('another comparable service from one provider is provider-balanced rather than counted as a fourth provider',async()=>{
+  const f=cohort(),extra=f.entry(3);extra.row.provider_id=f.entries[0].row.provider_id;extra.row.provider_user_id=f.entries[0].row.provider_user_id;
+  extra.declaration.confirmed_by=extra.row.provider_user_id;extra.row.price_minor=extra.declaration.declared_amount_minor='900';f.entries.push(extra);
+  const r=(await f.run()).outcome.result;expect(r).toMatchObject({status:'ok',statistics:{median:{rounded_minor:'300'}},
+   accounting:{sample_count:4,independent_provider_count:3}});
+ });
+ test.each(['missing','unapproved_scope','stale_revision','foreign_confirmer','not_admitted','rejected_review','future_confirmation'])
+ ('%s metadata never becomes a known exclusion or a comparable price',async kind=>{
+  const f=cohort(),extra=f.entry(3);f.entries.push(extra);
+  if(kind==='missing')extra.declaration=null;
+  if(kind==='unapproved_scope')extra.declaration.details.scope.scope_key='unknown-job';
+  if(kind==='stale_revision')extra.declaration.declared_revision='old-revision';
+  if(kind==='foreign_confirmer')extra.declaration.confirmed_by=uuid(999);
+  if(kind==='not_admitted')f.config.source_registry=f.entries.slice(0,3).map(e=>({declaration_id:e.declaration.declaration_id,
+   source_revision:e.declaration.declared_revision,declaration_digest:require('../../src/pricing/trusted-configuration').declarationIdentity(e.declaration,e.row.category_id)}));
+  if(kind==='rejected_review')extra.declaration.review_status='rejected';
+  if(kind==='future_confirmation')extra.declaration.confirmed_at=new Date(Date.parse(now)+1000).toISOString();
+  const c=await f.run(),candidate=c.analysis_input.batch.candidates[3];expect(candidate.kind).toBe('rejected_source');
+  expect(candidate.reasons).toContain('UNKNOWN_SCOPE');expect(candidate.reasons).not.toContain('CURRENCY_MISMATCH');
+  expect(c.outcome.result).toMatchObject({status:'insufficient_data',statistics:null});
+ });
+ test('malformed declaration is rejected by the actual strict source boundary',async()=>{
+  const f=cohort(),extra=f.entry(3);delete extra.declaration.details.scope;f.entries.push(extra);await expect(f.run()).rejects.toHaveProperty('name','ZodError');
+ });
+ test('expired confirmation contributes no sample and cannot satisfy the provider floor',async()=>{
+  const f=cohort();f.entries[2].declaration.confirmed_at='2020-01-01T00:00:00.000Z';const r=(await f.run()).outcome.result;
+  expect(r.status).toBe('insufficient_data');expect(r.statistics).toBeNull();expect(r.accounting.sample_count).toBe(2);
+ });
+ test('untrusted source class is not converted to a harmless scope mismatch',async()=>{
+  const f=cohort();f.config.allowed_provenance=['independently_verified'];const r=(await f.run()).outcome.result;
+  expect(r.statistics).toBeNull();expect(r.reasons).toContain('SOURCE_PROVENANCE_UNVERIFIED');
+ });
+});

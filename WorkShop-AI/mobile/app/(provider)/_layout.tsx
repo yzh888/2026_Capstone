@@ -107,6 +107,7 @@ export default function ProviderTabLayout() {
         }}
       />
       <Tabs.Screen name="availability" options={{ href: null }} />
+      <Tabs.Screen name="demand-forecast" options={{ href: null }} />
       <Tabs.Screen name="notifications" options={{ href: null }} />
     </Tabs></ProviderTour>
   );

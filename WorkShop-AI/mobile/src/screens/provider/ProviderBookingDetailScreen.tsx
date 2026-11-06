@@ -79,21 +79,35 @@ function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function goBackToBookings() {
-  router.replace({
-    pathname: '/(provider)/jobs',
-    params: { tab: 'bookings' },
-  });
-}
-
 export default function ProviderBookingDetailScreen({
   bottomContentInset = 0,
 }: ProviderBookingDetailScreenProps) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const userId = user?.id;
-  const params = useLocalSearchParams<{ bookingId?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    bookingId?: string | string[];
+    fromNotifications?: string | string[];
+    notificationsReturnTo?: string | string[];
+    notificationsReturnTab?: string | string[];
+  }>();
   const bookingId = firstValue(params.bookingId);
+  const fromNotifications = firstValue(params.fromNotifications) === '1';
+  const notificationsReturnTo = firstValue(params.notificationsReturnTo);
+  const notificationsReturnTab = firstValue(params.notificationsReturnTab);
+  const goBackToBookings = () => {
+    if (fromNotifications) {
+      router.replace({
+        pathname: '/(provider)/notifications',
+        params: {
+          ...(notificationsReturnTo ? { returnTo: notificationsReturnTo } : {}),
+          ...(notificationsReturnTab ? { returnTab: notificationsReturnTab } : {}),
+        },
+      });
+      return;
+    }
+    router.replace({ pathname: '/(provider)/jobs', params: { tab: 'bookings' } });
+  };
   const [booking, setBooking] = useState<Booking | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [location, setLocation] = useState<Location | null>(null);

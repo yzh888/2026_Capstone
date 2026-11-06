@@ -6,11 +6,11 @@ import { Modal } from '../Modal';
 import { providerVerificationApi } from '../../api/providerVerification';
 import { useProviderVerification } from './useProviderVerification';
 import { applicationAction, businessFields, commercialStatuses, documentProblem, entities, labels, requiredFields, type ApplicationSummary, type BusinessField } from './verificationModel';
-import i18n from '../../i18n';
+import i18n, { formatLocale } from '../../i18n';
 import './verification.css';
-export function verificationCopy(message:string) { const key=message.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'');return i18n.t(`profile.verification.${key}`,{lng:'en',defaultValue:message}); }
+export function verificationCopy(message:string) { const key=message.replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'');return i18n.t(`profile.verification.${key}`,{defaultValue:message}); }
 const v=verificationCopy;
-function date(value:string|null) {if(!value)return '—';const d=new Date(value);return Number.isNaN(d.valueOf())?'—':new Intl.DateTimeFormat('en-AU',{dateStyle:'medium',timeStyle:'short'}).format(d);}
+function date(value:string|null) {if(!value)return '—';const d=new Date(value);return Number.isNaN(d.valueOf())?'—':new Intl.DateTimeFormat(formatLocale(),{dateStyle:'medium',timeStyle:'short'}).format(d);}
 function Application({value}:{value:ApplicationSummary}) {const {t}=useTranslation();return <article className="verification-summary"><dl><div><dt>{v('Application ID')}</dt><dd>{value.id}</dd></div><div><dt>{v('Application status')}</dt><dd><span role="status" className={`status-chip ${value.status}`}>{t(`profile.verificationUi.${value.status}`)}</span></dd></div><div><dt>{v('Submitted')}</dt><dd>{date(value.submittedAt)}</dd></div><div><dt>{v('Reviewed')}</dt><dd>{date(value.reviewedAt)}</dd></div></dl>{value.rejectionReason&&<><strong>{v('Rejection reason')}</strong><p>{value.rejectionReason}</p></>}{value.reviewNote&&<><strong>{v('Review note')}</strong><p>{value.reviewNote}</p></>}</article>;}
 export function ProviderVerification(props:{provider:ProviderProfile;credentials:Credential[];locations:Location[];onStatus:(status:string)=>void;profileDirty?:boolean}) {
  const {user}=useAuth();if(!user?.id||user.id!==props.provider.userId)return null;return <VerificationForm key={`${user?.id}:${props.provider.id}`} {...props} accountId={user?.id||''}/>;

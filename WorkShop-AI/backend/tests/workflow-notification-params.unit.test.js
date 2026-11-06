@@ -4,6 +4,7 @@ jest.mock('../src/config/database', () => ({
 jest.mock('../src/repositories/marketplace.repository');
 jest.mock('../src/repositories/provider.repository');
 jest.mock('../src/repositories/support.repository');
+jest.mock('../src/repositories/stripe-payment.repository');
 jest.mock('../src/repositories/workflow.repository');
 jest.mock('../src/services/booking-availability.service');
 jest.mock('../src/services/interaction.service');
@@ -12,6 +13,7 @@ jest.mock('../src/realtime/publisher');
 const marketplaceRepository = require('../src/repositories/marketplace.repository');
 const providerRepository = require('../src/repositories/provider.repository');
 const supportRepository = require('../src/repositories/support.repository');
+const stripePaymentRepository = require('../src/repositories/stripe-payment.repository');
 const workflowRepository = require('../src/repositories/workflow.repository');
 const workflowService = require('../src/services/workflow.service');
 
@@ -23,6 +25,7 @@ beforeEach(() => {
   providerRepository.findProviderById.mockResolvedValue(PROVIDER);
   providerRepository.findProviderByUserId.mockResolvedValue(PROVIDER);
   supportRepository.createNotification.mockResolvedValue({ id: 'n1' });
+  stripePaymentRepository.hasSucceededPayment.mockResolvedValue(true);
 });
 
 describe('booking status notifications', () => {
@@ -65,6 +68,24 @@ describe('booking status notifications', () => {
       body: `Booking ${BOOKING_ID} is now cancelled.`,
       metadata: { bookingId: BOOKING_ID, status: 'cancelled', params: { bookingId: BOOKING_ID, status: 'cancelled' } },
     });
+  });
+
+  test('does not let the provider start an unpaid booking', async () => {
+    const booking = {
+      id: BOOKING_ID, status: 'confirmed', customerId: 'customer-user', providerId: PROVIDER.id,
+      startsAt: '2030-01-01T09:00:00Z', endsAt: '2030-01-01T10:00:00Z',
+    };
+    workflowRepository.findBookingById.mockResolvedValue(booking);
+    stripePaymentRepository.hasSucceededPayment.mockResolvedValue(false);
+
+    await expect(workflowService.updateBooking(
+      BOOKING_ID,
+      'provider-user',
+      ['provider'],
+      { status: 'in_progress' },
+    )).rejects.toMatchObject({ statusCode: 409, code: 'BOOKING_PAYMENT_REQUIRED' });
+
+    expect(workflowRepository.updateBookingStatus).not.toHaveBeenCalled();
   });
 });
 

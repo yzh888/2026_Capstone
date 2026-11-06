@@ -566,3 +566,49 @@ test.each([{ status: 'active', revision: 1, active_ref: 'forged' }, { status: 'a
   const response = publicResponse([card()]); response.metadata.location_authority = authority;
   expect(publicResponseSchema.safeParse(response).success).toBe(false);
 });
+describe('form selection with ordinary symptom wording and fixed confirmations', () => {
+  const tap = 'My kitchen tap keeps dripping even when fully closed. I need a plumber to repair it.';
+  const point = { latitude: -33.8774, longitude: 151.1037, label: 'Burwood, Sydney NSW 2134', precision: 'area_centre' };
+
+  test('a progressive symptom description with a current form selection stages structured proof', async () => {
+    const pointResult = await run(initialTaskState(), tap, point);
+    expect(pointResult.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'structured', target_location_id: null });
+    const catalogue = await run(initialTaskState(), tap, { location_id: a, precision: 'area_centre' });
+    expect(catalogue.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'structured', target_location_id: a });
+    expect(hasActiveLocationAuthority(catalogue.state)).toBe(false);
+  });
+
+  test('the same symptom description without a selection grants nothing', async () => {
+    const before = initialTaskState();
+    const result = await run(before, tap, null);
+    expect(result.changed).toBe(false);
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+  });
+
+  test.each(['Please use the location I selected.', 'Use my selected location', 'Seçtiğim konumu kullan', 'Bu hizmet konumunu kullan.'])(
+    'the fixed confirmation %s stages the current form selection', async body => {
+      const pending = (await run(active(), 'Actually, I need the service in Ankara.')).state;
+      const confirm = await run(pending, body, { location_id: b, precision: 'area_centre' });
+      expect(confirm.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'structured', target_location_id: b });
+    });
+
+  test('a confirmation phrase without a selection grants nothing', async () => {
+    const result = await run(initialTaskState(), 'Please use the location I selected.', null);
+    expect(result.changed).toBe(false);
+    expect(hasActiveLocationAuthority(result.state)).toBe(false);
+  });
+
+  test('symptom wording still cannot hide a destination or a catalogue place', async () => {
+    for (const body of ['My kitchen tap keeps dripping in Kadıköy. I need a plumber to repair it.',
+      'My kitchen tap keeps dripping near the station.', 'My Ankara kitchen tap keeps dripping.']) {
+      const result = await run(initialTaskState(), body, point);
+      expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'uncertain' });
+    }
+  });
+
+  test('withdrawal wording is unchanged by the symptom vocabulary', async () => {
+    const result = await run(active(), 'I no longer need the service.', null);
+    expect(result.state.metadata.location_authority).toMatchObject({ status: 'pending', kind: 'withdrawal' });
+    expect(result.revoke).toBe(true);
+  });
+});

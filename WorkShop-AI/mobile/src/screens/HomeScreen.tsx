@@ -13,13 +13,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { searchApi } from '@/src/api/search';
 import { useAuth } from '@/src/context/AuthContext';
-import { formatLocale } from '@/src/i18n';
+import { formatMoney } from '@/src/utils/format';
 import { NotificationBell } from '@/src/screens/NotificationsScreen';
 import { homeStyles as styles } from '@/src/styles';
 import { colors, spacing } from '@/src/theme';
 import type { Category, SearchResult } from '@/src/types/search';
 import { categoryLabel, formatRating, upperText } from '@/src/utils/searchText';
-import { currencyFractionDigits } from '@/src/components/provider/quoteValidation';
 
 interface HomeScreenProps {
   bottomContentInset?: number;
@@ -42,20 +41,6 @@ const CATEGORY_ICONS: Record<string, MaterialIconName> = {
 
 function getCategoryIcon(category: Category): MaterialIconName {
   return CATEGORY_ICONS[category.slug.toLowerCase()] ?? 'home-repair-service';
-}
-
-function formatPrice(priceMinor: number, currency: string) {
-  // Minor units per major unit depend on the currency (100 for TRY, 1 for JPY).
-  const major = priceMinor / 10 ** currencyFractionDigits(currency);
-  try {
-    return new Intl.NumberFormat(formatLocale(), {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 0,
-    }).format(major);
-  } catch {
-    return `${currency} ${major.toFixed(0)}`;
-  }
 }
 
 function SectionHeader({ title }: { title: string }) {
@@ -166,7 +151,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
             </Text>
             <Text style={styles.subtitle}>{t('search.mobileHome.subtitle')}</Text>
           </View>
-          <NotificationBell />
+          <NotificationBell returnTo="customer-home" />
         </View>
 
         <Pressable
@@ -347,7 +332,7 @@ export default function HomeScreen({ bottomContentInset = 0 }: HomeScreenProps) 
                   </Text>
                   <View style={styles.serviceFooter}>
                     <Text style={styles.priceText}>
-                      {formatPrice(service.priceMinor, service.currency)}
+                      {formatMoney(service.priceMinor, service.currency)}
                     </Text>
                     <MaterialIcons color={colors.primary} name="arrow-forward" size={19} />
                   </View>

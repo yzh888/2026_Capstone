@@ -1,4 +1,5 @@
 import { ProviderCredentialsWorkspace, verificationText } from './AdminVerificationPages';
+import { AdminReviewAnalyses } from './AdminReviewAnalyses';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -575,6 +576,7 @@ export function AdminProviderDetailPage() {
             <div><dt>{t('admin.providerDetail.updated')}</dt><dd>{formatDate(provider.updatedAt)}</dd></div>
           </dl>
         </section>
+        <AdminReviewAnalyses providerId={provider.id} />
       </div>}
     </PageState>
   </div></main>;

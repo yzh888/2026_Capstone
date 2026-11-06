@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { adminVerificationsApi, verificationDecision, type VerificationSubmission, type VerificationStatus } from '../api/adminVerifications';
 import { ApiError } from '../api/client';
 import { providerApi } from '../api/provider';
@@ -38,20 +39,21 @@ function ReadState({ loading, error, retry, application = false }: { loading: bo
 function useVerificationRead<T>(key: string, read: (signal: AbortSignal, force: boolean) => Promise<T>) {
   const latest = useRef(read); latest.current = read;
   const controller = useRef<AbortController | null>(null);
-  const [state, setState] = useState<{ key: string; data?: T; loading: boolean; error: string }>({ key, loading: !!key, error: '' });
+  const [state, setState] = useState<{ key: string; data?: T; loading: boolean; error: unknown }>({ key, loading: !!key, error: null });
   const load = async (force = false) => {
     if (!key || controller.current) return undefined;
     const current = new AbortController(); controller.current = current;
-    setState(previous => ({ key, data: previous.key === key ? previous.data : undefined, loading: true, error: '' }));
-    try { const data = await latest.current(current.signal, force); if (!current.signal.aborted) { setState({ key, data, loading: false, error: '' }); return data; } }
-    catch (error) { if (!current.signal.aborted) setState(previous => ({ ...previous, key, loading: false, error: reviewError(error) })); }
+    setState(previous => ({ key, data: previous.key === key ? previous.data : undefined, loading: true, error: null }));
+    try { const data = await latest.current(current.signal, force); if (!current.signal.aborted) { setState({ key, data, loading: false, error: null }); return data; } }
+    catch (error) { if (!current.signal.aborted) setState(previous => ({ ...previous, key, loading: false, error })); }
     finally { if (controller.current === current) controller.current = null; }
     return undefined;
   };
   useEffect(() => { void load(); return () => { controller.current?.abort(); controller.current = null; }; /* Every request parameter and the account are in key. */
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return { ...(state.key === key ? state : { key, loading: !!key, data: undefined, error: '' }), load, replace: (data: T) => setState({ key, data, loading: false, error: '' }) };
+  const current = state.key === key ? state : { key, loading: !!key, data: undefined, error: null };
+  return { ...current, error: current.error ? reviewError(current.error) : '', load, replace: (data: T) => setState({ key, data, loading: false, error: null }) };
 }
 
 // Old review URLs never render an independent review interface.
@@ -65,6 +67,7 @@ export function LegacyVerificationDetail() {
 }
 
 export function ProviderCredentialsWorkspace() {
+  useTranslation();
   const { user } = useAuth(); const [search] = useSearchParams();
   const providerId = search.get('providerId')?.trim() || '', submissionId = search.get('submissionId')?.trim() || '';
   return <CredentialsForSelection key={`${user?.id}:${providerId}:${submissionId}`} accountId={user?.id || ''} providerId={providerId} submissionId={submissionId} search={search} />;
@@ -106,15 +109,15 @@ function VerificationApplication({ records }: { records: SubmissionRead }) {
   const submission = records.data!.submission, id = submission.id;
   const [decision, setDecision] = useState<'approve' | 'reject' | null>(null);
   const [reason, setReason] = useState('');
-  const [validation, setValidation] = useState(false), [actionError, setActionError] = useState(''), [notice, setNotice] = useState('');
+  const [validation, setValidation] = useState(false), [actionError, setActionError] = useState<unknown>(null), [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false), [needsCheck, setNeedsCheck] = useState(false);
   const lock = useRef(false), active = useRef(true), resultHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  useEffect(() => { if (notice === v('Verification approved.') || notice === v('Verification rejected.')) resultHeading.current?.focus(); }, [notice]);
+  useEffect(() => { if (notice === 'Verification approved.' || notice === 'Verification rejected.') resultHeading.current?.focus(); }, [notice]);
   const checkLatest = async () => {
     const result = await records.load(true); if (!active.current || !result) return false;
     setNeedsCheck(false); setActionError('');
-    setNotice(result.submission.status === 'pending' ? v('The latest status has been loaded. This application is still pending.') : v('This application has already been reviewed. The latest status has been loaded.'));
+    setNotice(result.submission.status === 'pending' ? 'The latest status has been loaded. This application is still pending.' : 'This application has already been reviewed. The latest status has been loaded.');
     if (result.submission.status !== 'pending') setDecision(null); return result.submission;
   };
   const submit = async (event: FormEvent) => {
@@ -124,28 +127,29 @@ function VerificationApplication({ records }: { records: SubmissionRead }) {
     try {
       const result = await adminVerificationsApi.decide(id, body); if (!active.current) return;
       if (!result.submission || result.submission.id !== id || !Array.isArray(result.submission.credentials) || !result.submission.provider || !result.submission.businessDetailsSource) {
-        setNeedsCheck(true); if (!await checkLatest()) setActionError(v('Check the latest status before trying again.')); return;
+        setNeedsCheck(true); if (!await checkLatest()) setActionError('Check the latest status before trying again.'); return;
       }
-      records.replace(result); setDecision(null); setNeedsCheck(false); setNotice(body.decision === 'approve' ? v('Verification approved.') : v('Verification rejected.'));
+      records.replace(result); setDecision(null); setNeedsCheck(false); setNotice(body.decision === 'approve' ? 'Verification approved.' : 'Verification rejected.');
     } catch (error) {
       if (!active.current) return;
       const conflict = error instanceof ApiError && error.status === 409;
       const uncertain = !(error instanceof ApiError) || error.status === null || error.status >= 500;
       if (conflict || uncertain) {
-        setNeedsCheck(true); setActionError(conflict ? reviewError(error) : v('The result is uncertain. Checking the latest application status. Your input has been kept.'));
+        setNeedsCheck(true); setActionError(conflict ? error : 'The result is uncertain. Checking the latest application status. Your input has been kept.');
         const latest = await checkLatest();
-        if (latest) { if (conflict && active.current && latest.status === 'pending') setActionError(reviewError(error)); }
-        else if (active.current) setActionError(v('Check the latest status before trying again. Your input has been kept.'));
-      } else setActionError(reviewError(error));
+        if (latest) { if (conflict && active.current && latest.status === 'pending') setActionError(error); }
+        else if (active.current) setActionError('Check the latest status before trying again. Your input has been kept.');
+      } else setActionError(error);
     } finally { lock.current = false; if (active.current) setBusy(false); }
   };
   const close = () => { if (!lock.current) { setDecision(null); setValidation(false); } };
   const reasonEmpty = validation && decision === 'reject' && !reason.trim(), reasonLong = validation && decision === 'reject' && reason.trim().length > 2000;
   const open = (next: 'approve' | 'reject') => { setDecision(next); setValidation(false); setActionError(''); };
   const business = submission.businessDetails;
+  const actionErrorText = typeof actionError === 'string' ? v(actionError) : actionError ? reviewError(actionError) : '';
   return <>
     <section className="admin-record-card" aria-label={v('Verification application')}><h2 ref={resultHeading} tabIndex={-1}>{v('Verification application')}</h2><p>{submission.provider.businessName}</p><dl className="admin-facts"><Fact label="Application ID">{id}</Fact><Fact label="Submitted">{timestamp(submission.submittedAt)}</Fact><Fact label="Application status"><ApplicationStatus status={submission.status} /></Fact><Fact label="Contact name (current account)">{submission.provider.ownerDisplayName}</Fact><Fact label="Contact email (current account)">{submission.provider.ownerEmail}</Fact></dl>
-      {notice && <p role="status">{notice}</p>}{actionError && !decision && <p role="alert">{actionError}</p>}
+      {notice && <p role="status">{v(notice)}</p>}{actionErrorText && !decision && <p role="alert">{actionErrorText}</p>}
       {(needsCheck || records.error) && <button type="button" className="admin-secondary-action" disabled={busy || records.loading} onClick={() => void checkLatest()}>{v('Check latest status')}</button>}
       {submission.status === 'pending' ? <div className="verification-actions"><button type="button" className="admin-primary-action" disabled={busy || needsCheck || records.loading || !!records.error} onClick={() => open('approve')}>{v('Approve')}</button><button type="button" className="admin-secondary-action verification-reject" disabled={busy || needsCheck || records.loading || !!records.error} onClick={() => open('reject')}>{v('Reject')}</button></div> : <><p>{v('This application has already been reviewed.')}</p><dl className="admin-facts"><Fact label="Reviewer">{submission.reviewerDisplayName || submission.reviewedByUserId}</Fact><Fact label="Reviewer user ID">{submission.reviewedByUserId}</Fact><Fact label="Reviewed at">{timestamp(submission.reviewedAt)}</Fact><Fact label="Review note">{submission.reviewNote}</Fact><Fact label="Reason for rejection">{submission.rejectionReason}</Fact></dl></>}
     </section>
@@ -166,7 +170,7 @@ function VerificationApplication({ records }: { records: SubmissionRead }) {
       <form id="verification-decision" onSubmit={event => void submit(event)} noValidate>
         {decision === 'reject' && <div className="verification-field"><label htmlFor="verification-reason">{v('Reason for rejection')}</label><textarea id="verification-reason" placeholder={v('Explain why this application is being rejected.')} required rows={4} value={reason} disabled={busy || needsCheck} aria-invalid={!!(reasonEmpty || reasonLong)} aria-describedby="verification-reason-help" onChange={e => setReason(e.target.value)} /><span id="verification-reason-help" role={reasonEmpty || reasonLong ? 'alert' : undefined}>{reasonEmpty ? v('Enter a reason for rejection.') : reasonLong ? v('The reason must be 2,000 characters or fewer.') : v('Required. 1–2000 characters after trimming spaces.')}</span></div>}
 
-        {notice && <p role="status">{notice}</p>}{actionError && <p role="alert">{actionError}</p>}{records.error && <p role="alert">{records.error}</p>}
+        {notice && <p role="status">{v(notice)}</p>}{actionErrorText && <p role="alert">{actionErrorText}</p>}{records.error && <p role="alert">{records.error}</p>}
       </form>
     </Modal>}
   </>;

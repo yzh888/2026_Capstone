@@ -2,7 +2,7 @@ import { customerSearchResultsStyles as styles } from '@/src/styles';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -13,27 +13,29 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ApiError } from '@/src/api/client';
-import { searchApi, searchWithWebBehavior, type SearchLoadResult } from '@/src/api/search';
+import { searchApi, type SearchLoadResult } from '@/src/api/search';
 import { SearchFiltersModal } from '@/src/components/search/SearchFiltersModal';
+import { ComparisonSelectionPanel, FloatingComparisonEntry } from '@/src/components/search/ComparisonSelectionPanel';
 import { SearchResultCard } from '@/src/components/search/SearchResultCard';
 import { colors, spacing } from '@/src/theme';
 import { userMessageText, type UserMessage } from '@/src/utils/errors';
 import { formatNumber } from '@/src/utils/format';
-import { serverText, SORT_OPTIONS, upperText } from '@/src/utils/searchText';
-import { parseSupportedCurrency, regionCurrency } from '@/src/utils/currencies';
+import { SORT_OPTIONS, upperText } from '@/src/utils/searchText';
 import {
+  subscribeComparison,
+  selectedComparisonServices,
   cacheSearchResult,
   cachedSearchResult,
   comparisonSelectionIds,
   setComparisonSelection,
 } from '@/src/utils/searchComparison';
+import { rememberSearchConditions } from '@/src/utils/searchNavigation';
+import { cleanSearchValues, queryFromSearchValues, routeSearchParams } from '@/src/utils/plainSearch';
 import type {
   Category,
-  RecommendationResponse,
-  SearchQuery,
   SearchRouteParams,
   SearchSort,
 } from '@/src/types/search';
@@ -47,7 +49,6 @@ const paramKeys: (keyof SearchRouteParams)[] = [
   'radiusKm',
   'minPrice',
   'maxPrice',
-  'currency',
   'minRating',
   'availableOn',
   'availableTime',
@@ -59,55 +60,6 @@ const paramKeys: (keyof SearchRouteParams)[] = [
 
 function loadErrorMessage(error: unknown, fallbackKey: string): UserMessage {
   return error instanceof ApiError ? { error } : { key: fallbackKey };
-}
-
-function firstValue(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
-}
-
-function optionalNumber(value?: string) {
-  if (!value) return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function queryFromParams(params: SearchRouteParams): SearchQuery {
-  const lat = optionalNumber(params.lat);
-  const lng = optionalNumber(params.lng);
-  const hasCoordinates = lat !== undefined && lng !== undefined;
-  const minPrice = optionalNumber(params.minPrice);
-  const maxPriceCandidate = optionalNumber(params.maxPrice);
-  const maxPrice = minPrice !== undefined && maxPriceCandidate !== undefined && maxPriceCandidate < minPrice
-    ? undefined
-    : maxPriceCandidate;
-  const requestedSort = SORT_OPTIONS.some((option) => option.value === params.sort)
-    ? (params.sort as SearchSort)
-    : undefined;
-
-  return {
-    q: params.q?.trim() || undefined,
-    categoryId: params.categoryId || undefined,
-    lat: hasCoordinates ? lat : undefined,
-    lng: hasCoordinates ? lng : undefined,
-    radiusKm: hasCoordinates ? optionalNumber(params.radiusKm) : undefined,
-    minPrice,
-    maxPrice,
-    // Without an explicit choice, prices are compared in the currency of the user's region.
-    currency: parseSupportedCurrency(params.currency) ?? regionCurrency(),
-    minRating: optionalNumber(params.minRating),
-    availableOn: /^\d{4}-\d{2}-\d{2}$/.test(params.availableOn ?? '') ? params.availableOn : undefined,
-    availableTime: params.availableOn ? params.availableTime : undefined,
-    verificationStatus: params.verificationStatus === 'verified' ? 'verified' : undefined,
-    sort: requestedSort === 'distance_asc' && !hasCoordinates ? undefined : requestedSort,
-    page: optionalNumber(params.page) ?? 1,
-    limit: optionalNumber(params.limit),
-  };
-}
-
-function cleanParams(params: SearchRouteParams) {
-  return Object.fromEntries(
-    Object.entries(params).filter((entry): entry is [string, string] => Boolean(entry[1])),
-  );
 }
 
 function activeFilterCount(params: SearchRouteParams) {
@@ -125,47 +77,18 @@ export default function CustomerSearchResultsScreen() {
   const { t } = useTranslation();
   const rawParams = useLocalSearchParams() as Record<string, string | string[] | undefined>;
   const tabBarHeight = useBottomTabBarHeight();
-  const params = useMemo(() => {
-    const next: SearchRouteParams = {};
-    paramKeys.forEach((key) => {
-      next[key] = firstValue(rawParams[key]);
-    });
-    return next;
-  }, [rawParams]);
-  const paramsKey = paramKeys.map((key) => `${key}:${params[key] ?? ''}`).join('|');
-  const query = useMemo(() => queryFromParams({
-    q: params.q,
-    categoryId: params.categoryId,
-    lat: params.lat,
-    lng: params.lng,
-    radiusKm: params.radiusKm,
-    minPrice: params.minPrice,
-    maxPrice: params.maxPrice,
-    currency: params.currency,
-    minRating: params.minRating,
-    availableOn: params.availableOn,
-    availableTime: params.availableTime,
-    verificationStatus: params.verificationStatus,
-    sort: params.sort,
-    page: params.page,
-    limit: params.limit,
-  }), [
-    params.availableOn,
-    params.availableTime,
-    params.categoryId,
-    params.currency,
-    params.lat,
-    params.limit,
-    params.lng,
-    params.maxPrice,
-    params.minPrice,
-    params.minRating,
-    params.page,
-    params.q,
-    params.radiusKm,
-    params.sort,
-    params.verificationStatus,
-  ]);
+  const insets = useSafeAreaInsets();
+  // The tab bar floats above the safe area; its reported height includes its own inset.
+  const navigationClearance = tabBarHeight + Math.max(insets.bottom, spacing.sm);
+  const [floatingHeight, setFloatingHeight] = useState(68);
+  const [showFloatingComparison, setShowFloatingComparison] = useState(false);
+  const comparisonPosition = useRef<{ panelY: number | null; buttonBottom: number | null; scrollY: number }>({ panelY: null, buttonBottom: null, scrollY: 0 });
+  const params = routeSearchParams(rawParams);
+  const paramsKey = paramKeys.map(key => `${key}:${params[key] ?? ''}`).join('|');
+  const query = useMemo(() => queryFromSearchValues(params), [paramsKey]);
+  useEffect(() => rememberSearchConditions(params), [paramsKey]);
+  const requestVersion = useRef(0);
+  const refreshController = useRef<AbortController | null>(null);
 
   const [queryInput, setQueryInput] = useState(params.q ?? '');
   const [categories, setCategories] = useState<Category[]>([]);
@@ -177,6 +100,7 @@ export default function CustomerSearchResultsScreen() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [comparisonIds, setComparisonIds] = useState<string[]>(() => comparisonSelectionIds(paramsKey));
+  useEffect(() => subscribeComparison(() => setComparisonIds(comparisonSelectionIds())), []);
   // Translation key of the comparison hint, or '' when there is none.
   const [comparisonMessage, setComparisonMessage] = useState('');
 
@@ -205,55 +129,52 @@ export default function CustomerSearchResultsScreen() {
   }, []);
 
   useEffect(() => {
-    if (categoriesStatus === 'loading') return undefined;
-    const cached = cachedSearchResult(paramsKey);
-    if (cached) {
-      setResult(cached);
-      setStatus('success');
-      return undefined;
-    }
+    const version = ++requestVersion.current;
     const controller = new AbortController();
-    setStatus('loading');
-    setErrorMessage(null);
-    searchWithWebBehavior(query, categories, controller.signal)
-      .then((nextResult) => {
-        cacheSearchResult(paramsKey, nextResult);
-        setResult(nextResult);
-        setStatus('success');
-      })
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name === 'AbortError') return;
-        setErrorMessage(loadErrorMessage(error, 'search.mobile.results.loadFailed'));
-        setStatus('error');
+    setRefreshing(false);
+    const cached = retryCount === 0 ? cachedSearchResult(paramsKey) : null;
+    if (cached) { setResult(cached); setStatus('success'); }
+    else {
+      setResult(null); setStatus('loading'); setErrorMessage(null);
+      searchApi.search(query, controller.signal).then(response => {
+        if (version !== requestVersion.current || controller.signal.aborted) return;
+        const nextResult: SearchLoadResult = { response, source: 'database' };
+        cacheSearchResult(paramsKey, nextResult); setResult(nextResult); setStatus('success');
+      }).catch(error => {
+        if (version !== requestVersion.current || controller.signal.aborted) return;
+        setErrorMessage(loadErrorMessage(error, 'search.mobile.results.loadFailed')); setStatus('error');
       });
-    return () => controller.abort();
-  }, [categories, categoriesStatus, paramsKey, query, retryCount]);
+    }
+    return () => { ++requestVersion.current; controller.abort(); refreshController.current?.abort(); };
+  }, [paramsKey, query, retryCount]);
 
   const navigateWith = (next: SearchRouteParams) => {
-    router.replace({ pathname: '/search-results', params: cleanParams(next) });
+    router.replace({ pathname: '/search-results', params: { ...Object.fromEntries(paramKeys.map(key => [key, ''])), ...cleanSearchValues(next) } });
   };
-
+  const backToSearch = () => {
+    router.navigate({ pathname: '/search', params: { ...Object.fromEntries(paramKeys.map(key => [key, ''])), ...params } });
+  };
   const refresh = useCallback(async () => {
+    const version = ++requestVersion.current;
+    refreshController.current?.abort();
+    const controller = new AbortController(); refreshController.current = controller;
     setRefreshing(true);
     try {
-      const nextResult = await searchWithWebBehavior(query, categories);
-      cacheSearchResult(paramsKey, nextResult);
-      setResult(nextResult);
-      setStatus('success');
-      setErrorMessage(null);
+      const response = await searchApi.search(query, controller.signal);
+      if (version !== requestVersion.current || controller.signal.aborted) return;
+      const nextResult: SearchLoadResult = { response, source: 'database' };
+      cacheSearchResult(paramsKey, nextResult); setResult(nextResult); setStatus('success'); setErrorMessage(null);
     } catch (error) {
-      setErrorMessage(loadErrorMessage(error, 'search.mobile.results.refreshFailed'));
-      setStatus('error');
-    } finally {
-      setRefreshing(false);
-    }
-  }, [categories, paramsKey, query]);
+      if (version === requestVersion.current && !controller.signal.aborted) {
+        setErrorMessage(loadErrorMessage(error, 'search.mobile.results.refreshFailed')); setStatus('error');
+      }
+    } finally { if (version === requestVersion.current) setRefreshing(false); }
+  }, [paramsKey, query]);
 
   const submitQuery = () => {
     navigateWith({
       ...params,
       q: queryInput.trim() || undefined,
-      categoryId: undefined,
       page: '1',
     });
   };
@@ -266,7 +187,6 @@ export default function CustomerSearchResultsScreen() {
   const response = result?.response;
   const results = response?.results ?? [];
   const pagination = response?.pagination;
-  const aiResponse = result?.source === 'ai' ? (response as RecommendationResponse) : null;
   const filterCount = activeFilterCount(params);
   const selectedSort = query.sort ?? 'newest';
 
@@ -292,10 +212,21 @@ export default function CustomerSearchResultsScreen() {
     router.push({ pathname: '/compare-services', params: { context: paramsKey } });
   };
 
+  const updateComparisonVisibility = useCallback(() => {
+    const { panelY, buttonBottom, scrollY } = comparisonPosition.current;
+    // A partially visible inline button still owns the action. Only float after it leaves the top.
+    setShowFloatingComparison(comparisonIds.length >= 2 && panelY !== null && buttonBottom !== null
+      && scrollY >= spacing.md + panelY + buttonBottom);
+  }, [comparisonIds.length]);
+
+  useEffect(() => {
+    updateComparisonVisibility();
+  }, [updateComparisonVisibility]);
+
   const header = (
     <View>
       <View style={styles.searchRow}>
-        <Pressable accessibilityLabel={t('search.mobile.results.backToSearch')} hitSlop={10} onPress={() => router.back()}>
+        <Pressable accessibilityLabel={t('search.mobile.results.backToSearch')} hitSlop={10} onPress={backToSearch}>
           <MaterialIcons color={colors.text} name="arrow-back" size={25} />
         </Pressable>
         <View style={styles.searchInputRow}>
@@ -309,6 +240,7 @@ export default function CustomerSearchResultsScreen() {
             returnKeyType="search"
             style={styles.searchInput}
             value={queryInput}
+            maxLength={200}
           />
           {queryInput ? (
             <Pressable accessibilityLabel={t('search.mobile.clearSearch')} hitSlop={8} onPress={() => setQueryInput('')}>
@@ -317,7 +249,7 @@ export default function CustomerSearchResultsScreen() {
           ) : null}
         </View>
         <Pressable accessibilityLabel={t('search.mobile.results.submitSearch')} onPress={submitQuery} style={styles.searchSubmit}>
-          <MaterialIcons color={colors.white} name="arrow-forward" size={21} />
+          <Text style={styles.searchSubmitText}>{t('search.mobile.results.submitSearch')}</Text>
         </Pressable>
       </View>
 
@@ -339,23 +271,8 @@ export default function CustomerSearchResultsScreen() {
             {filterCount ? t('search.mobile.results.filtersCount', { count: filterCount }) : t('search.filters.title')}
           </Text>
         </Pressable>
-        {result?.source === 'ai' ? (
-          <View style={styles.aiStatus}>
-            <MaterialIcons color={colors.accent} name="auto-awesome" size={16} />
-            <Text style={styles.aiStatusText}>{t('search.mobile.results.aiRanked')}</Text>
-          </View>
-        ) : null}
       </View>
 
-      {results.length ? (
-        <View style={styles.comparisonRow}>
-          <Text style={styles.comparisonCount}>{t('search.results.compareSelected', { selected: comparisonIds.length })}</Text>
-          <Pressable onPress={openComparison} style={styles.comparisonButton}>
-            <MaterialIcons color={colors.white} name="compare-arrows" size={18} />
-            <Text style={styles.comparisonButtonText}>{t('search.comparison.title')}</Text>
-          </Pressable>
-        </View>
-      ) : null}
       {comparisonMessage ? <Text accessibilityLiveRegion="polite" style={styles.comparisonMessage}>{t(comparisonMessage)}</Text> : null}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sortScroller}>
@@ -376,38 +293,36 @@ export default function CustomerSearchResultsScreen() {
         </View>
       </ScrollView>
 
-      {aiResponse?.needsClarification ? (
-        <View style={styles.clarification}>
-          <View style={styles.clarificationTitleRow}>
-            <MaterialIcons color={colors.accent} name="help-outline" size={23} />
-            <Text style={styles.clarificationTitle}>
-              {serverText('recommendation', aiResponse.clarificationQuestionCode, aiResponse.clarificationQuestion ?? '')}
-            </Text>
-          </View>
-          <Text style={styles.clarificationMessage}>
-            {serverText('recommendation', aiResponse.messageCode, aiResponse.message)}
-          </Text>
-          <View style={styles.suggestionList}>
-            {aiResponse.suggestedQueries.map((suggestion) => (
-              <Pressable
-                key={suggestion.label}
-                onPress={() => navigateWith({ ...params, q: suggestion.query, categoryId: undefined, page: '1' })}
-                style={styles.suggestionButton}>
-                <Text style={styles.suggestionText}>{serverText('suggestions', suggestion.code, suggestion.label)}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      ) : null}
+      <ComparisonSelectionPanel
+        services={selectedComparisonServices()}
+        onClear={() => setComparisonSelection(paramsKey, [])}
+        onRemove={id => setComparisonSelection(paramsKey, comparisonIds.filter(selectedId => selectedId !== id))}
+        onStart={openComparison}
+        onLayout={event => {
+          comparisonPosition.current.panelY = event.nativeEvent.layout.y;
+          updateComparisonVisibility();
+        }}
+        onButtonLayout={event => {
+          const { y, height } = event.nativeEvent.layout;
+          comparisonPosition.current.buttonBottom = y + height;
+          updateComparisonVisibility();
+        }}
+      />
     </View>
   );
 
   return (
     <SafeAreaView edges={['top']} style={styles.safe}>
       <FlatList
-        contentContainerStyle={[styles.listContent, { paddingBottom: tabBarHeight + spacing.lg }]}
+        testID="search-results-list"
+        contentContainerStyle={[styles.listContent, { paddingBottom: navigationClearance + spacing.lg + (comparisonIds.length >= 2 ? floatingHeight + spacing.sm : 0) }]}
         data={status === 'success' ? results : []}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        onScroll={event => {
+          comparisonPosition.current.scrollY = event.nativeEvent.contentOffset.y;
+          updateComparisonVisibility();
+        }}
         keyExtractor={(item) => item.serviceId}
         ListHeaderComponent={header}
         ListEmptyComponent={
@@ -425,7 +340,7 @@ export default function CustomerSearchResultsScreen() {
                 <Text style={styles.retryText}>{t('search.states.retry')}</Text>
               </Pressable>
             </View>
-          ) : aiResponse?.needsClarification ? null : (
+          ) : (
             <View style={styles.stateCard}>
               <MaterialIcons color={colors.primary} name="search-off" size={36} />
               <Text style={styles.stateTitle}>{t('search.mobile.results.emptyTitle')}</Text>
@@ -465,15 +380,26 @@ export default function CustomerSearchResultsScreen() {
             compared={comparisonIds.includes(item.serviceId)}
             onPress={() => router.push({
               pathname: '/provider-service',
-              params: { providerId: item.providerId, serviceId: item.serviceId },
+              params: {
+                providerId: item.providerId,
+                serviceId: item.serviceId,
+                fromSearchResults: '1',
+                searchReturnParams: JSON.stringify(cleanSearchValues(params)),
+              },
             })}
             onToggleCompare={() => toggleComparison(item.serviceId)}
             result={item}
-            source={result?.source ?? 'database'}
           />
         )}
         showsVerticalScrollIndicator={false}
       />
+
+      {showFloatingComparison ? <FloatingComparisonEntry
+        count={comparisonIds.length}
+        onStart={openComparison}
+        bottom={navigationClearance + spacing.sm}
+        onLayout={event => setFloatingHeight(event.nativeEvent.layout.height)}
+      /> : null}
 
       <SearchFiltersModal
         categories={categories}

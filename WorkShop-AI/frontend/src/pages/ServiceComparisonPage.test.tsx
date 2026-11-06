@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import i18n from '../i18n';
@@ -44,3 +44,28 @@ it('formats ratings and distances for the selected language without changing sto
   expect(first.ratingAverage).toBe(4.5);
   expect(first.distanceKm).toBe(2.5);
 });
+
+for (const count of [2, 3]) {
+  for (const language of ['en', 'tr']) {
+    it(`keeps ${count} action groups in their own table cells in ${language}`, async () => {
+      await i18n.changeLanguage(language);
+      const services = Array.from({ length: count }, (_, index) => result({serviceId: `column-${index}`, title: `A very long service name for column ${index} — complete home maintenance`, businessName: `Business ${index}`}));
+      cacheSearchResponse('old-page', {results: services} as SearchResponse);
+      setComparisonSelection('old-page', services.map(service => service.serviceId));
+      render(<MemoryRouter initialEntries={['/customer/search/compare?page=2&sort=price_asc']}><ServiceComparisonPage /></MemoryRouter>);
+      const row = screen.getByRole('rowheader', {name: i18n.t('search.comparison.actions')}).closest('tr')!;
+      const cells = within(row).getAllByRole('cell');
+      expect(cells).toHaveLength(count);
+      cells.forEach(cell => {
+        expect(cell).not.toHaveClass('comparison-actions');
+        const details = within(cell).getByRole('link', {name: i18n.t('search.comparison.viewFullDetails')});
+        const quote = within(cell).getByRole('link', {name: i18n.t('search.comparison.chooseService')});
+        expect(details.parentElement).toBe(quote.parentElement);
+        expect(details.parentElement).toHaveClass('comparison-actions');
+        expect(details.parentElement?.parentElement).toBe(cell);
+        expect(details).toHaveAttribute('href', '/customer/search/results?page=2&sort=price_asc');
+        expect(quote).toHaveAttribute('href', '/customer/search/results?page=2&sort=price_asc');
+      });
+    });
+  }
+}

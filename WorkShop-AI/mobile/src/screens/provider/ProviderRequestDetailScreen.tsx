@@ -42,19 +42,33 @@ function firstValue(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function goBackToRequests() {
-  router.replace({
-    pathname: '/(provider)/jobs',
-    params: { tab: 'requests' },
-  });
-}
-
 export default function ProviderRequestDetailScreen() {
   const { t } = useTranslation();
   const tabBarHeight = useBottomTabBarHeight();
   const { conversations, refreshConversations } = useSupport();
-  const params = useLocalSearchParams<{ requestId?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    requestId?: string | string[];
+    fromNotifications?: string | string[];
+    notificationsReturnTo?: string | string[];
+    notificationsReturnTab?: string | string[];
+  }>();
   const requestId = firstValue(params.requestId);
+  const fromNotifications = firstValue(params.fromNotifications) === '1';
+  const notificationsReturnTo = firstValue(params.notificationsReturnTo);
+  const notificationsReturnTab = firstValue(params.notificationsReturnTab);
+  const goBackToRequests = () => {
+    if (fromNotifications) {
+      router.replace({
+        pathname: '/(provider)/notifications',
+        params: {
+          ...(notificationsReturnTo ? { returnTo: notificationsReturnTo } : {}),
+          ...(notificationsReturnTab ? { returnTab: notificationsReturnTab } : {}),
+        },
+      });
+      return;
+    }
+    router.replace({ pathname: '/(provider)/jobs', params: { tab: 'requests' } });
+  };
   const [request, setRequest] = useState<ServiceRequest | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
   const [location, setLocation] = useState<Location | null>(null);

@@ -1,9 +1,9 @@
-import { AiV3ProtocolError, parsePublicResponse } from '../aiV3Protocol';
+import { AiV3ProtocolError, parseAiConversation, parseConversationPage, parsePublicResponse, parseTurnResult } from '../aiV3Protocol';
 import i18n from '../../i18n';
 import { messageForError, userMessageText } from '../../utils/errors';
 import { assistantSchedule } from '../../utils/assistantSchedule';
 import { caveatText, optionText, questionText, rationaleText, replyText, scheduleErrorMessage } from '../../components/assistant/responseText';
-import type { AiRecommendation, GroundedResponse, TaskResponse } from '../../types/aiV3';
+import type { AiRecommendation, AiTaskState, GroundedResponse, TaskResponse } from '../../types/aiV3';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const evidence = '33333333-3333-4333-8333-333333333333';
@@ -11,7 +11,7 @@ const serverRationale = 'The listing title is "Sink repair"; The reference listi
 const recommendation: AiRecommendation = {
   provider_id: id, service_id: id, rank: 1, business_name: 'Usta Ltd', experience_years: 3, verification_status: 'verified',
   rating: { average: null, count: 0, label: 'No ratings yet' },
-  service: { title: 'Sink repair', category: { id, name: 'Plumbing', slug: 'plumbing' }, reference_price: { minor: '150000', currency: 'TRY', semantics: 'reference' } },
+  service: { title: 'Sink repair', description: 'Provider-reported sink repair service.', category: { id, name: 'Plumbing', slug: 'plumbing' }, reference_price: { minor: '150000', currency: 'TRY', semantics: 'reference' } },
   coverage: { city: 'Istanbul', district: null, country_code: 'TR', distance_km: 2, radius_km: 10, coverage: true, distance_basis: 'service_area_centre', location_precision: 'user_point' },
   availability: null,
   rationales: [{ need_id: 'basic_service', relation: 'possible_fit', evidence_ids: [evidence], text: serverRationale,
@@ -24,7 +24,7 @@ const grounded: GroundedResponse = {
   message: 'Grounded provider options for your task. Reference prices require a quote.', task_revision: 1, next_action: 'contact_provider',
   coverage: { basis: 'eligible_database_subset', search_complete: false },
   caveats: [{ code: 'incomplete_candidate_set', message: 'These options use a bounded eligible database subset, not all possible providers.' }],
-  metadata: { schema_version: 'ai-v3-phase4-decision-v1', prompt_version: null },
+  metadata: { schema_version: 'ai-v3-phase4-decision-v1', prompt_version: null, location_authority: { status: 'active', revision: 1 } },
 };
 const clarification: TaskResponse = {
   status: 'clarification', message: 'Please answer the task question to continue.', next_action: 'answer_clarification', task_revision: 1,
@@ -32,6 +32,29 @@ const clarification: TaskResponse = {
   clarification: { question: 'How urgent is the work?', missing_fields: ['urgency'], options: ['Low', 'Normal', 'High'] },
 };
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+const userId = '22222222-2222-4222-8222-222222222222';
+const conversationId = '44444444-4444-4444-8444-444444444444';
+const timestamp = '2026-10-18T00:00:00Z';
+const fieldStatus: AiTaskState['metadata']['field_status'] = {
+  problem_description: 'unknown', category_ids: 'unknown', location_ref: 'unknown', budget_min_minor: 'unknown', budget_max_minor: 'unknown',
+  currency: 'unknown', starts_at: 'unknown', ends_at: 'unknown', timezone: 'unknown', urgency: 'unknown', needs: 'unknown',
+  require_schedule_overlap: 'unknown', verified_only: 'unknown',
+};
+const taskState: AiTaskState = {
+  problem_description: null, category_ids: [], location_ref: null, budget_min_minor: null, budget_max_minor: null, currency: null,
+  starts_at: null, ends_at: null, timezone: null, urgency: null, needs: [], require_schedule_overlap: false, verified_only: false,
+  source_refs: [], metadata: { schema_version: 'ai-v3-task-v1', revision: 3, locale: 'en', field_status: fieldStatus,
+    location: null, pending_clarification: null, location_authority: { status: 'unconfirmed', revision: 0 } },
+};
+const conversationPage = {
+  data: {
+    id: conversationId, state_revision: 3, task_state: taskState, created_at: timestamp, updated_at: timestamp,
+    messages: [
+      { id: userId, turn_id: userId, sequence_no: '1', role: 'user', text: 'I need help', response: null, status: 'completed', error_code: null, created_at: timestamp, finished_at: timestamp },
+      { id, turn_id: userId, sequence_no: '2', role: 'assistant', text: null, response: clarification, status: null, error_code: null, created_at: timestamp, finished_at: timestamp },
+    ], next_cursor: null,
+  },
+};
 
 afterEach(async () => {
   await i18n.changeLanguage('en');
@@ -76,6 +99,94 @@ describe('Mobile AI V3 rationale parameters on the protocol boundary', () => {
     await i18n.changeLanguage('tr');
     expect(messageForError(error)).toBe(i18n.t('assistant.errors.protocol'));
     expect(messageForError(error)).not.toBe(error.message);
+  });
+});
+
+describe('Mobile AI V3 current ordinary backend contract', () => {
+  it('accepts every ordinary response status without weakening field validation', () => {
+    expect(parsePublicResponse(clarification).status).toBe('clarification');
+    for (const status of ['out_of_scope', 'unavailable'] as const) {
+      const response = copy(clarification);
+      response.status = status;
+      response.clarification = null;
+      response.next_action = 'manual_search';
+      response.message = status === 'out_of_scope'
+        ? 'I can help with local service requests in Türkiye.'
+        : 'AI assistance is unavailable. You can use manual search.';
+      expect(parsePublicResponse(response).status).toBe(status);
+    }
+    expect(parsePublicResponse(grounded).status).toBe('recommendations');
+    const noMatch = copy(grounded);
+    noMatch.status = 'no_match'; noMatch.recommendations = []; noMatch.next_action = 'manual_search';
+    noMatch.message = 'No eligible match was found under the current confirmed constraints.';
+    expect(parsePublicResponse(noMatch).status).toBe('no_match');
+    const extra = copy(clarification) as unknown as Record<string, unknown>;
+    extra.unexpected = true;
+    expect(() => parsePublicResponse(extra)).toThrow(AiV3ProtocolError);
+  });
+
+  it('accepts and preserves location authority in task and response metadata', () => {
+    expect(parseConversationPage(conversationPage).task_state.metadata.location_authority).toEqual({ status: 'unconfirmed', revision: 0 });
+    expect(parsePublicResponse(grounded).metadata.location_authority).toEqual({ status: 'active', revision: 1 });
+    const invalid = copy(grounded);
+    invalid.metadata.location_authority = { status: 'pending', revision: 1 };
+    expect(() => parsePublicResponse(invalid)).toThrow(AiV3ProtocolError);
+    const invalidRevision = copy(conversationPage);
+    invalidRevision.data.task_state.metadata.location_authority = { status: 'active', revision: 0 };
+    expect(() => parseConversationPage(invalidRevision)).toThrow(AiV3ProtocolError);
+  });
+
+  it('requires confirmed resolved location state when authority is active', () => {
+    const active = copy(conversationPage);
+    active.data.task_state.location_ref = 'district:istanbul';
+    active.data.task_state.metadata.location = { ref: 'district:istanbul', source: 'user_selected_coordinates', precision: 'user_point', source_id: null,
+      latitude: 41.0082, longitude: 28.9784, country_code: 'TR', city: 'Istanbul', district: null };
+    active.data.task_state.metadata.field_status.location_ref = 'user_confirmed';
+    active.data.task_state.metadata.location_authority = { status: 'active', revision: 1 };
+    expect(parseConversationPage(active).task_state.metadata.location_authority?.status).toBe('active');
+    active.data.task_state.metadata.field_status.location_ref = 'inferred';
+    expect(() => parseConversationPage(active)).toThrow(AiV3ProtocolError);
+  });
+
+  it('accepts current service descriptions, preserves legacy cards, and rejects malformed descriptions', () => {
+    expect(parsePublicResponse(grounded)).toEqual(grounded);
+    const legacy = copy(grounded);
+    delete legacy.recommendations[0].service.description;
+    expect(parsePublicResponse(legacy)).toEqual(legacy);
+    const empty = copy(grounded);
+    empty.recommendations[0].service.description = '   ';
+    expect(() => parsePublicResponse(empty)).toThrow(AiV3ProtocolError);
+  });
+
+  it('accepts the current objective clarification and validates its allowed fields', () => {
+    const response = copy(clarification);
+    response.clarification = {
+      question: 'Should I keep the current service objective and add details, or would you like to confirm a replacement in Search?',
+      missing_fields: ['needs', 'problem_description'], options: [],
+    };
+    expect(parsePublicResponse(response)).toEqual(response);
+    response.clarification.missing_fields = ['location_ref'];
+    expect(() => parsePublicResponse(response)).toThrow(AiV3ProtocolError);
+  });
+
+  it('accepts ordinary history fields and rejects pricing-only history markers', () => {
+    expect(parseConversationPage(conversationPage).messages).toHaveLength(2);
+    const marked = copy(conversationPage);
+    (marked.data.messages[1] as unknown as Record<string, unknown>).historical = true;
+    (marked.data.messages[1] as unknown as Record<string, unknown>).authoritative = false;
+    expect(() => parseConversationPage(marked)).toThrow(AiV3ProtocolError);
+  });
+
+  it('rejects conversation/task revision drift and accepts matching create, history and turn envelopes', () => {
+    const created = copy(conversationPage);
+    delete (created.data as unknown as Record<string, unknown>).messages;
+    delete (created.data as unknown as Record<string, unknown>).next_cursor;
+    expect(parseAiConversation(created).state_revision).toBe(3);
+    expect(parseConversationPage(conversationPage).state_revision).toBe(3);
+    expect(parseTurnResult({ data: { conversation_id: conversationId, turn_id: userId, status: 'completed', error_code: null, response: grounded } }).response).toEqual(grounded);
+    const drift = copy(conversationPage);
+    drift.data.state_revision = 4;
+    expect(() => parseConversationPage(drift)).toThrow(AiV3ProtocolError);
   });
 });
 

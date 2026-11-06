@@ -45,6 +45,8 @@
     "emailPlaceholder": "ornek@eposta.com",
     "password": "Şifre",
     "passwordPlaceholder": "Şifrenizi girin",
+    "showPassword": "Şifreyi göster",
+    "hidePassword": "Şifreyi gizle",
     "sessionNote": "Bu sekmede oturumunuz açık kalır. Diğer sekmelerde farklı bir hesap kullanılabilir.",
     "submit": "Giriş yap",
     "submitting": "Giriş yapılıyor…",

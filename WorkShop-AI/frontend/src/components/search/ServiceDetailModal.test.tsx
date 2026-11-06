@@ -160,4 +160,60 @@ describe('ServiceDetailModal', () => {
       }),
     );
   });
+  it('retries only failed attachments after a language switch without creating another request', async () => {
+    const user = userEvent.setup();
+    const requestId = '44444444-4444-4444-8444-444444444444';
+    const location: Location = {
+      id: '33333333-3333-4333-8333-333333333333', countryCode: 'TR', city: 'Istanbul', district: 'Kadıköy',
+      address: null, latitude: 41, longitude: 29,
+    };
+    const first = new File(['first video'], 'tap.mp4', { type: 'video/mp4' });
+    const second = new File(['second video'], 'sink.mp4', { type: 'video/mp4' });
+    const uploaded = (file: File) => ({ attachment: {
+      id: file === first ? '55555555-5555-4555-8555-555555555555' : '66666666-6666-4666-8666-666666666666',
+      serviceRequestId: requestId, originalFilename: file.name, mimeType: 'video/mp4' as const,
+      sizeBytes: file.size, createdAt: '2035-01-01T00:00:00Z', downloadPath: `/attachments/${file.name}`,
+    } });
+    vi.mocked(locationSuggestionsApi.list).mockResolvedValue({ suggestions: [{
+      placeId: 'external-location-1', label: 'Kadıköy, Istanbul', mainText: 'Kadıköy', secondaryText: 'Istanbul',
+      latitude: 41, longitude: 29, resultType: 'suburb', selectionToken: 'selection-token-1',
+    }] });
+    vi.mocked(locationsApi.resolve).mockResolvedValue({ location, created: false });
+    vi.mocked(serviceRequestsApi.create).mockResolvedValue({
+      serviceRequest: { id: requestId },
+    } as Awaited<ReturnType<typeof serviceRequestsApi.create>>);
+    vi.mocked(serviceRequestsApi.uploadAttachment)
+      .mockResolvedValueOnce(uploaded(first))
+      .mockRejectedValueOnce(new ApiError('Upload failed', 500, 'INTERNAL_SERVER_ERROR', undefined))
+      .mockResolvedValueOnce(uploaded(second));
+    function LocationPath() { return <output data-testid="request-path">{useLocation().pathname}</output>; }
+    render(<MemoryRouter><ServiceDetailModal service={service} locations={[]} locationsStatus="success" onClose={vi.fn()} initialStep="booking" /><LocationPath /></MemoryRouter>);
+
+    await user.type(screen.getByLabelText('Preferred date'), '2035-01-10');
+    await user.click(screen.getByRole('radio', { name: '09:00–12:00' }));
+    await user.type(screen.getByRole('combobox', { name: 'Service location' }), 'Kadıköy');
+    await user.click(await screen.findByRole('button', { name: 'Kadıköy Istanbul' }));
+    await vi.waitFor(() => expect(locationsApi.resolve).toHaveBeenCalledTimes(1));
+    await user.upload(screen.getByLabelText('Choose site photos or video'), [first, second]);
+    await user.click(screen.getByRole('button', { name: 'Continue to Review' }));
+    expect(serviceRequestsApi.create).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Submit Request' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your request was submitted, but one or more attachments could not be uploaded.');
+    expect(serviceRequestsApi.create).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(serviceRequestsApi.uploadAttachment).mock.calls).toEqual([[requestId, first], [requestId, second]]);
+    await act(() => i18n.changeLanguage('tr'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Talebiniz gönderildi ancak bir veya daha fazla ek yüklenemedi.');
+    expect(screen.getByText('tap.mp4, sink.mp4')).toBeInTheDocument();
+    expect(serviceRequestsApi.create).toHaveBeenCalledTimes(1);
+    expect(serviceRequestsApi.uploadAttachment).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole('button', { name: 'Gönderimi yeniden dene' }));
+    await vi.waitFor(() => expect(screen.getByTestId('request-path')).toHaveTextContent(`/customer/requests/${requestId}`));
+    expect(serviceRequestsApi.create).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(serviceRequestsApi.uploadAttachment).mock.calls).toEqual([[requestId, first], [requestId, second], [requestId, second]]);
+    expect(serviceRequestsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      locationId: location.id, providerId: service.providerId, serviceId: service.serviceId, submissionId: expect.any(String),
+    }));
+  });
 });

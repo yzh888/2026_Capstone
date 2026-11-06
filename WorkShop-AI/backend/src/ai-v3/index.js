@@ -10,11 +10,16 @@ const { createGroundingService } = require('./services/grounding.service');
 const { mapResponse } = require('./services/response-mapper');
 const { AI_V3_PROMPT_VERSION } = require('./llm/system-instructions');
 const { isPricingIntegration } = require('./services/pricing-runtime-integration');
+const {PROVIDER_CAPABILITIES}=require('./config/models');
+const {isUnavailablePolicy,createOwnedUnavailablePolicy}=require('./services/unavailable-policy.service');
 
 function createAiV3Runtime(config, options = {}) {
   if (!config.enabled || !config.valid) return null;
   config = assertAiV3RuntimeConfig(config);
   const transaction = options.transaction || boundedTransaction;
+  const unavailablePolicy=PROVIDER_CAPABILITIES[config.provider].requiresSplitToolAndTerminalMode?null
+    :isUnavailablePolicy(options.unavailablePolicy)?options.unavailablePolicy
+    :config.unavailablePolicyEnabled?createOwnedUnavailablePolicy({transaction}):null;
   const pricingIntegration = isPricingIntegration(options.pricingIntegration) ? options.pricingIntegration : null;
   if(pricingIntegration&&!pricingIntegration.usesTransaction(transaction))throw new Error('Pricing must share the Backend transaction owner.');
   // Exactly one stable authority is shared by trusted form preparation and dispatch.
@@ -26,14 +31,16 @@ function createAiV3Runtime(config, options = {}) {
   const emit=createEvents(options.logger);
   const runTurn = createReasoningLoop({ client, dispatcher: { dispatch: dispatcher.dispatchModel }, getContext, config,
     validateDecision: (decision,scope)=>grounding.validate(decision,scope),
-    emit, pricingIntegration });
+    emit, pricingIntegration, unavailablePolicy });
   return Object.freeze({ runTurn, timeoutMs: config.timeoutMs,
     ...(pricingIntegration?{pricingIntegration}:{}),
     markReturned(response,scope){emit('recommendation_returned',{conversation_id:scope.conversation_id,turn_id:scope.turn_id,
       selected_count:response.recommendations.length,search_complete:response.coverage.search_complete});},
     async renderFinal(decision,scope,state,client){
       const grounded=await grounding.validate(decision,scope,client);
-      return mapResponse(decision,grounded,state,AI_V3_PROMPT_VERSION);
+      const policyActive=isUnavailablePolicy(unavailablePolicy);
+      const version=policyActive?(await require('./repositories/tool-event.repository').createToolEventRepository().scope(scope,client)).execution_metadata.prompt_version:AI_V3_PROMPT_VERSION;
+      return mapResponse(decision,grounded,state,version);
     } });
 }
 const config = getAiV3RuntimeConfig();

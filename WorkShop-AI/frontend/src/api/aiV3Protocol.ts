@@ -100,6 +100,15 @@ export const clarificationOptionKeys: Readonly<Record<string, string>> = {
   Tap: 'tap', Drain: 'drain', 'Not sure': 'notSure', Low: 'low', Normal: 'normal', High: 'high', Yes: 'yes', No: 'no',
 };
 /** The fixed English reply each status carries; other text is shown as sent. */
+/**
+ * Whole-message confirmations that the backend accepts together with this turn's `context.location`
+ * (keep in sync with `formConfirmation` in backend/src/ai-v3/services/location-authority.service.js).
+ * The phrase alone never confirms a place; it must travel with the selected location.
+ */
+export const locationConfirmationText: Readonly<Record<'en' | 'tr', string>> = {
+  en: 'Use this service location',
+  tr: 'Bu hizmet konumunu kullan',
+};
 export const replyMessages: Readonly<Record<string, string>> = {
   clarification: 'Please answer the task question to continue.',
   out_of_scope: 'I can help with local service requests in Türkiye.',

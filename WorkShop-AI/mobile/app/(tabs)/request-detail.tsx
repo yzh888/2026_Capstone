@@ -33,6 +33,7 @@ import {
 } from '@/src/components/requests/RequestDetailsSections';
 import { useAuth } from '@/src/context/AuthContext';
 import { useSupport } from '@/src/context/SupportContext';
+import { usePricingCapability } from '@/src/hooks/usePricingCapability';
 import i18n, { formatLocale } from '@/src/i18n';
 import {
   hasPendingBookingAttempt,
@@ -55,6 +56,7 @@ import {
 } from '@/src/utils/errors';
 import { declineNoteText, quoteStatusLabel } from '@/src/utils/requestLabels';
 import { deviceTimezone } from '@/src/utils/timezone';
+import { canOfferPricingHandoff, pricingHandoffRoute } from '@/src/utils/pricingHandoff';
 
 const DEVICE_TIMEZONE = deviceTimezone();
 
@@ -128,12 +130,38 @@ export default function RequestDetailRoute() {
   const tabBarHeight = useBottomTabBarHeight();
   const { user } = useAuth();
   const { conversations } = useSupport();
+  const pricingCapability = usePricingCapability();
   const params = useLocalSearchParams<{
     created?: string | string[];
     requestId?: string | string[];
+    fromNotifications?: string | string[];
+    notificationsReturnTo?: string | string[];
+    notificationsReturnTab?: string | string[];
+    activityReturnTab?: string | string[];
   }>();
   const requestId = firstValue(params.requestId);
   const created = firstValue(params.created) === '1';
+  const fromNotifications = firstValue(params.fromNotifications) === '1';
+  const notificationsReturnTo = firstValue(params.notificationsReturnTo);
+  const notificationsReturnTab = firstValue(params.notificationsReturnTab);
+  const activityReturnTab = firstValue(params.activityReturnTab);
+  const goBack = () => {
+    if (fromNotifications) {
+      router.replace({
+        pathname: '/(tabs)/notifications',
+        params: {
+          ...(notificationsReturnTo ? { returnTo: notificationsReturnTo } : {}),
+          ...(notificationsReturnTab ? { returnTab: notificationsReturnTab } : {}),
+        },
+      });
+      return;
+    }
+    if (activityReturnTab === 'requests') {
+      router.replace({ pathname: '/(tabs)/activity', params: { tab: 'requests' } });
+      return;
+    }
+    router.back();
+  };
 
   const [request, setRequest] = useState<ServiceRequest | null>(null);
   const [quotes, setQuotes] = useState<Quote[]>([]);
@@ -655,7 +683,7 @@ export default function RequestDetailRoute() {
           <Pressable
             accessibilityLabel={t('requests.shared.goBack')}
             hitSlop={12}
-            onPress={() => router.back()}
+            onPress={goBack}
             style={styles.backButton}>
             <MaterialIcons color={colors.text} name="arrow-back" size={25} />
           </Pressable>
@@ -681,7 +709,7 @@ export default function RequestDetailRoute() {
         <Pressable
           accessibilityLabel={t('requests.shared.goBack')}
           hitSlop={12}
-          onPress={() => router.back()}
+          onPress={goBack}
           style={styles.backButton}>
           <MaterialIcons color={colors.text} name="arrow-back" size={25} />
         </Pressable>
@@ -947,6 +975,14 @@ export default function RequestDetailRoute() {
                             )}
                           </Pressable>
                         </>
+                      ) : null}
+                      {canOfferPricingHandoff(canDecide, pricingCapability.status) ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => router.push(pricingHandoffRoute(quote.id, request.categoryId, request.locationId))}
+                          style={({ pressed }) => [styles.viewProviderButton, pressed && styles.buttonPressed]}>
+                          <Text style={styles.viewProviderButtonText}>{t('requests.customerDetail.comparePricing')}</Text>
+                        </Pressable>
                       ) : null}
                       {accepted &&
                       !existingBooking &&

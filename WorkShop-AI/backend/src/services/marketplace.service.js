@@ -5,6 +5,8 @@ const { AppError } = require('../utils/app-error');
 const { paginationMeta } = require('../validators/common.validators');
 const { recordInteraction } = require('./interaction.service');
 const locationSuggestionService = require('./location-suggestion.service');
+const pricingDeclarationRepository = require('../pricing/declaration.repository');
+const { declarationDetails } = require('../pricing/service-pricing');
 
 async function requireProviderProfile(userId) {
   const provider = await providerRepository.findProviderByUserId(userId);
@@ -154,11 +156,21 @@ async function createService(userId, service) {
   const provider = await requireProviderProfile(userId);
 
   return withLockedProvider(provider.id, async (lockedProvider, client) => {
-    if (service.status === 'active') {
+    const { pricing, ...serviceFields } = service;
+    if (serviceFields.status === 'active') {
       await requireProviderMayOffer(lockedProvider, client);
     }
-    await requireCategory(service.categoryId, client);
-    return marketplaceRepository.createService(client, provider.id, service);
+    const category = await requireCategory(serviceFields.categoryId, client);
+    const created = await marketplaceRepository.createService(client, provider.id, serviceFields);
+    if (pricing) {
+      await pricingDeclarationRepository.declare('service', {
+        id: created.id,
+        category_id: created.categoryId,
+        amount_minor: String(created.priceMinor),
+        currency: created.currency,
+      }, userId, declarationDetails(category, created.currency, pricing), client);
+    }
+    return created;
   });
 }
 
@@ -230,12 +242,13 @@ async function updateService(id, userId, roles, changes) {
   await requireOwnedProvider(service.providerId, userId, roles);
 
   return withLockedProvider(service.providerId, async (provider, client) => {
+    const { pricing, ...serviceChanges } = changes;
     const current = await marketplaceRepository.lockServiceById(client, id);
     if (!current) {
       throw new AppError(404, 'SERVICE_NOT_FOUND', 'Service was not found.');
     }
 
-    const nextStatus = changes.status ?? current.status;
+    const nextStatus = serviceChanges.status ?? current.status;
     if (current.adminRemovedAt && nextStatus !== 'inactive') {
       throw new AppError(
         409,
@@ -246,17 +259,28 @@ async function updateService(id, userId, roles, changes) {
     if (nextStatus === 'active') {
       await requireProviderMayOffer(provider, client);
     }
-    if (changes.categoryId || (current.status !== 'active' && nextStatus === 'active')) {
-      await requireCategory(changes.categoryId ?? current.categoryId, client);
+    let category;
+    if (serviceChanges.categoryId || pricing || (current.status !== 'active' && nextStatus === 'active')) {
+      category = await requireCategory(serviceChanges.categoryId ?? current.categoryId, client);
     }
 
-    const updated = await marketplaceRepository.updateService(id, changes, client);
+    const updated = Object.keys(serviceChanges).length
+      ? await marketplaceRepository.updateService(id, serviceChanges, client)
+      : current;
     if (!updated) {
       throw new AppError(
         409,
         'SERVICE_ADMIN_REMOVED',
         'An administrator removed this service; it cannot be reactivated.',
       );
+    }
+    if (pricing) {
+      await pricingDeclarationRepository.declare('service', {
+        id: updated.id,
+        category_id: updated.categoryId,
+        amount_minor: String(updated.priceMinor),
+        currency: updated.currency,
+      }, userId, declarationDetails(category, updated.currency, pricing), client);
     }
     return updated;
   });

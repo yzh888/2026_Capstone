@@ -189,7 +189,6 @@
     }
   },
   "verification": {
-    "pop_as_BusinessField_if_businessFields_includes_field_result_field_item_message": ").pop() as BusinessField;if(businessFields.includes(field))result[field]=item.message || ",
     "A_new_pending_application_was_found_Its_documents_cannot_be_confirmed_from_this_list_Do_not_submit_another_application": "A new pending application was found. Its documents cannot be confirmed from this list. Do not submit another application.",
     "A_selected_document_is_no_longer_pending_and_cannot_be_submitted": "A selected document is no longer pending and cannot be submitted.",
     "Add_a_location_using_the_existing_service_area_editor_then_select_it_here": "Add a location using the existing service area editor, then select it here.",
@@ -291,7 +290,15 @@
     "verified": "Verified",
     "pending": "Pending",
     "rejected": "Rejected",
-    "suspended": "Suspended"
+    "suspended": "Suspended",
+    "Submitted": "Submitted",
+    "Reviewed": "Reviewed",
+    "Do_not_replace_a_document": "Do not replace a document",
+    "Previous": "Previous",
+    "Next": "Next",
+    "Unable_to_complete_this_request_Please_try_again": "Unable to complete this request. Please try again.",
+    "Check_this_field": "Check this field.",
+    "A_pending_application_was_reported_Check_the_latest_status_before_submitting_again": "A pending application was reported. Check the latest status before submitting again."
   },
   "saveFeedback": {
     "profileSaved": "Profile changes saved.",

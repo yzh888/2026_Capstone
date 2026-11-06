@@ -21,6 +21,7 @@ vi.mock('../api/support', () => ({ supportApi: { customerActivityNotifications: 
 const booking: Booking = { id: 'b1', customerId: 'c', providerId: 'p', quoteId: 'q', serviceRequestId: 'r', serviceId: null, locationId: 'l', startsAt: '2035-01-10T00:00:00Z', endsAt: '2035-01-10T01:00:00Z', agreedPriceMinor: 18000, currency: 'AUD', status: 'pending', createdAt: '', updatedAt: '' };
 const quote = { id: 'q', serviceRequestId: 'r', providerId: 'p', serviceId: null, amountMinor: 18000, currency: 'AUD', status: 'accepted', message: 'Repair circuit', proposedStartAt: null, proposedEndAt: null } as Quote;
 const request = { id: 'r', customerId: 'c', rawQuery: 'Electrical work', status: 'quoted', locationId: 'l', preferredStartAt: booking.startsAt, preferredEndAt: booking.endsAt } as ServiceRequest;
+const paidRecord: Payment = { id: 'pay1', bookingId: 'b1', payerId: 'c', processor: 'stripe', externalPaymentId: 'pi_1', amountMinor: 18000, currency: 'AUD', status: 'succeeded', paidAt: '2035-01-02T00:00:00Z', createdAt: '2035-01-02T00:00:00Z', updatedAt: '' };
 function auth(id = 'c') { vi.mocked(useAuth).mockReturnValue({ user: { id, roles: ['customer', 'provider'] } } as ReturnType<typeof useAuth>); }
 beforeEach(() => {
   vi.resetAllMocks(); sessionStorage.clear(); auth();
@@ -182,7 +183,8 @@ it('uses both proposal times when complete', async () => {
   expect(new Date((screen.getByLabelText('Start time') as HTMLInputElement).value).toISOString()).toBe('2035-02-01T00:00:00.000Z');
 });
 it.each(['confirmed', 'in_progress', 'completed', 'cancelled'] as const)('provider actions agree with %s status', async status => {
-  auth('provider-user'); vi.mocked(bookingsApi.get).mockResolvedValue({ booking: { ...booking, status } }); mountDetail('provider');
+  auth('provider-user'); vi.mocked(bookingsApi.get).mockResolvedValue({ booking: { ...booking, status } });
+  vi.mocked(paymentsApi.all).mockResolvedValue(status === 'confirmed' ? [paidRecord] : []); mountDetail('provider');
   await screen.findByRole('heading', { name: 'Manage booking' });
   expect(!!screen.queryByRole('button', { name: 'Start service' })).toBe(status === 'confirmed');
   expect(!!screen.queryByRole('button', { name: 'Complete service' })).toBe(status === 'in_progress');
@@ -220,7 +222,7 @@ it('does not request conversations until the customer asks to contact the provid
   await waitFor(() => expect(supportApi.listAll).toHaveBeenCalledTimes(1));
 });
 it('uses a successful status response without immediately rereading the booking or its metadata', async () => {
-  auth('provider-user'); vi.mocked(bookingsApi.update).mockResolvedValue({ booking: { ...booking, status: 'confirmed' } }); mountDetail('provider');
+  auth('provider-user'); vi.mocked(paymentsApi.all).mockResolvedValue([paidRecord]); vi.mocked(bookingsApi.update).mockResolvedValue({ booking: { ...booking, status: 'confirmed' } }); mountDetail('provider');
   await screen.findByText(/Quote description/);
   await userEvent.click(screen.getByRole('button', { name: 'Confirm booking' }));
   await userEvent.click(screen.getByRole('button', { name: 'Yes, confirm booking' }));
@@ -229,7 +231,13 @@ it('uses a successful status response without immediately rereading the booking 
   expect(bookingsApi.quote).toHaveBeenCalledTimes(1);
   expect(bookingsApi.locations).toHaveBeenCalledTimes(1);
 });
-const paidRecord: Payment = { id: 'pay1', bookingId: 'b1', payerId: 'c', processor: 'stripe', externalPaymentId: 'pi_1', amountMinor: 18000, currency: 'AUD', status: 'succeeded', paidAt: '2035-01-02T00:00:00Z', createdAt: '2035-01-02T00:00:00Z', updatedAt: '' };
+it('keeps Start service unavailable until customer payment succeeds', async () => {
+  auth('provider-user');
+  vi.mocked(bookingsApi.get).mockResolvedValue({ booking: { ...booking, status: 'confirmed' } });
+  mountDetail('provider');
+  expect(await screen.findByText('Waiting for customer payment. The service can start after payment succeeds.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Start service' })).toBeDisabled();
+});
 it('offers payment for an unpaid confirmed booking with its real amount', async () => {
   vi.mocked(bookingsApi.get).mockResolvedValue({ booking: { ...booking, status: 'confirmed' } }); mountDetail();
   expect(await screen.findByRole('link', { name: 'Pay now' })).toHaveAttribute('href', '/customer/bookings/b1/payment');

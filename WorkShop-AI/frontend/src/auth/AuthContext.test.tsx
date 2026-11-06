@@ -1,3 +1,4 @@
+import { cacheSearchResponse, setComparisonSelection, selectedComparisonServices } from '../utils/searchComparison';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from './AuthContext';
@@ -35,4 +36,22 @@ it('ignores a delayed provider profile update after another account signs in', a
   await act(async () => { await context.login({ email: 'customer@example.test', password: 'test-only' }); });
   act(() => context.updateUser(session('provider').user));
   expect(screen.getByText('customer:customer')).toBeInTheDocument();
+});
+
+it('clears comparison snapshots on account switch and logout', async () => {
+ vi.mocked(authApi.login).mockResolvedValueOnce(session('one')).mockResolvedValueOnce(session('two'));
+ render(<AuthProvider><State /></AuthProvider>);
+ await waitFor(() => expect(context.isLoading).toBe(false));
+ await act(async () => { await context.login({email: 'one@example.test', password: 'test'}); });
+ const select = () => {
+  cacheSearchResponse('a', {results: [{serviceId: 'chosen'}], pagination: {}} as any);
+  setComparisonSelection('a', ['chosen']);
+  expect(selectedComparisonServices()).toHaveLength(1);
+ };
+ select();
+ await act(async () => { await context.login({email: 'two@example.test', password: 'test'}); });
+ expect(selectedComparisonServices()).toEqual([]);
+ select();
+ await act(async () => { await context.logout(); });
+ expect(selectedComparisonServices()).toEqual([]);
 });
