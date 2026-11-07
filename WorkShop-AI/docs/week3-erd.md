@@ -1,6 +1,6 @@
 # Week 3 Database V1 - Implemented ERD
 
-This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `031` (numbers `028`–`029` are the Pricing team's tables; `031` adds only indexes). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
+This ERD represents the Database V1 schema specified by the ordered PostgreSQL migrations through `033` (numbers `028`–`029` are the Pricing team's tables; `031` adds only indexes; `032` changes sensitive-field column types; `033` adds quote time-confirmation flags). Nullable fields are not marked separately by Mermaid, so nullability and complete checks remain authoritative in SQL. See [week3-database-dictionary.md](week3-database-dictionary.md) for a concise table-by-table reference.
 
 ```mermaid
 erDiagram
@@ -301,7 +301,7 @@ erDiagram
         uuid provider_id FK
         uuid service_id FK
         uuid service_request_id FK
-        uuid quote_id FK,UK
+        uuid quote_id FK
         uuid location_id FK
         timestamptz starts_at
         timestamptz ends_at
@@ -504,8 +504,8 @@ erDiagram
         varchar trade_name
         varchar registered_brand_name
         varchar tax_office
-        varchar tax_number
-        char mersis_number
+        text tax_number
+        text mersis_number
         varchar kep_address
         uuid registered_location_id FK
         timestamptz created_at
@@ -556,8 +556,8 @@ erDiagram
         varchar trade_name
         varchar registered_brand_name
         varchar tax_office
-        varchar tax_number
-        char mersis_number
+        text tax_number
+        text mersis_number
         varchar kep_address
         uuid registered_location_id FK
         timestamptz business_details_created_at
@@ -696,7 +696,7 @@ erDiagram
     SERVICE_REQUESTS ||--o{ QUOTES : receives
     PROVIDERS ||--o{ QUOTES : submits
     SERVICES o|--o{ QUOTES : prices
-    QUOTES ||--o| BOOKINGS : accepted_as
+    QUOTES ||--o{ BOOKINGS : accepted_as
     USERS ||--o{ BOOKINGS : books
     PROVIDERS ||--o{ BOOKINGS : fulfils
     SERVICES o|--o{ BOOKINGS : schedules
@@ -768,6 +768,7 @@ erDiagram
 - A `LOCATION` is either public with no owner or private with exactly one owning `USER`; this is enforced by the location visibility and owner constraints.
 - `PROVIDERS` to `LOCATIONS` is many-to-many through `PROVIDER_SERVICE_AREAS`.
 - Customer `USERS` to `PROVIDERS` is many-to-many through `FAVORITES`.
+- A `SERVICE_REQUEST` or `QUOTE` may have multiple Booking records over time after cancellations. Migration `009` enforces at most one non-cancelled Booking per request and per quote with partial unique indexes; the ERD shows the historical one-to-many relationship because Mermaid cannot express conditional uniqueness.
 - A booking can have zero or one review, and the booking foreign key is unique in `REVIEWS`.
 - A review can have one current analysis task/result. Its unique `review_id` cascades on review deletion; only completed analyses contribute sentiment and risk results.
 - A reference request links a prospective customer's service request to a previous customer's completed booking with the same provider. The previous customer may accept, decline, or provide one response.
