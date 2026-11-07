@@ -1,4 +1,4 @@
-# WorkShop AI - Codex Project Rules
+# WorkShop AI
 
 ## Project context
 
