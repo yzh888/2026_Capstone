@@ -1402,7 +1402,7 @@ components:
               minItems: 1
               maxItems: 3
               items: { type: string }
-            question: { type: string, example: What type of local service do you need? }
+            question: { type: string, example: 'What type of local service do you need?' }
             options:
               type: array
               maxItems: 4

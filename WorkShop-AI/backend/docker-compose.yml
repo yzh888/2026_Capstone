@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: workshop_ai
     ports:
-      - "5433:5432"
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -41,5 +41,4 @@ services:
 
 volumes:
   pgdata:
-    external: true
     name: workshop-ai_workshop_ai_postgres_data
